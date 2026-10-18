@@ -263,6 +263,9 @@ level 2 -> 6 -> 5 -> 4 -> 3 -> 2
 - `BGANIM` 定义背景帧组（如 `bg0[0-1].png`），由时间轴切组；
   读谱器当前取活动组第一帧。
 - `ECHAR00` / `CHAR00` 定义人物口型帧组和状态时间轴；位置来自 `POS00`。
+- `Kuchi01` 的 10 帧循环形状为 4 张口 / 2 闭口 / 2 张口 / 2 闭口；
+  60Hz 录屏帧数为 `56 / 28 / 28 / 28`，即每个 `S266` 约 `233.3ms`。
+  [推测] 在 30Hz update 下约等于 7 个 tick。
 - `songtitle_xx.png` 为曲目标题。
 - `SongCurtain.png` 1280×72 = 3 帧 × 24px，用于 21 条幕布。
 - `SongCapAuto.png` / `SongCapDemo.png` 为 AUTO/DEMO 提示。
