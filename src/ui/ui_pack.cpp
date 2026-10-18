@@ -1,0 +1,395 @@
+#include "ui/ui_pack.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace sr::ui {
+namespace {
+
+std::string readTextFile(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("cannot open " + path.string());
+    }
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (text.size() >= 3 &&
+        static_cast<unsigned char>(text[0]) == 0xEF &&
+        static_cast<unsigned char>(text[1]) == 0xBB &&
+        static_cast<unsigned char>(text[2]) == 0xBF) {
+        text.erase(0, 3);
+    }
+    return text;
+}
+
+std::string requireString(const json::Value& object, const std::string& key,
+                          const std::string& context) {
+    const auto* value = object.find(key);
+    if (value == nullptr || !value->isString()) {
+        throw std::runtime_error(context + ": missing string field '" + key + "'");
+    }
+    return value->string;
+}
+
+std::string optionalString(const json::Value& object, const std::string& key,
+                           const std::string& fallback) {
+    const auto* value = object.find(key);
+    if (value == nullptr || !value->isString()) {
+        return fallback;
+    }
+    return value->string;
+}
+
+int optionalInt(const json::Value& object, const std::string& key, int fallback) {
+    const auto* value = object.find(key);
+    if (value == nullptr || !value->isNumber()) {
+        return fallback;
+    }
+    return static_cast<int>(value->number);
+}
+
+Rect requireRect(const json::Value& layout, const std::string& key, const std::string& context) {
+    const auto* value = layout.find(key);
+    if (value == nullptr || !value->isObject()) {
+        throw std::runtime_error(context + ": missing rect '" + key + "'");
+    }
+    Rect rect;
+    rect.x = optionalInt(*value, "x", 0);
+    rect.y = optionalInt(*value, "y", 0);
+    rect.w = optionalInt(*value, "w", 0);
+    rect.h = optionalInt(*value, "h", 0);
+    if (rect.w <= 0 || rect.h <= 0) {
+        throw std::runtime_error(context + ": invalid size for '" + key + "'");
+    }
+    return rect;
+}
+
+std::vector<Point> requirePoints(const json::Value& object, const std::string& key,
+                                 const std::string& context) {
+    const auto* value = object.find(key);
+    if (value == nullptr || !value->isArray()) {
+        throw std::runtime_error(context + ": missing array '" + key + "'");
+    }
+    std::vector<Point> points;
+    for (const auto& item : value->array) {
+        if (!item.isObject()) {
+            continue;
+        }
+        Point point;
+        point.x = optionalInt(item, "x", 0);
+        point.y = optionalInt(item, "y", 0);
+        points.push_back(point);
+    }
+    return points;
+}
+
+std::array<int, 10> requireIntArray10(const json::Value& object, const std::string& key,
+                                      const std::string& context) {
+    const auto* value = object.find(key);
+    if (value == nullptr || !value->isArray() || value->array.size() != 10) {
+        throw std::runtime_error(context + ": '" + key + "' must have 10 integers");
+    }
+    std::array<int, 10> result{};
+    for (std::size_t i = 0; i < 10; ++i) {
+        if (!value->array[i].isNumber()) {
+            throw std::runtime_error(context + ": '" + key + "' contains a non-number");
+        }
+        result[i] = static_cast<int>(value->array[i].number);
+    }
+    return result;
+}
+
+Sprite parseSprite(const std::string& name, const json::Value& value) {
+    if (!value.isObject()) {
+        throw std::runtime_error("ui.json: sprite '" + name + "' is not an object");
+    }
+    Sprite sprite;
+    sprite.name = name;
+    sprite.file = requireString(value, "file", "ui.json/sprite/" + name);
+    if (const auto* cell = value.find("cell"); cell != nullptr && cell->isArray() && cell->array.size() == 2) {
+        sprite.cellW = static_cast<int>(cell->array[0].number);
+        sprite.cellH = static_cast<int>(cell->array[1].number);
+    }
+    if (const auto* grid = value.find("grid"); grid != nullptr && grid->isArray() && grid->array.size() == 2) {
+        sprite.cols = static_cast<int>(grid->array[0].number);
+        sprite.rows = static_cast<int>(grid->array[1].number);
+        sprite.hasGrid = true;
+    }
+    return sprite;
+}
+
+std::uint32_t readU32BE(const std::array<std::uint8_t, 64>& data, std::size_t off) {
+    return (static_cast<std::uint32_t>(data[off]) << 24) |
+           (static_cast<std::uint32_t>(data[off + 1]) << 16) |
+           (static_cast<std::uint32_t>(data[off + 2]) << 8) |
+           static_cast<std::uint32_t>(data[off + 3]);
+}
+
+std::int32_t readI32LE(const std::array<std::uint8_t, 64>& data, std::size_t off) {
+    return static_cast<std::int32_t>(
+        static_cast<std::uint32_t>(data[off]) |
+        (static_cast<std::uint32_t>(data[off + 1]) << 8) |
+        (static_cast<std::uint32_t>(data[off + 2]) << 16) |
+        (static_cast<std::uint32_t>(data[off + 3]) << 24));
+}
+
+bool hasSprite(const UiPack& pack, const std::string& name) {
+    return pack.sprites.find(name) != pack.sprites.end();
+}
+
+void addIssue(ValidationReport& report, bool error, std::string message) {
+    report.issues.push_back(Issue{error, std::move(message)});
+}
+
+} // namespace
+
+Point imageSize(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return {};
+    }
+    std::array<std::uint8_t, 64> data{};
+    in.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    const auto read = static_cast<std::size_t>(in.gcount());
+    if (read < 24) {
+        return {};
+    }
+
+    if (data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G') {
+        return Point{static_cast<int>(readU32BE(data, 16)), static_cast<int>(readU32BE(data, 20))};
+    }
+    if (data[0] == 'B' && data[1] == 'M') {
+        const int width = readI32LE(data, 18);
+        const int height = std::abs(readI32LE(data, 22));
+        return Point{width, height};
+    }
+    return {};
+}
+
+bool ValidationReport::ok() const {
+    return errorCount() == 0;
+}
+
+std::size_t ValidationReport::errorCount() const {
+    return static_cast<std::size_t>(std::count_if(issues.begin(), issues.end(),
+                                                  [](const Issue& issue) { return issue.error; }));
+}
+
+std::size_t ValidationReport::warningCount() const {
+    return issues.size() - errorCount();
+}
+
+UiPack loadUiPack(const std::filesystem::path& root) {
+    UiPack pack;
+    pack.root = root;
+    pack.manifest = json::Value::parse(readTextFile(root / "ui.json"));
+
+    if (requireString(pack.manifest, "format", "ui.json") != "sr-ui/1") {
+        throw std::runtime_error("ui.json: unsupported format (expected sr-ui/1)");
+    }
+    pack.name = requireString(pack.manifest, "name", "ui.json");
+
+    if (const auto* canvas = pack.manifest.find("canvas"); canvas != nullptr && canvas->isObject()) {
+        pack.canvasWidth = optionalInt(*canvas, "width", kCanvasWidth);
+        pack.canvasHeight = optionalInt(*canvas, "height", kCanvasHeight);
+    }
+
+    const auto* layout = pack.manifest.find("layout");
+    if (layout == nullptr || !layout->isObject()) {
+        throw std::runtime_error("ui.json: missing layout object");
+    }
+    pack.sheet = requireRect(*layout, "sheet", "ui.json/layout");
+    pack.scoreFrame = requireRect(*layout, "score_frame", "ui.json/layout");
+    pack.hitLamp = requireRect(*layout, "hit_lamp", "ui.json/layout");
+    pack.clef = requireRect(*layout, "clef", "ui.json/layout");
+    pack.wordPanel = requireRect(*layout, "word_panel", "ui.json/layout");
+    pack.titlePanel = requireRect(*layout, "title_panel", "ui.json/layout");
+    pack.captionPanel = requireRect(*layout, "caption_panel", "ui.json/layout");
+    pack.frameTop = requireRect(*layout, "frame_top", "ui.json/layout");
+    pack.frameLeft = requireRect(*layout, "frame_left", "ui.json/layout");
+    pack.frameRight = requireRect(*layout, "frame_right", "ui.json/layout");
+    if (layout->find("frame_bottom") != nullptr) {
+        pack.frameBottom = requireRect(*layout, "frame_bottom", "ui.json/layout");
+    } else {
+        pack.frameBottom = Rect{};
+    }
+    pack.hitLineX = optionalInt(*layout, "hit_line_x", 0);
+
+    const auto* sprites = pack.manifest.find("sprites");
+    if (sprites == nullptr || !sprites->isObject()) {
+        throw std::runtime_error("ui.json: missing sprites object");
+    }
+    for (const auto& [name, value] : sprites->object) {
+        pack.sprites[name] = parseSprite(name, value);
+    }
+
+    const auto* noteGeometry = pack.manifest.find("note_geometry");
+    if (noteGeometry == nullptr || !noteGeometry->isObject()) {
+        throw std::runtime_error("ui.json: missing note_geometry");
+    }
+    pack.noteY = requireIntArray10(*noteGeometry, "y_by_column", "ui.json/note_geometry");
+    pack.noteSprite = requireIntArray10(*noteGeometry, "sprite_by_column", "ui.json/note_geometry");
+
+    const auto* scoreLayout = pack.manifest.find("score_layout");
+    if (scoreLayout == nullptr || !scoreLayout->isObject()) {
+        throw std::runtime_error("ui.json: missing score_layout");
+    }
+    pack.scoreDigits = requirePoints(*scoreLayout, "digits", "ui.json/score_layout");
+    pack.gaugeBig = requirePoints(*scoreLayout, "gauge_big", "ui.json/score_layout");
+    pack.gaugeSmall = requirePoints(*scoreLayout, "gauge_small", "ui.json/score_layout");
+
+    if (const auto* animations = pack.manifest.find("animations"); animations != nullptr && animations->isObject()) {
+        pack.hitLampFrames = optionalInt(*animations, "hit_lamp_frames", 3);
+        pack.gaugeBigFrames = optionalInt(*animations, "gauge_big_frames", 7);
+        pack.gaugeSmallFrames = optionalInt(*animations, "gauge_small_frames", 2);
+        pack.curtainFrames = optionalInt(*animations, "curtain_frames", 3);
+    }
+
+    if (const auto* fonts = pack.manifest.find("fonts"); fonts != nullptr && fonts->isObject()) {
+        if (const auto* lyrics = fonts->find("lyrics"); lyrics != nullptr && lyrics->isObject()) {
+            pack.lyricFont = optionalString(*lyrics, "family", "");
+            pack.lyricSize = optionalInt(*lyrics, "size", 18);
+            pack.lyricColor = optionalString(*lyrics, "color", "#FFFFFF");
+        }
+    }
+    if (const auto* colors = pack.manifest.find("colors"); colors != nullptr && colors->isObject()) {
+        pack.autoTint = optionalString(*colors, "auto_tint", "#808080");
+        pack.activeTint = optionalString(*colors, "active_tint", "#FFFFFF");
+    }
+
+    return pack;
+}
+
+ValidationReport validateUiPack(const UiPack& pack) {
+    ValidationReport report;
+
+    if (pack.canvasWidth != kCanvasWidth || pack.canvasHeight != kCanvasHeight) {
+        addIssue(report, true, "canvas must be 1280x720");
+    }
+    if (pack.hitLineX <= 0 || pack.hitLineX >= pack.sheet.w) {
+        addIssue(report, true, "hit_line_x must be inside the sheet");
+    }
+
+    const char* required[] = {
+        "sheet", "note", "hit_lamp", "score_frame", "score_digits",
+        "gauge_big", "gauge_small", "frame_top", "frame_left", "frame_right",
+        "clef", "curtain", "caption_auto", "caption_demo",
+    };
+    for (const char* name : required) {
+        if (!hasSprite(pack, name)) {
+            addIssue(report, true, std::string("missing required sprite '") + name + "'");
+        }
+    }
+    if (!hasSprite(pack, "frame_bottom")) {
+        addIssue(report, false, "optional sprite 'frame_bottom' is missing");
+    }
+    if (!hasSprite(pack, "alphabet")) {
+        addIssue(report, false, "optional sprite 'alphabet' is missing");
+    }
+
+    for (const auto& [name, sprite] : pack.sprites) {
+        const auto path = pack.root / sprite.file;
+        if (!std::filesystem::exists(path)) {
+            addIssue(report, true, "sprite '" + name + "' file missing: " + sprite.file);
+            continue;
+        }
+        const Point size = imageSize(path);
+        if (size.x <= 0 || size.y <= 0) {
+            addIssue(report, false, "cannot read image size for sprite '" + name + "'");
+            continue;
+        }
+        if (sprite.hasGrid) {
+            const int expectedW = sprite.cellW * sprite.cols;
+            const int expectedH = sprite.cellH * sprite.rows;
+            if (size.x != expectedW || size.y != expectedH) {
+                addIssue(report, true, "sprite '" + name + "' size " + std::to_string(size.x) + "x" +
+                                           std::to_string(size.y) + " does not match cell/grid " +
+                                           std::to_string(expectedW) + "x" + std::to_string(expectedH));
+            }
+        }
+    }
+
+    if (const auto it = pack.sprites.find("note"); it != pack.sprites.end()) {
+        const auto& note = it->second;
+        if (!note.hasGrid || note.cellW != 41 || note.cellH != 99 || note.cols != 5 || note.rows != 2) {
+            addIssue(report, true, "note sprite must be 5x2 cells of 41x99");
+        }
+    }
+    if (const auto it = pack.sprites.find("score_digits"); it != pack.sprites.end()) {
+        const auto& sprite = it->second;
+        if (!sprite.hasGrid || sprite.cellW != 18 || sprite.cellH != 29 || sprite.cols != 1 || sprite.rows != 10) {
+            addIssue(report, true, "score_digits must be 1x10 cells of 18x29");
+        }
+    }
+    if (const auto it = pack.sprites.find("gauge_big"); it != pack.sprites.end()) {
+        const auto& sprite = it->second;
+        if (!sprite.hasGrid || sprite.cellW != 34 || sprite.cellH != 38 || sprite.cols != 1 || sprite.rows != 7) {
+            addIssue(report, true, "gauge_big must be 1x7 cells of 34x38");
+        }
+    }
+    if (const auto it = pack.sprites.find("gauge_small"); it != pack.sprites.end()) {
+        const auto& sprite = it->second;
+        if (!sprite.hasGrid || sprite.cellW != 15 || sprite.cellH != 17 || sprite.cols != 1 || sprite.rows != 2) {
+            addIssue(report, true, "gauge_small must be 1x2 cells of 15x17");
+        }
+    }
+    if (const auto it = pack.sprites.find("curtain"); it != pack.sprites.end()) {
+        const auto& sprite = it->second;
+        if (!sprite.hasGrid || sprite.cellW != 1280 || sprite.cellH != 24 || sprite.cols != 1 || sprite.rows != 3) {
+            addIssue(report, true, "curtain must be 1x3 cells of 1280x24");
+        }
+    }
+
+    if (pack.scoreDigits.size() != 9) {
+        addIssue(report, true, "score_layout.digits must contain 9 positions");
+    }
+    if (pack.gaugeBig.size() != 5) {
+        addIssue(report, true, "score_layout.gauge_big must contain 5 positions");
+    }
+    if (pack.gaugeSmall.size() != 10) {
+        addIssue(report, true, "score_layout.gauge_small must contain 10 positions");
+    }
+
+    const auto checkRect = [&](const Rect& rect, const char* name) {
+        if (rect.x < 0 || rect.y < 0 || rect.w <= 0 || rect.h <= 0) {
+            addIssue(report, true, std::string("invalid layout rect '") + name + "'");
+        } else if (rect.x + rect.w > pack.canvasWidth || rect.y + rect.h > pack.canvasHeight) {
+            addIssue(report, false, std::string("layout rect '") + name + "' extends outside canvas");
+        }
+    };
+    checkRect(pack.sheet, "sheet");
+    checkRect(pack.scoreFrame, "score_frame");
+    checkRect(pack.hitLamp, "hit_lamp");
+    checkRect(pack.clef, "clef");
+    checkRect(pack.wordPanel, "word_panel");
+    checkRect(pack.titlePanel, "title_panel");
+    checkRect(pack.captionPanel, "caption_panel");
+    checkRect(pack.frameTop, "frame_top");
+    checkRect(pack.frameLeft, "frame_left");
+    checkRect(pack.frameRight, "frame_right");
+    if (pack.frameBottom.w > 0 && pack.frameBottom.h > 0) {
+        checkRect(pack.frameBottom, "frame_bottom");
+    }
+
+    return report;
+}
+
+ValidationReport validateUiDirectory(const std::filesystem::path& root) {
+    ValidationReport report;
+    try {
+        const UiPack pack = loadUiPack(root);
+        report = validateUiPack(pack);
+    } catch (const std::exception& e) {
+        report.issues.push_back(Issue{true, e.what()});
+    }
+    return report;
+}
+
+} // namespace sr::ui

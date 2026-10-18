@@ -1,0 +1,26 @@
+UI pack verification
+Date: 2026-10-18
+GameDir: <GAME_DIR>
+Build: UCRT64 g++ / CMake MSVC Release
+
+$ .\build\srimport.exe --ui --game "$GameDir" --out build\ui\original
+ui_dir=build\ui\original
+textures=15
+
+$ .\build\srvalidate.exe --ui build\ui\original
+warning: optional sprite 'frame_bottom' is missing
+errors=0 warnings=1
+
+$ python tools\generate_default_ui.py
+default UI written to assets/ui/default
+
+$ .\build\srvalidate.exe --ui assets\ui\default
+errors=0 warnings=0
+
+Original UI textures extracted:
+sheet, note, hit_lamp, score_frame, score_digits,
+gauge_big, gauge_small, frame_top, frame_left, frame_right,
+clef, curtain, caption_auto, caption_demo, alphabet
+
+Known open item:
+- frame_bottom has no standalone original texture in the extracted set.

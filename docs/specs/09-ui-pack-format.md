@@ -1,0 +1,165 @@
+---
+status: verified
+confidence: high
+evidence: [D-2026-10-18-10]
+---
+
+# 09 UI Pack 格式
+
+## 目标
+
+把音游 UI 从代码里解耦出来：
+
+- 原版 UI 作为本地“黄金参考”；
+- default UI 作为可提交、可分发的自有素材；
+- 两套包使用同一套 `ui.json` 契约和渲染器；
+- 布局、sprite 帧数、锚点固定，只替换纹理。
+
+## 目录结构
+
+```text
+assets/ui/<pack>/
+├─ ui.json
+└─ textures/
+   ├─ sheet.png
+   ├─ note.png
+   ├─ hit_lamp.png
+   ├─ score_frame.png
+   ├─ score_digits.png
+   ├─ gauge_big.png
+   ├─ gauge_small.png
+   ├─ frame_top.png
+   ├─ frame_bottom.png
+   ├─ frame_left.png
+   ├─ frame_right.png
+   ├─ clef.png
+   ├─ curtain.png
+   ├─ caption_auto.png
+   ├─ caption_demo.png
+   └─ alphabet.png
+```
+
+- `assets/ui/original/` 只保存在本地，不提交。
+- `assets/ui/default/` 提交，使用项目自有素材。
+- `ui.json` 的 schema：`schemas/ui.schema.json`。
+
+## `ui.json`
+
+```json
+{
+  "format": "sr-ui/1",
+  "name": "original",
+  "canvas": { "width": 1280, "height": 720 },
+  "layout": {
+    "sheet": { "x": 267, "y": 450, "w": 1013, "h": 270 },
+    "hit_line_x": 124,
+    "score_frame": { "x": 0, "y": 450, "w": 267, "h": 270 },
+    "hit_lamp": { "x": 392, "y": 450, "w": 39, "h": 45 },
+    "clef": { "x": 261, "y": 412, "w": 84, "h": 232 },
+    "word_panel": { "x": 64, "y": 0, "w": 1152, "h": 38 },
+    "title_panel": { "x": 361, "y": 137, "w": 562, "h": 220 },
+    "caption_panel": { "x": 512, "y": 60, "w": 256, "h": 72 },
+    "frame_top": { "x": 46, "y": 0, "w": 1185, "h": 59 },
+    "frame_bottom": { "x": 46, "y": 434, "w": 1185, "h": 16 },
+    "frame_left": { "x": 0, "y": 0, "w": 46, "h": 459 },
+    "frame_right": { "x": 1231, "y": 0, "w": 49, "h": 459 }
+  },
+  "sprites": {
+    "note": { "file": "textures/note.png", "cell": [41, 99], "grid": [5, 2] },
+    "score_digits": { "file": "textures/score_digits.png", "cell": [18, 29], "grid": [1, 10] },
+    "gauge_big": { "file": "textures/gauge_big.png", "cell": [34, 38], "grid": [1, 7] },
+    "gauge_small": { "file": "textures/gauge_small.png", "cell": [15, 17], "grid": [1, 2] },
+    "curtain": { "file": "textures/curtain.png", "cell": [1280, 24], "grid": [1, 3] }
+  },
+  "note_geometry": {
+    "y_by_column": [130, 114, 98, 82, 96, 80, 64, 48, 82, 96],
+    "sprite_by_column": [0, 1, 2, 3, 8, 7, 6, 5, 3, 8]
+  },
+  "score_layout": {
+    "digits": [{ "x": 213, "y": 95 }],
+    "gauge_big": [{ "x": 40, "y": 165 }],
+    "gauge_small": [{ "x": 39, "y": 216 }]
+  },
+  "animations": {
+    "hit_lamp_frames": 3,
+    "gauge_big_frames": 7,
+    "gauge_small_frames": 2,
+    "curtain_frames": 3
+  },
+  "fonts": {
+    "lyrics": { "family": "MS UI Gothic", "size": 18, "color": "#FFFFFF" }
+  },
+  "colors": {
+    "auto_tint": "#808080",
+    "active_tint": "#FFFFFF"
+  }
+}
+```
+
+## 固定约束
+
+| 项 | 值 |
+|---|---|
+| 画布 | 1280×720 |
+| 判定线 | SheetP 内 x=124 |
+| 五线谱 | 267,450,1013,270 |
+| 分数面板 | 0,450,267,270 |
+| 判定灯 | 392,450,39,45 |
+| 音符 | 41×99，5×2 |
+| 分数数字 | 18×29，1×10 |
+| 大圆 | 34×38，1×7 |
+| 小圆 | 15×17，1×2 |
+| 幕布 | 1280×24，1×3 |
+
+## 渲染器规则
+
+- 不直接引用原版文件名，只按 `sprites.<name>` 加载。
+- 所有坐标来自 `layout` / `score_layout`。
+- 音符纵向位置来自 `note_geometry.y_by_column`。
+- 音符 sprite 类型来自 `note_geometry.sprite_by_column`。
+- 动画帧数来自 `animations`。
+- 文本字体/颜色来自 `fonts`。
+- 自动/可弹音符的 tint 来自 `colors`。
+
+## 原版 UI 导入
+
+```powershell
+srimport --ui --game <GAME_DIR> --out <UI_DIR>
+```
+
+- 从 `Game.pak` / `Game_Cn.pak` 提取纹理；
+- 生成 `ui.json`；
+- 原版 UI pack 只保存在本地，不提交；
+- `frame_bottom` 原版可能没有独立纹理，导入后允许缺失并给出 warning，等待视觉对比阶段确认。
+
+## default UI
+
+```powershell
+python tools/generate_default_ui.py
+srvalidate --ui assets/ui/default
+```
+
+- 项目自有素材，可提交；
+- 保持与 `ui.json` 契约完全一致；
+- 只替换纹理/颜色，不改变布局和判定行为。
+
+## 校验
+
+`srvalidate --ui <UI_DIR>` 检查：
+
+- format / canvas；
+- 必需 sprite 是否存在；
+- sprite 图片尺寸与 cell/grid 是否匹配；
+- note/score/gauge/curtain 的固定尺寸；
+- 分数数字 9 位、大圆 5 个、小圆 10 个；
+- layout 是否越界；
+- 可选 sprite 缺失 warning。
+
+## 精确对比（待做）
+
+- 原版 1280×720、相同 FPSMode；
+- 录制/截图对比静态布局、音符、判定灯、分数、气槽、背景、歌词；
+- 纹理逐字节一致；
+- 静态坐标 ≤1px；
+- 动画帧序一致；
+- 文本字体/字号/颜色一致，平台字形差异需记录。

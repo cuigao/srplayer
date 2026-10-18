@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SR UI Pack",
+  "type": "object",
+  "required": ["format", "name", "canvas", "layout", "sprites", "note_geometry", "score_layout"],
+  "properties": {
+    "format": { "const": "sr-ui/1" },
+    "name": { "type": "string", "minLength": 1 },
+    "canvas": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "const": 1280 },
+        "height": { "const": 720 }
+      }
+    },
+    "layout": {
+      "type": "object",
+      "required": [
+        "sheet", "hit_line_x", "score_frame", "hit_lamp", "clef",
+        "word_panel", "title_panel", "caption_panel",
+        "frame_top", "frame_left", "frame_right"
+      ],
+      "properties": {
+        "sheet": { "$ref": "#/$defs/rect" },
+        "score_frame": { "$ref": "#/$defs/rect" },
+        "hit_lamp": { "$ref": "#/$defs/rect" },
+        "clef": { "$ref": "#/$defs/rect" },
+        "word_panel": { "$ref": "#/$defs/rect" },
+        "title_panel": { "$ref": "#/$defs/rect" },
+        "caption_panel": { "$ref": "#/$defs/rect" },
+        "frame_top": { "$ref": "#/$defs/rect" },
+        "frame_bottom": { "$ref": "#/$defs/rect" },
+        "frame_left": { "$ref": "#/$defs/rect" },
+        "frame_right": { "$ref": "#/$defs/rect" },
+        "hit_line_x": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "sprites": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["file"],
+        "properties": {
+          "file": { "type": "string", "minLength": 1 },
+          "cell": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 1 },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "grid": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 1 },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        }
+      }
+    },
+    "note_geometry": {
+      "type": "object",
+      "required": ["y_by_column", "sprite_by_column"],
+      "properties": {
+        "y_by_column": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "minItems": 10,
+          "maxItems": 10
+        },
+        "sprite_by_column": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "minItems": 10,
+          "maxItems": 10
+        }
+      }
+    },
+    "score_layout": {
+      "type": "object",
+      "required": ["digits", "gauge_big", "gauge_small"],
+      "properties": {
+        "digits": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/point" },
+          "minItems": 9,
+          "maxItems": 9
+        },
+        "gauge_big": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/point" },
+          "minItems": 5,
+          "maxItems": 5
+        },
+        "gauge_small": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/point" },
+          "minItems": 10,
+          "maxItems": 10
+        }
+      }
+    },
+    "animations": {
+      "type": "object",
+      "properties": {
+        "hit_lamp_frames": { "type": "integer", "minimum": 1 },
+        "gauge_big_frames": { "type": "integer", "minimum": 1 },
+        "gauge_small_frames": { "type": "integer", "minimum": 1 },
+        "curtain_frames": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "fonts": {
+      "type": "object",
+      "properties": {
+        "lyrics": {
+          "type": "object",
+          "properties": {
+            "family": { "type": "string" },
+            "size": { "type": "integer", "minimum": 1 },
+            "color": { "type": "string" }
+          }
+        }
+      }
+    },
+    "colors": {
+      "type": "object",
+      "properties": {
+        "auto_tint": { "type": "string" },
+        "active_tint": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "rect": {
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "w": { "type": "integer", "minimum": 1 },
+        "h": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "point": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "integer" },
+        "y": { "type": "integer" }
+      }
+    }
+  }
+}

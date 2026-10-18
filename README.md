@@ -16,6 +16,10 @@
   - `data/songs/demo/` 示例曲
   - `templates/song/` 创作模板
   - `schemas/` JSON Schema
+- UI pack：
+  - `assets/ui/default/` 项目自有基础 UI
+  - `srimport --ui` 原版 UI 导入（本地）
+  - `srvalidate --ui` UI pack 校验
 - 文档见 `docs/`。
 
 ## 构建
@@ -46,8 +50,12 @@ $GameDir = "<GAME_DIR>"
 # 导入原版曲目（可选，需要合法副本）
 .\build\srimport.exe --game "$GameDir" --song SR01 --out data\songs\SR01
 
-# 校验标准化歌曲包
+# 导入原版 UI（可选，本地保存）
+.\build\srimport.exe --ui --game "$GameDir" --out assets\ui\original
+
+# 校验标准化歌曲包 / UI pack
 .\build\srvalidate.exe data\songs\demo
+.\build\srvalidate.exe --ui assets\ui\default
 
 # 列出 pak 内容
 .\build\srchart.exe list "$GameDir\Song\SR01\Song.pak"

@@ -30,14 +30,18 @@ srimport --game <GAME_DIR> --song SR01 --out <OUT_DIR>/SR01
 - 把导入目录放在仓库外，或加入本地的 `.gitignore`；
 - 没有原版游戏也可以使用 demo 和 `templates/song/` 创作新曲。
 
-## 可选：导入原版 UI（后续版本）
+## 可选：导入原版 UI
 
-UI pack 导入会在渲染阶段实现。当前版本先完成歌曲包导入：
+```powershell
+srimport --ui --game <GAME_DIR> --out <UI_DIR>
+srvalidate --ui <UI_DIR>
+```
 
-- 运行时默认使用项目自带的 UI 包；
-- 原版 UI 导入后，可把 `ui_pack` 指向本地 pack；
+- `original` UI pack 只保存在本地，不提交；
+- 运行时默认使用 `assets/ui/default/`；
+- 导入原版 UI 后，可把 `ui_pack` 指向本地 pack；
 - UI pack 是全局的，不需要为每首歌复制一份；
-- 导入结果仅保存在本地，不提交。
+- 默认 UI 由 `python tools/generate_default_ui.py` 生成。
 
 ## 创作新曲
 

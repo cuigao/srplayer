@@ -40,6 +40,10 @@
 - [x] `srvalidate` 歌曲包校验
 - [x] `data/songs/demo` 自生成示例曲
 - [x] `templates/song` 创作模板
+- [x] UI pack 格式与校验（`ui.json` + `srvalidate --ui`）
+- [x] 原版 UI 导入（`srimport --ui`，本地）
+- [x] default UI 素材包与生成脚本
+- [ ] 原版 UI 精确对比
 - [ ] ImGui 读谱器
 
 ### Phase 1：判定/音频内核

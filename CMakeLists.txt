@@ -21,8 +21,14 @@ target_link_libraries(sr_format PUBLIC sr_core)
 
 add_library(sr_import
     src/import/song_import.cpp
+    src/import/ui_import.cpp
 )
 target_link_libraries(sr_import PUBLIC sr_core)
+
+add_library(sr_ui
+    src/ui/ui_pack.cpp
+)
+target_link_libraries(sr_ui PUBLIC sr_core)
 
 if (MSVC)
     target_compile_options(sr_core PRIVATE /W4 /permissive-)
@@ -38,7 +44,7 @@ add_executable(srimport src/cli/import_main.cpp)
 target_link_libraries(srimport PRIVATE sr_import)
 
 add_executable(srvalidate src/cli/validate_main.cpp)
-target_link_libraries(srvalidate PRIVATE sr_format)
+target_link_libraries(srvalidate PRIVATE sr_format sr_ui)
 
 if (MSVC)
     target_compile_options(srchart PRIVATE /W4 /permissive-)
@@ -46,6 +52,7 @@ if (MSVC)
     target_compile_options(srvalidate PRIVATE /W4 /permissive-)
     target_compile_definitions(sr_import PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(sr_format PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_definitions(sr_ui PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()
     target_compile_options(srchart PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srimport PRIVATE -Wall -Wextra -Wpedantic)

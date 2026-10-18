@@ -1,0 +1,314 @@
+{
+  "format": "sr-ui/1",
+  "name": "default",
+  "canvas": {
+    "width": 1280,
+    "height": 720
+  },
+  "layout": {
+    "sheet": {
+      "x": 267,
+      "y": 450,
+      "w": 1013,
+      "h": 270
+    },
+    "hit_line_x": 124,
+    "score_frame": {
+      "x": 0,
+      "y": 450,
+      "w": 267,
+      "h": 270
+    },
+    "hit_lamp": {
+      "x": 392,
+      "y": 450,
+      "w": 39,
+      "h": 45
+    },
+    "clef": {
+      "x": 261,
+      "y": 412,
+      "w": 84,
+      "h": 232
+    },
+    "word_panel": {
+      "x": 64,
+      "y": 0,
+      "w": 1152,
+      "h": 38
+    },
+    "title_panel": {
+      "x": 361,
+      "y": 137,
+      "w": 562,
+      "h": 220
+    },
+    "caption_panel": {
+      "x": 512,
+      "y": 60,
+      "w": 256,
+      "h": 72
+    },
+    "frame_top": {
+      "x": 46,
+      "y": 0,
+      "w": 1185,
+      "h": 59
+    },
+    "frame_bottom": {
+      "x": 46,
+      "y": 434,
+      "w": 1185,
+      "h": 16
+    },
+    "frame_left": {
+      "x": 0,
+      "y": 0,
+      "w": 46,
+      "h": 459
+    },
+    "frame_right": {
+      "x": 1231,
+      "y": 0,
+      "w": 49,
+      "h": 459
+    }
+  },
+  "sprites": {
+    "sheet": {
+      "file": "textures/sheet.png"
+    },
+    "note": {
+      "file": "textures/note.png",
+      "cell": [
+        41,
+        99
+      ],
+      "grid": [
+        5,
+        2
+      ]
+    },
+    "hit_lamp": {
+      "file": "textures/hit_lamp.png"
+    },
+    "score_frame": {
+      "file": "textures/score_frame.png"
+    },
+    "score_digits": {
+      "file": "textures/score_digits.png",
+      "cell": [
+        18,
+        29
+      ],
+      "grid": [
+        1,
+        10
+      ]
+    },
+    "gauge_big": {
+      "file": "textures/gauge_big.png",
+      "cell": [
+        34,
+        38
+      ],
+      "grid": [
+        1,
+        7
+      ]
+    },
+    "gauge_small": {
+      "file": "textures/gauge_small.png",
+      "cell": [
+        15,
+        17
+      ],
+      "grid": [
+        1,
+        2
+      ]
+    },
+    "frame_top": {
+      "file": "textures/frame_top.png"
+    },
+    "frame_bottom": {
+      "file": "textures/frame_bottom.png"
+    },
+    "frame_left": {
+      "file": "textures/frame_left.png"
+    },
+    "frame_right": {
+      "file": "textures/frame_right.png"
+    },
+    "clef": {
+      "file": "textures/clef.png"
+    },
+    "curtain": {
+      "file": "textures/curtain.png",
+      "cell": [
+        1280,
+        24
+      ],
+      "grid": [
+        1,
+        3
+      ]
+    },
+    "caption_auto": {
+      "file": "textures/caption_auto.png"
+    },
+    "caption_demo": {
+      "file": "textures/caption_demo.png"
+    },
+    "alphabet": {
+      "file": "textures/alphabet.png"
+    }
+  },
+  "note_geometry": {
+    "y_by_column": [
+      130,
+      114,
+      98,
+      82,
+      96,
+      80,
+      64,
+      48,
+      82,
+      96
+    ],
+    "sprite_by_column": [
+      0,
+      1,
+      2,
+      3,
+      8,
+      7,
+      6,
+      5,
+      3,
+      8
+    ]
+  },
+  "score_layout": {
+    "digits": [
+      {
+        "x": 213,
+        "y": 95
+      },
+      {
+        "x": 191,
+        "y": 95
+      },
+      {
+        "x": 169,
+        "y": 95
+      },
+      {
+        "x": 147,
+        "y": 95
+      },
+      {
+        "x": 125,
+        "y": 95
+      },
+      {
+        "x": 103,
+        "y": 95
+      },
+      {
+        "x": 81,
+        "y": 95
+      },
+      {
+        "x": 59,
+        "y": 95
+      },
+      {
+        "x": 37,
+        "y": 95
+      }
+    ],
+    "gauge_big": [
+      {
+        "x": 40,
+        "y": 165
+      },
+      {
+        "x": 78,
+        "y": 165
+      },
+      {
+        "x": 116,
+        "y": 165
+      },
+      {
+        "x": 154,
+        "y": 165
+      },
+      {
+        "x": 192,
+        "y": 165
+      }
+    ],
+    "gauge_small": [
+      {
+        "x": 39,
+        "y": 216
+      },
+      {
+        "x": 58,
+        "y": 216
+      },
+      {
+        "x": 77,
+        "y": 216
+      },
+      {
+        "x": 96,
+        "y": 216
+      },
+      {
+        "x": 115,
+        "y": 216
+      },
+      {
+        "x": 134,
+        "y": 216
+      },
+      {
+        "x": 153,
+        "y": 216
+      },
+      {
+        "x": 172,
+        "y": 216
+      },
+      {
+        "x": 191,
+        "y": 216
+      },
+      {
+        "x": 210,
+        "y": 216
+      }
+    ]
+  },
+  "animations": {
+    "hit_lamp_frames": 3,
+    "gauge_big_frames": 7,
+    "gauge_small_frames": 2,
+    "curtain_frames": 3
+  },
+  "fonts": {
+    "lyrics": {
+      "family": "DejaVu Sans",
+      "size": 18,
+      "color": "#FFFFFF"
+    }
+  },
+  "colors": {
+    "auto_tint": "#8A8A8A",
+    "active_tint": "#FFFFFF"
+  }
+}
