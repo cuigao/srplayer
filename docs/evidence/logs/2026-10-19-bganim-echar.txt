@@ -43,11 +43,19 @@ Mouth change observation:
 - This does not match a simple 266ms interpretation of S266.
 - Matching the 50x34 mouth region against Kuchi01 cells shows the video mainly
   alternates between cell 0 (open) and cell 4 (closed).
-- Kuchi01.txt files in SR03/SR05/SR07/SR09 all use S266, so S266 is unlikely to
-  be a per-file 266ms frame duration. It may be a sync/sound token or a different
-  time unit.
-- The reader keeps 266ms as a placeholder until binary/voice-sync semantics are
-  confirmed.
+- Kuchi01 pattern structure is 4 open / 2 closed / 2 open / 2 closed.
+- Corrected video segmentation matches that 10-frame structure:
+    closed 0.467s (2 units)
+    open   0.467s (2 units)
+    closed 0.467s (2 units)
+    open   0.933s (4 units)
+    ... repeating
+- One S266 unit in this 60fps recording is about 0.2333s (14 frames), not 0.266s.
+  The 266ms interpretation is therefore not confirmed.
+- Kuchi01.txt files in SR03/SR05/SR07/SR09 all use S266, so S266 may be a
+  sync/sound token or a different time unit.
+- The reader keeps 266ms as a placeholder until the binary/voice-sync semantics
+  are confirmed.
 
 Known open points:
 - BGANIM frame interval and transition are not yet derived;
