@@ -30,6 +30,9 @@ evidence: [D-2026-10-18-04, D-2026-10-18-05]
 
 均无需付费。
 
+x32dbg 的 GUI 附加、断点日志和安全 detach 步骤见
+`reference/x32dbg-attach.md`。
+
 ## 关键字段（本 build）
 
 ```text
