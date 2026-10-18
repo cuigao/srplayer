@@ -1,0 +1,28 @@
+#pragma once
+
+#include "game/clef_animation.h"
+#include "format/song_package.h"
+#include "render/texture.h"
+#include "ui/ui_pack.h"
+
+#include <SDL.h>
+
+namespace sr::render {
+
+struct ReaderView {
+    const format::SongPackage* song = nullptr;
+    const ui::UiPack* ui = nullptr;
+    TextureCache* textures = nullptr;
+
+    double timeSeconds = 0.0;
+    bool showNotes = true;
+    bool drawScore = true;
+    int score = 0;
+    int gauge = 20;
+};
+
+// Draws one reader frame in 1280x720 logical coordinates.
+void drawReader(SDL_Renderer* renderer, const ReaderView& view,
+                const game::ClefAnimation& clef);
+
+} // namespace sr::render

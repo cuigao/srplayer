@@ -1,0 +1,317 @@
+#define SDL_MAIN_HANDLED
+
+#include <SDL.h>
+
+#include "imgui.h"
+#include "imgui_impl_sdl2.h"
+#include "imgui_impl_sdlrenderer2.h"
+
+#include "game/clef_animation.h"
+#include "format/song_package.h"
+#include "render/reader_scene.h"
+#include "render/texture.h"
+#include "ui/ui_pack.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+struct Options {
+    std::filesystem::path song = "data/songs/demo";
+    std::filesystem::path ui = "assets/ui/default";
+    std::string screenshot;
+    double time = 0.0;
+    int clefLevel = 2;
+    bool play = false;
+};
+
+void printUsage() {
+    std::cout
+        << "srreader - Symphonic Rain chart/UI reader\n"
+        << "\n"
+        << "Usage:\n"
+        << "  srreader [options]\n"
+        << "\n"
+        << "Options:\n"
+        << "  --song <dir>       standard song package (default: data/songs/demo)\n"
+        << "  --ui <dir>         UI pack (default: assets/ui/default)\n"
+        << "  --time <seconds>   initial chart time\n"
+        << "  --clef <0..6>      initial clef level\n"
+        << "  --play             start with playback enabled\n"
+        << "  --screenshot <bmp> render one frame, save BMP, and exit\n"
+        << "  --help             show this help\n";
+}
+
+Options parseOptions(int argc, char** argv) {
+    Options options;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        const auto value = [&](const char* name) -> std::string {
+            if (i + 1 >= argc) {
+                throw std::runtime_error(std::string("missing value for ") + name);
+            }
+            return argv[++i];
+        };
+
+        if (arg == "--song") {
+            options.song = value("--song");
+        } else if (arg == "--ui") {
+            options.ui = value("--ui");
+        } else if (arg == "--time") {
+            options.time = std::stod(value("--time"));
+        } else if (arg == "--clef") {
+            options.clefLevel = std::stoi(value("--clef"));
+        } else if (arg == "--play") {
+            options.play = true;
+        } else if (arg == "--screenshot") {
+            options.screenshot = value("--screenshot");
+        } else if (arg == "--help" || arg == "-h") {
+            printUsage();
+            std::exit(0);
+        } else {
+            throw std::runtime_error("unknown option: " + arg);
+        }
+    }
+    options.clefLevel = std::clamp(options.clefLevel, 0, 6);
+    return options;
+}
+
+bool saveScreenshot(SDL_Renderer* renderer, const std::string& path) {
+    int width = 0;
+    int height = 0;
+    if (SDL_GetRendererOutputSize(renderer, &width, &height) != 0) {
+        std::cerr << "screenshot: " << SDL_GetError() << "\n";
+        return false;
+    }
+
+    SDL_Surface* surface =
+        SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (surface == nullptr) {
+        std::cerr << "screenshot: " << SDL_GetError() << "\n";
+        return false;
+    }
+
+    const int read = SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888,
+                                          surface->pixels, surface->pitch);
+    if (read != 0) {
+        std::cerr << "screenshot: " << SDL_GetError() << "\n";
+        SDL_FreeSurface(surface);
+        return false;
+    }
+
+    const std::filesystem::path output(path);
+    if (output.has_parent_path()) {
+        std::filesystem::create_directories(output.parent_path());
+    }
+    const int saved = SDL_SaveBMP(surface, output.string().c_str());
+    SDL_FreeSurface(surface);
+    if (saved != 0) {
+        std::cerr << "screenshot: " << SDL_GetError() << "\n";
+        return false;
+    }
+    std::cout << "saved screenshot: " << output.string() << "\n";
+    return true;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    try {
+        const Options options = parseOptions(argc, argv);
+        const sr::format::SongPackage song = sr::format::loadSongPackage(options.song);
+        const sr::ui::UiPack uiPack = sr::ui::loadUiPack(options.ui);
+        const bool screenshotMode = !options.screenshot.empty();
+
+        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+        SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");
+
+        if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+            throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
+        }
+
+        SDL_Window* window = SDL_CreateWindow(
+            "Symphonic Rain Reader", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+            sr::ui::kCanvasWidth, sr::ui::kCanvasHeight, SDL_WINDOW_RESIZABLE);
+        if (window == nullptr) {
+            throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
+        }
+
+        SDL_Renderer* renderer = SDL_CreateRenderer(
+            window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+        if (renderer == nullptr) {
+            renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+        }
+        if (renderer == nullptr) {
+            throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
+        }
+        SDL_RenderSetLogicalSize(renderer, sr::ui::kCanvasWidth, sr::ui::kCanvasHeight);
+
+        sr::render::TextureCache textures(renderer);
+        sr::render::ReaderView view;
+        view.song = &song;
+        view.ui = &uiPack;
+        view.textures = &textures;
+        view.timeSeconds = options.time;
+
+        sr::game::ClefAnimation clef;
+        clef.setLevel(options.clefLevel);
+
+        bool imguiReady = false;
+        if (!screenshotMode) {
+            IMGUI_CHECKVERSION();
+            ImGui::CreateContext();
+            ImGui::StyleColorsDark();
+            if (!ImGui_ImplSDL2_InitForSDLRenderer(window, renderer)) {
+                throw std::runtime_error("ImGui SDL2 backend init failed");
+            }
+            if (!ImGui_ImplSDLRenderer2_Init(renderer)) {
+                throw std::runtime_error("ImGui SDL_Renderer backend init failed");
+            }
+            imguiReady = true;
+        }
+
+        double duration = 10.0;
+        for (const auto& note : song.notes) {
+            duration = std::max(duration, note.time + 2.0);
+        }
+
+        bool running = true;
+        bool playing = options.play;
+        float speed = 1.0f;
+        double clefAccumulator = 0.0;
+        Uint64 lastCounter = SDL_GetPerformanceCounter();
+        const Uint64 frequency = SDL_GetPerformanceFrequency();
+
+        while (running) {
+            const Uint64 nowCounter = SDL_GetPerformanceCounter();
+            double dt = static_cast<double>(nowCounter - lastCounter) /
+                        static_cast<double>(frequency);
+            lastCounter = nowCounter;
+            dt = std::min(dt, 0.1);
+
+            SDL_Event event;
+            while (SDL_PollEvent(&event) != 0) {
+                if (imguiReady) {
+                    ImGui_ImplSDL2_ProcessEvent(&event);
+                }
+                if (event.type == SDL_QUIT) {
+                    running = false;
+                } else if (event.type == SDL_KEYDOWN &&
+                           !(imguiReady && ImGui::GetIO().WantCaptureKeyboard)) {
+                    if (event.key.keysym.sym == SDLK_ESCAPE) {
+                        running = false;
+                    } else if (event.key.keysym.sym == SDLK_SPACE) {
+                        playing = !playing;
+                    } else if (event.key.keysym.sym == SDLK_F12) {
+                        saveScreenshot(renderer, "reader.bmp");
+                    }
+                }
+            }
+
+            if (playing && !(imguiReady && ImGui::GetIO().WantCaptureKeyboard)) {
+                view.timeSeconds += dt * static_cast<double>(speed);
+                if (view.timeSeconds > duration) {
+                    view.timeSeconds = duration;
+                    playing = false;
+                }
+            }
+
+            // The original feedback tick is 30Hz; rendering remains at display rate.
+            clefAccumulator += dt;
+            constexpr double kClefTick = 1.0 / 30.0;
+            while (clefAccumulator >= kClefTick) {
+                clef.update(1);
+                clefAccumulator -= kClefTick;
+            }
+
+            if (imguiReady) {
+                ImGui_ImplSDLRenderer2_NewFrame();
+                ImGui_ImplSDL2_NewFrame();
+                ImGui::NewFrame();
+
+                ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
+                ImGui::SetNextWindowSize(ImVec2(390, 360), ImGuiCond_FirstUseEver);
+                ImGui::Begin("Reader");
+                ImGui::Text("Song: %s", song.id.c_str());
+                ImGui::Text("UI: %s", uiPack.name.c_str());
+                ImGui::Text("Notes: %zu", song.notes.size());
+
+                float time = static_cast<float>(view.timeSeconds);
+                if (ImGui::SliderFloat("Time", &time, 0.0f, static_cast<float>(duration),
+                                       "%.3f s")) {
+                    view.timeSeconds = time;
+                }
+                ImGui::Checkbox("Play", &playing);
+                ImGui::SliderFloat("Speed", &speed, 0.25f, 2.0f, "%.2fx");
+
+                ImGui::Separator();
+                if (ImGui::Button("Perfect")) {
+                    clef.trigger(sr::game::ClefTrigger::Perfect);
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Great")) {
+                    clef.trigger(sr::game::ClefTrigger::Great);
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Good/Miss")) {
+                    clef.trigger(sr::game::ClefTrigger::Miss);
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Idle")) {
+                    clef.trigger(sr::game::ClefTrigger::Idle);
+                }
+
+                int clefLevel = clef.level();
+                if (ImGui::SliderInt("Clef level", &clefLevel, 0, 6)) {
+                    clef.setLevel(clefLevel);
+                }
+                const sr::game::ClefSize size = clef.size();
+                ImGui::Text("level=%d counter=%d size=%dx%d", clef.level(), clef.counter(),
+                            size.width, size.height);
+
+                ImGui::Separator();
+                ImGui::Checkbox("Show notes", &view.showNotes);
+                ImGui::Checkbox("Score/gauge", &view.drawScore);
+                ImGui::SliderInt("Gauge", &view.gauge, 0, 59);
+                ImGui::InputInt("Score", &view.score);
+                ImGui::Text("Space: play/pause  F12: screenshot");
+                ImGui::End();
+
+                ImGui::Render();
+            }
+
+            SDL_SetRenderDrawColor(renderer, 12, 12, 18, 255);
+            SDL_RenderClear(renderer);
+            sr::render::drawReader(renderer, view, clef);
+            if (imguiReady) {
+                ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
+            }
+
+            if (screenshotMode) {
+                saveScreenshot(renderer, options.screenshot);
+                running = false;
+            } else {
+                SDL_RenderPresent(renderer);
+            }
+        }
+
+        if (imguiReady) {
+            ImGui_ImplSDLRenderer2_Shutdown();
+            ImGui_ImplSDL2_Shutdown();
+            ImGui::DestroyContext();
+        }
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "srreader: " << e.what() << "\n";
+        return 1;
+    }
+}

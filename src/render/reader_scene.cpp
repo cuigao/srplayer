@@ -1,0 +1,205 @@
+#include "render/reader_scene.h"
+
+#include "core/chart.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <exception>
+#include <string>
+
+namespace sr::render {
+namespace {
+
+SDL_Rect toRect(const ui::Rect& rect) {
+    return SDL_Rect{rect.x, rect.y, rect.w, rect.h};
+}
+
+SDL_Color parseHexColor(const std::string& text, SDL_Color fallback) {
+    if (text.size() != 7 || text.front() != '#') {
+        return fallback;
+    }
+    char* end = nullptr;
+    const long value = std::strtol(text.c_str() + 1, &end, 16);
+    if (end == nullptr || *end != '\0') {
+        return fallback;
+    }
+    return SDL_Color{static_cast<Uint8>((value >> 16) & 0xFF),
+                     static_cast<Uint8>((value >> 8) & 0xFF),
+                     static_cast<Uint8>(value & 0xFF), 255};
+}
+
+void fillRect(SDL_Renderer* renderer, const SDL_Rect& rect, SDL_Color color) {
+    SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
+    SDL_RenderFillRect(renderer, &rect);
+}
+
+void drawTexture(SDL_Renderer* renderer, const Texture* texture, const SDL_Rect& dst,
+                 const SDL_Rect* src = nullptr, SDL_Color color = SDL_Color{255, 255, 255, 255}) {
+    if (texture == nullptr || texture->get() == nullptr) {
+        return;
+    }
+    SDL_SetTextureColorMod(texture->get(), color.r, color.g, color.b);
+    SDL_SetTextureAlphaMod(texture->get(), color.a);
+    SDL_RenderCopy(renderer, texture->get(), src, &dst);
+    SDL_SetTextureColorMod(texture->get(), 255, 255, 255);
+    SDL_SetTextureAlphaMod(texture->get(), 255);
+}
+
+const Texture* spriteTexture(const ReaderView& view, const std::string& name) {
+    if (view.ui == nullptr || view.textures == nullptr) {
+        return nullptr;
+    }
+    const auto it = view.ui->sprites.find(name);
+    if (it == view.ui->sprites.end()) {
+        return nullptr;
+    }
+    return view.textures->get(view.ui->root / it->second.file);
+}
+
+void drawNamed(SDL_Renderer* renderer, const ReaderView& view, const std::string& name,
+               const SDL_Rect& dst, SDL_Color color = SDL_Color{255, 255, 255, 255}) {
+    drawTexture(renderer, spriteTexture(view, name), dst, nullptr, color);
+}
+
+void drawCell(SDL_Renderer* renderer, const ReaderView& view, const std::string& name,
+              int cell, const SDL_Rect& dst, SDL_Color color = SDL_Color{255, 255, 255, 255}) {
+    if (view.ui == nullptr) {
+        return;
+    }
+    const auto it = view.ui->sprites.find(name);
+    if (it == view.ui->sprites.end()) {
+        return;
+    }
+    const ui::Sprite& sprite = it->second;
+    if (sprite.cellW <= 0 || sprite.cellH <= 0 || sprite.cols <= 0 || sprite.rows <= 0) {
+        drawNamed(renderer, view, name, dst, color);
+        return;
+    }
+    const int count = sprite.cols * sprite.rows;
+    if (cell < 0 || cell >= count) {
+        return;
+    }
+    const int col = cell % sprite.cols;
+    const int row = cell / sprite.cols;
+    const SDL_Rect src{col * sprite.cellW, row * sprite.cellH, sprite.cellW, sprite.cellH};
+    drawTexture(renderer, view.textures->get(view.ui->root / sprite.file), dst, &src, color);
+}
+
+void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
+    if (view.song == nullptr || view.song->backgroundBase.empty()) {
+        return;
+    }
+    try {
+        const auto path = format::resolveInside(view.song->root, view.song->backgroundBase);
+        const Texture* texture = view.textures->get(path);
+        if (texture != nullptr) {
+            drawTexture(renderer, texture, SDL_Rect{0, 0, ui::kCanvasWidth, 450});
+        }
+    } catch (const std::exception&) {
+        // Missing optional background is not fatal.
+    }
+}
+
+void drawScore(SDL_Renderer* renderer, const ReaderView& view) {
+    if (!view.drawScore || view.ui == nullptr) {
+        return;
+    }
+
+    const int score = std::clamp(view.score, 0, 999999999);
+    int remaining = score;
+    for (std::size_t i = 0; i < view.ui->scoreDigits.size() && i < 9; ++i) {
+        const ui::Point& point = view.ui->scoreDigits[i];
+        const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
+                           view.ui->scoreFrame.y + point.y, 18, 29};
+        drawCell(renderer, view, "score_digits", remaining % 10, dst);
+        remaining /= 10;
+    }
+
+    const int gauge = std::clamp(view.gauge, 0, 59);
+    const int big = gauge / 10;
+    const int small = gauge % 10;
+    for (int i = 0; i < big && i < static_cast<int>(view.ui->gaugeBig.size()); ++i) {
+        const ui::Point& point = view.ui->gaugeBig[i];
+        const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
+                           view.ui->scoreFrame.y + point.y, 34, 38};
+        drawCell(renderer, view, "gauge_big", 0, dst);
+    }
+    for (int i = 0; i < small && i < static_cast<int>(view.ui->gaugeSmall.size()); ++i) {
+        const ui::Point& point = view.ui->gaugeSmall[i];
+        const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
+                           view.ui->scoreFrame.y + point.y, 15, 17};
+        drawCell(renderer, view, "gauge_small", 0, dst);
+    }
+}
+
+void drawNotes(SDL_Renderer* renderer, const ReaderView& view) {
+    if (!view.showNotes || view.song == nullptr || view.ui == nullptr) {
+        return;
+    }
+
+    const SDL_Rect sheet = toRect(view.ui->sheet);
+    SDL_RenderSetClipRect(renderer, &sheet);
+
+    const double currentTick = view.timeSeconds * static_cast<double>(view.song->tickRate);
+    const SDL_Color autoTint = parseHexColor(view.ui->autoTint, SDL_Color{138, 138, 138, 255});
+
+    for (const format::PackageNote& note : view.song->notes) {
+        int lane = note.lane;
+        if (lane < 0 && !note.key.empty()) {
+            lane = sr::laneForChar(note.key.front());
+        }
+        if (lane < 0 || lane >= static_cast<int>(view.ui->noteY.size())) {
+            continue;
+        }
+
+        const double offset = (static_cast<double>(note.tick) - currentTick) / 294.0;
+        const int x = view.ui->sheet.x + view.ui->hitLineX + static_cast<int>(std::lround(offset));
+        if (x > view.ui->sheet.x + view.ui->sheet.w || x + 41 < view.ui->sheet.x) {
+            continue;
+        }
+
+        const int y = view.ui->sheet.y + view.ui->noteY[lane];
+        const SDL_Rect dst{x, y, 41, 99};
+        const SDL_Color color = note.autoPlay ? autoTint : SDL_Color{255, 255, 255, 255};
+        drawCell(renderer, view, "note", view.ui->noteSprite[lane], dst, color);
+        drawCell(renderer, view, "alphabet", lane, SDL_Rect{x, y + 59, 41, 35});
+    }
+
+    SDL_RenderSetClipRect(renderer, nullptr);
+}
+
+void drawFrames(SDL_Renderer* renderer, const ReaderView& view) {
+    drawNamed(renderer, view, "frame_top", toRect(view.ui->frameTop));
+    drawNamed(renderer, view, "frame_left", toRect(view.ui->frameLeft));
+    drawNamed(renderer, view, "frame_right", toRect(view.ui->frameRight));
+    if (view.ui->frameBottom.w > 0 && view.ui->frameBottom.h > 0) {
+        drawNamed(renderer, view, "frame_bottom", toRect(view.ui->frameBottom));
+    }
+}
+
+} // namespace
+
+void drawReader(SDL_Renderer* renderer, const ReaderView& view,
+                const game::ClefAnimation& clef) {
+    if (renderer == nullptr || view.ui == nullptr || view.textures == nullptr) {
+        return;
+    }
+
+    drawBackground(renderer, view);
+
+    drawNamed(renderer, view, "sheet", toRect(view.ui->sheet));
+    drawNamed(renderer, view, "score_frame", toRect(view.ui->scoreFrame));
+    drawScore(renderer, view);
+    drawNotes(renderer, view);
+
+    const game::ClefSize clefSize = clef.size();
+    const game::ClefPoint clefPos = clef.topLeft();
+    drawNamed(renderer, view, "clef",
+              SDL_Rect{clefPos.x, clefPos.y, clefSize.width, clefSize.height});
+
+    drawNamed(renderer, view, "hit_lamp", toRect(view.ui->hitLamp));
+    drawFrames(renderer, view);
+}
+
+} // namespace sr::render

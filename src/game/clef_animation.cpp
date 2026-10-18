@@ -23,6 +23,11 @@ void ClefAnimation::trigger(ClefTrigger trigger) {
     counter_ = 0;
 }
 
+void ClefAnimation::setLevel(int level) {
+    level_ = std::clamp(level, 0, 6);
+    counter_ = 0;
+}
+
 void ClefAnimation::update(int steps) {
     if (steps <= 0 || level_ == kIdleLevel) {
         return;

@@ -5,6 +5,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# SDL2 / SDL2_image / Dear ImGui are fetched into this ignored directory by
+# tools/fetch_deps.ps1. They are not part of the repository.
+set(SR_DEPS_DIR "${CMAKE_SOURCE_DIR}/local/deps" CACHE PATH
+    "Directory containing SDL2, SDL2_image, and imgui")
+
 add_library(sr_core
     src/core/cocotte.cpp
     src/core/hypack.cpp
@@ -35,6 +40,76 @@ add_library(sr_game
 )
 target_link_libraries(sr_game PUBLIC sr_core)
 
+set(SDL2_ROOT "${SR_DEPS_DIR}/SDL2")
+set(SDL2_IMAGE_ROOT "${SR_DEPS_DIR}/SDL2_image")
+set(IMGUI_ROOT "${SR_DEPS_DIR}/imgui")
+
+set(SR_READER_DEPS_READY OFF)
+if (EXISTS "${SDL2_ROOT}/include/SDL.h"
+    AND EXISTS "${SDL2_ROOT}/lib/x64/SDL2.lib"
+    AND EXISTS "${SDL2_IMAGE_ROOT}/include/SDL_image.h"
+    AND EXISTS "${SDL2_IMAGE_ROOT}/lib/x64/SDL2_image.lib"
+    AND EXISTS "${IMGUI_ROOT}/imgui.cpp")
+    set(SR_READER_DEPS_READY ON)
+endif()
+
+if (SR_READER_DEPS_READY)
+    add_library(SDL2::SDL2 SHARED IMPORTED)
+    set_target_properties(SDL2::SDL2 PROPERTIES
+        IMPORTED_LOCATION "${SDL2_ROOT}/lib/x64/SDL2.dll"
+        IMPORTED_IMPLIB "${SDL2_ROOT}/lib/x64/SDL2.lib"
+        INTERFACE_INCLUDE_DIRECTORIES "${SDL2_ROOT}/include"
+    )
+
+    add_library(SDL2::SDL2_image SHARED IMPORTED)
+    set_target_properties(SDL2::SDL2_image PROPERTIES
+        IMPORTED_LOCATION "${SDL2_IMAGE_ROOT}/lib/x64/SDL2_image.dll"
+        IMPORTED_IMPLIB "${SDL2_IMAGE_ROOT}/lib/x64/SDL2_image.lib"
+        INTERFACE_INCLUDE_DIRECTORIES "${SDL2_IMAGE_ROOT}/include"
+        INTERFACE_LINK_LIBRARIES SDL2::SDL2
+    )
+
+    add_library(sr_imgui STATIC
+        "${IMGUI_ROOT}/imgui.cpp"
+        "${IMGUI_ROOT}/imgui_draw.cpp"
+        "${IMGUI_ROOT}/imgui_tables.cpp"
+        "${IMGUI_ROOT}/imgui_widgets.cpp"
+        "${IMGUI_ROOT}/backends/imgui_impl_sdl2.cpp"
+        "${IMGUI_ROOT}/backends/imgui_impl_sdlrenderer2.cpp"
+    )
+    target_include_directories(sr_imgui PUBLIC
+        "${IMGUI_ROOT}"
+        "${IMGUI_ROOT}/backends"
+    )
+    target_link_libraries(sr_imgui PUBLIC SDL2::SDL2)
+
+    add_library(sr_render
+        src/render/texture.cpp
+        src/render/reader_scene.cpp
+    )
+    target_link_libraries(sr_render PUBLIC
+        sr_core
+        sr_format
+        sr_game
+        sr_ui
+        SDL2::SDL2
+        SDL2::SDL2_image
+    )
+
+    add_executable(srreader src/reader/main.cpp)
+    target_link_libraries(srreader PRIVATE sr_render sr_imgui)
+
+    add_custom_command(TARGET srreader POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${SDL2_ROOT}/lib/x64/SDL2.dll"
+            "${SDL2_IMAGE_ROOT}/lib/x64/SDL2_image.dll"
+            "$<TARGET_FILE_DIR:srreader>"
+        COMMENT "Copying SDL2 runtime DLLs"
+    )
+else()
+    message(STATUS "srreader disabled: run tools/fetch_deps.ps1 to install SDL2/SDL2_image/ImGui")
+endif()
+
 if (MSVC)
     target_compile_options(sr_core PRIVATE /W4 /permissive-)
     target_compile_definitions(sr_core PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -59,9 +134,18 @@ if (MSVC)
     target_compile_definitions(sr_format PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(sr_ui PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_options(sr_game PRIVATE /W4 /permissive-)
+    if (TARGET sr_render)
+        target_compile_options(sr_render PRIVATE /W4 /permissive-)
+        target_compile_options(srreader PRIVATE /W4 /permissive-)
+        target_compile_options(sr_imgui PRIVATE /W3 /permissive-)
+    endif()
 else()
     target_compile_options(srchart PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srimport PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srvalidate PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(sr_game PRIVATE -Wall -Wextra -Wpedantic)
+    if (TARGET sr_render)
+        target_compile_options(sr_render PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(srreader PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
 endif()

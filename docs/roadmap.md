@@ -50,7 +50,7 @@
 - [x] `ClefAnimation` 参考实现
 - [x] 谱号 update tick 与 FPSMode 对应关系（30Hz 反馈 + 60Hz 渲染）
 - [ ] 原版 UI 逐像素/逐帧精确对比
-- [ ] ImGui 读谱器
+- [x] ImGui 读谱器（初版，SDL_Renderer）
 
 ### Phase 1：判定/音频内核
 

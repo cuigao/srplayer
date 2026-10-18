@@ -48,6 +48,9 @@ public:
     void trigger(ClefTrigger trigger);
     void update(int steps);
 
+    // Test/reader helper: jump directly to a level and reset the tick counter.
+    void setLevel(int level);
+
     ClefSize size() const;
     ClefPoint topLeft() const;
 

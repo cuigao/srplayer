@@ -20,6 +20,10 @@
   - `assets/ui/default/` 项目自有基础 UI
   - `srimport --ui` 原版 UI 导入（本地）
   - `srvalidate --ui` UI pack 校验
+- `srreader` 初版读谱器：
+  - SDL2 + SDL_Renderer + Dear ImGui
+  - 1280×720 逻辑画布、UI pack、音符、谱号、分数/气槽
+  - 30Hz 谱号反馈 tick，可手动触发 Perfect/Great/Good/Miss
 - 文档见 `docs/`。
 
 ## 构建
@@ -30,6 +34,34 @@
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
+
+### 读谱器依赖
+
+`srreader` 需要 SDL2、SDL2_image 和 Dear ImGui。仓库不提交这些依赖，先下载到
+`local/deps/`（已被 `.gitignore` 忽略）：
+
+```powershell
+# 网络较慢时可加 -Proxy http://127.0.0.1:10809
+powershell -ExecutionPolicy Bypass -File tools\fetch_deps.ps1
+
+cmake -S . -B build -DSR_DEPS_DIR="$PWD\local\deps"
+cmake --build build --config Release --target srreader
+```
+
+运行：
+
+```powershell
+.\build\Release\srreader.exe --song data\songs\demo --ui assets\ui\default
+```
+
+生成单帧截图（用于对照布局）：
+
+```powershell
+.\build\Release\srreader.exe --song data\songs\demo --ui assets\ui\default `
+  --time 1.0 --clef 5 --screenshot out\reader_level5.bmp
+```
+
+依赖缺失时，CMake 仍会构建数据层/CLI，只跳过 `srreader`。
 
 ### 直接使用 MinGW g++（仅 srchart）
 

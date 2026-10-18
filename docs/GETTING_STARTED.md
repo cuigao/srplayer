@@ -43,6 +43,34 @@ srvalidate --ui <UI_DIR>
 - UI pack 是全局的，不需要为每首歌复制一份；
 - 默认 UI 由 `python tools/generate_default_ui.py` 生成。
 
+## 运行初版读谱器
+
+`srreader` 是 SDL2 + SDL_Renderer + Dear ImGui 的初版读谱器，用于检查 UI 布局、
+音符滚动和谱号动画。依赖不提交到仓库，先运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\fetch_deps.ps1
+cmake -S . -B build -DSR_DEPS_DIR="$PWD\local\deps"
+cmake --build build --config Release --target srreader
+```
+
+运行：
+
+```powershell
+.\build\Release\srreader.exe --song data\songs\demo --ui assets\ui\default
+```
+
+可用参数：
+
+```text
+--time <seconds>    初始时间
+--clef <0..6>       初始谱号等级
+--play              启动后自动播放
+--screenshot <bmp>  渲染一帧并退出
+```
+
+当前后端是 SDL_Renderer，作为可替换的临时 2D 后端；正式版本仍计划使用 OpenGL。
+
 ## 创作新曲
 
 1. 复制 `templates/song/` 到 `data/songs/<你的曲目>/`。
