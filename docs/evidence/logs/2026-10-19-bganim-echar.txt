@@ -41,6 +41,11 @@ Video crop correction:
 Mouth change observation:
 - 60fps frame differences show mouth changes roughly every 0.467 seconds.
 - This does not match a simple 266ms interpretation of S266.
+- Matching the 50x34 mouth region against Kuchi01 cells shows the video mainly
+  alternates between cell 0 (open) and cell 4 (closed).
+- Kuchi01.txt files in SR03/SR05/SR07/SR09 all use S266, so S266 is unlikely to
+  be a per-file 266ms frame duration. It may be a sync/sound token or a different
+  time unit.
 - The reader keeps 266ms as a placeholder until binary/voice-sync semantics are
   confirmed.
 
