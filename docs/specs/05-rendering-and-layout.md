@@ -1,7 +1,7 @@
 ---
 status: draft
 confidence: high (坐标/尺寸/谱号动态) / medium (其他动画细节)
-evidence: [D-2026-10-18-02, D-2026-10-18-04, D-2026-10-18-13, D-2026-10-18-14, D-2026-10-19-02]
+evidence: [D-2026-10-18-02, D-2026-10-18-04, D-2026-10-18-13, D-2026-10-18-14, D-2026-10-19-02, D-2026-10-19-05]
 ---
 
 # 05 渲染与布局
@@ -260,6 +260,9 @@ level 2 -> 6 -> 5 -> 4 -> 3 -> 2
 
 - 背景帧 `01.png`~`30.png`，1280×?，由 `Anime_xx.txt` 的 BGPIC 切换。
 - `songbg_xx.png` 为基础背景。
+- `BGANIM` 定义背景帧组（如 `bg0[0-1].png`），由时间轴切组；
+  读谱器当前取活动组第一帧。
+- `ECHAR00` / `CHAR00` 定义人物口型帧组和状态时间轴；位置来自 `POS00`。
 - `songtitle_xx.png` 为曲目标题。
 - `SongCurtain.png` 1280×72 = 3 帧 × 24px，用于 21 条幕布。
 - `SongCapAuto.png` / `SongCapDemo.png` 为 AUTO/DEMO 提示。

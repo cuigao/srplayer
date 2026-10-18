@@ -102,8 +102,48 @@ evidence: [D-2026-10-18-09]
 | `samples` | 否 | 样本目录，默认 `samples` |
 | `lyrics` | 否 | 语言 → 歌词 CSV |
 | `background.base` | 否 | 基础背景图 |
-| `background.anime` | 否 | 背景时间轴 JSON；当前只含 BGPIC，BGANIM/ECHAR 待补 |
+| `background.anime` | 否 | 背景/角色时间轴 JSON（`sr-anime/1`） |
 | `ui_pack` | 否 | UI 包名，默认 `default` |
+
+### anime.json
+
+`background.anime` 指向 `sr-anime/1`：
+
+```json
+{
+  "format": "sr-anime/1",
+  "groups": [
+    { "id": 0, "images": ["bg00.png", "bg01.png"] },
+    { "id": 1, "images": ["bg02.png", "bg03.png"] }
+  ],
+  "events": [
+    { "time": 0.0, "type": "bgpic", "image": "bg/songbg_en.png", "transition": 0 },
+    { "time": 18.001, "type": "bganim", "group": 0, "transition": 4 }
+  ],
+  "character": {
+    "position": { "x": 618, "y": 248 },
+    "mouths": [
+      {
+        "id": 0,
+        "file": "bg/kuchi02.bmp",
+        "cell": [24, 15],
+        "loop": true,
+        "frames": [
+          { "index": 0, "duration_ms": 266 },
+          { "index": 1, "duration_ms": 266 }
+        ]
+      }
+    ],
+    "events": [
+      { "time": 0.0, "group": 0, "transition": 0 },
+      { "time": 21.64, "group": 1, "transition": 1 }
+    ]
+  }
+}
+```
+
+`groups[].images` 是 `bg/` 下的帧文件名。`character.position` 来自 `POS00`，
+`mouths` 来自 `ECHAR00` / `Kuchi*.txt`，`character.events` 来自 `CHAR00`。
 
 ## 谱面 CSV
 

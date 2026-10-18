@@ -121,6 +121,10 @@ std::vector<AnimeEvent> parseAnime(const std::vector<std::uint8_t>& bytes) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
+        const auto comment = line.find("//");
+        if (comment != std::string::npos) {
+            line.erase(comment);
+        }
         line = trim(line);
         if (line.empty() || line[0] == ';' || line[0] == '#') {
             continue;

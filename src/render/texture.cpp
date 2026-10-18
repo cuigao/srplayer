@@ -47,7 +47,8 @@ Texture& Texture::operator=(Texture&& other) noexcept {
 }
 
 Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
-                      bool grayscale, bool transparentBlack, bool maskPanelBackground) {
+                      bool grayscale, bool transparentBlack, bool maskPanelBackground,
+                      bool transparentGreen) {
     if (renderer == nullptr) {
         throw std::runtime_error("texture: null renderer");
     }
@@ -60,7 +61,7 @@ Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
 
     SDL_Surface* source = surface;
     SDL_Surface* convertedSurface = nullptr;
-    if (grayscale || transparentBlack || maskPanelBackground) {
+    if (grayscale || transparentBlack || maskPanelBackground || transparentGreen) {
         convertedSurface = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ARGB8888, 0);
         if (convertedSurface == nullptr) {
             SDL_FreeSurface(surface);
@@ -107,6 +108,9 @@ Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
                     static_cast<std::uint8_t>(std::clamp(diff * 4, 0, 255));
                 alpha = static_cast<std::uint32_t>(maskAlpha) << 24;
             }
+            if (transparentGreen && outG > 200 && outR < 60 && outB < 60) {
+                alpha = 0;
+            }
             pixels[i] = alpha |
                         (static_cast<std::uint32_t>(outR) << 16) |
                         (static_cast<std::uint32_t>(outG) << 8) |
@@ -135,10 +139,12 @@ Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
 }
 
 const Texture* TextureCache::get(const std::filesystem::path& path, bool grayscale,
-                                 bool transparentBlack, bool maskPanelBackground) {
+                                 bool transparentBlack, bool maskPanelBackground,
+                                 bool transparentGreen) {
     const std::string key = path.string() + (grayscale ? "#gray" : "") +
                            (transparentBlack ? "#key" : "") +
-                           (maskPanelBackground ? "#panel" : "");
+                           (maskPanelBackground ? "#panel" : "") +
+                           (transparentGreen ? "#green" : "");
     if (const auto it = cache_.find(key); it != cache_.end()) {
         return &it->second;
     }
@@ -146,7 +152,7 @@ const Texture* TextureCache::get(const std::filesystem::path& path, bool graysca
     try {
         auto [it, inserted] = cache_.emplace(
             key, Texture::load(renderer_, path, grayscale, transparentBlack,
-                               maskPanelBackground));
+                               maskPanelBackground, transparentGreen));
         (void)inserted;
         return &it->second;
     } catch (const std::exception& e) {

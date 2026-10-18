@@ -97,6 +97,33 @@ void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
     }
 
     std::filesystem::path path = view.backgroundPath;
+    if (path.empty() && !view.song->anime.empty()) {
+        const format::AnimeCue* active = nullptr;
+        for (const auto& cue : view.song->anime) {
+            if (cue.time <= view.timeSeconds) {
+                active = &cue;
+            }
+        }
+        if (active != nullptr && active->group >= 0) {
+            const auto group = std::find_if(
+                view.song->backgroundGroups.begin(), view.song->backgroundGroups.end(),
+                [&](const format::BackgroundFrameGroup& item) {
+                    return item.id == active->group;
+                });
+            if (group != view.song->backgroundGroups.end() && !group->images.empty()) {
+                path = view.song->root / "bg" / group->images.front();
+            }
+        } else if (active != nullptr && !active->image.empty()) {
+            try {
+                path = format::resolveInside(view.song->root, active->image);
+                if (!std::filesystem::exists(path)) {
+                    path = view.song->root / "bg" / active->image;
+                }
+            } catch (const std::exception&) {
+                path.clear();
+            }
+        }
+    }
     if (path.empty() && !view.song->backgroundBase.empty()) {
         try {
             path = format::resolveInside(view.song->root, view.song->backgroundBase);
@@ -113,6 +140,78 @@ void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
         drawTexture(renderer, texture,
                     SDL_Rect{0, 0, texture->width(), texture->height()});
     }
+}
+
+void drawCharacter(SDL_Renderer* renderer, const ReaderView& view) {
+    if (view.song == nullptr || view.song->characterCues.empty() ||
+        view.song->mouths.empty()) {
+        return;
+    }
+
+    const format::CharacterCue* active = nullptr;
+    for (const auto& cue : view.song->characterCues) {
+        if (cue.time <= view.timeSeconds) {
+            active = &cue;
+        }
+    }
+    if (active == nullptr) {
+        return;
+    }
+
+    const auto mouth = std::find_if(
+        view.song->mouths.begin(), view.song->mouths.end(),
+        [&](const format::MouthAnimation& item) { return item.id == active->group; });
+    if (mouth == view.song->mouths.end() || mouth->frames.empty() ||
+        mouth->cellW <= 0 || mouth->cellH <= 0) {
+        return;
+    }
+
+    const double elapsed = std::max(0.0, view.timeSeconds - active->time);
+    std::size_t frameIndex = 0;
+    if (mouth->loop) {
+        double total = 0.0;
+        for (const auto& frame : mouth->frames) {
+            total += std::max(0.001, frame.duration);
+        }
+        double position = std::fmod(elapsed, total);
+        for (std::size_t i = 0; i < mouth->frames.size(); ++i) {
+            const double duration = std::max(0.001, mouth->frames[i].duration);
+            if (position < duration) {
+                frameIndex = i;
+                break;
+            }
+            position -= duration;
+        }
+    } else {
+        double position = elapsed;
+        for (std::size_t i = 0; i < mouth->frames.size(); ++i) {
+            const double duration = std::max(0.001, mouth->frames[i].duration);
+            if (position < duration) {
+                frameIndex = i;
+                break;
+            }
+            position -= duration;
+            frameIndex = i;
+        }
+    }
+
+    const format::MouthFrame& frame = mouth->frames[frameIndex];
+    const Texture* texture = view.textures->get(
+        view.song->root / mouth->file, false, false, false, true);
+    if (texture == nullptr) {
+        return;
+    }
+    const int cols = std::max(1, texture->width() / mouth->cellW);
+    const int rows = std::max(1, texture->height() / mouth->cellH);
+    const int cell = frame.index;
+    if (cell < 0 || cell >= cols * rows) {
+        return;
+    }
+    const SDL_Rect src{(cell % cols) * mouth->cellW, (cell / cols) * mouth->cellH,
+                       mouth->cellW, mouth->cellH};
+    const SDL_Rect dst{view.song->characterX, view.song->characterY,
+                       mouth->cellW, mouth->cellH};
+    drawTexture(renderer, texture, dst, &src);
 }
 
 void drawScore(SDL_Renderer* renderer, const ReaderView& view) {
@@ -216,6 +315,7 @@ void drawReader(SDL_Renderer* renderer, const ReaderView& view,
     }
 
     drawBackground(renderer, view);
+    drawCharacter(renderer, view);
 
     drawNamed(renderer, view, "sheet", toRect(view.ui->sheet));
     drawNamed(renderer, view, "score_frame", toRect(view.ui->scoreFrame));

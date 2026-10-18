@@ -1,0 +1,39 @@
+BGANIM / ECHAR00 import and playback
+
+Date: 2026-10-19
+Source: SR03 Anime_en.txt + Kuchi01.txt + Kuchi02.txt
+Reader package: build/import6/SR03 (local, ignored)
+
+Imported anime.json:
+  groups:
+    0: bg00.png, bg01.png
+    1: bg02.png, bg03.png
+  events:
+    0.000  bgpic songbg_en.png
+    18.001 bganim group 0, transition 4
+    21.520 bganim group 1, transition 1
+    137.001 bganim group 0, transition 1
+  character.position: 618,248
+  mouths:
+    0: bg/kuchi02.bmp, 24x15, 2 frames, 266ms
+    1: bg/Kuchi01.bmp, 50x34, 10 frames, 266ms
+  character.events:
+    0.000 group 0
+    21.640 group 1
+    49.200 group 0
+    ...
+
+Reader check at t=35.358:
+  face region      MAE 0.00, exact 99.99%
+  background left  MAE 0.00, exact 100.00%
+  lyrics           MAE 49.08
+
+Reader check at t=50.0:
+  CHAR00 group 0 selected; Kuchi02 is fully green and is color-keyed
+  transparent, so no green rectangle appears.
+
+Known open points:
+- BGANIM frame interval and transition are not yet derived;
+  the reader currently uses the first frame of the active group.
+- Kuchi timing token S266 is interpreted as 266ms per frame.
+- Mouth transition/fade is not implemented.

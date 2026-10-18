@@ -21,7 +21,7 @@ public:
 
     static Texture load(SDL_Renderer* renderer, const std::filesystem::path& path,
                         bool grayscale = false, bool transparentBlack = false,
-                        bool maskPanelBackground = false);
+                        bool maskPanelBackground = false, bool transparentGreen = false);
 
     SDL_Texture* get() const { return texture_; }
     int width() const { return width_; }
@@ -39,7 +39,8 @@ public:
     explicit TextureCache(SDL_Renderer* renderer) : renderer_(renderer) {}
 
     const Texture* get(const std::filesystem::path& path, bool grayscale = false,
-                       bool transparentBlack = false, bool maskPanelBackground = false);
+                       bool transparentBlack = false, bool maskPanelBackground = false,
+                       bool transparentGreen = false);
     void clear();
 
 private:

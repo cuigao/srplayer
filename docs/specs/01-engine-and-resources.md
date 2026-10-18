@@ -128,8 +128,12 @@ Song\
 ```
 
 `Song.ID` 含多语言标题/歌手/版权信息；`Anime_xx.txt` 含 `BGPIC` 背景时间轴，
-以及 `BGANIM` 背景帧动画和 `ECHAR00` 角色/口型指令。当前 `srimport` 只导出
-`BGPIC`，`BGANIM` / `ECHAR00` 尚待转换。
+以及 `BGANIM` 背景帧动画和 `ECHAR00` 角色/口型指令。`srimport` 现在会导出：
+
+- `BGANIM` 帧组和开始时间；
+- `ECHAR00` 口型帧组（`Kuchi*.txt` / `Kuchi*.bmp`）；
+- `POS00` 人物位置；
+- `CHAR00` 口型状态时间轴。
 
 ## 未决
 

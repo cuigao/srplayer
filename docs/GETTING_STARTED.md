@@ -76,7 +76,8 @@ cmake --build build --config Release --target srreader
 --screenshot <bmp>  渲染一帧并退出
 ```
 
-原版 `Anime_xx.txt` 的 `BGANIM` / `ECHAR00` 尚未导入，当前只支持静态背景底图。
+原版 `Anime_xx.txt` 的 `BGANIM` / `ECHAR00` 已导入：读谱器会切换 BGANIM 组并播放口型帧；
+当前 BGANIM 只取活动组首帧，组内帧循环和转场仍待确认。
 
 当前后端是 SDL_Renderer，作为可替换的临时 2D 后端；正式版本仍计划使用 OpenGL。
 

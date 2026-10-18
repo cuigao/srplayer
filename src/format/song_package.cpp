@@ -271,8 +271,7 @@ std::vector<LyricLine> loadLyrics(const std::filesystem::path& path, std::int64_
     return lines;
 }
 
-std::vector<AnimeCue> loadAnime(const std::filesystem::path& path) {
-    std::vector<AnimeCue> cues;
+void loadAnimeInto(const std::filesystem::path& path, SongPackage& package) {
     const json::Value root = json::Value::parse(readTextFile(path));
     const auto* events = root.find("events");
     if (events == nullptr || !events->isArray()) {
@@ -288,11 +287,92 @@ std::vector<AnimeCue> loadAnime(const std::filesystem::path& path) {
         }
         cue.image = optionalString(event, "image", "");
         cue.transition = static_cast<int>(optionalInt(event, "transition", 0));
-        if (!cue.image.empty()) {
-            cues.push_back(std::move(cue));
+        cue.group = static_cast<int>(optionalInt(event, "group", -1));
+        if (!cue.image.empty() || cue.group >= 0) {
+            package.anime.push_back(std::move(cue));
         }
     }
-    return cues;
+
+    if (const auto* groups = root.find("groups"); groups != nullptr && groups->isArray()) {
+        for (const auto& groupValue : groups->array) {
+            if (!groupValue.isObject()) {
+                continue;
+            }
+            BackgroundFrameGroup group;
+            group.id = static_cast<int>(optionalInt(groupValue, "id", 0));
+            if (const auto* images = groupValue.find("images");
+                images != nullptr && images->isArray()) {
+                for (const auto& image : images->array) {
+                    if (image.isString()) {
+                        group.images.push_back(image.string);
+                    }
+                }
+            }
+            if (!group.images.empty()) {
+                package.backgroundGroups.push_back(std::move(group));
+            }
+        }
+    }
+
+    const auto* character = root.find("character");
+    if (character == nullptr || !character->isObject()) {
+        return;
+    }
+    if (const auto* position = character->find("position");
+        position != nullptr && position->isObject()) {
+        package.characterX = static_cast<int>(optionalInt(*position, "x", 0));
+        package.characterY = static_cast<int>(optionalInt(*position, "y", 0));
+    }
+    if (const auto* mouths = character->find("mouths");
+        mouths != nullptr && mouths->isArray()) {
+        for (const auto& mouthValue : mouths->array) {
+            if (!mouthValue.isObject()) {
+                continue;
+            }
+            MouthAnimation mouth;
+            mouth.id = static_cast<int>(optionalInt(mouthValue, "id", 0));
+            mouth.file = optionalString(mouthValue, "file", "");
+            if (const auto* cell = mouthValue.find("cell");
+                cell != nullptr && cell->isArray() && cell->array.size() == 2) {
+                mouth.cellW = static_cast<int>(cell->array[0].number);
+                mouth.cellH = static_cast<int>(cell->array[1].number);
+            }
+            if (const auto* loop = mouthValue.find("loop"); loop != nullptr && loop->isBool()) {
+                mouth.loop = loop->boolean;
+            }
+            if (const auto* frames = mouthValue.find("frames");
+                frames != nullptr && frames->isArray()) {
+                for (const auto& frameValue : frames->array) {
+                    if (!frameValue.isObject()) {
+                        continue;
+                    }
+                    MouthFrame frame;
+                    frame.index = static_cast<int>(optionalInt(frameValue, "index", 0));
+                    frame.duration = static_cast<double>(
+                        optionalInt(frameValue, "duration_ms", 266)) / 1000.0;
+                    mouth.frames.push_back(frame);
+                }
+            }
+            if (!mouth.file.empty() && !mouth.frames.empty()) {
+                package.mouths.push_back(std::move(mouth));
+            }
+        }
+    }
+    if (const auto* characterEvents = character->find("events");
+        characterEvents != nullptr && characterEvents->isArray()) {
+        for (const auto& event : characterEvents->array) {
+            if (!event.isObject()) {
+                continue;
+            }
+            CharacterCue cue;
+            if (const auto* time = event.find("time"); time != nullptr && time->isNumber()) {
+                cue.time = time->number;
+            }
+            cue.group = static_cast<int>(optionalInt(event, "group", 0));
+            cue.transition = static_cast<int>(optionalInt(event, "transition", 0));
+            package.characterCues.push_back(cue);
+        }
+    }
 }
 
 bool hasSampleFile(const std::filesystem::path& root, const std::string& samplesDir,
@@ -396,7 +476,7 @@ SongPackage loadSongPackage(const std::filesystem::path& root, const std::string
         package.backgroundBase = optionalString(*background, "base", "");
         package.animeFile = optionalString(*background, "anime", "");
         if (!package.animeFile.empty()) {
-            package.anime = loadAnime(resolveInside(root, package.animeFile));
+            loadAnimeInto(resolveInside(root, package.animeFile), package);
         }
     }
 

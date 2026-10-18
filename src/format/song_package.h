@@ -32,6 +32,32 @@ struct AnimeCue {
     double time = 0.0;
     std::string image;
     int transition = 0;
+    int group = -1; // >= 0 for BGANIM
+};
+
+struct BackgroundFrameGroup {
+    int id = 0;
+    std::vector<std::string> images;
+};
+
+struct MouthFrame {
+    int index = 0;
+    double duration = 0.266;
+};
+
+struct MouthAnimation {
+    int id = 0;
+    std::string file;
+    int cellW = 0;
+    int cellH = 0;
+    bool loop = true;
+    std::vector<MouthFrame> frames;
+};
+
+struct CharacterCue {
+    double time = 0.0;
+    int group = 0;
+    int transition = 0;
 };
 
 struct SongPackage {
@@ -57,6 +83,11 @@ struct SongPackage {
     std::string backgroundBase;
     std::string animeFile;
     std::vector<AnimeCue> anime;
+    std::vector<BackgroundFrameGroup> backgroundGroups;
+    std::vector<MouthAnimation> mouths;
+    std::vector<CharacterCue> characterCues;
+    int characterX = 0;
+    int characterY = 0;
 
     std::string uiPack;
 

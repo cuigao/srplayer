@@ -138,38 +138,230 @@ const std::vector<std::string>* preferredSection(const SongId& id) {
     return nullptr;
 }
 
-json::Value buildAnime(const std::vector<AnimeEvent>& events) {
+std::string readPackText(const HyPack& pack, const std::string& name) {
+    for (const auto& entry : pack.entries()) {
+        if (lower(entry.name) == lower(name)) {
+            const auto bytes = pack.read(entry);
+            return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        }
+    }
+    return {};
+}
+
+std::vector<std::string> expandFramePattern(const std::string& pattern) {
+    std::vector<std::string> images;
+    const auto open = pattern.find('[');
+    const auto dash = pattern.find('-', open == std::string::npos ? 0 : open);
+    const auto close = pattern.find(']', dash == std::string::npos ? 0 : dash);
+    if (open == std::string::npos || dash == std::string::npos || close == std::string::npos) {
+        images.push_back(pattern);
+        return images;
+    }
+    const std::string prefix = pattern.substr(0, open);
+    const std::string suffix = pattern.substr(close + 1);
+    int first = 0;
+    int last = 0;
+    try {
+        first = std::stoi(pattern.substr(open + 1, dash - open - 1));
+        last = std::stoi(pattern.substr(dash + 1, close - dash - 1));
+    } catch (...) {
+        images.push_back(pattern);
+        return images;
+    }
+    const int width = static_cast<int>(dash - open - 1);
+    for (int i = first; i <= last; ++i) {
+        std::ostringstream name;
+        name << prefix << std::setw(width) << std::setfill('0') << i << suffix;
+        images.push_back(name.str());
+    }
+    return images;
+}
+
+struct MouthSpec {
+    std::string file;
+    int cellW = 0;
+    int cellH = 0;
+    bool loop = true;
+    std::vector<int> frames;
+    std::vector<int> durationMs;
+};
+
+MouthSpec parseKuchi(const std::string& text) {
+    MouthSpec spec;
+    std::istringstream stream(text);
+    std::string line;
+    bool sawHeader = false;
+    while (std::getline(stream, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        const auto comment = line.find("//");
+        if (comment != std::string::npos) {
+            line.erase(comment);
+        }
+        line.erase(line.begin(), std::find_if_not(line.begin(), line.end(), [](unsigned char c) {
+            return std::isspace(c) != 0;
+        }));
+        line.erase(std::find_if_not(line.rbegin(), line.rend(), [](unsigned char c) {
+            return std::isspace(c) != 0;
+        }).base(), line.end());
+        if (line.empty()) {
+            continue;
+        }
+        std::vector<std::string> fields;
+        std::string field;
+        std::istringstream row(line);
+        while (std::getline(row, field, ',')) {
+            field.erase(field.begin(), std::find_if_not(field.begin(), field.end(), [](unsigned char c) {
+                return std::isspace(c) != 0;
+            }));
+            field.erase(std::find_if_not(field.rbegin(), field.rend(), [](unsigned char c) {
+                return std::isspace(c) != 0;
+            }).base(), field.end());
+            fields.push_back(field);
+        }
+        if (!sawHeader) {
+            if (fields.size() >= 3) {
+                spec.file = fields[0];
+                spec.cellW = std::stoi(fields[1]);
+                spec.cellH = std::stoi(fields[2]);
+                spec.loop = fields.size() < 4 || lower(fields[3]) != "off";
+                sawHeader = true;
+            }
+            continue;
+        }
+        if (fields.size() < 2) {
+            continue;
+        }
+        try {
+            spec.frames.push_back(std::stoi(fields[0]));
+        } catch (...) {
+            continue;
+        }
+        int duration = 266;
+        if (fields[1].size() > 1 && (fields[1][0] == 'S' || fields[1][0] == 's')) {
+            try {
+                duration = std::stoi(fields[1].substr(1));
+            } catch (...) {
+                duration = 266;
+            }
+        }
+        spec.durationMs.push_back(duration);
+    }
+    return spec;
+}
+
+json::Value buildAnime(const std::vector<AnimeEvent>& events, const HyPack& pack) {
     std::map<std::string, std::string> images;
+    std::map<int, std::vector<std::string>> groups;
+    std::map<int, MouthSpec> mouths;
+    int characterX = 0;
+    int characterY = 0;
+
     for (const auto& event : events) {
-        if (event.section == "Load" && event.command == "BGPIC" && event.args.size() >= 2) {
+        if (event.section != "Load" || event.args.empty()) {
+            continue;
+        }
+        if (event.command == "BGPIC" && event.args.size() >= 2) {
             images[event.args[0]] = event.args[1];
+        } else if (event.command == "BGANIM" && event.args.size() >= 2) {
+            groups[std::stoi(event.args[0])] = expandFramePattern(event.args[1]);
+        } else if (event.command == "ECHAR00" && event.args.size() >= 2) {
+            const std::string text = readPackText(pack, event.args[1]);
+            MouthSpec spec = parseKuchi(text);
+            if (!spec.file.empty()) {
+                mouths[std::stoi(event.args[0])] = std::move(spec);
+            }
+        }
+    }
+    for (const auto& event : events) {
+        if (event.command == "POS00" && event.args.size() >= 2) {
+            characterX = std::stoi(event.args[0]);
+            characterY = std::stoi(event.args[1]);
         }
     }
 
     json::Value array = json::Value::makeArray();
+    json::Value characterEvents = json::Value::makeArray();
     for (const auto& event : events) {
-        if (!event.hasTime || event.command != "BGPIC" || event.args.size() < 2) {
+        if (!event.hasTime) {
             continue;
         }
-        const auto image = images.find(event.args[0]);
-        if (image == images.end()) {
-            continue;
+        if (event.command == "BGPIC" && event.args.size() >= 2) {
+            const auto image = images.find(event.args[0]);
+            if (image == images.end()) {
+                continue;
+            }
+            json::Value cue = json::Value::makeObject();
+            cue["time"] = json::Value::makeNumber(event.time);
+            cue["type"] = json::Value::makeString("bgpic");
+            cue["image"] = json::Value::makeString("bg/" + image->second);
+            cue["transition"] = json::Value::makeNumber(std::stoi(event.args[1]));
+            array.array.push_back(std::move(cue));
+        } else if (event.command == "BGANIM" && event.args.size() >= 2) {
+            json::Value cue = json::Value::makeObject();
+            cue["time"] = json::Value::makeNumber(event.time);
+            cue["type"] = json::Value::makeString("bganim");
+            cue["group"] = json::Value::makeNumber(std::stoi(event.args[0]));
+            cue["transition"] = json::Value::makeNumber(std::stoi(event.args[1]));
+            array.array.push_back(std::move(cue));
+        } else if (event.command == "CHAR00" && !event.args.empty()) {
+            json::Value cue = json::Value::makeObject();
+            cue["time"] = json::Value::makeNumber(event.time);
+            cue["group"] = json::Value::makeNumber(std::stoi(event.args[0]));
+            cue["transition"] = json::Value::makeNumber(
+                event.args.size() >= 2 ? std::stoi(event.args[1]) : 0);
+            characterEvents.array.push_back(std::move(cue));
         }
-        json::Value cue = json::Value::makeObject();
-        cue["time"] = json::Value::makeNumber(event.time);
-        cue["image"] = json::Value::makeString(image->second);
-        int transition = 0;
-        try {
-            transition = std::stoi(event.args[1]);
-        } catch (...) {
-            transition = 0;
-        }
-        cue["transition"] = json::Value::makeNumber(transition);
-        array.array.push_back(std::move(cue));
     }
 
+    json::Value groupArray = json::Value::makeArray();
+    for (const auto& [id, frames] : groups) {
+        json::Value group = json::Value::makeObject();
+        group["id"] = json::Value::makeNumber(id);
+        json::Value imagesArray = json::Value::makeArray();
+        for (const auto& image : frames) {
+            imagesArray.array.push_back(json::Value::makeString(image));
+        }
+        group["images"] = std::move(imagesArray);
+        groupArray.array.push_back(std::move(group));
+    }
+
+    json::Value mouthArray = json::Value::makeArray();
+    for (const auto& [id, spec] : mouths) {
+        json::Value mouth = json::Value::makeObject();
+        mouth["id"] = json::Value::makeNumber(id);
+        mouth["file"] = json::Value::makeString("bg/" + spec.file);
+        json::Value cell = json::Value::makeArray();
+        cell.array.push_back(json::Value::makeNumber(spec.cellW));
+        cell.array.push_back(json::Value::makeNumber(spec.cellH));
+        mouth["cell"] = std::move(cell);
+        mouth["loop"] = json::Value::makeBool(spec.loop);
+        json::Value frames = json::Value::makeArray();
+        for (std::size_t i = 0; i < spec.frames.size(); ++i) {
+            json::Value frame = json::Value::makeObject();
+            frame["index"] = json::Value::makeNumber(spec.frames[i]);
+            frame["duration_ms"] = json::Value::makeNumber(
+                i < spec.durationMs.size() ? spec.durationMs[i] : 266);
+            frames.array.push_back(std::move(frame));
+        }
+        mouth["frames"] = std::move(frames);
+        mouthArray.array.push_back(std::move(mouth));
+    }
+
+    json::Value character = json::Value::makeObject();
+    json::Value position = json::Value::makeObject();
+    position["x"] = json::Value::makeNumber(characterX);
+    position["y"] = json::Value::makeNumber(characterY);
+    character["position"] = std::move(position);
+    character["mouths"] = std::move(mouthArray);
+    character["events"] = std::move(characterEvents);
+
     json::Value root = json::Value::makeObject();
+    root["format"] = json::Value::makeString("sr-anime/1");
+    root["groups"] = std::move(groupArray);
     root["events"] = std::move(array);
+    root["character"] = std::move(character);
     return root;
 }
 
@@ -317,7 +509,7 @@ ImportResult importSong(const ImportOptions& options) {
 
     if (hasAnime) {
         const auto events = parseAnime(songPak.read(animeName));
-        const auto anime = buildAnime(events);
+        const auto anime = buildAnime(events, songPak);
         writeText(out / "bg" / "anime.json", anime.dump(2) + "\n");
     }
 
