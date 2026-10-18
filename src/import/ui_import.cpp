@@ -163,7 +163,7 @@ UiImportResult importUi(const UiImportOptions& options) {
     layout["sheet"] = makeRect(267, 450, 1013, 270);
     layout["score_frame"] = makeRect(0, 450, 267, 270);
     layout["hit_lamp"] = makeRect(392, 450, 39, 45);
-    layout["clef"] = makeRect(261, 412, 84, 232);
+    layout["clef"] = makeRect(261, 412, 126, 348);
     layout["word_panel"] = makeRect(64, 375, 1152, 38);
     layout["title_panel"] = makeRect(361, 137, 562, 220);
     layout["caption_panel"] = makeRect(512, 60, 256, 72);

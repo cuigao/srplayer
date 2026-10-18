@@ -1,0 +1,26 @@
+Full-screen screenshot coordinate check
+Date: 2026-10-18
+Input: 1920x1080 PNG (RGBA)
+
+Client offset: x=8 y=31, size 1280x720
+Crop: crop=1280:720:8:31
+
+Template match results:
+SongSheet.png       -> (275,481) -> relative (267,450)
+SongScoreFrame.png  -> (8,481)   -> relative (0,450)
+SongFrameTop.png    -> (54,31)   -> relative (46,0)
+SongFrameLeft.png   -> (8,31)    -> relative (0,0)
+SongFrameRight.png  -> (1239,31) -> relative (1231,0)
+SongHitLamp.bmp     -> (400,481) -> relative (392,450)
+
+Static pixel comparison at expected positions:
+frame_top:   pixels 59327, mean_abs 0.001, max 3, exact 99.95%
+frame_left:  pixels 16842, mean_abs 0.001, max 3, exact 99.95%
+frame_right: pixels 17899, mean_abs 0.021, max 2, exact 97.88%
+score_frame top static area: pixels 22695, mean_abs 1.008, max 211, exact 98.62%
+
+Clef:
+DFM: 126x348
+Texture: 84x232
+Scale: 1.5x
+UI layout corrected to x=261 y=412 w=126 h=348.

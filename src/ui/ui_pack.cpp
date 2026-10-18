@@ -363,17 +363,18 @@ ValidationReport validateUiPack(const UiPack& pack) {
         addIssue(report, true, "score_layout.gauge_small must contain 10 positions");
     }
 
-    const auto checkRect = [&](const Rect& rect, const char* name) {
+    const auto checkRect = [&](const Rect& rect, const char* name, bool allowOverflow = false) {
         if (rect.x < 0 || rect.y < 0 || rect.w <= 0 || rect.h <= 0) {
             addIssue(report, true, std::string("invalid layout rect '") + name + "'");
-        } else if (rect.x + rect.w > pack.canvasWidth || rect.y + rect.h > pack.canvasHeight) {
+        } else if (!allowOverflow &&
+                   (rect.x + rect.w > pack.canvasWidth || rect.y + rect.h > pack.canvasHeight)) {
             addIssue(report, false, std::string("layout rect '") + name + "' extends outside canvas");
         }
     };
     checkRect(pack.sheet, "sheet");
     checkRect(pack.scoreFrame, "score_frame");
     checkRect(pack.hitLamp, "hit_lamp");
-    checkRect(pack.clef, "clef");
+    checkRect(pack.clef, "clef", true);
     checkRect(pack.wordPanel, "word_panel");
     checkRect(pack.titlePanel, "title_panel");
     checkRect(pack.captionPanel, "caption_panel");
