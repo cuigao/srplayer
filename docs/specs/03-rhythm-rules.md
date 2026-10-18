@@ -1,0 +1,103 @@
+---
+status: verified
+confidence: high
+evidence: [D-2026-10-18-04]
+---
+
+# 03 判定、分数、气槽
+
+## 时间与坐标
+
+```text
+单位：88,200 words/s
+滚动：1 px = 294 words = 300 px/s
+判定线：SheetP 内部 x = 124
+x = 124 + (t_note - t_now) / 294
+可见：-30 <= x < 1013
+```
+
+## 判定窗口
+
+| 判定 | 阈值（words） | 时间 |
+|---|---:|---:|
+| Perfect | ≤ 1176 | ±13.33 ms |
+| Great | ≤ 4704 | ±53.33 ms |
+| Good | ≤ 9408 | ±106.67 ms |
+| Miss | > 9408 | 自动 Miss |
+
+判定使用音符时间与当前音频位置的绝对差。早于窗口的按键被忽略，不扣分。
+
+## 分数
+
+```text
+Perfect:
+  n = min(perfect_streak + 1, 10)
+  perfect_streak = n
+  score += 20*n + 15
+  if gauge == 59:
+      score += 96
+
+Great:
+  score += 8
+  perfect_streak = 0
+
+Good / Miss:
+  score += 0
+  perfect_streak = 0
+```
+
+单 Note 最高 311；总分上限 999,999,999。
+
+## 气槽
+
+| 项 | 值 |
+|---|---:|
+| 初始 | 20 |
+| 上限 | 59 |
+| Perfect | +1 |
+| Great | 0 |
+| Good/Miss | -1 |
+| 曲末通过 | ≥40 |
+| 满槽奖励 | 每个 Perfect +96 |
+
+气槽满 59 时，后续 Perfect 额外 +96；一旦降到 58，奖励消失。
+
+## Auto
+
+- `Note+0x14 = 1`：自动演奏。
+- 自动音符在音符时间播放样本、气槽 +1。
+- 静态代码显示不加分、不增加 Perfect 连击（待动态确认）。
+
+## 过关/重试
+
+- 曲末 `gauge >= 40`：通过。
+- `< 40`：出现 `SongCountYN` 继续/重试提示。
+- 具体 Continue 次数、倒计时、Free Play 是否无限：待实测。
+
+## 输入
+
+- 只处理 key-down。
+- 按键时查该轨道当前已进入窗口的 Note。
+- 无 Note / 未入窗口：忽略。
+- 命中后按时间差给 Perfect/Great/Good，播放样本，更新分数/气槽。
+- 超过 Good 窗口：自动 Miss，气槽 -1，Perfect 连击清零。
+
+## 参考实现伪代码
+
+```cpp
+int64_t dt = now_words - note.time_words;
+int64_t ad = std::llabs(dt);
+
+Grade grade =
+    ad <= 1176 ? Grade::Perfect :
+    ad <= 4704 ? Grade::Great :
+    ad <= 9408 ? Grade::Good :
+                 Grade::Miss;
+```
+
+## 待实测
+
+- 气槽归零是否立即失败。
+- Auto 是否真的完全不加分。
+- 输入/音频延迟是否存在固定补偿。
+- 判定是否使用帧边界上的 `now_words`（当前静态分析倾向于是）。

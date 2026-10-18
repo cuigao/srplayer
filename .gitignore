@@ -1,0 +1,25 @@
+# Local game data, tools, and other large archives (do not commit)
+archive/
+local/
+_local/
+*.rar
+
+# Build outputs
+build/
+build-cmake/
+out/
+
+# Imported original assets (copyrighted; keep local)
+assets/ui/original/
+
+# User songs: only the bundled demo is tracked
+data/songs/*
+!data/songs/demo/
+
+# Packed song distributions
+*.srpack
+
+# Large local evidence blobs
+docs/evidence/recordings/
+docs/evidence/logs/*.csv
+docs/evidence/logs/*.log

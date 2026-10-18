@@ -1,0 +1,62 @@
+C++ data layer verification
+Date: 2026-10-18
+Build: UCRT64 g++ -std=c++20 -O2
+SR.exe SHA-256: AF6884E8790D52F9830B5F28D690F579C785ECB26DE969BC4B72BD015F92B01B
+GameDir: <GAME_DIR>
+
+$ .\build\srchart.exe manifest "$GameDir\Song"
+SR01    song_pak=1 chart=1 notes=235
+SR02    song_pak=1 chart=1 notes=247
+SR03    song_pak=1 chart=1 notes=276
+SR04    song_pak=1 chart=1 notes=212
+SR05    song_pak=1 chart=1 notes=414
+SR06    song_pak=1 chart=1 notes=445
+SR07    song_pak=1 chart=1 notes=203
+SR08    song_pak=1 chart=1 notes=310
+SR09    song_pak=1 chart=1 notes=304
+SR10    song_pak=1 chart=1 notes=255
+SR12    song_pak=1 chart=1 notes=247
+SR13    song_pak=0 chart=0 notes=0
+SR14    song_pak=0 chart=0 notes=0
+SR15    song_pak=0 chart=0 notes=0
+SR16    song_pak=0 chart=0 notes=0
+SR17    song_pak=0 chart=0 notes=0
+SR18    song_pak=0 chart=0 notes=0
+playable=11 event_only=6 total=17
+
+$ .\build-cmake\Release\srchart.exe manifest "$GameDir\Song"
+SR01  notes=235 samples=124 missing=0 code=SR01 title=Beyond the Sky
+SR02  notes=247 samples=74  missing=0 code=SR02 title=Even if Tears Run Down Your Cheeks
+SR03  notes=276 samples=86  missing=0 code=SR03 title=Secret
+SR04  notes=212 samples=82  missing=0 code=SR04 title=Always Smiling
+SR05  notes=414 samples=113 missing=0 code=SR05 title=Musique of Rain
+SR06  notes=445 samples=223 missing=1 code=SR06 title=Melody
+SR07  notes=203 samples=131 missing=0 code=SR07 title=Lycéenne
+SR08  notes=310 samples=134 missing=0 code=SR08 title=Hello!
+SR09  notes=304 samples=98  missing=0 code=SR09 title=fay
+SR10  notes=255 samples=125 missing=0 code=SR10 title=I'm always close to you
+SR12  notes=247 samples=74  missing=0 code=SR12 title=Beyond the Sky -Phorni ver.
+
+SR06 anomaly:
+11717993,132.857072,CZH,觉得我很无情吧,
+-> sample=CZH not found, key is non-ASCII; original should create sample=-1, lane=-1.
+
+$ .\build\srchart.exe chart "$GameDir\Song\SR01\Song.pak" --difficulty hard
+notes=235
+lyrics=62
+auto=0
+chord_groups=10
+max_chord=2
+keys=24
+
+$ .\build\srchart.exe cat "Symphonic Rain\Song\SR02\Song.pak" song.txt build\song_SR02.txt
+wrote 11774 bytes
+
+MD5: 02B5E12AF1078F8A9B56B67843A647B5
+Python prototype MD5: 02B5E12AF1078F8A9B56B67843A647B5
+
+$ .\build\srchart.exe cat "$GameDir\Song\SR01\Song.pak" song.txt build\song_SR01.txt
+wrote 10889 bytes
+
+MD5: D2B68679A995B65C7FD09856521D9F4A
+Python prototype MD5: D2B68679A995B65C7FD09856521D9F4A
