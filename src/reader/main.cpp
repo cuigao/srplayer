@@ -33,6 +33,7 @@ struct Options {
     std::string screenshot;
     std::string language = "en";
     double time = 0.0;
+    double mouthUnitMs = 266.0;
     int clefLevel = 2;
     int score = 0;
     int gauge = 20;
@@ -56,6 +57,7 @@ void printUsage() {
         << "  --font <file>      CJK font for lyrics (default: system font)\n"
         << "  --lyric-size <px>  lyric font size (default: 30)\n"
         << "  --lyric-y <px>     lyric top offset from word_panel (default: 15)\n"
+        << "  --mouth-unit-ms <ms>  override one S266 mouth unit (default: 266)\n"
         << "  --time <seconds>   initial chart time\n"
         << "  --clef <0..6>      initial clef level\n"
         << "  --score <value>    initial score (default: 0)\n"
@@ -90,6 +92,8 @@ Options parseOptions(int argc, char** argv) {
             options.lyricSize = std::stof(value("--lyric-size"));
         } else if (arg == "--lyric-y") {
             options.lyricY = std::stof(value("--lyric-y"));
+        } else if (arg == "--mouth-unit-ms") {
+            options.mouthUnitMs = std::stod(value("--mouth-unit-ms"));
         } else if (arg == "--time") {
             options.time = std::stod(value("--time"));
         } else if (arg == "--clef") {
@@ -266,6 +270,7 @@ int main(int argc, char** argv) {
         view.textures = &textures;
         view.backgroundPath = options.background;
         view.timeSeconds = options.time;
+        view.mouthUnitMs = options.mouthUnitMs;
         view.score = options.score;
         view.gauge = options.gauge;
 

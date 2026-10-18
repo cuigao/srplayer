@@ -166,16 +166,21 @@ void drawCharacter(SDL_Renderer* renderer, const ReaderView& view) {
         return;
     }
 
+    const auto durationOf = [&](const format::MouthFrame& frame) {
+        return std::max(0.001, view.mouthUnitMs > 0.0 ? view.mouthUnitMs / 1000.0
+                                                      : frame.duration);
+    };
+
     const double elapsed = std::max(0.0, view.timeSeconds - active->time);
     std::size_t frameIndex = 0;
     if (mouth->loop) {
         double total = 0.0;
         for (const auto& frame : mouth->frames) {
-            total += std::max(0.001, frame.duration);
+            total += durationOf(frame);
         }
         double position = std::fmod(elapsed, total);
         for (std::size_t i = 0; i < mouth->frames.size(); ++i) {
-            const double duration = std::max(0.001, mouth->frames[i].duration);
+            const double duration = durationOf(mouth->frames[i]);
             if (position < duration) {
                 frameIndex = i;
                 break;
@@ -185,7 +190,7 @@ void drawCharacter(SDL_Renderer* renderer, const ReaderView& view) {
     } else {
         double position = elapsed;
         for (std::size_t i = 0; i < mouth->frames.size(); ++i) {
-            const double duration = std::max(0.001, mouth->frames[i].duration);
+            const double duration = durationOf(mouth->frames[i]);
             if (position < duration) {
                 frameIndex = i;
                 break;

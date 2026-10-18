@@ -18,6 +18,7 @@ struct ReaderView {
 
     std::filesystem::path backgroundPath;
     double timeSeconds = 0.0;
+    double mouthUnitMs = 266.0;
     bool showNotes = true;
     bool drawScore = true;
     bool lampVisible = false;

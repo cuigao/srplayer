@@ -76,6 +76,7 @@ cmake --build build --config Release --target srreader
 --font <file>       CJK 字体
 --lyric-size <px>   歌词字号
 --lyric-y <px>      歌词相对 word_panel 的顶部偏移
+--mouth-unit-ms <ms> 覆盖一个 S266 口型单位（默认 266）
 --score <value>     初始分数
 --gauge <0..59>     初始气槽
 ```
