@@ -1,8 +1,8 @@
 # x32dbg 附加调试流程
 
-- 状态：待实测
+- 状态：已实测
 - 基线：`SR.exe` 1.0.0.3
-- 关联：`reference/addresses.md`、`devlog/2026-10-18-13-clef-animation-binary.md`
+- 关联：`reference/addresses.md`、`devlog/2026-10-18-13-clef-animation-binary.md`、`devlog/2026-10-18-14-clef-x32dbg-confirmation.md`
 
 本文记录用 **x32dbg GUI** 附加原版游戏、记录 `TMusicUnit` 谱号字段的操作步骤。
 适用于静态分析已定位地址、但还需要动态确认调用频率、`delta`、等级和衰减计数器的场景。

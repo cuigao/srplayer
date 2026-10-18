@@ -26,6 +26,7 @@ struct ClefPoint {
 // Mirrors TMusicUnit's GClef feedback animation:
 //   level 6 = Perfect, 4 = Great, 0 = Good/Miss, 2 = idle.
 //   level decays one step toward 2 every 4 update ticks.
+//   At 60Hz rendering the feedback tick is 30Hz: 8 rendered frames per level.
 //   native texture is 84x232 (level 2); level 6 is 126x348; level 0 is 64x174.
 class ClefAnimation {
 public:

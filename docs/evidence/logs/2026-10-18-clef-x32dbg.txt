@@ -1,0 +1,84 @@
+Clef feedback x32dbg dynamic log
+
+Date: 2026-10-18
+Build: SR.exe 1.0.0.3
+SHA-256: AF6884E8790D52F9830B5F28D690F579C785ECB26DE969BC4B72BD015F92B01B
+Tool: x32dbg GUI (32-bit)
+Breakpoint: SR.exe+0x4EAA1 (call to 0x44F250)
+Log expression:
+  delta={ebx} level={dword(esi+0x218)} last={dword(esi+0x21c)} counter={dword(esi+0x2b4c)} time={dword(esi+0x1b30)}
+
+Raw output was captured by the user in a local ignored file. This file keeps
+metadata, a representative excerpt, and derived counts without local paths.
+
+Summary:
+- total decay calls: 1077
+- delta values: {1: 1077} (always 1)
+- last == level: 1077 / 1077
+- level counts: 2:752, 0:160, 1:121, 4:13, 3:12, 6:11, 5:8
+- counter counts: 0:842, 1:88, 2:77, 3:70
+- game-time span: 0x0 .. 0x303890 words
+- span at 44100 words/s: about 71.66 s
+
+Representative raw lines:
+
+Perfect: 6 -> 5 -> 4 -> 3 -> 2, four calls per level
+  delta=1 level=6 last=6 counter=0 time=DDCAE
+  delta=1 level=6 last=6 counter=1 time=DE704
+  delta=1 level=6 last=6 counter=2 time=DF15A
+  delta=1 level=6 last=6 counter=3 time=DFF22
+  delta=1 level=5 last=5 counter=0 time=E0978
+  delta=1 level=5 last=5 counter=1 time=E13CE
+  delta=1 level=5 last=5 counter=2 time=E1E24
+  delta=1 level=5 last=5 counter=3 time=E2BEC
+  delta=1 level=4 last=4 counter=0 time=E3642
+  delta=1 level=4 last=4 counter=1 time=E440A
+  delta=1 level=4 last=4 counter=2 time=E4E60
+  delta=1 level=4 last=4 counter=3 time=E58B6
+  delta=1 level=3 last=3 counter=0 time=E667E
+  delta=1 level=3 last=3 counter=1 time=E70D4
+  delta=1 level=3 last=3 counter=2 time=E7B2A
+  delta=1 level=3 last=3 counter=3 time=E88F2
+  delta=1 level=2 last=2 counter=0 time=E9348
+
+Great: 4 -> 3 -> 2, four calls per level
+  delta=1 level=4 last=4 counter=0 time=10B032
+  delta=1 level=4 last=4 counter=1 time=10BA88
+  delta=1 level=4 last=4 counter=2 time=10C4DE
+  delta=1 level=4 last=4 counter=3 time=10CF34
+  delta=1 level=3 last=3 counter=0 time=10DCFC
+  delta=1 level=3 last=3 counter=1 time=10E752
+  delta=1 level=3 last=3 counter=2 time=10F51A
+  delta=1 level=3 last=3 counter=3 time=10FF70
+  delta=1 level=2 last=2 counter=0 time=1109C6
+
+Good/Miss: 0 -> 1 -> 2, four calls per level
+  delta=1 level=0 last=0 counter=0 time=EF04E
+  delta=1 level=0 last=0 counter=1 time=EFAA4
+  delta=1 level=0 last=0 counter=2 time=F04FA
+  delta=1 level=0 last=0 counter=3 time=F12C2
+  delta=1 level=1 last=1 counter=0 time=F1D18
+  delta=1 level=1 last=1 counter=1 time=F276E
+  delta=1 level=1 last=1 counter=2 time=F3536
+  delta=1 level=1 last=1 counter=3 time=F3F8C
+  delta=1 level=2 last=2 counter=0 time=F49E2
+
+Observations:
+- Every observed call passed delta=1.
+- The counter advances 0,1,2,3 and the level changes on the next call.
+- The level moves one step toward 2 every four calls.
+- A hit resets the counter to 0 and sets the level to 6, 4, or 0.
+
+Timing caveat:
+- Breakpoint logging overhead dominates the game-time deltas. Consecutive time
+  deltas are mostly 2646 or 3528 words (60/80 ms at 44100 Hz), and the overall
+  rate is about 15 calls/s. This is not the unmodified game's update rate.
+- Do not use this log to infer 30/60 Hz. Use it only for delta, counter, and
+  level-transition behavior.
+
+Conclusion:
+- Static logic and dynamic behavior agree: delta=1; one level step per four
+  update calls; hit resets counter and level.
+- Combined with the 60 fps recording showing 8 frames per level, one update
+  call spans 2 rendered frames. This supports a 30 Hz feedback tick with
+  60 Hz rendering.

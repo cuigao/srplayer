@@ -85,7 +85,8 @@ perfect_streak 不变
 
 ```text
 level: 6=Perfect, 4=Great, 0=Good/Miss, 2=Idle
-每 4 个 update tick 向 2 移动一档
+每次 update 调用 delta=1；每 4 次调用向 2 移动一档
+60fps 渲染下每档 8 帧 => 30Hz 谱号反馈逻辑
 
 delta = 6 - level
 width  = 2 * (63  - (delta * 42)  / 8)

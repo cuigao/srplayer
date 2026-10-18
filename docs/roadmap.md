@@ -48,7 +48,7 @@
 - [x] 全屏截图坐标/静态像素核对
 - [x] 谱号动态缩放等级/尺寸/衰减/锚点还原
 - [x] `ClefAnimation` 参考实现
-- [ ] 谱号 update tick 与 FPSMode 对应关系
+- [x] 谱号 update tick 与 FPSMode 对应关系（30Hz 反馈 + 60Hz 渲染）
 - [ ] 原版 UI 逐像素/逐帧精确对比
 - [ ] ImGui 读谱器
 
