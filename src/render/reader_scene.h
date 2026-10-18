@@ -20,6 +20,7 @@ struct ReaderView {
     double timeSeconds = 0.0;
     bool showNotes = true;
     bool drawScore = true;
+    bool lampVisible = false;
     int score = 0;
     int gauge = 20;
 };

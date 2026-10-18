@@ -309,6 +309,30 @@ int main(int argc, char** argv) {
         bool playing = options.play;
         float speed = 1.0f;
         double clefAccumulator = 0.0;
+        int lampCountdown = 0;
+
+        const auto updateLamp = [&] {
+            const auto tick = static_cast<std::int64_t>(
+                std::llround(view.timeSeconds * static_cast<double>(song.tickRate)));
+            bool near = false;
+            for (const auto& note : song.notes) {
+                if (note.sample.empty()) {
+                    continue;
+                }
+                if (std::llabs(note.tick - tick) <= 0x498) {
+                    near = true;
+                    break;
+                }
+            }
+            if (near) {
+                lampCountdown = 3;
+            } else if (lampCountdown > 0) {
+                --lampCountdown;
+            }
+            view.lampVisible = lampCountdown > 0;
+        };
+        updateLamp();
+
         Uint64 lastCounter = SDL_GetPerformanceCounter();
         const Uint64 frequency = SDL_GetPerformanceFrequency();
 
@@ -350,6 +374,7 @@ int main(int argc, char** argv) {
             clefAccumulator += dt;
             constexpr double kClefTick = 1.0 / 30.0;
             while (clefAccumulator >= kClefTick) {
+                updateLamp();
                 clef.update(1);
                 clefAccumulator -= kClefTick;
             }

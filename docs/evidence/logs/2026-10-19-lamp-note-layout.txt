@@ -1,0 +1,38 @@
+HitLamp and note orientation
+
+Date: 2026-10-19
+Reference: SR.exe 1.0.0.3, SHA-256 AF6884E8790D52F9830B5F28D690F579C785ECB26DE969BC4B72BD015F92B01B
+
+HitLamp binary path:
+  0x451A09  cmp ebx, 0x498
+  0x451A0F  jg 0x451A1B
+  0x451A11  mov dword ptr [esi + 0x220], 3
+  0x451F64  cmp dword ptr [esi + 0x220], 0
+  0x451F7E  dec dword ptr [esi + 0x220]
+
+Meaning:
+- ebx is the distance between the note time and current time in words.
+- A valid note within 1176 words (0x498, about 13.3 ms at 88200 words/s)
+  sets TMusicUnit+0x220 to 3.
+- The update loop decrements the counter once per update tick.
+- While the counter is > 0, it shows the object at TMusicUnit+0x11C;
+  at 0 it hides it.
+- sheet.png already contains the lamp base. The separate hit_lamp texture is
+  the highlight overlay; drawing it only while +0x220 > 0 matches the
+  reference behavior better than drawing it on every frame.
+
+Note atlas orientation:
+  note.png cell rows:
+    0..4  head at bottom, stem upward
+    5..9  head at top, stem downward
+  Alphabet letter must follow the head:
+    cell 0..4  letter y offset 59
+    cell 5..9  letter y offset 0
+  Hard keeps lane 0..29:
+    geometry index = lane % 10
+    alphabet cell  = lane
+
+Reader checks:
+- t=34.000: no note within 1176 words -> lamp base only, no highlight.
+- t=35.358: note at 35.357098 within the window -> highlight drawn.
+- Notes N/I/U/R/E and K/: now render with letters on the note head.

@@ -168,9 +168,12 @@ void drawNotes(SDL_Renderer* renderer, const ReaderView& view) {
         if (lane < 0 && !note.key.empty()) {
             lane = sr::laneForChar(note.key.front());
         }
-        if (lane < 0 || lane >= static_cast<int>(view.ui->noteY.size())) {
+        if (lane < 0) {
             continue;
         }
+        // Hard charts use the full 30-key lane index; note geometry repeats
+        // every 10 lanes. The alphabet still uses the full lane index.
+        const int laneIndex = lane % static_cast<int>(view.ui->noteY.size());
 
         const double offset = (static_cast<double>(note.tick) - currentTick) / 294.0;
         const int x = view.ui->sheet.x + view.ui->hitLineX + static_cast<int>(std::lround(offset));
@@ -178,11 +181,16 @@ void drawNotes(SDL_Renderer* renderer, const ReaderView& view) {
             continue;
         }
 
-        const int y = view.ui->sheet.y + view.ui->noteY[lane];
+        const int y = view.ui->sheet.y + view.ui->noteY[laneIndex];
         const SDL_Rect dst{x, y, 41, 99};
+        const int spriteIndex = view.ui->noteSprite[laneIndex];
         const SDL_Color color = note.autoPlay ? autoTint : SDL_Color{255, 255, 255, 255};
-        drawCell(renderer, view, "note", view.ui->noteSprite[lane], dst, color);
-        drawCell(renderer, view, "alphabet", lane, SDL_Rect{x, y + 59, 41, 35});
+        drawCell(renderer, view, "note", spriteIndex, dst, color);
+
+        // Atlas rows are two note orientations: 0..4 head at the bottom,
+        // 5..9 head at the top. The letter follows the head, not the stem.
+        const int letterY = spriteIndex >= 5 ? 0 : 59;
+        drawCell(renderer, view, "alphabet", lane, SDL_Rect{x, y + letterY, 41, 35});
     }
 
     SDL_RenderSetClipRect(renderer, nullptr);
@@ -217,7 +225,9 @@ void drawReader(SDL_Renderer* renderer, const ReaderView& view,
     drawNamed(renderer, view, "clef",
               SDL_Rect{clefPos.x, clefPos.y, clefSize.width, clefSize.height});
 
-    drawNamed(renderer, view, "hit_lamp", toRect(view.ui->hitLamp));
+    if (view.lampVisible) {
+        drawNamed(renderer, view, "hit_lamp", toRect(view.ui->hitLamp));
+    }
     drawFrames(renderer, view);
 }
 
