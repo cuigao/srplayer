@@ -52,6 +52,9 @@ Mouth change observation:
     ... repeating
 - One S266 unit in this 60fps recording is about 0.2333s (14 frames), not 0.266s.
   The 266ms interpretation is therefore not confirmed.
+- Corrected contact sheet (local): out/mouthframes_fixed/contact.png
+  crop chain: crop=1280:720:8:31,crop=100:80:580:220
+  It shows 4 open / 2 closed / 2 open / 2 closed at 0.2333s intervals.
 - Kuchi01.txt files in SR03/SR05/SR07/SR09 all use S266, so S266 may be a
   sync/sound token or a different time unit.
 - The reader keeps 266ms as a placeholder until the binary/voice-sync semantics
