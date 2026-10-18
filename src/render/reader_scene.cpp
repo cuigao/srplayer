@@ -63,7 +63,8 @@ void drawNamed(SDL_Renderer* renderer, const ReaderView& view, const std::string
 }
 
 void drawCell(SDL_Renderer* renderer, const ReaderView& view, const std::string& name,
-              int cell, const SDL_Rect& dst, SDL_Color color = SDL_Color{255, 255, 255, 255}) {
+              int cell, const SDL_Rect& dst, SDL_Color color = SDL_Color{255, 255, 255, 255},
+              bool grayscale = false, bool transparentBlack = false) {
     if (view.ui == nullptr) {
         return;
     }
@@ -83,21 +84,32 @@ void drawCell(SDL_Renderer* renderer, const ReaderView& view, const std::string&
     const int col = cell % sprite.cols;
     const int row = cell / sprite.cols;
     const SDL_Rect src{col * sprite.cellW, row * sprite.cellH, sprite.cellW, sprite.cellH};
-    drawTexture(renderer, view.textures->get(view.ui->root / sprite.file), dst, &src, color);
+    drawTexture(renderer,
+                view.textures->get(view.ui->root / sprite.file, grayscale, transparentBlack),
+                dst, &src, color);
 }
 
 void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
-    if (view.song == nullptr || view.song->backgroundBase.empty()) {
+    if (view.song == nullptr) {
         return;
     }
-    try {
-        const auto path = format::resolveInside(view.song->root, view.song->backgroundBase);
-        const Texture* texture = view.textures->get(path);
-        if (texture != nullptr) {
-            drawTexture(renderer, texture, SDL_Rect{0, 0, ui::kCanvasWidth, 450});
+
+    std::filesystem::path path = view.backgroundPath;
+    if (path.empty() && !view.song->backgroundBase.empty()) {
+        try {
+            path = format::resolveInside(view.song->root, view.song->backgroundBase);
+        } catch (const std::exception&) {
+            return;
         }
-    } catch (const std::exception&) {
-        // Missing optional background is not fatal.
+    }
+    if (path.empty()) {
+        return;
+    }
+
+    const Texture* texture = view.textures->get(path);
+    if (texture != nullptr) {
+        drawTexture(renderer, texture,
+                    SDL_Rect{0, 0, texture->width(), texture->height()});
     }
 }
 
@@ -108,28 +120,35 @@ void drawScore(SDL_Renderer* renderer, const ReaderView& view) {
 
     const int score = std::clamp(view.score, 0, 999999999);
     int remaining = score;
+    int significant = 1;
+    for (int value = score; value >= 10; value /= 10) {
+        ++significant;
+    }
+    const SDL_Color dim = SDL_Color{110, 110, 110, 255};
     for (std::size_t i = 0; i < view.ui->scoreDigits.size() && i < 9; ++i) {
         const ui::Point& point = view.ui->scoreDigits[i];
         const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
                            view.ui->scoreFrame.y + point.y, 18, 29};
-        drawCell(renderer, view, "score_digits", remaining % 10, dst);
+        const bool leading = static_cast<int>(i) >= significant;
+        drawCell(renderer, view, "score_digits", remaining % 10, dst,
+                 leading ? dim : SDL_Color{255, 255, 255, 255}, leading, true);
         remaining /= 10;
     }
 
     const int gauge = std::clamp(view.gauge, 0, 59);
     const int big = gauge / 10;
     const int small = gauge % 10;
-    for (int i = 0; i < big && i < static_cast<int>(view.ui->gaugeBig.size()); ++i) {
+    for (int i = 0; i < static_cast<int>(view.ui->gaugeBig.size()); ++i) {
         const ui::Point& point = view.ui->gaugeBig[i];
         const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
                            view.ui->scoreFrame.y + point.y, 34, 38};
-        drawCell(renderer, view, "gauge_big", 0, dst);
+        drawCell(renderer, view, "gauge_big", i < big ? 1 : 0, dst);
     }
-    for (int i = 0; i < small && i < static_cast<int>(view.ui->gaugeSmall.size()); ++i) {
+    for (int i = 0; i < static_cast<int>(view.ui->gaugeSmall.size()); ++i) {
         const ui::Point& point = view.ui->gaugeSmall[i];
         const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
                            view.ui->scoreFrame.y + point.y, 15, 17};
-        drawCell(renderer, view, "gauge_small", 0, dst);
+        drawCell(renderer, view, "gauge_small", i < small ? 1 : 0, dst);
     }
 }
 

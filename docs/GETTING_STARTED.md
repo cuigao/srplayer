@@ -65,9 +65,18 @@ cmake --build build --config Release --target srreader
 ```text
 --time <seconds>    初始时间
 --clef <0..6>       初始谱号等级
+--language <code>   歌词/标题语言
+--background <png>  覆盖静态背景
+--font <file>       CJK 字体
+--lyric-size <px>   歌词字号（默认 30）
+--lyric-y <px>      歌词相对 word_panel 的顶部偏移（默认 15）
+--score <value>     初始分数
+--gauge <0..59>     初始气槽
 --play              启动后自动播放
 --screenshot <bmp>  渲染一帧并退出
 ```
+
+原版 `Anime_xx.txt` 的 `BGANIM` / `ECHAR00` 尚未导入，当前只支持静态背景底图。
 
 当前后端是 SDL_Renderer，作为可替换的临时 2D 后端；正式版本仍计划使用 OpenGL。
 

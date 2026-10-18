@@ -127,7 +127,9 @@ Song\
     song.ogg
 ```
 
-`Song.ID` 含多语言标题/歌手/版权信息；`Anime_xx.txt` 含背景 BGPIC 时间轴。
+`Song.ID` 含多语言标题/歌手/版权信息；`Anime_xx.txt` 含 `BGPIC` 背景时间轴，
+以及 `BGANIM` 背景帧动画和 `ECHAR00` 角色/口型指令。当前 `srimport` 只导出
+`BGPIC`，`BGANIM` / `ECHAR00` 尚待转换。
 
 ## 未决
 

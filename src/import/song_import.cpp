@@ -93,7 +93,13 @@ std::filesystem::path findSongDir(const std::filesystem::path& gameDir, const st
 }
 
 std::string pickBackground(const HyPack& pack, const std::string& language) {
+    // bg00/01 are the in-game BGANIM frames; songbg_* is the title card.
+    // Prefer the first gameplay frame so a static preview is useful even
+    // before the BGANIM timeline is imported.
     std::vector<std::string> candidates = {
+        "bg00.png",
+        "01.png",
+        "bg01.png",
         "songbg_" + lower(language) + ".png",
         "songbg_en.png",
         "songbg_ja.png",

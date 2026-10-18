@@ -7,6 +7,8 @@
 
 #include <SDL.h>
 
+#include <filesystem>
+
 namespace sr::render {
 
 struct ReaderView {
@@ -14,6 +16,7 @@ struct ReaderView {
     const ui::UiPack* ui = nullptr;
     TextureCache* textures = nullptr;
 
+    std::filesystem::path backgroundPath;
     double timeSeconds = 0.0;
     bool showNotes = true;
     bool drawScore = true;

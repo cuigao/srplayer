@@ -13,10 +13,13 @@
 #include "ui/ui_pack.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -25,9 +28,16 @@ namespace {
 struct Options {
     std::filesystem::path song = "data/songs/demo";
     std::filesystem::path ui = "assets/ui/default";
+    std::filesystem::path background;
+    std::filesystem::path font;
     std::string screenshot;
+    std::string language = "en";
     double time = 0.0;
     int clefLevel = 2;
+    int score = 0;
+    int gauge = 20;
+    float lyricSize = 30.0f;
+    float lyricY = 15.0f;
     bool play = false;
 };
 
@@ -41,8 +51,15 @@ void printUsage() {
         << "Options:\n"
         << "  --song <dir>       standard song package (default: data/songs/demo)\n"
         << "  --ui <dir>         UI pack (default: assets/ui/default)\n"
+        << "  --background <png> override background image\n"
+        << "  --language <code>  lyric/title language (default: en)\n"
+        << "  --font <file>      CJK font for lyrics (default: system font)\n"
+        << "  --lyric-size <px>  lyric font size (default: 30)\n"
+        << "  --lyric-y <px>     lyric top offset from word_panel (default: 15)\n"
         << "  --time <seconds>   initial chart time\n"
         << "  --clef <0..6>      initial clef level\n"
+        << "  --score <value>    initial score (default: 0)\n"
+        << "  --gauge <0..59>    initial gauge (default: 20)\n"
         << "  --play             start with playback enabled\n"
         << "  --screenshot <bmp> render one frame, save BMP, and exit\n"
         << "  --help             show this help\n";
@@ -63,10 +80,24 @@ Options parseOptions(int argc, char** argv) {
             options.song = value("--song");
         } else if (arg == "--ui") {
             options.ui = value("--ui");
+        } else if (arg == "--background") {
+            options.background = value("--background");
+        } else if (arg == "--language") {
+            options.language = value("--language");
+        } else if (arg == "--font") {
+            options.font = value("--font");
+        } else if (arg == "--lyric-size") {
+            options.lyricSize = std::stof(value("--lyric-size"));
+        } else if (arg == "--lyric-y") {
+            options.lyricY = std::stof(value("--lyric-y"));
         } else if (arg == "--time") {
             options.time = std::stod(value("--time"));
         } else if (arg == "--clef") {
             options.clefLevel = std::stoi(value("--clef"));
+        } else if (arg == "--score") {
+            options.score = std::stoi(value("--score"));
+        } else if (arg == "--gauge") {
+            options.gauge = std::stoi(value("--gauge"));
         } else if (arg == "--play") {
             options.play = true;
         } else if (arg == "--screenshot") {
@@ -119,12 +150,88 @@ bool saveScreenshot(SDL_Renderer* renderer, const std::string& path) {
     return true;
 }
 
+std::filesystem::path findLyricFont(const std::filesystem::path& requested) {
+    if (!requested.empty()) {
+        return requested;
+    }
+#ifdef _WIN32
+    const std::filesystem::path candidates[] = {
+        "C:/Windows/Fonts/simsun.ttc",
+        "C:/Windows/Fonts/simhei.ttf",
+        "C:/Windows/Fonts/msyh.ttc",
+        "C:/Windows/Fonts/msyhbd.ttc",
+    };
+#else
+    const std::filesystem::path candidates[] = {
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+    };
+#endif
+    for (const auto& candidate : candidates) {
+        if (std::filesystem::exists(candidate)) {
+            return candidate;
+        }
+    }
+    return {};
+}
+
+void drawLyrics(const sr::format::SongPackage& song, const sr::ui::UiPack& ui,
+                double timeSeconds, const std::string& language, ImFont* font,
+                float fontSize, float topOffset) {
+    if (font == nullptr || song.lyrics.empty()) {
+        return;
+    }
+
+    std::string lang = language;
+    std::transform(lang.begin(), lang.end(), lang.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    auto it = song.lyrics.find(lang);
+    if (it == song.lyrics.end()) {
+        it = song.lyrics.begin();
+    }
+
+    const auto tick = static_cast<std::int64_t>(std::llround(timeSeconds * song.tickRate));
+    const sr::format::LyricLine* current = nullptr;
+    for (const auto& line : it->second) {
+        if (line.tick <= tick) {
+            current = &line;
+        } else {
+            break;
+        }
+    }
+    if (current == nullptr || current->text.empty()) {
+        return;
+    }
+
+    const ImVec2 textSize = font->CalcTextSizeA(
+        fontSize, std::numeric_limits<float>::max(), 0.0f, current->text.c_str());
+    const float x = static_cast<float>(ui.wordPanel.x) +
+                    (static_cast<float>(ui.wordPanel.w) - textSize.x) * 0.5f;
+    const float y = static_cast<float>(ui.wordPanel.y) + topOffset;
+
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    const ImU32 shadow = IM_COL32(0, 0, 0, 230);
+    const ImU32 white = IM_COL32(255, 255, 255, 255);
+    const ImVec2 offsets[] = {
+        ImVec2(-1, 0), ImVec2(1, 0), ImVec2(0, -1), ImVec2(0, 1),
+        ImVec2(-2, 0), ImVec2(2, 0), ImVec2(0, -2), ImVec2(0, 2),
+    };
+    for (const ImVec2& offset : offsets) {
+        draw->AddText(font, fontSize, ImVec2(x + offset.x, y + offset.y), shadow,
+                      current->text.c_str());
+    }
+    draw->AddText(font, fontSize, ImVec2(x, y), white, current->text.c_str());
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     try {
         const Options options = parseOptions(argc, argv);
-        const sr::format::SongPackage song = sr::format::loadSongPackage(options.song);
+        const sr::format::SongPackage song =
+            sr::format::loadSongPackage(options.song, options.language);
         const sr::ui::UiPack uiPack = sr::ui::loadUiPack(options.ui);
         const bool screenshotMode = !options.screenshot.empty();
 
@@ -157,24 +264,41 @@ int main(int argc, char** argv) {
         view.song = &song;
         view.ui = &uiPack;
         view.textures = &textures;
+        view.backgroundPath = options.background;
         view.timeSeconds = options.time;
+        view.score = options.score;
+        view.gauge = options.gauge;
 
         sr::game::ClefAnimation clef;
         clef.setLevel(options.clefLevel);
 
-        bool imguiReady = false;
-        if (!screenshotMode) {
-            IMGUI_CHECKVERSION();
-            ImGui::CreateContext();
-            ImGui::StyleColorsDark();
-            if (!ImGui_ImplSDL2_InitForSDLRenderer(window, renderer)) {
-                throw std::runtime_error("ImGui SDL2 backend init failed");
-            }
-            if (!ImGui_ImplSDLRenderer2_Init(renderer)) {
-                throw std::runtime_error("ImGui SDL_Renderer backend init failed");
-            }
-            imguiReady = true;
+        IMGUI_CHECKVERSION();
+        ImGui::CreateContext();
+        ImGui::StyleColorsDark();
+
+        ImFont* lyricFont = nullptr;
+        const std::filesystem::path fontPath = findLyricFont(options.font);
+        if (!fontPath.empty() && std::filesystem::exists(fontPath)) {
+            ImFontConfig fontConfig;
+            fontConfig.OversampleH = 1;
+            fontConfig.OversampleV = 1;
+            fontConfig.PixelSnapH = true;
+            lyricFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(
+                fontPath.string().c_str(), 26.0f, &fontConfig,
+                ImGui::GetIO().Fonts->GetGlyphRangesChineseFull());
         }
+        if (lyricFont == nullptr) {
+            lyricFont = ImGui::GetIO().Fonts->AddFontDefault();
+        }
+
+        if (!ImGui_ImplSDL2_InitForSDLRenderer(window, renderer)) {
+            throw std::runtime_error("ImGui SDL2 backend init failed");
+        }
+        if (!ImGui_ImplSDLRenderer2_Init(renderer)) {
+            throw std::runtime_error("ImGui SDL_Renderer backend init failed");
+        }
+        const bool imguiReady = true;
+        const bool showDebugPanel = !screenshotMode;
 
         double duration = 10.0;
         for (const auto& note : song.notes) {
@@ -230,11 +354,11 @@ int main(int argc, char** argv) {
                 clefAccumulator -= kClefTick;
             }
 
-            if (imguiReady) {
-                ImGui_ImplSDLRenderer2_NewFrame();
-                ImGui_ImplSDL2_NewFrame();
-                ImGui::NewFrame();
+            ImGui_ImplSDLRenderer2_NewFrame();
+            ImGui_ImplSDL2_NewFrame();
+            ImGui::NewFrame();
 
+            if (showDebugPanel) {
                 ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
                 ImGui::SetNextWindowSize(ImVec2(390, 360), ImGuiCond_FirstUseEver);
                 ImGui::Begin("Reader");
@@ -282,16 +406,16 @@ int main(int argc, char** argv) {
                 ImGui::InputInt("Score", &view.score);
                 ImGui::Text("Space: play/pause  F12: screenshot");
                 ImGui::End();
-
-                ImGui::Render();
             }
+
+            drawLyrics(song, uiPack, view.timeSeconds, options.language, lyricFont,
+                       options.lyricSize, options.lyricY);
+            ImGui::Render();
 
             SDL_SetRenderDrawColor(renderer, 12, 12, 18, 255);
             SDL_RenderClear(renderer);
             sr::render::drawReader(renderer, view, clef);
-            if (imguiReady) {
-                ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
-            }
+            ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
 
             if (screenshotMode) {
                 saveScreenshot(renderer, options.screenshot);

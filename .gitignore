@@ -9,6 +9,9 @@ build/
 build-cmake/
 out/
 
+# Local ImGui layout state
+imgui.ini
+
 # Imported original assets (copyrighted; keep local)
 assets/ui/original/
 

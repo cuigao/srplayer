@@ -61,6 +61,25 @@ cmake --build build --config Release --target srreader
   --time 1.0 --clef 5 --screenshot out\reader_level5.bmp
 ```
 
+导入原版曲目后，可以显示背景和歌词：
+
+```powershell
+.\build\Release\srreader.exe --song <SONG_DIR> --ui <UI_DIR> `
+  --language zh --background <SONG_DIR>\bg\bg00.png
+```
+
+常用参数：
+
+```text
+--language <code>   歌词/标题语言
+--background <png>  覆盖静态背景
+--font <file>       CJK 字体
+--lyric-size <px>   歌词字号
+--lyric-y <px>      歌词相对 word_panel 的顶部偏移
+--score <value>     初始分数
+--gauge <0..59>     初始气槽
+```
+
 依赖缺失时，CMake 仍会构建数据层/CLI，只跳过 `srreader`。
 
 ### 直接使用 MinGW g++（仅 srchart）

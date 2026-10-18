@@ -2,6 +2,7 @@
 
 #include <SDL_image.h>
 
+#include <cstdint>
 #include <mutex>
 #include <stdexcept>
 #include <utility>
@@ -44,7 +45,8 @@ Texture& Texture::operator=(Texture&& other) noexcept {
     return *this;
 }
 
-Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path) {
+Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
+                      bool grayscale, bool transparentBlack) {
     if (renderer == nullptr) {
         throw std::runtime_error("texture: null renderer");
     }
@@ -55,10 +57,50 @@ Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path)
         throw std::runtime_error("cannot load image " + path.string() + ": " + IMG_GetError());
     }
 
-    SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, surface);
+    SDL_Surface* source = surface;
+    SDL_Surface* graySurface = nullptr;
+    if (grayscale) {
+        graySurface = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ARGB8888, 0);
+        if (graySurface == nullptr) {
+            SDL_FreeSurface(surface);
+            throw std::runtime_error("cannot convert image " + path.string() + ": " +
+                                     SDL_GetError());
+        }
+        if (SDL_LockSurface(graySurface) != 0) {
+            SDL_FreeSurface(graySurface);
+            SDL_FreeSurface(surface);
+            throw std::runtime_error("cannot lock image " + path.string() + ": " +
+                                     SDL_GetError());
+        }
+        auto* pixels = static_cast<std::uint32_t*>(graySurface->pixels);
+        const int count = graySurface->w * graySurface->h;
+        for (int i = 0; i < count; ++i) {
+            const std::uint32_t pixel = pixels[i];
+            const std::uint8_t r = static_cast<std::uint8_t>((pixel >> 16) & 0xFF);
+            const std::uint8_t g = static_cast<std::uint8_t>((pixel >> 8) & 0xFF);
+            const std::uint8_t b = static_cast<std::uint8_t>(pixel & 0xFF);
+            const std::uint8_t y = static_cast<std::uint8_t>(
+                (static_cast<int>(r) * 30 + static_cast<int>(g) * 59 +
+                 static_cast<int>(b) * 11) / 100);
+            pixels[i] = (pixel & 0xFF000000U) |
+                        (static_cast<std::uint32_t>(y) << 16) |
+                        (static_cast<std::uint32_t>(y) << 8) |
+                        static_cast<std::uint32_t>(y);
+        }
+        SDL_UnlockSurface(graySurface);
+        source = graySurface;
+    }
+    if (transparentBlack) {
+        SDL_SetColorKey(source, SDL_TRUE, SDL_MapRGB(source->format, 0, 0, 0));
+    }
+
+    SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, source);
     Texture result;
     result.width_ = surface->w;
     result.height_ = surface->h;
+    if (graySurface != nullptr) {
+        SDL_FreeSurface(graySurface);
+    }
     SDL_FreeSurface(surface);
 
     if (texture == nullptr) {
@@ -70,14 +112,17 @@ Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path)
     return result;
 }
 
-const Texture* TextureCache::get(const std::filesystem::path& path) {
-    const std::string key = path.string();
+const Texture* TextureCache::get(const std::filesystem::path& path, bool grayscale,
+                                 bool transparentBlack) {
+    const std::string key = path.string() + (grayscale ? "#gray" : "") +
+                           (transparentBlack ? "#key" : "");
     if (const auto it = cache_.find(key); it != cache_.end()) {
         return &it->second;
     }
 
     try {
-        auto [it, inserted] = cache_.emplace(key, Texture::load(renderer_, path));
+        auto [it, inserted] = cache_.emplace(
+            key, Texture::load(renderer_, path, grayscale, transparentBlack));
         (void)inserted;
         return &it->second;
     } catch (const std::exception& e) {

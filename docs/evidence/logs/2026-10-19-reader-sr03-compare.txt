@@ -1,0 +1,46 @@
+SR03 reader comparison
+
+Date: 2026-10-19
+Reference: original SR03 fullscreen screenshot, client crop 1280x720 (local, not committed)
+Reader: srreader, original UI pack, SR03 imported package, t=35.358s, clef level 2
+
+Command:
+  srreader --song <SR03_PACKAGE> --ui <ORIGINAL_UI_PACK> \
+    --language zh --time 35.358 --clef 2 --score 3400 --gauge 1 \
+    --screenshot out/reader_sr03_match4.bmp
+
+Observed layout metrics (reference vs reader):
+  sheet clean area       MAE 0.00, exact 100.00%
+  background left area   MAE 0.00, exact 100.00%
+  frame top (opaque)     MAE 0.17, exact 95.63%
+  gauge slots            MAE 0.08, exact 87.08%
+  score panel            MAE 0.91, exact 93.41%
+  lyric area             text line matches, font/position not exact
+  background character   mouth/eye animation differs
+
+Reference state:
+- lyric: "想知道妳的真心 如果能夠偷取的話" (zh.csv tick 3118496)
+- score: 3400
+- gauge: 1 (five big slots off, first small slot lit)
+- clef: level 2, 84x232
+
+Reader state:
+- background base: bg00.png
+- score digits: 000003400, leading zeros dimmed
+- gauge: all five big slots and ten small slots drawn; gauge 1
+- clef: level 2, 84x232
+- lyric: matching text, system SimSun 30px, y offset 15
+
+Known differences:
+- Character mouth/eye animation is not implemented. The original uses BGANIM
+  and ECHAR00 commands; srimport currently exports BGPIC only.
+- Lyric font/outline differs from the original; calibration is pending.
+- HitLamp animation/tint is not reproduced; the original screenshot shows a
+  different lamp shade.
+- Score digit glyph rendering differs slightly; the score panel background and
+  gauge slots already match closely.
+
+Conclusion:
+- Static UI layout, sheet, clef, and score panel are aligned with the original.
+- Background base and lyric text now render from the standardized package.
+- BGANIM/ECHAR and lyric font remain the next visual gaps.

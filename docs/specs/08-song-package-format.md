@@ -102,7 +102,7 @@ evidence: [D-2026-10-18-09]
 | `samples` | 否 | 样本目录，默认 `samples` |
 | `lyrics` | 否 | 语言 → 歌词 CSV |
 | `background.base` | 否 | 基础背景图 |
-| `background.anime` | 否 | 背景时间轴 JSON |
+| `background.anime` | 否 | 背景时间轴 JSON；当前只含 BGPIC，BGANIM/ECHAR 待补 |
 | `ui_pack` | 否 | UI 包名，默认 `default` |
 
 ## 谱面 CSV
