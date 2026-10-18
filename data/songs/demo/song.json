@@ -1,0 +1,36 @@
+{
+  "format": "sr-song/1",
+  "id": "DEMO",
+  "title": {
+    "en": "Demo Practice"
+  },
+  "subtitle": {
+    "en": "Generated test song"
+  },
+  "artist": {
+    "composer": "Project template"
+  },
+  "audio": {
+    "file": "audio/song.wav",
+    "tick_rate": 88200,
+    "offset_ticks": 0
+  },
+  "charts": {
+    "hard": "chart/hard.csv",
+    "normal": null,
+    "easy": null
+  },
+  "derive": {
+    "normal": "original",
+    "easy": "original"
+  },
+  "samples": "samples",
+  "lyrics": {
+    "en": "lyrics/en.csv"
+  },
+  "background": {
+    "base": "",
+    "anime": ""
+  },
+  "ui_pack": "default"
+}

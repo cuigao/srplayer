@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SR Song Package",
+  "type": "object",
+  "required": ["format", "id", "audio", "charts"],
+  "properties": {
+    "format": { "const": "sr-song/1" },
+    "id": { "type": "string", "minLength": 1 },
+    "title": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "subtitle": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "artist": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "audio": {
+      "type": "object",
+      "required": ["file"],
+      "properties": {
+        "file": { "type": "string", "minLength": 1 },
+        "tick_rate": { "const": 88200 },
+        "offset_ticks": { "type": "integer" }
+      }
+    },
+    "charts": {
+      "type": "object",
+      "required": ["hard"],
+      "properties": {
+        "hard": { "type": "string", "minLength": 1 },
+        "normal": { "type": ["string", "null"] },
+        "easy": { "type": ["string", "null"] }
+      }
+    },
+    "derive": {
+      "type": "object",
+      "properties": {
+        "normal": { "enum": ["original", "none"] },
+        "easy": { "enum": ["original", "none"] }
+      }
+    },
+    "samples": { "type": "string" },
+    "lyrics": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "background": {
+      "type": "object",
+      "properties": {
+        "base": { "type": "string" },
+        "anime": { "type": "string" }
+      }
+    },
+    "ui_pack": { "type": "string" }
+  }
+}

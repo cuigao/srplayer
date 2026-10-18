@@ -1,0 +1,36 @@
+{
+  "format": "sr-song/1",
+  "id": "MYSONG",
+  "title": {
+    "en": "My Practice Song"
+  },
+  "subtitle": {
+    "en": "Replace audio, chart and samples"
+  },
+  "artist": {
+    "composer": "Your Name"
+  },
+  "audio": {
+    "file": "audio/song.ogg",
+    "tick_rate": 88200,
+    "offset_ticks": 0
+  },
+  "charts": {
+    "hard": "chart/hard.csv",
+    "normal": null,
+    "easy": null
+  },
+  "derive": {
+    "normal": "original",
+    "easy": "original"
+  },
+  "samples": "samples",
+  "lyrics": {
+    "en": "lyrics/en.csv"
+  },
+  "background": {
+    "base": "",
+    "anime": ""
+  },
+  "ui_pack": "default"
+}

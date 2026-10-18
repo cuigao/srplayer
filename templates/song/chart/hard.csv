@@ -1,0 +1,4 @@
+tick,time,sample,key,lane,auto
+88200,1.000000,click,a,,
+176400,2.000000,click,s,,
+264600,3.000000,click,d,,

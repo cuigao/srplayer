@@ -35,6 +35,11 @@
 - [x] CMake + MSVC 正式构建验证
 - [x] `Song.ID` / `Anime_xx.txt` 解析
 - [x] `Key.pak` 样本索引解析
+- [x] 标准化歌曲包格式（`song.json` + CSV + 资源目录）
+- [x] `srimport` 原版资源导入
+- [x] `srvalidate` 歌曲包校验
+- [x] `data/songs/demo` 自生成示例曲
+- [x] `templates/song` 创作模板
 - [ ] ImGui 读谱器
 
 ### Phase 1：判定/音频内核

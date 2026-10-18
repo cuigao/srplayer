@@ -1,0 +1,35 @@
+Standardized song package verification
+Date: 2026-10-18
+GameDir: <GAME_DIR>
+Build: CMake + MSVC Release
+
+$ .\build\srimport.exe --game "$GameDir" --song SR01 --out build\import\SR01
+song_dir=build\import\SR01
+notes=235
+lyrics=60
+samples=124
+images=50
+skipped=0
+
+$ .\build\srvalidate.exe build\import\SR01
+errors=0 warnings=0
+
+$ .\build\srvalidate.exe data\songs\demo
+errors=0 warnings=0
+
+All playable slots:
+SR01 notes=235 samples=124 skipped=0 errors=0
+SR02 notes=247 samples=74  skipped=0 errors=0
+SR03 notes=276 samples=86  skipped=0 errors=0
+SR04 notes=212 samples=82  skipped=0 errors=0
+SR05 notes=414 samples=113 skipped=0 errors=0
+SR06 notes=444 samples=223 skipped=1 errors=0
+SR07 notes=203 samples=131 skipped=0 errors=0
+SR08 notes=310 samples=134 skipped=0 errors=0
+SR09 notes=304 samples=98  skipped=0 errors=0
+SR10 notes=255 samples=125 skipped=0 errors=0
+SR12 notes=247 samples=74  skipped=0 errors=0
+
+SR06 skipped line is the known malformed lyric:
+CZH,<non-ASCII text>
+It resolves to sample=-1/lane=-1 and is skipped by the importer.

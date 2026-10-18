@@ -6,11 +6,16 @@
 
 - 资源格式、谱面格式、判定/分数/气槽/难度规则已完成静态还原。
 - C++ 数据层已建立：
-  - HyPack 读取
-  - Cocotte 解码
-  - `song.txt` 解析
-  - 曲目清单/manifest
+  - HyPack 读取、Cocotte 解码
+  - `song.txt` 解析、曲目清单/manifest
   - `srchart` CLI
+- 标准化歌曲包已建立：
+  - `song.json` + `chart/*.csv` + `lyrics/*.csv` + `audio/` + `samples/` + `bg/`
+  - `srimport` 原版资源导入
+  - `srvalidate` 校验
+  - `data/songs/demo/` 示例曲
+  - `templates/song/` 创作模板
+  - `schemas/` JSON Schema
 - 文档见 `docs/`。
 
 ## 构建
@@ -22,19 +27,27 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
 
-### 直接使用 MinGW g++
+### 直接使用 MinGW g++（仅 srchart）
 
 ```powershell
 New-Item -ItemType Directory -Force build | Out-Null
 g++ -std=c++20 -O2 -Isrc `
-  src/core/cocotte.cpp src/core/hypack.cpp src/core/chart.cpp src/core/songmeta.cpp src/cli/main.cpp `
-  -o build/srchart.exe
+  src/core/cocotte.cpp src/core/hypack.cpp src/core/chart.cpp src/core/songmeta.cpp src/core/json.cpp `
+  src/cli/main.cpp -o build/srchart.exe
 ```
+
+完整工具链（`srchart`、`srimport`、`srvalidate`）请使用 CMake。
 
 ## CLI
 
 ```powershell
 $GameDir = "<GAME_DIR>"
+
+# 导入原版曲目（可选，需要合法副本）
+.\build\srimport.exe --game "$GameDir" --song SR01 --out data\songs\SR01
+
+# 校验标准化歌曲包
+.\build\srvalidate.exe data\songs\demo
 
 # 列出 pak 内容
 .\build\srchart.exe list "$GameDir\Song\SR01\Song.pak"
@@ -55,6 +68,7 @@ $GameDir = "<GAME_DIR>"
 ## 文档
 
 - `docs/README.md`
+- `docs/GETTING_STARTED.md`
 - `docs/roadmap.md`
 - `docs/specs/`
 - `docs/devlog/`
