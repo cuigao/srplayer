@@ -72,10 +72,18 @@ Music-step comparison:
   to be directly derived from each song's BPM/chart step.
 - Kuchi01.txt files in SR03/SR05/SR07/SR09 all use S266, so S266 may be a
   sync/sound token or a different time unit.
-- Video fit over 34.6..61.5s against the 4/2/2/2 pattern:
-    unit 0.2332..0.2334s, offset +0.028..+0.044s -> 0% open/closed mismatch
-    unit 0.266s -> about 50% mismatch
+- Video fit over all three CHAR00 group 1 intervals:
+    21.640..49.200   0.0% mismatch
+    52.200..77.800   0.0% mismatch
+    110.700..136.000 0.0% mismatch
+    unit=233.333ms, offset=+30ms
+    unit=266ms -> about 50% mismatch
+- CHAR00 group 0 intervals are closed-mouth in the video:
+    49.200..52.200, 77.800..110.700, 136.001..end
+  The reader does not draw a Kuchi overlay there; the base background keeps the
+  closed mouth.
 - Reader default is now 233.333ms with a 30ms start offset; both are overridable.
+  Do not extrapolate mouth phase across group 0 intervals.
 
 Known open points:
 - BGANIM frame interval and transition are not yet derived;

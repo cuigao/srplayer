@@ -267,6 +267,8 @@ level 2 -> 6 -> 5 -> 4 -> 3 -> 2
   60Hz 录屏帧数为 `56 / 28 / 28 / 28`，即每个 `S266` 约 `233.333ms`。
   读谱器默认使用 `233.333ms` + `30ms` 起始偏移。
   [推测] 在 30Hz update 下约等于 7 个 tick。
+- `CHAR00 group 1` 区间内嘴型连续循环；`group 0` 区间嘴型闭合，
+  不能跨 `group 0` 继续外推。背景 BGANIM 与嘴型状态相互独立。
 - `songtitle_xx.png` 为曲目标题。
 - `SongCurtain.png` 1280×72 = 3 帧 × 24px，用于 21 条幕布。
 - `SongCapAuto.png` / `SongCapDemo.png` 为 AUTO/DEMO 提示。
