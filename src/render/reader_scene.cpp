@@ -171,7 +171,8 @@ void drawCharacter(SDL_Renderer* renderer, const ReaderView& view) {
                                                       : frame.duration);
     };
 
-    const double elapsed = std::max(0.0, view.timeSeconds - active->time);
+    const double elapsed = std::max(
+        0.0, view.timeSeconds - active->time + view.mouthStartOffsetMs / 1000.0);
     std::size_t frameIndex = 0;
     if (mouth->loop) {
         double total = 0.0;

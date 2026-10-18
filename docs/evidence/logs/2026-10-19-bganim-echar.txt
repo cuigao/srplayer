@@ -72,11 +72,14 @@ Music-step comparison:
   to be directly derived from each song's BPM/chart step.
 - Kuchi01.txt files in SR03/SR05/SR07/SR09 all use S266, so S266 may be a
   sync/sound token or a different time unit.
-- The reader keeps 266ms as a placeholder until the binary/voice-sync semantics
-  are confirmed.
+- Video fit over 34.6..61.5s against the 4/2/2/2 pattern:
+    unit 0.2332..0.2334s, offset +0.028..+0.044s -> 0% open/closed mismatch
+    unit 0.266s -> about 50% mismatch
+- Reader default is now 233.333ms with a 30ms start offset; both are overridable.
 
 Known open points:
 - BGANIM frame interval and transition are not yet derived;
   the reader currently uses the first frame of the active group.
-- Kuchi timing token S266 is interpreted as 266ms per frame.
+- Kuchi timing token S266 is interpreted as 233.333ms per frame in the reader;
+  the raw JSON still stores the S266 token as 266ms.
 - Mouth transition/fade is not implemented.

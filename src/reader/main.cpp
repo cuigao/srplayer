@@ -33,7 +33,8 @@ struct Options {
     std::string screenshot;
     std::string language = "en";
     double time = 0.0;
-    double mouthUnitMs = 266.0;
+    double mouthUnitMs = 233.333;
+    double mouthStartOffsetMs = 30.0;
     int clefLevel = 2;
     int score = 0;
     int gauge = 20;
@@ -57,7 +58,8 @@ void printUsage() {
         << "  --font <file>      CJK font for lyrics (default: system font)\n"
         << "  --lyric-size <px>  lyric font size (default: 30)\n"
         << "  --lyric-y <px>     lyric top offset from word_panel (default: 15)\n"
-        << "  --mouth-unit-ms <ms>  override one S266 mouth unit (default: 266)\n"
+        << "  --mouth-unit-ms <ms>  one S266 mouth unit (default: 233.333)\n"
+        << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
         << "  --time <seconds>   initial chart time\n"
         << "  --clef <0..6>      initial clef level\n"
         << "  --score <value>    initial score (default: 0)\n"
@@ -94,6 +96,8 @@ Options parseOptions(int argc, char** argv) {
             options.lyricY = std::stof(value("--lyric-y"));
         } else if (arg == "--mouth-unit-ms") {
             options.mouthUnitMs = std::stod(value("--mouth-unit-ms"));
+        } else if (arg == "--mouth-start-offset-ms") {
+            options.mouthStartOffsetMs = std::stod(value("--mouth-start-offset-ms"));
         } else if (arg == "--time") {
             options.time = std::stod(value("--time"));
         } else if (arg == "--clef") {
@@ -271,6 +275,7 @@ int main(int argc, char** argv) {
         view.backgroundPath = options.background;
         view.timeSeconds = options.time;
         view.mouthUnitMs = options.mouthUnitMs;
+        view.mouthStartOffsetMs = options.mouthStartOffsetMs;
         view.score = options.score;
         view.gauge = options.gauge;
 
