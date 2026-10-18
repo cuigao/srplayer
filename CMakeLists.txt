@@ -30,6 +30,11 @@ add_library(sr_ui
 )
 target_link_libraries(sr_ui PUBLIC sr_core)
 
+add_library(sr_game
+    src/game/clef_animation.cpp
+)
+target_link_libraries(sr_game PUBLIC sr_core)
+
 if (MSVC)
     target_compile_options(sr_core PRIVATE /W4 /permissive-)
     target_compile_definitions(sr_core PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -53,8 +58,10 @@ if (MSVC)
     target_compile_definitions(sr_import PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(sr_format PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(sr_ui PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(sr_game PRIVATE /W4 /permissive-)
 else()
     target_compile_options(srchart PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srimport PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srvalidate PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(sr_game PRIVATE -Wall -Wextra -Wpedantic)
 endif()

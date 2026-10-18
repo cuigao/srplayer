@@ -81,6 +81,25 @@ perfect_streak 不变
 
 （静态推断，待实测。）
 
+## 谱号动画
+
+```text
+level: 6=Perfect, 4=Great, 0=Good/Miss, 2=Idle
+每 4 个 update tick 向 2 移动一档
+
+delta = 6 - level
+width  = 2 * (63  - (delta * 42)  / 8)
+height = 2 * (174 - (delta * 116) / 8)
+
+level: 0   1   2   3   4    5    6
+w    : 64  74  84  96  106  116  126
+h    :174 204 232 262 290  320  348
+
+center = (324, 586)
+left = 324 - width/2
+top  = 586 - height/2
+```
+
 ## 难度折叠
 
 ```text
