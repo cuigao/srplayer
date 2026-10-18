@@ -1,0 +1,43 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <string>
+
+namespace sr::audio {
+
+// Audio playback and integer word clock.
+//
+// The playback cursor is the authoritative chart time. Rendering may run at
+// any refresh rate; note positions must use positionTicks()/positionSeconds().
+class AudioClock {
+public:
+    AudioClock();
+    ~AudioClock();
+
+    AudioClock(const AudioClock&) = delete;
+    AudioClock& operator=(const AudioClock&) = delete;
+
+    bool load(const std::filesystem::path& path, std::string* error = nullptr);
+    bool startDevice(std::string* error = nullptr);
+    void stop();
+
+    void play();
+    void pause();
+    void toggle();
+    bool isPlaying() const;
+    bool isReady() const;
+
+    void seekSeconds(double seconds);
+    double durationSeconds() const;
+    double positionSeconds() const;
+    std::int64_t positionTicks(int tickRate = 88200) const;
+    std::uint32_t sampleRate() const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace sr::audio

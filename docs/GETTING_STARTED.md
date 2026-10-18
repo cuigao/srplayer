@@ -45,8 +45,8 @@ srvalidate --ui <UI_DIR>
 
 ## 运行初版读谱器
 
-`srreader` 是 SDL2 + SDL_Renderer + Dear ImGui 的初版读谱器，用于检查 UI 布局、
-音符滚动和谱号动画。依赖不提交到仓库，先运行：
+`srreader` 是 SDL2 + SDL_Renderer + Dear ImGui + miniaudio 的初版读谱器，用于检查
+UI 布局、音符滚动、谱号动画和音频时钟。依赖不提交到仓库，先运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\fetch_deps.ps1
@@ -59,6 +59,9 @@ cmake --build build --config Release --target srreader
 ```powershell
 .\build\Release\srreader.exe --song data\songs\demo --ui assets\ui\default
 ```
+
+默认使用音频播放位置作为谱面时钟；按空格播放/暂停，拖动时间会 seek 音频。
+没有音频设备时可用 `--no-audio` 退回帧累加时间。
 
 可用参数：
 
@@ -74,8 +77,9 @@ cmake --build build --config Release --target srreader
 --mouth-start-offset-ms <ms> 口型起始延迟（默认 30）
 --score <value>     初始分数
 --gauge <0..59>     初始气槽
---play              启动后自动播放
---screenshot <bmp>  渲染一帧并退出
+--play              启动后自动播放音频
+--no-audio          禁用音频，使用帧累加时间
+--screenshot <bmp>  渲染一帧并退出（不初始化音频）
 ```
 
 原版 `Anime_xx.txt` 的 `BGANIM` / `ECHAR00` 已导入：读谱器会切换 BGANIM 组并播放口型帧；

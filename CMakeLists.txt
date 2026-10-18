@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(sr_replica LANGUAGES CXX)
+project(sr_replica LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,13 +43,16 @@ target_link_libraries(sr_game PUBLIC sr_core)
 set(SDL2_ROOT "${SR_DEPS_DIR}/SDL2")
 set(SDL2_IMAGE_ROOT "${SR_DEPS_DIR}/SDL2_image")
 set(IMGUI_ROOT "${SR_DEPS_DIR}/imgui")
+set(MINIAUDIO_ROOT "${SR_DEPS_DIR}/miniaudio")
 
 set(SR_READER_DEPS_READY OFF)
 if (EXISTS "${SDL2_ROOT}/include/SDL.h"
     AND EXISTS "${SDL2_ROOT}/lib/x64/SDL2.lib"
     AND EXISTS "${SDL2_IMAGE_ROOT}/include/SDL_image.h"
     AND EXISTS "${SDL2_IMAGE_ROOT}/lib/x64/SDL2_image.lib"
-    AND EXISTS "${IMGUI_ROOT}/imgui.cpp")
+    AND EXISTS "${IMGUI_ROOT}/imgui.cpp"
+    AND EXISTS "${MINIAUDIO_ROOT}/miniaudio.h"
+    AND EXISTS "${MINIAUDIO_ROOT}/stb_vorbis.c")
     set(SR_READER_DEPS_READY ON)
 endif()
 
@@ -96,8 +99,18 @@ if (SR_READER_DEPS_READY)
         SDL2::SDL2_image
     )
 
+    add_library(sr_audio
+        src/audio/audio_clock.cpp
+        "${MINIAUDIO_ROOT}/stb_vorbis.c"
+    )
+    target_include_directories(sr_audio PUBLIC
+        src
+        "${MINIAUDIO_ROOT}"
+    )
+    target_compile_definitions(sr_audio PRIVATE _CRT_SECURE_NO_WARNINGS)
+
     add_executable(srreader src/reader/main.cpp)
-    target_link_libraries(srreader PRIVATE sr_render sr_imgui)
+    target_link_libraries(srreader PRIVATE sr_render sr_imgui sr_audio)
 
     add_custom_command(TARGET srreader POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -138,6 +151,7 @@ if (MSVC)
         target_compile_options(sr_render PRIVATE /W4 /permissive-)
         target_compile_options(srreader PRIVATE /W4 /permissive-)
         target_compile_options(sr_imgui PRIVATE /W3 /permissive-)
+        target_compile_options(sr_audio PRIVATE /W3 /permissive-)
     endif()
 else()
     target_compile_options(srchart PRIVATE -Wall -Wextra -Wpedantic)
@@ -147,5 +161,6 @@ else()
     if (TARGET sr_render)
         target_compile_options(sr_render PRIVATE -Wall -Wextra -Wpedantic)
         target_compile_options(srreader PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(sr_audio PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 endif()

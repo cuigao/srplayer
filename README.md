@@ -21,9 +21,9 @@
   - `srimport --ui` 原版 UI 导入（本地）
   - `srvalidate --ui` UI pack 校验
 - `srreader` 初版读谱器：
-  - SDL2 + SDL_Renderer + Dear ImGui
+  - SDL2 + SDL_Renderer + Dear ImGui + miniaudio
   - 1280×720 逻辑画布、UI pack、音符、谱号、分数/气槽
-  - 30Hz 谱号反馈 tick，可手动触发 Perfect/Great/Good/Miss
+  - 音频时钟驱动谱面时间；30Hz 谱号反馈 tick，可手动触发 Perfect/Great/Good/Miss
 - 文档见 `docs/`。
 
 ## 构建
@@ -37,7 +37,7 @@ cmake --build build --config Release
 
 ### 读谱器依赖
 
-`srreader` 需要 SDL2、SDL2_image 和 Dear ImGui。仓库不提交这些依赖，先下载到
+`srreader` 需要 SDL2、SDL2_image、Dear ImGui 和 miniaudio（含 stb_vorbis）。仓库不提交这些依赖，先下载到
 `local/deps/`（已被 `.gitignore` 忽略）：
 
 ```powershell
@@ -52,6 +52,13 @@ cmake --build build --config Release --target srreader
 
 ```powershell
 .\build\Release\srreader.exe --song data\songs\demo --ui assets\ui\default
+```
+
+默认使用音频时钟；按空格播放/暂停，时间滑块会 seek 音频。
+没有音频设备或只想离线预览时：
+
+```powershell
+.\build\Release\srreader.exe --song data\songs\demo --ui assets\ui\default --no-audio
 ```
 
 生成单帧截图（用于对照布局）：
@@ -80,6 +87,8 @@ cmake --build build --config Release --target srreader
 --mouth-start-offset-ms <ms> 口型起始延迟（默认 30）
 --score <value>     初始分数
 --gauge <0..59>     初始气槽
+--play              启动后自动播放音频
+--no-audio          禁用音频，使用帧累加时间
 ```
 
 依赖缺失时，CMake 仍会构建数据层/CLI，只跳过 `srreader`。

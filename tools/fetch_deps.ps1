@@ -64,6 +64,7 @@ function Expand-IfMissing {
 $sdlZip = Join-Path $downloads "SDL2-devel-2.30.11-VC.zip"
 $imageZip = Join-Path $downloads "SDL2_image-devel-2.8.2-VC.zip"
 $imguiZip = Join-Path $downloads "imgui-1.91.8.zip"
+$miniaudioZip = Join-Path $downloads "miniaudio-master.zip"
 
 Download-File `
     -Url "https://www.libsdl.org/release/SDL2-devel-2.30.11-VC.zip" `
@@ -74,16 +75,29 @@ Download-File `
 Download-File `
     -Url "https://codeload.github.com/ocornut/imgui/zip/refs/tags/v1.91.8" `
     -Output $imguiZip
+Download-File `
+    -Url "https://codeload.github.com/mackron/miniaudio/zip/refs/heads/master" `
+    -Output $miniaudioZip
 
 Expand-IfMissing -Zip $sdlZip -Target (Join-Path $destPath "SDL2") -TopDirectory "SDL2-2.30.11"
 Expand-IfMissing -Zip $imageZip -Target (Join-Path $destPath "SDL2_image") -TopDirectory "SDL2_image-2.8.2"
 Expand-IfMissing -Zip $imguiZip -Target (Join-Path $destPath "imgui") -TopDirectory "imgui-1.91.8"
+Expand-IfMissing -Zip $miniaudioZip -Target (Join-Path $destPath "miniaudio") -TopDirectory "miniaudio-master"
+
+# stb_vorbis.c lives under extras/ in the upstream archive; keep the copy at
+# the dependency root so CMake can find it with a stable path.
+$miniaudioRoot = Join-Path $destPath "miniaudio"
+$stbSource = Join-Path $miniaudioRoot "extras\stb_vorbis.c"
+if ((Test-Path $stbSource) -and !(Test-Path (Join-Path $miniaudioRoot "stb_vorbis.c"))) {
+    Copy-Item -LiteralPath $stbSource -Destination (Join-Path $miniaudioRoot "stb_vorbis.c")
+}
 
 Write-Host ""
 Write-Host "dependencies ready:"
 Write-Host "  SDL2:       $(Join-Path $destPath 'SDL2')"
 Write-Host "  SDL2_image: $(Join-Path $destPath 'SDL2_image')"
 Write-Host "  imgui:      $(Join-Path $destPath 'imgui')"
+Write-Host "  miniaudio:  $(Join-Path $destPath 'miniaudio')"
 Write-Host ""
 Write-Host "Configure with:"
 Write-Host "  cmake -S . -B build-cmake -DSR_DEPS_DIR=$destPath"

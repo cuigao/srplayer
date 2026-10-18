@@ -1,0 +1,24 @@
+Audio clock implementation check
+
+Date: 2026-10-19
+Dependency: miniaudio master + stb_vorbis.c
+
+SR03 package:
+  audio: audio/song.ogg (44100 Hz, 155.992 s)
+  decoder: stb_vorbis_decode_filename
+  device: miniaudio playback, f32
+
+demo package:
+  audio: audio/song.wav (44100 Hz, 8 s)
+  decoder: ma_decoder (ma_format_f32)
+
+Reader behavior:
+- audio position is copied into ReaderView.timeSeconds;
+- slider calls AudioClock::seekSeconds;
+- Space toggles play/pause;
+- --no-audio uses the old frame accumulator;
+- --screenshot skips audio initialization.
+
+Build:
+  cmake --build build-cmake --config Release --target srreader
+  sr_audio.lib and srreader.exe built successfully

@@ -6,6 +6,7 @@
 #include "imgui_impl_sdl2.h"
 #include "imgui_impl_sdlrenderer2.h"
 
+#include "audio/audio_clock.h"
 #include "game/clef_animation.h"
 #include "format/song_package.h"
 #include "render/reader_scene.h"
@@ -41,6 +42,7 @@ struct Options {
     float lyricSize = 30.0f;
     float lyricY = 15.0f;
     bool play = false;
+    bool noAudio = false;
 };
 
 void printUsage() {
@@ -65,6 +67,7 @@ void printUsage() {
         << "  --score <value>    initial score (default: 0)\n"
         << "  --gauge <0..59>    initial gauge (default: 20)\n"
         << "  --play             start with playback enabled\n"
+        << "  --no-audio         disable audio playback/clock\n"
         << "  --screenshot <bmp> render one frame, save BMP, and exit\n"
         << "  --help             show this help\n";
 }
@@ -108,6 +111,8 @@ Options parseOptions(int argc, char** argv) {
             options.gauge = std::stoi(value("--gauge"));
         } else if (arg == "--play") {
             options.play = true;
+        } else if (arg == "--no-audio") {
+            options.noAudio = true;
         } else if (arg == "--screenshot") {
             options.screenshot = value("--screenshot");
         } else if (arg == "--help" || arg == "-h") {
@@ -243,6 +248,28 @@ int main(int argc, char** argv) {
         const sr::ui::UiPack uiPack = sr::ui::loadUiPack(options.ui);
         const bool screenshotMode = !options.screenshot.empty();
 
+        sr::audio::AudioClock audio;
+        bool audioReady = false;
+        if (!screenshotMode && !options.noAudio && !song.audioFile.empty()) {
+            std::string error;
+            try {
+                const auto audioPath = sr::format::resolveInside(song.root, song.audioFile);
+                audioReady = audio.load(audioPath, &error) && audio.startDevice(&error);
+            } catch (const std::exception& e) {
+                error = e.what();
+            }
+            if (audioReady) {
+                audio.seekSeconds(options.time);
+                if (options.play) {
+                    audio.play();
+                }
+                std::cout << "audio: " << song.audioFile << " (" << audio.sampleRate()
+                          << " Hz, " << audio.durationSeconds() << " s)" << std::endl;
+            } else {
+                std::cerr << "audio disabled: " << error << "\n";
+            }
+        }
+
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
         SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");
 
@@ -314,6 +341,9 @@ int main(int argc, char** argv) {
         for (const auto& note : song.notes) {
             duration = std::max(duration, note.time + 2.0);
         }
+        if (audioReady) {
+            duration = std::max(duration, audio.durationSeconds());
+        }
 
         bool running = true;
         bool playing = options.play;
@@ -372,7 +402,23 @@ int main(int argc, char** argv) {
                 }
             }
 
-            if (playing && !(imguiReady && ImGui::GetIO().WantCaptureKeyboard)) {
+            if (audioReady) {
+                if (playing && !audio.isPlaying()) {
+                    if (audio.positionSeconds() >= duration - 0.001) {
+                        playing = false;
+                    } else {
+                        audio.play();
+                    }
+                } else if (!playing && audio.isPlaying()) {
+                    audio.pause();
+                }
+                view.timeSeconds = audio.positionSeconds();
+                if (view.timeSeconds >= duration) {
+                    view.timeSeconds = duration;
+                    playing = false;
+                    audio.pause();
+                }
+            } else if (playing && !(imguiReady && ImGui::GetIO().WantCaptureKeyboard)) {
                 view.timeSeconds += dt * static_cast<double>(speed);
                 if (view.timeSeconds > duration) {
                     view.timeSeconds = duration;
@@ -400,14 +446,29 @@ int main(int argc, char** argv) {
                 ImGui::Text("Song: %s", song.id.c_str());
                 ImGui::Text("UI: %s", uiPack.name.c_str());
                 ImGui::Text("Notes: %zu", song.notes.size());
+                if (audioReady) {
+                    ImGui::Text("Audio: %.0f Hz, %.2f s", audio.sampleRate(),
+                                audio.durationSeconds());
+                } else {
+                    ImGui::TextUnformatted("Audio: disabled");
+                }
 
                 float time = static_cast<float>(view.timeSeconds);
                 if (ImGui::SliderFloat("Time", &time, 0.0f, static_cast<float>(duration),
                                        "%.3f s")) {
                     view.timeSeconds = time;
+                    if (audioReady) {
+                        audio.seekSeconds(time);
+                    }
                 }
                 ImGui::Checkbox("Play", &playing);
+                if (audioReady) {
+                    ImGui::BeginDisabled();
+                }
                 ImGui::SliderFloat("Speed", &speed, 0.25f, 2.0f, "%.2fx");
+                if (audioReady) {
+                    ImGui::EndDisabled();
+                }
 
                 ImGui::Separator();
                 if (ImGui::Button("Perfect")) {
