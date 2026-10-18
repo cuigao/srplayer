@@ -8,6 +8,7 @@
 
 #include "audio/audio_clock.h"
 #include "game/clef_animation.h"
+#include "game/rhythm_judge.h"
 #include "format/song_package.h"
 #include "render/reader_scene.h"
 #include "render/texture.h"
@@ -163,6 +164,42 @@ bool saveScreenshot(SDL_Renderer* renderer, const std::string& path) {
     return true;
 }
 
+int laneForScancode(SDL_Scancode code) {
+    switch (code) {
+    case SDL_SCANCODE_A: return 0;
+    case SDL_SCANCODE_S: return 1;
+    case SDL_SCANCODE_D: return 2;
+    case SDL_SCANCODE_F: return 3;
+    case SDL_SCANCODE_G: return 8;
+    case SDL_SCANCODE_H: return 9;
+    case SDL_SCANCODE_J: return 4;
+    case SDL_SCANCODE_K: return 5;
+    case SDL_SCANCODE_L: return 6;
+    case SDL_SCANCODE_SEMICOLON: return 7;
+    case SDL_SCANCODE_Q: return 10;
+    case SDL_SCANCODE_W: return 11;
+    case SDL_SCANCODE_E: return 12;
+    case SDL_SCANCODE_R: return 13;
+    case SDL_SCANCODE_T: return 18;
+    case SDL_SCANCODE_Y: return 19;
+    case SDL_SCANCODE_U: return 14;
+    case SDL_SCANCODE_I: return 15;
+    case SDL_SCANCODE_O: return 16;
+    case SDL_SCANCODE_P: return 17;
+    case SDL_SCANCODE_Z: return 20;
+    case SDL_SCANCODE_X: return 21;
+    case SDL_SCANCODE_C: return 22;
+    case SDL_SCANCODE_V: return 23;
+    case SDL_SCANCODE_B: return 28;
+    case SDL_SCANCODE_N: return 29;
+    case SDL_SCANCODE_M: return 24;
+    case SDL_SCANCODE_COMMA: return 25;
+    case SDL_SCANCODE_PERIOD: return 26;
+    case SDL_SCANCODE_SLASH: return 27;
+    default: return -1;
+    }
+}
+
 std::filesystem::path findLyricFont(const std::filesystem::path& requested) {
     if (!requested.empty()) {
         return requested;
@@ -187,6 +224,21 @@ std::filesystem::path findLyricFont(const std::filesystem::path& requested) {
         }
     }
     return {};
+}
+
+void triggerClef(sr::game::ClefAnimation& clef, sr::game::Grade grade) {
+    switch (grade) {
+    case sr::game::Grade::Perfect:
+        clef.trigger(sr::game::ClefTrigger::Perfect);
+        break;
+    case sr::game::Grade::Great:
+        clef.trigger(sr::game::ClefTrigger::Great);
+        break;
+    case sr::game::Grade::Good:
+    case sr::game::Grade::Miss:
+        clef.trigger(sr::game::ClefTrigger::Miss);
+        break;
+    }
 }
 
 void drawLyrics(const sr::format::SongPackage& song, const sr::ui::UiPack& ui,
@@ -309,6 +361,19 @@ int main(int argc, char** argv) {
         sr::game::ClefAnimation clef;
         clef.setLevel(options.clefLevel);
 
+        sr::game::RhythmJudge judge;
+        if (!screenshotMode) {
+            judge.load(song);
+            judge.setInitial(options.score, options.gauge);
+            const auto startTick = audioReady
+                ? audio.positionTicks(static_cast<int>(song.tickRate))
+                : static_cast<std::int64_t>(
+                      std::llround(options.time * static_cast<double>(song.tickRate)));
+            judge.skipBefore(startTick);
+            view.score = judge.score();
+            view.gauge = judge.gauge();
+        }
+
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
         ImGui::StyleColorsDark();
@@ -351,9 +416,16 @@ int main(int argc, char** argv) {
         double clefAccumulator = 0.0;
         int lampCountdown = 0;
 
-        const auto updateLamp = [&] {
-            const auto tick = static_cast<std::int64_t>(
+        const auto currentTick = [&]() -> std::int64_t {
+            if (audioReady) {
+                return audio.positionTicks(static_cast<int>(song.tickRate));
+            }
+            return static_cast<std::int64_t>(
                 std::llround(view.timeSeconds * static_cast<double>(song.tickRate)));
+        };
+
+        const auto updateLamp = [&] {
+            const auto tick = currentTick();
             bool near = false;
             for (const auto& note : song.notes) {
                 if (note.sample.empty()) {
@@ -398,6 +470,16 @@ int main(int argc, char** argv) {
                         playing = !playing;
                     } else if (event.key.keysym.sym == SDLK_F12) {
                         saveScreenshot(renderer, "reader.bmp");
+                    } else if (!screenshotMode && !event.key.repeat) {
+                        const int lane = laneForScancode(event.key.keysym.scancode);
+                        if (lane >= 0) {
+                            const auto grade = judge.handleKey(lane, currentTick());
+                            if (grade.has_value()) {
+                                triggerClef(clef, *grade);
+                                view.score = judge.score();
+                                view.gauge = judge.gauge();
+                            }
+                        }
                     }
                 }
             }
@@ -426,6 +508,15 @@ int main(int argc, char** argv) {
                 }
             }
 
+            if (!screenshotMode) {
+                const auto grade = judge.update(currentTick());
+                if (grade.has_value()) {
+                    triggerClef(clef, *grade);
+                }
+                view.score = judge.score();
+                view.gauge = judge.gauge();
+            }
+
             // The original feedback tick is 30Hz; rendering remains at display rate.
             clefAccumulator += dt;
             constexpr double kClefTick = 1.0 / 30.0;
@@ -446,6 +537,10 @@ int main(int argc, char** argv) {
                 ImGui::Text("Song: %s", song.id.c_str());
                 ImGui::Text("UI: %s", uiPack.name.c_str());
                 ImGui::Text("Notes: %zu", song.notes.size());
+                if (!screenshotMode) {
+                    ImGui::Text("Judged: %zu / %zu  streak: %d", judge.judgedCount(),
+                                judge.noteCount(), judge.perfectStreak());
+                }
                 if (audioReady) {
                     ImGui::Text("Audio: %.0f Hz, %.2f s", audio.sampleRate(),
                                 audio.durationSeconds());

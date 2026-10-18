@@ -1,0 +1,158 @@
+#include "game/rhythm_judge.h"
+
+#include <algorithm>
+#include <cstdlib>
+
+namespace sr::game {
+namespace {
+
+constexpr std::int64_t kPerfectWords = 1176;
+constexpr std::int64_t kGreatWords = 4704;
+constexpr std::int64_t kGoodWords = 9408;
+
+int noteLane(const format::PackageNote& note, Difficulty difficulty) {
+    int lane = note.lane;
+    if (lane < 0 && !note.key.empty()) {
+        lane = laneForChar(note.key.front());
+    }
+    if (lane < 0) {
+        return -1;
+    }
+    return collapseLane(lane, difficulty);
+}
+
+bool noteAuto(const format::PackageNote& note, Difficulty difficulty) {
+    const int lane = noteLane(note, difficulty);
+    if (note.hasAuto && note.autoPlay) {
+        return true;
+    }
+    return difficulty == Difficulty::Easy && (lane < 2 || lane > 5);
+}
+
+} // namespace
+
+const char* gradeName(Grade grade) {
+    switch (grade) {
+    case Grade::Perfect: return "Perfect";
+    case Grade::Great: return "Great";
+    case Grade::Good: return "Good";
+    case Grade::Miss: return "Miss";
+    }
+    return "?";
+}
+
+void RhythmJudge::load(const format::SongPackage& package, Difficulty difficulty) {
+    notes_.clear();
+    score_ = 0;
+    gauge_ = 20;
+    perfectStreak_ = 0;
+    judgedCount_ = 0;
+    lastGrade_.reset();
+
+    for (const auto& note : package.notes) {
+        const int lane = noteLane(note, difficulty);
+        if (lane < 0) {
+            continue;
+        }
+        NoteState state;
+        state.tick = note.tick;
+        state.lane = lane;
+        state.autoPlay = noteAuto(note, difficulty);
+        notes_.push_back(state);
+    }
+}
+
+void RhythmJudge::setInitial(int score, int gauge) {
+    score_ = std::clamp(score, 0, 999999999);
+    gauge_ = std::clamp(gauge, 0, 59);
+}
+
+void RhythmJudge::skipBefore(std::int64_t tick) {
+    for (auto& note : notes_) {
+        if (!note.judged && note.tick < tick - kGoodWords) {
+            note.judged = true;
+            ++judgedCount_;
+        }
+    }
+}
+
+std::optional<Grade> RhythmJudge::handleKey(int lane, std::int64_t nowTick) {
+    NoteState* best = nullptr;
+    std::int64_t bestDistance = kGoodWords + 1;
+
+    for (auto& note : notes_) {
+        if (note.judged || note.autoPlay || note.lane != lane) {
+            continue;
+        }
+        const std::int64_t distance = std::llabs(note.tick - nowTick);
+        if (distance <= kGoodWords && distance < bestDistance) {
+            best = &note;
+            bestDistance = distance;
+        }
+    }
+
+    if (best == nullptr) {
+        return std::nullopt;
+    }
+
+    const Grade grade = bestDistance <= kPerfectWords ? Grade::Perfect
+                      : bestDistance <= kGreatWords   ? Grade::Great
+                                                       : Grade::Good;
+    best->judged = true;
+    ++judgedCount_;
+    applyGrade(grade);
+    lastGrade_ = grade;
+    return grade;
+}
+
+std::optional<Grade> RhythmJudge::update(std::int64_t nowTick) {
+    lastGrade_.reset();
+
+    for (auto& note : notes_) {
+        if (note.judged) {
+            continue;
+        }
+        if (note.autoPlay && note.tick <= nowTick) {
+            note.judged = true;
+            ++judgedCount_;
+            applyAuto();
+        } else if (!note.autoPlay && nowTick > note.tick + kGoodWords) {
+            note.judged = true;
+            ++judgedCount_;
+            applyGrade(Grade::Miss);
+            lastGrade_ = Grade::Miss;
+        }
+    }
+
+    return lastGrade_;
+}
+
+void RhythmJudge::applyGrade(Grade grade) {
+    switch (grade) {
+    case Grade::Perfect: {
+        perfectStreak_ = std::min(perfectStreak_ + 1, 10);
+        int points = 20 * perfectStreak_ + 15;
+        if (gauge_ == 59) {
+            points += 96;
+        }
+        score_ = std::min(999999999, score_ + points);
+        gauge_ = std::min(59, gauge_ + 1);
+        break;
+    }
+    case Grade::Great:
+        score_ = std::min(999999999, score_ + 8);
+        perfectStreak_ = 0;
+        break;
+    case Grade::Good:
+    case Grade::Miss:
+        perfectStreak_ = 0;
+        gauge_ = std::max(0, gauge_ - 1);
+        break;
+    }
+}
+
+void RhythmJudge::applyAuto() {
+    gauge_ = std::min(59, gauge_ + 1);
+}
+
+} // namespace sr::game

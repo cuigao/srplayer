@@ -1,0 +1,17 @@
+Rhythm judge test
+
+Date: 2026-10-19
+Build: srjudge_test.exe (Release)
+
+Command:
+  cmake --build build-cmake --config Release --target srjudge_test
+  .\build-cmake\Release\srjudge_test.exe
+
+Output:
+  rhythm_judge_test: ok
+
+Cases:
+- lane A note at tick 1000, input at 1000 -> Perfect, score 35, gauge 21
+- lane S note at same tick, input at 1000 -> Perfect, score 90, gauge 22
+- lane D note at tick 5000, input at 7000 -> Great, score 98, gauge 22, streak 0
+- late note at tick 20000, update at 29409 -> Miss, gauge 19

@@ -61,6 +61,15 @@ cmake --build build --config Release --target srreader
 ```
 
 默认使用音频播放位置作为谱面时钟；按空格播放/暂停，拖动时间会 seek 音频。
+Hard 音游键位使用 US 物理位置：
+
+```text
+A S D F G H J K L ;
+Q W E R T Y U I O P
+Z X C V B N M , . /
+```
+
+`key-down` 触发判定；Perfect/Great/Good/Miss 会更新分数、气槽和谱号。
 没有音频设备时可用 `--no-audio` 退回帧累加时间。
 
 可用参数：

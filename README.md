@@ -23,7 +23,8 @@
 - `srreader` 初版读谱器：
   - SDL2 + SDL_Renderer + Dear ImGui + miniaudio
   - 1280×720 逻辑画布、UI pack、音符、谱号、分数/气槽
-  - 音频时钟驱动谱面时间；30Hz 谱号反馈 tick，可手动触发 Perfect/Great/Good/Miss
+  - 音频时钟驱动谱面时间；30Hz 谱号反馈 tick
+  - Hard 输入、Perfect/Great/Good/Miss、分数/气槽/连击初版
 - 文档见 `docs/`。
 
 ## 构建
@@ -55,6 +56,14 @@ cmake --build build --config Release --target srreader
 ```
 
 默认使用音频时钟；按空格播放/暂停，时间滑块会 seek 音频。
+音游键位使用 US 物理位置：
+
+```text
+A S D F G H J K L ;
+Q W E R T Y U I O P
+Z X C V B N M , . /
+```
+
 没有音频设备或只想离线预览时：
 
 ```powershell

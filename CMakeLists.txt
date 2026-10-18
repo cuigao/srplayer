@@ -37,6 +37,7 @@ target_link_libraries(sr_ui PUBLIC sr_core)
 
 add_library(sr_game
     src/game/clef_animation.cpp
+    src/game/rhythm_judge.cpp
 )
 target_link_libraries(sr_game PUBLIC sr_core)
 
@@ -139,7 +140,11 @@ target_link_libraries(srimport PRIVATE sr_import)
 add_executable(srvalidate src/cli/validate_main.cpp)
 target_link_libraries(srvalidate PRIVATE sr_format sr_ui)
 
+add_executable(srjudge_test tests/rhythm_judge_test.cpp)
+target_link_libraries(srjudge_test PRIVATE sr_game)
+
 if (MSVC)
+    target_compile_options(srjudge_test PRIVATE /W4 /permissive-)
     target_compile_options(srchart PRIVATE /W4 /permissive-)
     target_compile_options(srimport PRIVATE /W4 /permissive-)
     target_compile_options(srvalidate PRIVATE /W4 /permissive-)

@@ -95,6 +95,12 @@ Grade grade =
                  Grade::Miss;
 ```
 
+## 当前实现
+
+`srreader` 初版已实现 Hard 的 key-down 判定、Perfect/Great/Good/Miss、
+分数、Perfect 连击和气槽更新；判定时间使用音频光标转成的整数 words。
+样本播放、难度折叠 UI 和失败流程尚未接入。
+
 ## 待实测
 
 - 气槽归零是否立即失败。

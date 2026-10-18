@@ -54,12 +54,13 @@
 
 ### Phase 1：判定/音频内核
 
-- [ ] 音频回调与 `song.ogg` + `Key.pak` 混音
-- [ ] 整数 word 时钟
-- [ ] 音符滚动与可见裁剪
-- [ ] 输入扫描与键位映射
-- [ ] Perfect/Great/Good/Miss
-- [ ] 分数、Perfect 连击、气槽
+- [x] 音频播放与 `song.ogg` 解码（miniaudio + stb_vorbis，初版）
+- [x] 整数 word 时钟（音频光标）
+- [x] 音符滚动与可见裁剪
+- [x] 输入扫描与键位映射（Hard，初版）
+- [x] Perfect/Great/Good/Miss（初版）
+- [x] 分数、Perfect 连击、气槽（初版）
+- [ ] `Key.pak` 样本混音
 - [ ] Hard/Normal/Easy、Auto
 - [ ] 失败/重试/结算的基础流程
 - [ ] headless replay 与测试向量

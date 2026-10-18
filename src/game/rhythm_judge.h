@@ -1,0 +1,59 @@
+#pragma once
+
+#include "core/chart.h"
+#include "format/song_package.h"
+
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+namespace sr::game {
+
+enum class Grade {
+    Perfect,
+    Great,
+    Good,
+    Miss,
+};
+
+const char* gradeName(Grade grade);
+
+class RhythmJudge {
+public:
+    void load(const format::SongPackage& package, Difficulty difficulty = Difficulty::Hard);
+    void setInitial(int score, int gauge);
+    void skipBefore(std::int64_t tick);
+
+    // Returns the grade for the note consumed by this key, if any.
+    std::optional<Grade> handleKey(int lane, std::int64_t nowTick);
+
+    // Processes auto notes and automatic misses. Returns the last resulting
+    // grade (normally Miss), if any.
+    std::optional<Grade> update(std::int64_t nowTick);
+
+    int score() const { return score_; }
+    int gauge() const { return gauge_; }
+    int perfectStreak() const { return perfectStreak_; }
+    std::size_t judgedCount() const { return judgedCount_; }
+    std::size_t noteCount() const { return notes_.size(); }
+
+private:
+    struct NoteState {
+        std::int64_t tick = 0;
+        int lane = -1;
+        bool autoPlay = false;
+        bool judged = false;
+    };
+
+    void applyGrade(Grade grade);
+    void applyAuto();
+
+    std::vector<NoteState> notes_;
+    int score_ = 0;
+    int gauge_ = 20;
+    int perfectStreak_ = 0;
+    std::size_t judgedCount_ = 0;
+    std::optional<Grade> lastGrade_;
+};
+
+} // namespace sr::game
