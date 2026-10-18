@@ -32,6 +32,18 @@ Reader check at t=50.0:
   CHAR00 group 0 selected; Kuchi02 is fully green and is color-keyed
   transparent, so no green rectangle appears.
 
+Video crop correction:
+- The recording is 1920x1080; the game client area starts at (8,31).
+- Mouth position (618,248) in client coordinates is (626,279) in the full frame.
+- Correct extraction: crop=1280:720:8:31, then crop=100:80:580:220.
+- The earlier direct full-frame crop was offset upward and cut off part of the mouth.
+
+Mouth change observation:
+- 60fps frame differences show mouth changes roughly every 0.467 seconds.
+- This does not match a simple 266ms interpretation of S266.
+- The reader keeps 266ms as a placeholder until binary/voice-sync semantics are
+  confirmed.
+
 Known open points:
 - BGANIM frame interval and transition are not yet derived;
   the reader currently uses the first frame of the active group.
