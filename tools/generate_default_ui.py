@@ -201,7 +201,7 @@ def make_caption(text: str, name: str) -> None:
 def make_alphabet() -> None:
     image = Image.new("RGBA", (410, 105), (0, 0, 0, 0))
     d = ImageDraw.Draw(image)
-    rows = ["ASDFGHJKL;", "QWERTYUIOP", "ZXCVBNM,./"]
+    rows = ["ASDFJKL:GH", "QWERUIOPTY", "ZXCVM<>?BN"]
     f = font(20, bold=True)
     for row, letters in enumerate(rows):
         for col, letter in enumerate(letters):
@@ -225,7 +225,7 @@ def make_manifest() -> None:
             "score_frame": {"x": 0, "y": 450, "w": 267, "h": 270},
             "hit_lamp": {"x": 392, "y": 450, "w": 39, "h": 45},
             "clef": {"x": 261, "y": 412, "w": 84, "h": 232},
-            "word_panel": {"x": 64, "y": 0, "w": 1152, "h": 38},
+            "word_panel": {"x": 64, "y": 375, "w": 1152, "h": 38},
             "title_panel": {"x": 361, "y": 137, "w": 562, "h": 220},
             "caption_panel": {"x": 512, "y": 60, "w": 256, "h": 72},
             "frame_top": {"x": 46, "y": 0, "w": 1185, "h": 59},
@@ -249,7 +249,7 @@ def make_manifest() -> None:
             "curtain": {"file": "textures/curtain.png", "cell": [1280, 24], "grid": [1, 3]},
             "caption_auto": {"file": "textures/caption_auto.png"},
             "caption_demo": {"file": "textures/caption_demo.png"},
-            "alphabet": {"file": "textures/alphabet.png"},
+            "alphabet": {"file": "textures/alphabet.png", "cell": [41, 35], "grid": [10, 3]},
         },
         "note_geometry": {
             "y_by_column": [130, 114, 98, 82, 96, 80, 64, 48, 82, 96],

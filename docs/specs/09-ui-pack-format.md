@@ -56,7 +56,7 @@ assets/ui/<pack>/
     "score_frame": { "x": 0, "y": 450, "w": 267, "h": 270 },
     "hit_lamp": { "x": 392, "y": 450, "w": 39, "h": 45 },
     "clef": { "x": 261, "y": 412, "w": 84, "h": 232 },
-    "word_panel": { "x": 64, "y": 0, "w": 1152, "h": 38 },
+    "word_panel": { "x": 64, "y": 375, "w": 1152, "h": 38 },
     "title_panel": { "x": 361, "y": 137, "w": 562, "h": 220 },
     "caption_panel": { "x": 512, "y": 60, "w": 256, "h": 72 },
     "frame_top": { "x": 46, "y": 0, "w": 1185, "h": 59 },
@@ -110,6 +110,7 @@ assets/ui/<pack>/
 | 大圆 | 34×38，1×7 |
 | 小圆 | 15×17，1×2 |
 | 幕布 | 1280×24，1×3 |
+| 字母贴图 | 41×35，10×3，按轨道 0..29 排列 |
 
 ## 渲染器规则
 
@@ -117,6 +118,7 @@ assets/ui/<pack>/
 - 所有坐标来自 `layout` / `score_layout`。
 - 音符纵向位置来自 `note_geometry.y_by_column`。
 - 音符 sprite 类型来自 `note_geometry.sprite_by_column`。
+- 字母贴图按轨道索引取 41×35 单元，叠在音符符头上。
 - 动画帧数来自 `animations`。
 - 文本字体/颜色来自 `fonts`。
 - 自动/可弹音符的 tint 来自 `colors`。

@@ -39,7 +39,7 @@ constexpr TextureSpec kTextures[] = {
     {"curtain", "SongCurtain.png", 1280, 24, 1, 3, true, false},
     {"caption_auto", "SongCapAuto.png", 0, 0, 0, 0, false, false},
     {"caption_demo", "SongCapDemo.png", 0, 0, 0, 0, false, false},
-    {"alphabet", "SongAlphabet.png", 0, 0, 0, 0, false, true},
+    {"alphabet", "SongAlphabet.png", 41, 35, 10, 3, true, true},
 };
 
 json::Value makeRect(int x, int y, int w, int h) {
@@ -164,7 +164,7 @@ UiImportResult importUi(const UiImportOptions& options) {
     layout["score_frame"] = makeRect(0, 450, 267, 270);
     layout["hit_lamp"] = makeRect(392, 450, 39, 45);
     layout["clef"] = makeRect(261, 412, 84, 232);
-    layout["word_panel"] = makeRect(64, 0, 1152, 38);
+    layout["word_panel"] = makeRect(64, 375, 1152, 38);
     layout["title_panel"] = makeRect(361, 137, 562, 220);
     layout["caption_panel"] = makeRect(512, 60, 256, 72);
     layout["frame_top"] = makeRect(46, 0, 1185, 59);

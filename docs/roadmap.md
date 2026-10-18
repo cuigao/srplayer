@@ -43,7 +43,9 @@
 - [x] UI pack 格式与校验（`ui.json` + `srvalidate --ui`）
 - [x] 原版 UI 导入（`srimport --ui`，本地）
 - [x] default UI 素材包与生成脚本
-- [ ] 原版 UI 精确对比
+- [x] SR03 录屏客户区/布局分析
+- [x] 字母贴图网格/顺序、歌词 y 修正
+- [ ] 原版 UI 逐像素/逐帧精确对比
 - [ ] ImGui 读谱器
 
 ### Phase 1：判定/音频内核

@@ -1,0 +1,26 @@
+SR03 capture analysis
+Date: 2026-10-18
+Source: local recording (not committed)
+Resolution: 1920x1080
+FPS: 60
+Codec: H.264 High, yuv420p, bt709
+Duration: 3:03.70
+Audio: AAC 48kHz stereo
+
+Client area detected by temporal variance:
+x=8 y=31 w=1280 h=720
+Crop: crop=1280:720:8:31
+
+Findings:
+- Game client area is 1:1 1280x720; no scaling detected.
+- Hit lamp at screen x≈392; matches SheetP x=267 + hit_line_x=124.
+- Note letters are SongAlphabet.png, 10x3 cells of 41x35, ordered by lane index:
+  row1 (lanes 0..9):   A S D F J K L : G H
+  row2 (lanes 10..19): Q W E R U I O P T Y
+  row3 (lanes 20..29): Z X C V M < > ? B N
+- Lyrics are in the background area, around y=375..413.
+- frame_bottom still has no standalone original texture.
+
+Limitations:
+- H.264 4:2:0 is not suitable for pixel-exact color/alpha comparison.
+- 60fps capture cannot prove 144Hz frame-by-frame animations.

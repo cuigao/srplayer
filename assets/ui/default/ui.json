@@ -33,7 +33,7 @@
     },
     "word_panel": {
       "x": 64,
-      "y": 0,
+      "y": 375,
       "w": 1152,
       "h": 38
     },
@@ -161,7 +161,15 @@
       "file": "textures/caption_demo.png"
     },
     "alphabet": {
-      "file": "textures/alphabet.png"
+      "file": "textures/alphabet.png",
+      "cell": [
+        41,
+        35
+      ],
+      "grid": [
+        10,
+        3
+      ]
     }
   },
   "note_geometry": {

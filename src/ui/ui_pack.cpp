@@ -346,6 +346,12 @@ ValidationReport validateUiPack(const UiPack& pack) {
             addIssue(report, true, "curtain must be 1x3 cells of 1280x24");
         }
     }
+    if (const auto it = pack.sprites.find("alphabet"); it != pack.sprites.end()) {
+        const auto& sprite = it->second;
+        if (!sprite.hasGrid || sprite.cellW != 41 || sprite.cellH != 35 || sprite.cols != 10 || sprite.rows != 3) {
+            addIssue(report, true, "alphabet must be 10x3 cells of 41x35");
+        }
+    }
 
     if (pack.scoreDigits.size() != 9) {
         addIssue(report, true, "score_layout.digits must contain 9 positions");
