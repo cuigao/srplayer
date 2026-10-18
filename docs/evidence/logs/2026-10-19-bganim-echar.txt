@@ -55,6 +55,17 @@ Mouth change observation:
 - Corrected contact sheet (local): out/mouthframes_fixed/contact.png
   crop chain: crop=1280:720:8:31,crop=100:80:580:220
   It shows 4 open / 2 closed / 2 open / 2 closed at 0.2333s intervals.
+
+Music-step comparison:
+- Audio cross-correlation between the video and SR03 song.ogg:
+    video_time = song_time + 12.921s
+- CHAR00 group 1 at song 21.640s maps to video 34.561s; observed mouth cycle
+  starts near video 34.53s (about 0.03s difference).
+- Mouth unit 0.2333s = 20,580 ticks.
+- SR03 Hard chart base grid = 18,900 ticks (0.2143s).
+- They are not equal and not a simple 1/2, 1/3, 1/4 relation.
+- S266 is identical in Kuchi01.txt for SR03/SR05/SR07/SR09, so it is unlikely
+  to be directly derived from each song's BPM/chart step.
 - Kuchi01.txt files in SR03/SR05/SR07/SR09 all use S266, so S266 may be a
   sync/sound token or a different time unit.
 - The reader keeps 266ms as a placeholder until the binary/voice-sync semantics
