@@ -1,0 +1,25 @@
+Chord rendering check
+
+Date: 2026-10-19
+Song: SR03 Hard (standard package)
+Chart: 276 notes, 29 ticks with more than one note
+
+Example chord:
+  tick 1663198, time 18.857120, keys p + q
+
+Command:
+  srreader --song <SR03_PACKAGE> --ui <ORIGINAL_UI_PACK> \
+    --language zh --time 18.8572 --clef 2 --score 0 --gauge 20 \
+    --screenshot out/reader_sr03_chord.bmp
+
+Observed:
+- Both notes are drawn at the same x (current tick = note tick).
+- p (lane 17) uses geometry index 17 % 10 = 7 and alphabet cell 17 -> P.
+- q (lane 10) uses geometry index 10 % 10 = 0 and alphabet cell 10 -> Q.
+- P and Q appear at different y rows at the same time; no overwrite.
+- Notes later in the chart (D/G/H) also render normally.
+- The hit lamp is lit because the chord is inside the 0x498-word window.
+
+Conclusion:
+- Same-tick chord notes are supported by drawing every chart row independently.
+- No special merge path is needed; only lane geometry uses lane % 10.

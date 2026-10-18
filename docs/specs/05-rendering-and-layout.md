@@ -102,6 +102,9 @@ y = y_table[index % 10]
 
 单元宽 41，判定灯宽 39，判定线在 x=124。
 
+同一 `tick` 的多行谱面是 chord；每行独立绘制，不合并。SR03 Hard 共 29 个
+chord 组，已验证 P/Q 这类同 tick 双音符会落在相同 x、不同 y。
+
 ## 分数/气槽
 
 `ScoreFrameP` 267×270：
