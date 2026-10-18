@@ -110,6 +110,9 @@ y = y_table[index % 10]
 - 5 个大圆：`PopBig00`~`PopBig04`，34×38，y=165；
 - 10 个小圆：`PopSmall00`~`PopSmall09`，15×17，y=216。
 
+`SongScore.png` 的单元格背景是分数面板颜色（约 `RGB(63,65,70)`），不是透明。
+渲染时要以首像素为背景色做 alpha mask，否则前导零周围会出现深色方块。
+
 气槽：
 
 ```text

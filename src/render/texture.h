@@ -20,7 +20,8 @@ public:
     Texture& operator=(Texture&& other) noexcept;
 
     static Texture load(SDL_Renderer* renderer, const std::filesystem::path& path,
-                        bool grayscale = false, bool transparentBlack = false);
+                        bool grayscale = false, bool transparentBlack = false,
+                        bool maskPanelBackground = false);
 
     SDL_Texture* get() const { return texture_; }
     int width() const { return width_; }
@@ -38,7 +39,7 @@ public:
     explicit TextureCache(SDL_Renderer* renderer) : renderer_(renderer) {}
 
     const Texture* get(const std::filesystem::path& path, bool grayscale = false,
-                       bool transparentBlack = false);
+                       bool transparentBlack = false, bool maskPanelBackground = false);
     void clear();
 
 private:

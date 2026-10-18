@@ -2,6 +2,7 @@
 
 #include <SDL_image.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <mutex>
 #include <stdexcept>
@@ -46,7 +47,7 @@ Texture& Texture::operator=(Texture&& other) noexcept {
 }
 
 Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
-                      bool grayscale, bool transparentBlack) {
+                      bool grayscale, bool transparentBlack, bool maskPanelBackground) {
     if (renderer == nullptr) {
         throw std::runtime_error("texture: null renderer");
     }
@@ -59,7 +60,7 @@ Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
 
     SDL_Surface* source = surface;
     SDL_Surface* convertedSurface = nullptr;
-    if (grayscale || transparentBlack) {
+    if (grayscale || transparentBlack || maskPanelBackground) {
         convertedSurface = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ARGB8888, 0);
         if (convertedSurface == nullptr) {
             SDL_FreeSurface(surface);
@@ -74,6 +75,10 @@ Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
         }
         auto* pixels = static_cast<std::uint32_t*>(convertedSurface->pixels);
         const int count = convertedSurface->w * convertedSurface->h;
+        const std::uint32_t keyPixel = count > 0 ? pixels[0] : 0;
+        const int keyR = static_cast<int>((keyPixel >> 16) & 0xFF);
+        const int keyG = static_cast<int>((keyPixel >> 8) & 0xFF);
+        const int keyB = static_cast<int>(keyPixel & 0xFF);
         for (int i = 0; i < count; ++i) {
             const std::uint32_t pixel = pixels[i];
             const std::uint8_t r = static_cast<std::uint8_t>((pixel >> 16) & 0xFF);
@@ -93,6 +98,14 @@ Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
             std::uint32_t alpha = pixel & 0xFF000000U;
             if (transparentBlack && outR == 0 && outG == 0 && outB == 0) {
                 alpha = 0;
+            }
+            if (maskPanelBackground) {
+                const int diff = std::max({std::abs(static_cast<int>(outR) - keyR),
+                                           std::abs(static_cast<int>(outG) - keyG),
+                                           std::abs(static_cast<int>(outB) - keyB)});
+                const std::uint8_t maskAlpha =
+                    static_cast<std::uint8_t>(std::clamp(diff * 4, 0, 255));
+                alpha = static_cast<std::uint32_t>(maskAlpha) << 24;
             }
             pixels[i] = alpha |
                         (static_cast<std::uint32_t>(outR) << 16) |
@@ -122,16 +135,18 @@ Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
 }
 
 const Texture* TextureCache::get(const std::filesystem::path& path, bool grayscale,
-                                 bool transparentBlack) {
+                                 bool transparentBlack, bool maskPanelBackground) {
     const std::string key = path.string() + (grayscale ? "#gray" : "") +
-                           (transparentBlack ? "#key" : "");
+                           (transparentBlack ? "#key" : "") +
+                           (maskPanelBackground ? "#panel" : "");
     if (const auto it = cache_.find(key); it != cache_.end()) {
         return &it->second;
     }
 
     try {
         auto [it, inserted] = cache_.emplace(
-            key, Texture::load(renderer_, path, grayscale, transparentBlack));
+            key, Texture::load(renderer_, path, grayscale, transparentBlack,
+                               maskPanelBackground));
         (void)inserted;
         return &it->second;
     } catch (const std::exception& e) {

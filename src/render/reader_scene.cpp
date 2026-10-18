@@ -64,7 +64,8 @@ void drawNamed(SDL_Renderer* renderer, const ReaderView& view, const std::string
 
 void drawCell(SDL_Renderer* renderer, const ReaderView& view, const std::string& name,
               int cell, const SDL_Rect& dst, SDL_Color color = SDL_Color{255, 255, 255, 255},
-              bool grayscale = false, bool transparentBlack = false) {
+              bool grayscale = false, bool transparentBlack = false,
+              bool maskPanelBackground = false) {
     if (view.ui == nullptr) {
         return;
     }
@@ -85,7 +86,8 @@ void drawCell(SDL_Renderer* renderer, const ReaderView& view, const std::string&
     const int row = cell / sprite.cols;
     const SDL_Rect src{col * sprite.cellW, row * sprite.cellH, sprite.cellW, sprite.cellH};
     drawTexture(renderer,
-                view.textures->get(view.ui->root / sprite.file, grayscale, transparentBlack),
+                view.textures->get(view.ui->root / sprite.file, grayscale, transparentBlack,
+                                   maskPanelBackground),
                 dst, &src, color);
 }
 
@@ -131,7 +133,7 @@ void drawScore(SDL_Renderer* renderer, const ReaderView& view) {
                            view.ui->scoreFrame.y + point.y, 18, 29};
         const bool leading = static_cast<int>(i) >= significant;
         drawCell(renderer, view, "score_digits", remaining % 10, dst,
-                 leading ? dim : SDL_Color{255, 255, 255, 255}, leading, true);
+                 leading ? dim : SDL_Color{255, 255, 255, 255}, leading, false, true);
         remaining /= 10;
     }
 
