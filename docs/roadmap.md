@@ -71,7 +71,7 @@
 - [x] 用户配置目录、难度、UI pack、音量/限幅
 - [ ] 实际延迟验证/音量曲线对比
 - [ ] Continue/原版结算画面
-- [ ] headless replay 与测试向量
+- [x] headless replay 与测试向量（初版）
 
 ### Phase 2：动态验证原版
 

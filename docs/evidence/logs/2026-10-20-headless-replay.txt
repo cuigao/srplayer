@@ -1,0 +1,23 @@
+Headless replay check
+
+Date: 2026-10-20
+Build: srreplay.exe (Release)
+
+Command:
+  srreplay --song build/import7/SR03 --difficulty hard --input build/debug/replay.csv
+
+Input:
+  tick,key
+  604799,p
+  718199,o
+  755999,i
+  831599,q
+  850499,r
+
+Output summary:
+  notes=276 judged=276 score=375 gauge=0 streak=0
+  auto=0 perfect=5 great=0 good=0 miss=271
+
+Easy no-input:
+  notes=276 judged=276 score=0 gauge=0 streak=0
+  auto=57 perfect=0 great=0 good=0 miss=219

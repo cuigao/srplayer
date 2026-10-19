@@ -133,6 +133,9 @@ $GameDir = "<GAME_DIR>"
 .\build\srvalidate.exe data\songs\demo
 .\build\srvalidate.exe --ui assets\ui\default
 
+# 无窗口判定回放
+.\build\srreplay.exe --song data\songs\demo --difficulty hard --input replay.csv
+
 # 列出 pak 内容
 .\build\srchart.exe list "$GameDir\Song\SR01\Song.pak"
 
