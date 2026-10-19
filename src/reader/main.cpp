@@ -426,6 +426,8 @@ int main(int argc, char** argv) {
 
         bool running = true;
         bool playing = options.play;
+        bool ended = false;
+        bool passed = false;
         float speed = 1.0f;
         double clefAccumulator = 0.0;
         int lampCountdown = 0;
@@ -480,11 +482,29 @@ int main(int argc, char** argv) {
                            !(imguiReady && ImGui::GetIO().WantCaptureKeyboard)) {
                     if (event.key.keysym.sym == SDLK_ESCAPE) {
                         running = false;
+                    } else if (event.key.keysym.sym == SDLK_r && ended) {
+                        judge.load(song, options.difficulty);
+                        judge.setInitial(options.score, options.gauge);
+                        judge.skipBefore(0);
+                        clef.setLevel(options.clefLevel);
+                        clefAccumulator = 0.0;
+                        lampCountdown = 0;
+                        view.lampVisible = false;
+                        view.timeSeconds = 0.0;
+                        view.score = judge.score();
+                        view.gauge = judge.gauge();
+                        ended = false;
+                        passed = false;
+                        playing = false;
+                        if (audioReady) {
+                            audio.seekSeconds(0.0);
+                            audio.pause();
+                        }
                     } else if (event.key.keysym.sym == SDLK_SPACE) {
                         playing = !playing;
                     } else if (event.key.keysym.sym == SDLK_F12) {
                         saveScreenshot(renderer, "reader.bmp");
-                    } else if (!screenshotMode && !event.key.repeat) {
+                    } else if (!screenshotMode && !ended && !event.key.repeat) {
                         const int lane = laneForScancode(event.key.keysym.scancode);
                         if (lane >= 0) {
                             const auto judgement = judge.handleKey(lane, currentTick());
@@ -549,6 +569,14 @@ int main(int argc, char** argv) {
             if (!screenshotMode) {
                 view.score = judge.score();
                 view.gauge = judge.gauge();
+                if (!ended && view.timeSeconds >= duration - 0.001) {
+                    ended = true;
+                    passed = judge.gauge() >= 40;
+                    playing = false;
+                    if (audioReady) {
+                        audio.pause();
+                    }
+                }
             }
 
             ImGui_ImplSDLRenderer2_NewFrame();
@@ -622,6 +650,18 @@ int main(int argc, char** argv) {
                 ImGui::SliderInt("Gauge", &view.gauge, 0, 59);
                 ImGui::InputInt("Score", &view.score);
                 ImGui::Text("Space: play/pause  F12: screenshot");
+                ImGui::End();
+            }
+
+            if (ended && showDebugPanel) {
+                ImGui::SetNextWindowPos(ImVec2(440, 250), ImGuiCond_Always);
+                ImGui::SetNextWindowSize(ImVec2(400, 150), ImGuiCond_Always);
+                ImGui::Begin("Result", nullptr,
+                             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+                ImGui::Text("%s", passed ? "CLEAR" : "FAILED");
+                ImGui::Text("Gauge: %d / 59", judge.gauge());
+                ImGui::Text("Score: %d", judge.score());
+                ImGui::Text("R: retry    Esc: exit");
                 ImGui::End();
             }
 

@@ -1,0 +1,16 @@
+Result and retry check
+
+Date: 2026-10-19
+Build: srreader.exe (Release)
+
+Behavior:
+- reaches audio/chart end -> freezes input
+- result overlay: CLEAR if gauge >= 40, FAILED otherwise
+- R resets judge, score/gauge/clef/lamp and seeks audio to 0
+- Esc exits
+
+Command used for smoke test:
+  srreader --song build/import7/SR03 --ui build/ui/original \
+    --language zh --no-audio --time 150
+
+No crash; rhythm_judge_test remains ok.

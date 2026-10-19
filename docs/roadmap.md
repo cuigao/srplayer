@@ -64,7 +64,8 @@
 - [x] 标准包 `samples/` 命中样本混音（初版）
 - [ ] 直接解析 `Key.pak`（当前通过 `srimport` 导入）
 - [x] Hard/Normal/Easy、Auto（初版）
-- [ ] 失败/重试/结算的基础流程
+- [x] 曲末 CLEAR/FAILED 与 R 重试（初版）
+- [ ] Continue/原版结算画面
 - [ ] headless replay 与测试向量
 
 ### Phase 2：动态验证原版
