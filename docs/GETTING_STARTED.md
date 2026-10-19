@@ -105,8 +105,8 @@ Z X C V B N M , . /
 ```
 
 会播放 120 BPM 节拍。跟着节拍按 Space 或任意游戏键，程序统计每次按键相对节拍的
-median，并显示 suggested offset。`Use offset` 只影响当前运行；关闭后需要手动用
-`--input-offset-ms` 设置。结果暂不持久化。
+median，并显示 suggested offset。`Use offset` 会保存到 `local/config.json`，
+下次启动自动读取；命令行 `--input-offset-ms` 优先于配置文件。
 
 当前后端是 SDL_Renderer，作为可替换的临时 2D 后端；正式版本仍计划使用 OpenGL。
 

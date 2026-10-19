@@ -8,6 +8,7 @@
 
 #include "audio/audio_clock.h"
 #include "core/chart.h"
+#include "core/json.h"
 #include "game/clef_animation.h"
 #include "game/rhythm_judge.h"
 #include "format/song_package.h"
@@ -21,8 +22,11 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -40,6 +44,7 @@ struct Options {
     double mouthUnitMs = 233.333;
     double mouthStartOffsetMs = 30.0;
     double inputOffsetMs = 0.0;
+    bool inputOffsetProvided = false;
     sr::Difficulty difficulty = sr::Difficulty::Hard;
     int clefLevel = 2;
     int score = 0;
@@ -112,6 +117,7 @@ Options parseOptions(int argc, char** argv) {
             options.mouthStartOffsetMs = std::stod(value("--mouth-start-offset-ms"));
         } else if (arg == "--input-offset-ms") {
             options.inputOffsetMs = std::stod(value("--input-offset-ms"));
+            options.inputOffsetProvided = true;
         } else if (arg == "--difficulty") {
             if (!sr::parseDifficulty(value("--difficulty"), options.difficulty)) {
                 throw std::runtime_error("invalid difficulty (expected hard/normal/easy)");
@@ -178,6 +184,44 @@ bool saveScreenshot(SDL_Renderer* renderer, const std::string& path) {
     }
     std::cout << "saved screenshot: " << output.string() << "\n";
     return true;
+}
+
+std::filesystem::path configPath() {
+    return std::filesystem::current_path() / "local" / "config.json";
+}
+
+std::optional<double> loadSavedInputOffset() {
+    std::ifstream in(configPath(), std::ios::binary);
+    if (!in) {
+        return std::nullopt;
+    }
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF &&
+        static_cast<unsigned char>(text[1]) == 0xBB &&
+        static_cast<unsigned char>(text[2]) == 0xBF) {
+        text.erase(0, 3);
+    }
+    try {
+        const sr::json::Value root = sr::json::Value::parse(text);
+        const auto* value = root.find("input_offset_ms");
+        if (value != nullptr && value->isNumber()) {
+            return value->number;
+        }
+    } catch (const std::exception&) {
+        // Ignore malformed local config.
+    }
+    return std::nullopt;
+}
+
+void saveInputOffset(double milliseconds) {
+    const auto path = configPath();
+    std::filesystem::create_directories(path.parent_path());
+    sr::json::Value root = sr::json::Value::makeObject();
+    root["input_offset_ms"] = sr::json::Value::makeNumber(milliseconds);
+    std::ofstream out(path, std::ios::binary);
+    if (out) {
+        out << root.dump(2) << "\n";
+    }
 }
 
 int laneForScancode(SDL_Scancode code) {
@@ -311,6 +355,13 @@ void drawLyrics(const sr::format::SongPackage& song, const sr::ui::UiPack& ui,
 int main(int argc, char** argv) {
     try {
         const Options options = parseOptions(argc, argv);
+        double savedInputOffsetMs = options.inputOffsetMs;
+        if (!options.inputOffsetProvided) {
+            if (const auto saved = loadSavedInputOffset(); saved.has_value()) {
+                savedInputOffsetMs = *saved;
+                std::cout << "input offset: " << savedInputOffsetMs << " ms" << std::endl;
+            }
+        }
         const sr::format::SongPackage song =
             sr::format::loadSongPackage(options.song, options.language);
         const sr::ui::UiPack uiPack = sr::ui::loadUiPack(options.ui);
@@ -459,7 +510,7 @@ int main(int argc, char** argv) {
         bool ended = false;
         bool passed = false;
         float speed = 1.0f;
-        float inputOffsetMs = static_cast<float>(options.inputOffsetMs);
+        float inputOffsetMs = static_cast<float>(savedInputOffsetMs);
         double clefAccumulator = 0.0;
         int lampCountdown = 0;
         std::vector<double> calibrationOffsets;
@@ -553,7 +604,7 @@ int main(int argc, char** argv) {
                     } else if (calibrateMode && event.key.keysym.sym == SDLK_r) {
                         calibrationOffsets.clear();
                         calibrationLastTapBeat = -1;
-                        inputOffsetMs = static_cast<float>(options.inputOffsetMs);
+                        inputOffsetMs = static_cast<float>(savedInputOffsetMs);
                     } else if (calibrateMode && calibrationAudioReady && !event.key.repeat) {
                         const double time = audio.positionSeconds();
                         const int beat = static_cast<int>(std::floor(time / kCalibrationBeat));
@@ -672,6 +723,7 @@ int main(int argc, char** argv) {
                     ImGui::Text("Suggested offset: %.1f ms", median);
                     if (ImGui::Button("Use offset")) {
                         inputOffsetMs = static_cast<float>(median);
+                        saveInputOffset(inputOffsetMs);
                     }
                 } else {
                     ImGui::TextUnformatted("Median: --");
@@ -717,6 +769,9 @@ int main(int argc, char** argv) {
                 ImGui::Checkbox("Play", &playing);
                 ImGui::SliderFloat("Input offset (ms)", &inputOffsetMs, -100.0f, 100.0f,
                                    "%.1f ms");
+                if (ImGui::Button("Save offset")) {
+                    saveInputOffset(inputOffsetMs);
+                }
                 if (audioReady) {
                     ImGui::BeginDisabled();
                 }

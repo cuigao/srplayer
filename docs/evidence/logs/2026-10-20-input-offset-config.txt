@@ -1,0 +1,17 @@
+Input offset config check
+
+Date: 2026-10-20
+Build: srreader.exe (Release)
+
+Config:
+  local/config.json
+  { "input_offset_ms": 12.5 }
+
+Startup output:
+  input offset: 12.5 ms
+  calibration audio: 120 BPM, 4 samples
+
+Rules:
+- CLI --input-offset-ms overrides config
+- missing/malformed config falls back to 0
+- calibration Use offset and reader Save offset write the config

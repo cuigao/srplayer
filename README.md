@@ -97,7 +97,7 @@ Z X C V B N M , . /
 --lyric-y <px>      歌词相对 word_panel 的顶部偏移
 --mouth-unit-ms <ms> 一个 S266 口型单位（默认 233.333）
 --mouth-start-offset-ms <ms> 口型起始延迟（默认 30）
---input-offset-ms <ms> 输入延迟补偿（默认 0）
+--input-offset-ms <ms> 输入延迟补偿（默认 0；会覆盖配置文件）
 --score <value>     初始分数
 --gauge <0..59>     初始气槽
 --play              启动后自动播放音频
