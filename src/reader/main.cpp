@@ -306,7 +306,12 @@ int main(int argc, char** argv) {
             std::string error;
             try {
                 const auto audioPath = sr::format::resolveInside(song.root, song.audioFile);
-                audioReady = audio.load(audioPath, &error) && audio.startDevice(&error);
+                if (audio.load(audioPath, &error)) {
+                    const auto samplesPath = sr::format::resolveInside(
+                        song.root, song.samplesDir.empty() ? "samples" : song.samplesDir);
+                    audio.loadSamples(samplesPath, &error);
+                    audioReady = audio.startDevice(&error);
+                }
             } catch (const std::exception& e) {
                 error = e.what();
             }
@@ -316,7 +321,8 @@ int main(int argc, char** argv) {
                     audio.play();
                 }
                 std::cout << "audio: " << song.audioFile << " (" << audio.sampleRate()
-                          << " Hz, " << audio.durationSeconds() << " s)" << std::endl;
+                          << " Hz, " << audio.durationSeconds() << " s, "
+                          << audio.sampleCount() << " samples)" << std::endl;
             } else {
                 std::cerr << "audio disabled: " << error << "\n";
             }
@@ -473,9 +479,12 @@ int main(int argc, char** argv) {
                     } else if (!screenshotMode && !event.key.repeat) {
                         const int lane = laneForScancode(event.key.keysym.scancode);
                         if (lane >= 0) {
-                            const auto grade = judge.handleKey(lane, currentTick());
-                            if (grade.has_value()) {
-                                triggerClef(clef, *grade);
+                            const auto judgement = judge.handleKey(lane, currentTick());
+                            if (judgement.has_value()) {
+                                triggerClef(clef, judgement->grade);
+                                if (audioReady) {
+                                    audio.playSample(judgement->sample);
+                                }
                                 view.score = judge.score();
                                 view.gauge = judge.gauge();
                             }
@@ -515,9 +524,11 @@ int main(int argc, char** argv) {
             while (clefAccumulator >= kClefTick) {
                 const auto tick = currentTick();
                 if (!screenshotMode) {
-                    const auto grade = judge.update(tick);
-                    if (grade.has_value()) {
-                        triggerClef(clef, *grade);
+                    for (const auto& judgement : judge.update(tick)) {
+                        triggerClef(clef, judgement.grade);
+                        if (audioReady && !judgement.sample.empty()) {
+                            audio.playSample(judgement.sample);
+                        }
                     }
                 }
                 updateLamp();

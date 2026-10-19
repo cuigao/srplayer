@@ -1,0 +1,19 @@
+Sample mixing check
+
+Date: 2026-10-19
+Package: build/import7/SR03 (local, ignored)
+
+Reader startup:
+  audio: audio/song.ogg (44100 Hz, 155.992 s, 86 samples)
+
+Implementation:
+- AudioClock scans samples/ for .ogg/.wav
+- sample names are lowercase file stems
+- samples are converted to music sample rate/channels
+- playback callback mixes music cursor and active sample voices
+- RhythmJudge returns Judgement { grade, sample }
+- reader calls AudioClock::playSample on hit/auto events
+
+Build:
+  srreader.exe built successfully
+  srjudge_test: ok

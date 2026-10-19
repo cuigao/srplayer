@@ -61,7 +61,8 @@
 - [x] Perfect/Great/Good/Miss（初版）
 - [x] 分数、Perfect 连击、气槽（初版）
 - [x] 30Hz 判定/自动 Miss update tick
-- [ ] `Key.pak` 样本混音
+- [x] 标准包 `samples/` 命中样本混音（初版）
+- [ ] 直接解析 `Key.pak`（当前通过 `srimport` 导入）
 - [ ] Hard/Normal/Easy、Auto
 - [ ] 失败/重试/结算的基础流程
 - [ ] headless replay 与测试向量

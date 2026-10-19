@@ -47,7 +47,6 @@ void RhythmJudge::load(const format::SongPackage& package, Difficulty difficulty
     gauge_ = 20;
     perfectStreak_ = 0;
     judgedCount_ = 0;
-    lastGrade_.reset();
 
     for (const auto& note : package.notes) {
         const int lane = noteLane(note, difficulty);
@@ -57,6 +56,7 @@ void RhythmJudge::load(const format::SongPackage& package, Difficulty difficulty
         NoteState state;
         state.tick = note.tick;
         state.lane = lane;
+        state.sample = note.sample;
         state.autoPlay = noteAuto(note, difficulty);
         notes_.push_back(state);
     }
@@ -76,7 +76,7 @@ void RhythmJudge::skipBefore(std::int64_t tick) {
     }
 }
 
-std::optional<Grade> RhythmJudge::handleKey(int lane, std::int64_t nowTick) {
+std::optional<Judgement> RhythmJudge::handleKey(int lane, std::int64_t nowTick) {
     NoteState* best = nullptr;
     std::int64_t bestDistance = kGoodWords + 1;
 
@@ -101,13 +101,11 @@ std::optional<Grade> RhythmJudge::handleKey(int lane, std::int64_t nowTick) {
     best->judged = true;
     ++judgedCount_;
     applyGrade(grade);
-    lastGrade_ = grade;
-    return grade;
+    return Judgement{grade, best->sample};
 }
 
-std::optional<Grade> RhythmJudge::update(std::int64_t nowTick) {
-    lastGrade_.reset();
-
+std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick) {
+    std::vector<Judgement> events;
     for (auto& note : notes_) {
         if (note.judged) {
             continue;
@@ -116,15 +114,15 @@ std::optional<Grade> RhythmJudge::update(std::int64_t nowTick) {
             note.judged = true;
             ++judgedCount_;
             applyAuto();
+            events.push_back(Judgement{Grade::Perfect, note.sample});
         } else if (!note.autoPlay && nowTick > note.tick + kGoodWords) {
             note.judged = true;
             ++judgedCount_;
             applyGrade(Grade::Miss);
-            lastGrade_ = Grade::Miss;
+            events.push_back(Judgement{Grade::Miss, {}});
         }
     }
-
-    return lastGrade_;
+    return events;
 }
 
 void RhythmJudge::applyGrade(Grade grade) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -20,6 +21,8 @@ public:
     AudioClock& operator=(const AudioClock&) = delete;
 
     bool load(const std::filesystem::path& path, std::string* error = nullptr);
+    bool loadSamples(const std::filesystem::path& directory, std::string* error = nullptr);
+    void playSample(const std::string& name);
     bool startDevice(std::string* error = nullptr);
     void stop();
 
@@ -34,6 +37,7 @@ public:
     double positionSeconds() const;
     std::int64_t positionTicks(int tickRate = 88200) const;
     std::uint32_t sampleRate() const;
+    std::size_t sampleCount() const;
 
 private:
     struct Impl;

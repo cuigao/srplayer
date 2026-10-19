@@ -8,7 +8,10 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <mutex>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 extern "C" int stb_vorbis_decode_filename(const char* filename, int* channels,
@@ -16,6 +19,12 @@ extern "C" int stb_vorbis_decode_filename(const char* filename, int* channels,
 
 namespace sr::audio {
 namespace {
+
+struct DecodedAudio {
+    std::vector<float> samples;
+    std::uint32_t sampleRate = 0;
+    std::uint32_t channels = 0;
+};
 
 void setError(std::string* error, const std::string& message) {
     if (error != nullptr) {
@@ -26,6 +35,96 @@ void setError(std::string* error, const std::string& message) {
 std::string maError(ma_result result) {
     const char* text = ma_result_description(result);
     return text != nullptr ? text : "unknown miniaudio error";
+}
+
+bool decodeAudio(const std::filesystem::path& path, DecodedAudio& decoded,
+                 std::string* error) {
+    std::string extension = path.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+    if (extension == ".ogg") {
+        int channels = 0;
+        int sampleRate = 0;
+        short* output = nullptr;
+        const int frames =
+            stb_vorbis_decode_filename(path.string().c_str(), &channels, &sampleRate, &output);
+        if (frames < 0 || output == nullptr || channels <= 0 || sampleRate <= 0) {
+            setError(error, "cannot decode Ogg Vorbis: " + path.string());
+            return false;
+        }
+        decoded.channels = static_cast<std::uint32_t>(channels);
+        decoded.sampleRate = static_cast<std::uint32_t>(sampleRate);
+        decoded.samples.resize(static_cast<std::size_t>(frames) * decoded.channels);
+        for (std::size_t i = 0; i < decoded.samples.size(); ++i) {
+            decoded.samples[i] = static_cast<float>(output[i]) / 32768.0f;
+        }
+        std::free(output);
+        return true;
+    }
+
+    ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0);
+    ma_decoder decoder{};
+    const ma_result init = ma_decoder_init_file(path.string().c_str(), &config, &decoder);
+    if (init != MA_SUCCESS) {
+        setError(error, "cannot open audio " + path.string() + ": " + maError(init));
+        return false;
+    }
+    decoded.channels = decoder.outputChannels;
+    decoded.sampleRate = decoder.outputSampleRate;
+    ma_uint64 length = 0;
+    if (ma_decoder_get_length_in_pcm_frames(&decoder, &length) != MA_SUCCESS || length == 0) {
+        length = static_cast<ma_uint64>(decoder.outputSampleRate) * 60;
+    }
+    decoded.samples.resize(static_cast<std::size_t>(length) * decoded.channels);
+    ma_uint64 read = 0;
+    const ma_result result =
+        ma_decoder_read_pcm_frames(&decoder, decoded.samples.data(), length, &read);
+    ma_decoder_uninit(&decoder);
+    if (result != MA_SUCCESS && result != MA_AT_END) {
+        setError(error, "cannot read audio " + path.string() + ": " + maError(result));
+        return false;
+    }
+    decoded.samples.resize(static_cast<std::size_t>(read) * decoded.channels);
+    return true;
+}
+
+DecodedAudio convertFormat(const DecodedAudio& source, std::uint32_t targetRate,
+                           std::uint32_t targetChannels) {
+    if (source.channels == 0 || source.sampleRate == 0) {
+        return {};
+    }
+    const std::uint64_t sourceFrames = source.samples.size() / source.channels;
+    const std::uint64_t targetFrames =
+        sourceFrames * targetRate / source.sampleRate;
+
+    DecodedAudio result;
+    result.sampleRate = targetRate;
+    result.channels = targetChannels;
+    result.samples.resize(static_cast<std::size_t>(targetFrames) * targetChannels);
+
+    for (std::uint64_t frame = 0; frame < targetFrames; ++frame) {
+        const double sourcePosition =
+            static_cast<double>(frame) * source.sampleRate / targetRate;
+        const auto index = static_cast<std::uint64_t>(sourcePosition);
+        const auto next = std::min<std::uint64_t>(index + 1, sourceFrames - 1);
+        const float fraction = static_cast<float>(sourcePosition - index);
+        for (std::uint32_t channel = 0; channel < targetChannels; ++channel) {
+            const std::uint32_t sourceChannel =
+                channel < source.channels ? channel : (source.channels == 1 ? 0 : channel % source.channels);
+            const float a = source.samples[index * source.channels + sourceChannel];
+            const float b = source.samples[next * source.channels + sourceChannel];
+            result.samples[frame * targetChannels + channel] = a + (b - a) * fraction;
+        }
+    }
+    return result;
+}
+
+std::string stemLower(const std::filesystem::path& path) {
+    std::string stem = path.stem().string();
+    std::transform(stem.begin(), stem.end(), stem.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return stem;
 }
 
 } // namespace
@@ -40,6 +139,16 @@ struct AudioClock::Impl {
     std::uint32_t channels = 0;
     std::uint64_t frameCount = 0;
 
+    struct Voice {
+        const DecodedAudio* sample = nullptr;
+        std::size_t cursor = 0;
+        float gain = 1.0f;
+    };
+
+    std::map<std::string, DecodedAudio> sampleBank;
+    std::mutex voiceMutex;
+    std::vector<Voice> voices;
+
     std::atomic<std::uint64_t> cursor{0};
     std::atomic<bool> playing{false};
 
@@ -50,27 +159,49 @@ struct AudioClock::Impl {
         auto* out = static_cast<float*>(output);
         const std::uint64_t requested =
             static_cast<std::uint64_t>(frameCount) * self->channels;
+        std::memset(out, 0, static_cast<std::size_t>(requested) * sizeof(float));
 
-        if (!self->playing.load(std::memory_order_relaxed)) {
-            std::memset(out, 0, static_cast<std::size_t>(requested) * sizeof(float));
-            return;
+        if (self->playing.load(std::memory_order_relaxed)) {
+            const std::uint64_t current = self->cursor.load(std::memory_order_relaxed);
+            const std::uint64_t remaining =
+                current < self->frameCount ? self->frameCount - current : 0;
+            const std::uint64_t availableFrames =
+                (std::min)(static_cast<std::uint64_t>(frameCount), remaining);
+            const std::uint64_t availableSamples = availableFrames * self->channels;
+            if (availableSamples > 0) {
+                std::memcpy(out, self->samples.data() + current * self->channels,
+                            static_cast<std::size_t>(availableSamples) * sizeof(float));
+                self->cursor.store(current + availableFrames, std::memory_order_relaxed);
+            }
+            if (availableSamples < requested) {
+                self->playing.store(false, std::memory_order_relaxed);
+            }
         }
 
-        const std::uint64_t current = self->cursor.load(std::memory_order_relaxed);
-        const std::uint64_t remaining = current < self->frameCount ? self->frameCount - current : 0;
-        const std::uint64_t availableFrames =
-            std::min<std::uint64_t>(frameCount, remaining);
-        const std::uint64_t availableSamples = availableFrames * self->channels;
-
-        if (availableSamples > 0) {
-            std::memcpy(out, self->samples.data() + current * self->channels,
-                        static_cast<std::size_t>(availableSamples) * sizeof(float));
-            self->cursor.store(current + availableFrames, std::memory_order_relaxed);
-        }
-        if (availableSamples < requested) {
-            std::memset(out + availableSamples, 0,
-                        static_cast<std::size_t>(requested - availableSamples) * sizeof(float));
-            self->playing.store(false, std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lock(self->voiceMutex);
+        for (auto it = self->voices.begin(); it != self->voices.end();) {
+            const Voice& voice = *it;
+            if (voice.sample == nullptr || voice.sample->channels != self->channels) {
+                it = self->voices.erase(it);
+                continue;
+            }
+            const std::size_t totalFrames = voice.sample->samples.size() / self->channels;
+            const std::size_t available =
+                std::min<std::size_t>(
+                    frameCount, totalFrames - (std::min)(voice.cursor, totalFrames));
+            for (std::size_t frame = 0; frame < available; ++frame) {
+                for (std::uint32_t channel = 0; channel < self->channels; ++channel) {
+                    out[frame * self->channels + channel] +=
+                        voice.sample->samples[(voice.cursor + frame) * self->channels + channel] *
+                        voice.gain;
+                }
+            }
+            it->cursor += available;
+            if (it->cursor >= totalFrames) {
+                it = self->voices.erase(it);
+            } else {
+                ++it;
+            }
         }
     }
 };
@@ -90,62 +221,73 @@ bool AudioClock::load(const std::filesystem::path& path, std::string* error) {
     impl_->cursor.store(0);
     impl_->playing.store(false);
 
-    const std::string extension = path.extension().string();
-    std::string lower = extension;
-    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-
-    if (lower == ".ogg") {
-        int channels = 0;
-        int sampleRate = 0;
-        short* decoded = nullptr;
-        const int frames =
-            stb_vorbis_decode_filename(path.string().c_str(), &channels, &sampleRate, &decoded);
-        if (frames < 0 || decoded == nullptr || channels <= 0 || sampleRate <= 0) {
-            setError(error, "cannot decode Ogg Vorbis: " + path.string());
-            return false;
-        }
-        impl_->channels = static_cast<std::uint32_t>(channels);
-        impl_->sampleRate = static_cast<std::uint32_t>(sampleRate);
-        impl_->frameCount = static_cast<std::uint64_t>(frames);
-        impl_->samples.resize(static_cast<std::size_t>(frames) * impl_->channels);
-        for (std::size_t i = 0; i < impl_->samples.size(); ++i) {
-            impl_->samples[i] = static_cast<float>(decoded[i]) / 32768.0f;
-        }
-        std::free(decoded);
-    } else {
-        ma_decoder_config config = ma_decoder_config_init(ma_format_f32, 0, 0);
-        ma_decoder decoder{};
-        const ma_result init = ma_decoder_init_file(path.string().c_str(), &config, &decoder);
-        if (init != MA_SUCCESS) {
-            setError(error, "cannot open audio " + path.string() + ": " + maError(init));
-            return false;
-        }
-        impl_->channels = decoder.outputChannels;
-        impl_->sampleRate = decoder.outputSampleRate;
-        ma_uint64 length = 0;
-        if (ma_decoder_get_length_in_pcm_frames(&decoder, &length) != MA_SUCCESS || length == 0) {
-            length = static_cast<ma_uint64>(decoder.outputSampleRate) * 60;
-        }
-        impl_->samples.resize(static_cast<std::size_t>(length) * impl_->channels);
-        ma_uint64 read = 0;
-        const ma_result result =
-            ma_decoder_read_pcm_frames(&decoder, impl_->samples.data(), length, &read);
-        ma_decoder_uninit(&decoder);
-        if (result != MA_SUCCESS && result != MA_AT_END) {
-            setError(error, "cannot read audio " + path.string() + ": " + maError(result));
-            return false;
-        }
-        impl_->frameCount = read;
-        impl_->samples.resize(static_cast<std::size_t>(read) * impl_->channels);
+    DecodedAudio decoded;
+    if (!decodeAudio(path, decoded, error)) {
+        return false;
     }
+    impl_->samples = std::move(decoded.samples);
+    impl_->channels = decoded.channels;
+    impl_->sampleRate = decoded.sampleRate;
+    impl_->frameCount = impl_->channels > 0 ? impl_->samples.size() / impl_->channels : 0;
 
     if (impl_->channels == 0 || impl_->sampleRate == 0 || impl_->frameCount == 0) {
         setError(error, "decoded audio is empty: " + path.string());
         return false;
     }
     return true;
+}
+
+bool AudioClock::loadSamples(const std::filesystem::path& directory, std::string* error) {
+    if (impl_ == nullptr || impl_->sampleRate == 0 || impl_->channels == 0) {
+        setError(error, "audio must be loaded before samples");
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(impl_->voiceMutex);
+        impl_->voices.clear();
+        impl_->sampleBank.clear();
+    }
+    if (!std::filesystem::exists(directory)) {
+        return true;
+    }
+
+    for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+        if (!entry.is_regular_file()) {
+            continue;
+        }
+        std::string extension = entry.path().extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (extension != ".ogg" && extension != ".wav") {
+            continue;
+        }
+        DecodedAudio decoded;
+        std::string sampleError;
+        if (!decodeAudio(entry.path(), decoded, &sampleError)) {
+            continue;
+        }
+        DecodedAudio converted = convertFormat(decoded, impl_->sampleRate, impl_->channels);
+        if (!converted.samples.empty()) {
+            std::lock_guard<std::mutex> lock(impl_->voiceMutex);
+            impl_->sampleBank[stemLower(entry.path())] = std::move(converted);
+        }
+    }
+    return true;
+}
+
+void AudioClock::playSample(const std::string& name) {
+    if (impl_ == nullptr) {
+        return;
+    }
+    std::string key = name;
+    std::transform(key.begin(), key.end(), key.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::lock_guard<std::mutex> lock(impl_->voiceMutex);
+    const auto it = impl_->sampleBank.find(key);
+    if (it == impl_->sampleBank.end() || it->second.samples.empty()) {
+        return;
+    }
+    impl_->voices.push_back(Impl::Voice{&it->second, 0, 1.0f});
 }
 
 bool AudioClock::startDevice(std::string* error) {
@@ -255,6 +397,14 @@ std::int64_t AudioClock::positionTicks(int tickRate) const {
 
 std::uint32_t AudioClock::sampleRate() const {
     return impl_ != nullptr ? impl_->sampleRate : 0;
+}
+
+std::size_t AudioClock::sampleCount() const {
+    if (impl_ == nullptr) {
+        return 0;
+    }
+    std::lock_guard<std::mutex> lock(impl_->voiceMutex);
+    return impl_->sampleBank.size();
 }
 
 } // namespace sr::audio

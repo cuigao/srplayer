@@ -100,7 +100,7 @@ Grade grade =
 `srreader` 初版已实现 Hard 的 key-down 判定、Perfect/Great/Good/Miss、
 分数、Perfect 连击和气槽更新；判定时间使用音频光标转成的整数 words。
 自动 Miss / Auto 更新固定到 30Hz tick；key-down 使用当前音频 tick 立即判定。
-样本播放、难度折叠 UI 和失败流程尚未接入。
+标准包 `samples/` 已接入命中样本混音；难度折叠 UI、输入延迟和失败流程尚未接入。
 
 ## 待实测
 

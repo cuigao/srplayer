@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace sr::game {
@@ -18,18 +19,22 @@ enum class Grade {
 
 const char* gradeName(Grade grade);
 
+struct Judgement {
+    Grade grade = Grade::Miss;
+    std::string sample;
+};
+
 class RhythmJudge {
 public:
     void load(const format::SongPackage& package, Difficulty difficulty = Difficulty::Hard);
     void setInitial(int score, int gauge);
     void skipBefore(std::int64_t tick);
 
-    // Returns the grade for the note consumed by this key, if any.
-    std::optional<Grade> handleKey(int lane, std::int64_t nowTick);
+    // Returns the note consumed by this key, if any.
+    std::optional<Judgement> handleKey(int lane, std::int64_t nowTick);
 
-    // Processes auto notes and automatic misses. Returns the last resulting
-    // grade (normally Miss), if any.
-    std::optional<Grade> update(std::int64_t nowTick);
+    // Processes auto notes and automatic misses.
+    std::vector<Judgement> update(std::int64_t nowTick);
 
     int score() const { return score_; }
     int gauge() const { return gauge_; }
@@ -41,6 +46,7 @@ private:
     struct NoteState {
         std::int64_t tick = 0;
         int lane = -1;
+        std::string sample;
         bool autoPlay = false;
         bool judged = false;
     };
@@ -53,7 +59,6 @@ private:
     int gauge_ = 20;
     int perfectStreak_ = 0;
     std::size_t judgedCount_ = 0;
-    std::optional<Grade> lastGrade_;
 };
 
 } // namespace sr::game
