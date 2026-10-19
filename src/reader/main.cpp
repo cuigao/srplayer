@@ -738,6 +738,24 @@ int main(int argc, char** argv) {
                 ImGui::SetNextWindowSize(ImVec2(390, 360), ImGuiCond_FirstUseEver);
                 ImGui::Begin("Reader");
                 ImGui::Text("Song: %s", song.id.c_str());
+                int difficultyIndex = static_cast<int>(options.difficulty);
+                const char* difficulties[] = {"Hard", "Normal", "Easy"};
+                if (ImGui::Combo("Difficulty", &difficultyIndex, difficulties, 3)) {
+                    options.difficulty = static_cast<sr::Difficulty>(difficultyIndex);
+                    view.difficulty = options.difficulty;
+                    judge.load(song, options.difficulty);
+                    judge.setInitial(options.score, options.gauge);
+                    judge.skipBefore(currentTick());
+                    view.score = judge.score();
+                    view.gauge = judge.gauge();
+                    clef.setLevel(options.clefLevel);
+                    clefAccumulator = 0.0;
+                    lampCountdown = 0;
+                    view.lampVisible = false;
+                    ended = false;
+                    passed = false;
+                    saveCurrentConfig();
+                }
                 ImGui::Text("Difficulty: %s", sr::difficultyName(options.difficulty).c_str());
                 ImGui::Text("UI: %s", uiPack.name.c_str());
                 ImGui::Text("Notes: %zu", song.notes.size());

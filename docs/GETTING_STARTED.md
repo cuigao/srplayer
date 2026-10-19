@@ -71,7 +71,8 @@ Z X C V B N M , . /
 
 `key-down` 触发判定；Perfect/Great/Good/Miss 会更新分数、气槽和谱号。
 曲末会显示 `CLEAR`（气槽 ≥ 40）或 `FAILED`，按 `R` 重试。
-没有音频设备时可用 `--no-audio` 退回帧累加时间。
+Reader 面板的 Difficulty 下拉框可在运行时切换并保存；切换会重置分数/气槽并从当前
+音频位置继续。没有音频设备时可用 `--no-audio` 退回帧累加时间。
 
 可用参数：
 
