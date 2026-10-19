@@ -48,6 +48,9 @@ void RhythmJudge::load(const format::SongPackage& package, Difficulty difficulty
     gauge_ = 20;
     perfectStreak_ = 0;
     judgedCount_ = 0;
+    gradeCounts_.fill(0);
+    autoCount_ = 0;
+    hitOffsets_.clear();
 
     for (const auto& note : package.notes) {
         const int lane = noteLane(note, difficulty);
@@ -112,6 +115,7 @@ std::optional<Judgement> RhythmJudge::handleKey(int lane, std::int64_t nowTick) 
                                                        : Grade::Good;
     best->judged = true;
     ++judgedCount_;
+    hitOffsets_.push_back(nowTick - best->tick);
     applyGrade(grade);
     return Judgement{grade, best->sample, false};
 }
@@ -137,7 +141,24 @@ std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick) {
     return events;
 }
 
+int RhythmJudge::gradeCount(Grade grade) const {
+    return gradeCounts_[static_cast<std::size_t>(grade)];
+}
+
+double RhythmJudge::meanOffsetMs(int tickRate) const {
+    if (hitOffsets_.empty() || tickRate <= 0) {
+        return 0.0;
+    }
+    std::int64_t total = 0;
+    for (const auto offset : hitOffsets_) {
+        total += offset;
+    }
+    return static_cast<double>(total) * 1000.0 /
+           (static_cast<double>(tickRate) * static_cast<double>(hitOffsets_.size()));
+}
+
 void RhythmJudge::applyGrade(Grade grade) {
+    ++gradeCounts_[static_cast<std::size_t>(grade)];
     switch (grade) {
     case Grade::Perfect: {
         perfectStreak_ = std::min(perfectStreak_ + 1, 10);
@@ -162,6 +183,7 @@ void RhythmJudge::applyGrade(Grade grade) {
 }
 
 void RhythmJudge::applyAuto() {
+    ++autoCount_;
     gauge_ = std::min(59, gauge_ + 1);
 }
 

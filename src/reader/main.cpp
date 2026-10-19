@@ -790,7 +790,7 @@ int main(int argc, char** argv) {
 
             if (showDebugPanel && !calibrateMode) {
                 ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
-                ImGui::SetNextWindowSize(ImVec2(390, 460), ImGuiCond_FirstUseEver);
+                ImGui::SetNextWindowSize(ImVec2(390, 560), ImGuiCond_FirstUseEver);
                 ImGui::Begin("Reader");
                 ImGui::Text("Song: %s", song.id.c_str());
                 int difficultyIndex = static_cast<int>(options.difficulty);
@@ -841,6 +841,26 @@ int main(int argc, char** argv) {
                 if (!screenshotMode) {
                     ImGui::Text("Judged: %zu / %zu  streak: %d", judge.judgedCount(),
                                 judge.noteCount(), judge.perfectStreak());
+                    ImGui::Text("P/G/G/M: %d / %d / %d / %d  auto: %d",
+                                judge.gradeCount(sr::game::Grade::Perfect),
+                                judge.gradeCount(sr::game::Grade::Great),
+                                judge.gradeCount(sr::game::Grade::Good),
+                                judge.gradeCount(sr::game::Grade::Miss),
+                                judge.autoCount());
+                    if (!judge.hitOffsets().empty()) {
+                        std::vector<float> offsets;
+                        offsets.reserve(judge.hitOffsets().size());
+                        for (const auto offset : judge.hitOffsets()) {
+                            offsets.push_back(static_cast<float>(
+                                static_cast<double>(offset) * 1000.0 /
+                                static_cast<double>(song.tickRate)));
+                        }
+                        ImGui::Text("Mean offset: %.2f ms", judge.meanOffsetMs(
+                                        static_cast<int>(song.tickRate)));
+                        ImGui::PlotHistogram("Offset (ms)", offsets.data(),
+                                             static_cast<int>(offsets.size()), 0, nullptr,
+                                             -100.0f, 100.0f, ImVec2(360, 60));
+                    }
                 }
                 if (audioReady) {
                     ImGui::Text("Audio: %.0f Hz, %.2f s", audio.sampleRate(),

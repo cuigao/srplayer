@@ -3,6 +3,7 @@
 #include "core/chart.h"
 #include "format/song_package.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -42,6 +43,10 @@ public:
     int perfectStreak() const { return perfectStreak_; }
     std::size_t judgedCount() const { return judgedCount_; }
     std::size_t noteCount() const { return notes_.size(); }
+    int gradeCount(Grade grade) const;
+    int autoCount() const { return autoCount_; }
+    const std::vector<std::int64_t>& hitOffsets() const { return hitOffsets_; }
+    double meanOffsetMs(int tickRate = 88200) const;
 
 private:
     struct NoteState {
@@ -61,6 +66,9 @@ private:
     int gauge_ = 20;
     int perfectStreak_ = 0;
     std::size_t judgedCount_ = 0;
+    std::array<int, 4> gradeCounts_{};
+    int autoCount_ = 0;
+    std::vector<std::int64_t> hitOffsets_;
 };
 
 } // namespace sr::game

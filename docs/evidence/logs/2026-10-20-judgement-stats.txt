@@ -1,0 +1,18 @@
+Judgement statistics check
+
+Date: 2026-10-20
+Build: srreader.exe / srjudge_test.exe (Release)
+
+Reader panel:
+  P/G/G/M counts
+  auto count
+  mean offset in ms
+  offset histogram [-100, 100]
+
+Offset definition:
+  positive = late
+  negative = early
+
+Build/test:
+  srreader.exe built
+  srjudge_test: ok
