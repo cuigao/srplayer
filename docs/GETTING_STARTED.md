@@ -77,6 +77,7 @@ Z X C V B N M , . /
 ```text
 --time <seconds>    初始时间
 --clef <0..6>       初始谱号等级
+--difficulty <mode> hard / normal / easy
 --language <code>   歌词/标题语言
 --background <png>  覆盖静态背景
 --font <file>       CJK 字体

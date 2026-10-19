@@ -63,7 +63,7 @@
 - [x] 30Hz 判定/自动 Miss update tick
 - [x] 标准包 `samples/` 命中样本混音（初版）
 - [ ] 直接解析 `Key.pak`（当前通过 `srimport` 导入）
-- [ ] Hard/Normal/Easy、Auto
+- [x] Hard/Normal/Easy、Auto（初版）
 - [ ] 失败/重试/结算的基础流程
 - [ ] headless replay 与测试向量
 

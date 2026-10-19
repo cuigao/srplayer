@@ -1,0 +1,20 @@
+Difficulty and Auto test
+
+Date: 2026-10-19
+Build: srjudge_test.exe (Release)
+
+Command:
+  .\build-cmake\Release\srjudge_test.exe
+
+Output:
+  rhythm_judge_test: ok
+
+Cases:
+- Normal ignores physical lane 8/9 group input
+- Normal lane 8 collapses to lane 3 and can be hit
+- Easy ignores lane 0 input
+- Easy lane 0 becomes Auto
+- Auto note adds gauge only, no score
+
+Reader CLI:
+  --difficulty hard|normal|easy

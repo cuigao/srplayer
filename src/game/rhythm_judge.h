@@ -22,6 +22,7 @@ const char* gradeName(Grade grade);
 struct Judgement {
     Grade grade = Grade::Miss;
     std::string sample;
+    bool autoPlay = false;
 };
 
 class RhythmJudge {
@@ -55,6 +56,7 @@ private:
     void applyAuto();
 
     std::vector<NoteState> notes_;
+    Difficulty difficulty_ = Difficulty::Hard;
     int score_ = 0;
     int gauge_ = 20;
     int perfectStreak_ = 0;

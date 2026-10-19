@@ -7,6 +7,7 @@
 #include "imgui_impl_sdlrenderer2.h"
 
 #include "audio/audio_clock.h"
+#include "core/chart.h"
 #include "game/clef_animation.h"
 #include "game/rhythm_judge.h"
 #include "format/song_package.h"
@@ -37,6 +38,7 @@ struct Options {
     double time = 0.0;
     double mouthUnitMs = 233.333;
     double mouthStartOffsetMs = 30.0;
+    sr::Difficulty difficulty = sr::Difficulty::Hard;
     int clefLevel = 2;
     int score = 0;
     int gauge = 20;
@@ -63,6 +65,7 @@ void printUsage() {
         << "  --lyric-y <px>     lyric top offset from word_panel (default: 15)\n"
         << "  --mouth-unit-ms <ms>  one S266 mouth unit (default: 233.333)\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
+        << "  --difficulty <hard|normal|easy>  difficulty (default: hard)\n"
         << "  --time <seconds>   initial chart time\n"
         << "  --clef <0..6>      initial clef level\n"
         << "  --score <value>    initial score (default: 0)\n"
@@ -102,6 +105,10 @@ Options parseOptions(int argc, char** argv) {
             options.mouthUnitMs = std::stod(value("--mouth-unit-ms"));
         } else if (arg == "--mouth-start-offset-ms") {
             options.mouthStartOffsetMs = std::stod(value("--mouth-start-offset-ms"));
+        } else if (arg == "--difficulty") {
+            if (!sr::parseDifficulty(value("--difficulty"), options.difficulty)) {
+                throw std::runtime_error("invalid difficulty (expected hard/normal/easy)");
+            }
         } else if (arg == "--time") {
             options.time = std::stod(value("--time"));
         } else if (arg == "--clef") {
@@ -359,6 +366,7 @@ int main(int argc, char** argv) {
         view.textures = &textures;
         view.backgroundPath = options.background;
         view.timeSeconds = options.time;
+        view.difficulty = options.difficulty;
         view.mouthUnitMs = options.mouthUnitMs;
         view.mouthStartOffsetMs = options.mouthStartOffsetMs;
         view.score = options.score;
@@ -369,7 +377,7 @@ int main(int argc, char** argv) {
 
         sr::game::RhythmJudge judge;
         if (!screenshotMode) {
-            judge.load(song);
+            judge.load(song, options.difficulty);
             judge.setInitial(options.score, options.gauge);
             const auto startTick = audioReady
                 ? audio.positionTicks(static_cast<int>(song.tickRate))
@@ -525,7 +533,9 @@ int main(int argc, char** argv) {
                 const auto tick = currentTick();
                 if (!screenshotMode) {
                     for (const auto& judgement : judge.update(tick)) {
-                        triggerClef(clef, judgement.grade);
+                        if (!judgement.autoPlay) {
+                            triggerClef(clef, judgement.grade);
+                        }
                         if (audioReady && !judgement.sample.empty()) {
                             audio.playSample(judgement.sample);
                         }
@@ -550,6 +560,7 @@ int main(int argc, char** argv) {
                 ImGui::SetNextWindowSize(ImVec2(390, 360), ImGuiCond_FirstUseEver);
                 ImGui::Begin("Reader");
                 ImGui::Text("Song: %s", song.id.c_str());
+                ImGui::Text("Difficulty: %s", sr::difficultyName(options.difficulty).c_str());
                 ImGui::Text("UI: %s", uiPack.name.c_str());
                 ImGui::Text("Notes: %zu", song.notes.size());
                 if (!screenshotMode) {

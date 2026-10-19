@@ -279,8 +279,12 @@ void drawNotes(SDL_Renderer* renderer, const ReaderView& view) {
             continue;
         }
         // Hard charts use the full 30-key lane index; note geometry repeats
-        // every 10 lanes. The alphabet still uses the full lane index.
-        const int laneIndex = lane % static_cast<int>(view.ui->noteY.size());
+        // every 10 lanes. Normal/Easy collapse to the shared 0..7 lanes.
+        const int displayLane = collapseLane(lane, view.difficulty);
+        if (displayLane < 0) {
+            continue;
+        }
+        const int laneIndex = displayLane % static_cast<int>(view.ui->noteY.size());
 
         const double offset = (static_cast<double>(note.tick) - currentTick) / 294.0;
         const int x = view.ui->sheet.x + view.ui->hitLineX + static_cast<int>(std::lround(offset));
@@ -291,13 +295,19 @@ void drawNotes(SDL_Renderer* renderer, const ReaderView& view) {
         const int y = view.ui->sheet.y + view.ui->noteY[laneIndex];
         const SDL_Rect dst{x, y, 41, 99};
         const int spriteIndex = view.ui->noteSprite[laneIndex];
-        const SDL_Color color = note.autoPlay ? autoTint : SDL_Color{255, 255, 255, 255};
+        const bool autoNote = note.autoPlay ||
+                              (view.difficulty == Difficulty::Easy &&
+                               (displayLane < 2 || displayLane > 5));
+        const SDL_Color color = autoNote ? autoTint : SDL_Color{255, 255, 255, 255};
         drawCell(renderer, view, "note", spriteIndex, dst, color);
 
         // Atlas rows are two note orientations: 0..4 head at the bottom,
         // 5..9 head at the top. The letter follows the head, not the stem.
         const int letterY = spriteIndex >= 5 ? 0 : 59;
-        drawCell(renderer, view, "alphabet", lane, SDL_Rect{x, y + letterY, 41, 35});
+        const int alphabetLane =
+            view.difficulty == Difficulty::Hard ? lane : displayLane;
+        drawCell(renderer, view, "alphabet", alphabetLane,
+                 SDL_Rect{x, y + letterY, 41, 35});
     }
 
     SDL_RenderSetClipRect(renderer, nullptr);

@@ -97,6 +97,16 @@ else:
 - 记录用户的键盘 rollover 限制，供训练器提示；
 - 不因软件层限制丢和弦。
 
+## 当前实现
+
+`srreader` 初版支持 `--difficulty hard|normal|easy`：
+
+- Hard 保留完整 30 lane；
+- Normal/Easy 按 `lane % 10` 折叠，8→3、9→4；
+- Normal 忽略物理 lane 8/9 组输入；
+- Easy 只接受折叠后的 2..5 输入，其余 Note 作为 Auto；
+- Auto Note 加气槽、播放样本，不加分、不增加 Perfect 连击、不触发谱号反馈。
+
 ## 待实测
 
 - 原版是否允许同一轨道上多个 Note 重叠。

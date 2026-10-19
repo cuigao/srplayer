@@ -75,6 +75,35 @@ int main() {
            "late note is automatic Miss");
     expect(judge.gauge() == 19, "Miss removes one gauge");
 
+    sr::format::SongPackage collapsePackage;
+    sr::format::PackageNote g;
+    g.tick = 1000;
+    g.lane = 8;
+    g.sample = "g";
+    collapsePackage.notes.push_back(g);
+    judge.load(collapsePackage, sr::Difficulty::Normal);
+    expect(!judge.handleKey(8, 1000).has_value(),
+           "Normal ignores physical lane G/H group");
+    const auto collapsed = judge.handleKey(3, 1000);
+    expect(collapsed.has_value() && collapsed->grade == sr::game::Grade::Perfect,
+           "Normal lane 8 collapses to lane 3");
+
+    sr::format::SongPackage easyPackage;
+    sr::format::PackageNote autoNote;
+    autoNote.tick = 1000;
+    autoNote.lane = 0;
+    autoNote.sample = "a";
+    easyPackage.notes.push_back(autoNote);
+    judge.load(easyPackage, sr::Difficulty::Easy);
+    judge.setInitial(0, 20);
+    expect(!judge.handleKey(0, 1000).has_value(),
+           "Easy ignores lane 0 input");
+    const auto autoEvents = judge.update(1000);
+    expect(autoEvents.size() == 1 && autoEvents.front().autoPlay,
+           "Easy lane 0 is automatic");
+    expect(judge.score() == 0 && judge.gauge() == 21,
+           "Auto note adds gauge only");
+
     if (failures == 0) {
         std::cout << "rhythm_judge_test: ok\n";
         return 0;

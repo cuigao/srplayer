@@ -42,6 +42,7 @@ const char* gradeName(Grade grade) {
 }
 
 void RhythmJudge::load(const format::SongPackage& package, Difficulty difficulty) {
+    difficulty_ = difficulty;
     notes_.clear();
     score_ = 0;
     gauge_ = 20;
@@ -77,6 +78,17 @@ void RhythmJudge::skipBefore(std::int64_t tick) {
 }
 
 std::optional<Judgement> RhythmJudge::handleKey(int lane, std::int64_t nowTick) {
+    const int physical = lane % 10;
+    if (difficulty_ != Difficulty::Hard) {
+        if (physical >= 8) {
+            return std::nullopt;
+        }
+        if (difficulty_ == Difficulty::Easy && (physical < 2 || physical > 5)) {
+            return std::nullopt;
+        }
+    }
+    lane = collapseLane(lane, difficulty_);
+
     NoteState* best = nullptr;
     std::int64_t bestDistance = kGoodWords + 1;
 
@@ -101,7 +113,7 @@ std::optional<Judgement> RhythmJudge::handleKey(int lane, std::int64_t nowTick) 
     best->judged = true;
     ++judgedCount_;
     applyGrade(grade);
-    return Judgement{grade, best->sample};
+    return Judgement{grade, best->sample, false};
 }
 
 std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick) {
@@ -114,12 +126,12 @@ std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick) {
             note.judged = true;
             ++judgedCount_;
             applyAuto();
-            events.push_back(Judgement{Grade::Perfect, note.sample});
+            events.push_back(Judgement{Grade::Perfect, note.sample, true});
         } else if (!note.autoPlay && nowTick > note.tick + kGoodWords) {
             note.judged = true;
             ++judgedCount_;
             applyGrade(Grade::Miss);
-            events.push_back(Judgement{Grade::Miss, {}});
+            events.push_back(Judgement{Grade::Miss, {}, false});
         }
     }
     return events;

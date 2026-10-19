@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/chart.h"
 #include "game/clef_animation.h"
 #include "format/song_package.h"
 #include "render/texture.h"
@@ -20,6 +21,7 @@ struct ReaderView {
     double timeSeconds = 0.0;
     double mouthUnitMs = 233.333;
     double mouthStartOffsetMs = 30.0;
+    Difficulty difficulty = Difficulty::Hard;
     bool showNotes = true;
     bool drawScore = true;
     bool lampVisible = false;

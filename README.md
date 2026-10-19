@@ -24,7 +24,7 @@
   - SDL2 + SDL_Renderer + Dear ImGui + miniaudio
   - 1280×720 逻辑画布、UI pack、音符、谱号、分数/气槽
   - 音频时钟驱动谱面时间；30Hz 谱号反馈 tick
-  - Hard 输入、Perfect/Great/Good/Miss、分数/气槽/连击初版
+  - Hard/Normal/Easy 输入、Auto Note、Perfect/Great/Good/Miss、分数/气槽/连击初版
   - 判定命中触发标准包 `samples/` 样本混音
 - 文档见 `docs/`。
 
@@ -88,6 +88,7 @@ Z X C V B N M , . /
 常用参数：
 
 ```text
+--difficulty <mode> hard / normal / easy
 --language <code>   歌词/标题语言
 --background <png>  覆盖静态背景
 --font <file>       CJK 字体
