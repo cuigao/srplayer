@@ -102,7 +102,8 @@ Grade grade =
 自动 Miss / Auto 更新固定到 30Hz tick；key-down 使用当前音频 tick 立即判定。
 标准包 `samples/` 已接入命中样本混音；曲末按 `gauge >= 40` 显示 CLEAR/FAILED，
 `R` 可重试。`--input-offset-ms` 提供输入延迟补偿参数（初版，默认 0）；
-实际延迟标定、难度折叠 UI 和原版 Continue/结算画面尚未接入。
+实际延迟标定尚未接入；`--calibrate` 只提供模式骨架。
+难度折叠 UI 和原版 Continue/结算画面尚未接入。
 
 ## 待实测
 

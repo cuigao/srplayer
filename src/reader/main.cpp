@@ -47,6 +47,7 @@ struct Options {
     float lyricY = 15.0f;
     bool play = false;
     bool noAudio = false;
+    bool calibrate = false;
 };
 
 void printUsage() {
@@ -74,6 +75,7 @@ void printUsage() {
         << "  --gauge <0..59>    initial gauge (default: 20)\n"
         << "  --play             start with playback enabled\n"
         << "  --no-audio         disable audio playback/clock\n"
+        << "  --calibrate        open the calibration-mode skeleton\n"
         << "  --screenshot <bmp> render one frame, save BMP, and exit\n"
         << "  --help             show this help\n";
 }
@@ -125,6 +127,8 @@ Options parseOptions(int argc, char** argv) {
             options.play = true;
         } else if (arg == "--no-audio") {
             options.noAudio = true;
+        } else if (arg == "--calibrate") {
+            options.calibrate = true;
         } else if (arg == "--screenshot") {
             options.screenshot = value("--screenshot");
         } else if (arg == "--help" || arg == "-h") {
@@ -310,10 +314,11 @@ int main(int argc, char** argv) {
             sr::format::loadSongPackage(options.song, options.language);
         const sr::ui::UiPack uiPack = sr::ui::loadUiPack(options.ui);
         const bool screenshotMode = !options.screenshot.empty();
+        const bool calibrateMode = options.calibrate;
 
         sr::audio::AudioClock audio;
         bool audioReady = false;
-        if (!screenshotMode && !options.noAudio && !song.audioFile.empty()) {
+        if (!screenshotMode && !calibrateMode && !options.noAudio && !song.audioFile.empty()) {
             std::string error;
             try {
                 const auto audioPath = sr::format::resolveInside(song.root, song.audioFile);
@@ -380,7 +385,7 @@ int main(int argc, char** argv) {
         clef.setLevel(options.clefLevel);
 
         sr::game::RhythmJudge judge;
-        if (!screenshotMode) {
+        if (!screenshotMode && !calibrateMode) {
             judge.load(song, options.difficulty);
             judge.setInitial(options.score, options.gauge);
             const auto startTick = audioReady
@@ -505,11 +510,12 @@ int main(int argc, char** argv) {
                             audio.seekSeconds(0.0);
                             audio.pause();
                         }
-                    } else if (event.key.keysym.sym == SDLK_SPACE) {
+                    } else if (event.key.keysym.sym == SDLK_SPACE && !calibrateMode) {
                         playing = !playing;
                     } else if (event.key.keysym.sym == SDLK_F12) {
                         saveScreenshot(renderer, "reader.bmp");
-                    } else if (!screenshotMode && !ended && !event.key.repeat) {
+                    } else if (!screenshotMode && !calibrateMode && !ended &&
+                               !event.key.repeat) {
                         const int lane = laneForScancode(event.key.keysym.scancode);
                         if (lane >= 0) {
                             const auto offsetTicks = static_cast<std::int64_t>(std::llround(
@@ -555,34 +561,36 @@ int main(int argc, char** argv) {
 
             // Original feedback/judgement updates are 30Hz; rendering stays at
             // display rate. Key-down still uses the current audio tick directly.
-            clefAccumulator += dt;
-            constexpr double kClefTick = 1.0 / 30.0;
-            while (clefAccumulator >= kClefTick) {
-                const auto tick = currentTick();
-                if (!screenshotMode) {
-                    for (const auto& judgement : judge.update(tick)) {
-                        if (!judgement.autoPlay) {
-                            triggerClef(clef, judgement.grade);
-                        }
-                        if (audioReady && !judgement.sample.empty()) {
-                            audio.playSample(judgement.sample);
+            if (!calibrateMode) {
+                clefAccumulator += dt;
+                constexpr double kClefTick = 1.0 / 30.0;
+                while (clefAccumulator >= kClefTick) {
+                    const auto tick = currentTick();
+                    if (!screenshotMode) {
+                        for (const auto& judgement : judge.update(tick)) {
+                            if (!judgement.autoPlay) {
+                                triggerClef(clef, judgement.grade);
+                            }
+                            if (audioReady && !judgement.sample.empty()) {
+                                audio.playSample(judgement.sample);
+                            }
                         }
                     }
+                    updateLamp();
+                    clef.update(1);
+                    clefAccumulator -= kClefTick;
                 }
-                updateLamp();
-                clef.update(1);
-                clefAccumulator -= kClefTick;
-            }
 
-            if (!screenshotMode) {
-                view.score = judge.score();
-                view.gauge = judge.gauge();
-                if (!ended && view.timeSeconds >= duration - 0.001) {
-                    ended = true;
-                    passed = judge.gauge() >= 40;
-                    playing = false;
-                    if (audioReady) {
-                        audio.pause();
+                if (!screenshotMode) {
+                    view.score = judge.score();
+                    view.gauge = judge.gauge();
+                    if (!ended && view.timeSeconds >= duration - 0.001) {
+                        ended = true;
+                        passed = judge.gauge() >= 40;
+                        playing = false;
+                        if (audioReady) {
+                            audio.pause();
+                        }
                     }
                 }
             }
@@ -591,7 +599,24 @@ int main(int argc, char** argv) {
             ImGui_ImplSDL2_NewFrame();
             ImGui::NewFrame();
 
-            if (showDebugPanel) {
+            if (calibrateMode && showDebugPanel) {
+                ImGui::SetNextWindowPos(ImVec2(440, 250), ImGuiCond_Always);
+                ImGui::SetNextWindowSize(ImVec2(400, 180), ImGuiCond_Always);
+                ImGui::Begin("Calibration", nullptr,
+                             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+                ImGui::TextUnformatted("Calibration mode");
+                ImGui::TextDisabled("Measurement is not implemented yet.");
+                ImGui::Text("Current input offset: %.1f ms", options.inputOffsetMs);
+                ImGui::BeginDisabled();
+                ImGui::Button("Start calibration (TODO)");
+                ImGui::EndDisabled();
+                if (ImGui::Button("Exit")) {
+                    running = false;
+                }
+                ImGui::End();
+            }
+
+            if (showDebugPanel && !calibrateMode) {
                 ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
                 ImGui::SetNextWindowSize(ImVec2(390, 360), ImGuiCond_FirstUseEver);
                 ImGui::Begin("Reader");
@@ -675,13 +700,17 @@ int main(int argc, char** argv) {
                 ImGui::End();
             }
 
-            drawLyrics(song, uiPack, view.timeSeconds, options.language, lyricFont,
-                       options.lyricSize, options.lyricY);
+            if (!calibrateMode) {
+                drawLyrics(song, uiPack, view.timeSeconds, options.language, lyricFont,
+                           options.lyricSize, options.lyricY);
+            }
             ImGui::Render();
 
             SDL_SetRenderDrawColor(renderer, 12, 12, 18, 255);
             SDL_RenderClear(renderer);
-            sr::render::drawReader(renderer, view, clef);
+            if (!calibrateMode) {
+                sr::render::drawReader(renderer, view, clef);
+            }
             ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
 
             if (screenshotMode) {

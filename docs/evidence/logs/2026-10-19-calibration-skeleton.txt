@@ -1,0 +1,19 @@
+Calibration mode skeleton check
+
+Date: 2026-10-19
+Build: srreader.exe (Release)
+
+Command:
+  srreader --calibrate
+
+Observed:
+- window started successfully
+- no audio initialization
+- no gameplay/judgement state
+- Calibration window shows current input offset and TODO state
+- Exit button / Esc exits
+
+Expected scope:
+- no metronome
+- no tap sampling
+- no automatic offset changes

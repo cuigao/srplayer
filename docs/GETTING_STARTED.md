@@ -91,6 +91,7 @@ Z X C V B N M , . /
 --gauge <0..59>     初始气槽
 --play              启动后自动播放音频
 --no-audio          禁用音频，使用帧累加时间
+--calibrate         打开标定模式骨架（暂不测量）
 --screenshot <bmp>  渲染一帧并退出（不初始化音频）
 ```
 

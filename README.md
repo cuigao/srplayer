@@ -102,6 +102,7 @@ Z X C V B N M , . /
 --gauge <0..59>     初始气槽
 --play              启动后自动播放音频
 --no-audio          禁用音频，使用帧累加时间
+--calibrate         打开标定模式骨架（暂不测量）
 ```
 
 依赖缺失时，CMake 仍会构建数据层/CLI，只跳过 `srreader`。
