@@ -1,0 +1,15 @@
+A-B loop stats check
+
+Date: 2026-10-20
+Build: srreader.exe (Release)
+
+Behavior:
+- loop wrap captures score, gauge, P/G/G/M, auto count
+- loop counter increments
+- reader shows last loop snapshot
+- retry/difficulty switch clears history
+
+Smoke test:
+  srreader --no-audio --time 1.0 --screenshot ...
+  screenshot saved successfully
+  srjudge_test: ok

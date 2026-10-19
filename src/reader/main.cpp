@@ -534,6 +534,27 @@ int main(int argc, char** argv) {
         std::optional<double> loopA;
         std::optional<double> loopB;
         bool loopEnabled = false;
+        struct LoopSnapshot {
+            int score = 0;
+            int gauge = 0;
+            int perfect = 0;
+            int great = 0;
+            int good = 0;
+            int miss = 0;
+            int autoCount = 0;
+        };
+        std::optional<LoopSnapshot> lastLoop;
+        int loopCount = 0;
+        const auto captureLoop = [&] {
+            lastLoop = LoopSnapshot{judge.score(),
+                                    judge.gauge(),
+                                    judge.gradeCount(sr::game::Grade::Perfect),
+                                    judge.gradeCount(sr::game::Grade::Great),
+                                    judge.gradeCount(sr::game::Grade::Good),
+                                    judge.gradeCount(sr::game::Grade::Miss),
+                                    judge.autoCount()};
+            ++loopCount;
+        };
 
         const auto currentTick = [&]() -> std::int64_t {
             if (audioReady) {
@@ -635,6 +656,8 @@ int main(int argc, char** argv) {
                         ended = false;
                         passed = false;
                         playing = false;
+                        lastLoop.reset();
+                        loopCount = 0;
                         if (audioReady) {
                             audio.seekSeconds(0.0);
                             audio.pause();
@@ -693,6 +716,7 @@ int main(int argc, char** argv) {
                 view.timeSeconds = audio.positionSeconds();
                 if (loopEnabled && loopA.has_value() && loopB.has_value() &&
                     *loopB > *loopA && view.timeSeconds >= *loopB) {
+                    captureLoop();
                     resetTo(*loopA);
                 }
                 if (view.timeSeconds >= duration) {
@@ -704,6 +728,7 @@ int main(int argc, char** argv) {
                 view.timeSeconds += dt * static_cast<double>(speed);
                 if (loopEnabled && loopA.has_value() && loopB.has_value() &&
                     *loopB > *loopA && view.timeSeconds >= *loopB) {
+                    captureLoop();
                     resetTo(*loopA);
                 } else if (view.timeSeconds > duration) {
                     view.timeSeconds = duration;
@@ -809,6 +834,8 @@ int main(int argc, char** argv) {
                     view.lampVisible = false;
                     ended = false;
                     passed = false;
+                    lastLoop.reset();
+                    loopCount = 0;
                     saveCurrentConfig();
                 }
                 ImGui::Text("Difficulty: %s", sr::difficultyName(options.difficulty).c_str());
@@ -893,6 +920,13 @@ int main(int argc, char** argv) {
                 }
                 if (loopA.has_value() && loopB.has_value()) {
                     ImGui::Text("Loop: %.3f .. %.3f", *loopA, *loopB);
+                }
+                if (lastLoop.has_value()) {
+                    ImGui::Text("Loops: %d  last score=%d gauge=%d", loopCount,
+                                lastLoop->score, lastLoop->gauge);
+                    ImGui::Text("last P/G/G/M/A: %d/%d/%d/%d/%d", lastLoop->perfect,
+                                lastLoop->great, lastLoop->good, lastLoop->miss,
+                                lastLoop->autoCount);
                 }
                 ImGui::Checkbox("Play", &playing);
                 ImGui::SliderFloat("Music volume", &musicVolume, 0.0f, 1.5f, "%.2f");
