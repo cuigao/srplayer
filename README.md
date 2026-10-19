@@ -26,6 +26,7 @@
   - 音频时钟驱动谱面时间；30Hz 谱号反馈 tick
   - Hard/Normal/Easy 输入、Auto Note、Perfect/Great/Good/Miss、分数/气槽/连击初版
   - Reader 面板可直接切换难度并保存到用户配置
+  - A-B 循环（初版）
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版
 - 文档见 `docs/`。

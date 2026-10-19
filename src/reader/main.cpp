@@ -509,6 +509,9 @@ int main(int argc, char** argv) {
         int calibrationLastBeat = -1;
         int calibrationLastTapBeat = -1;
         constexpr double kCalibrationBeat = 0.5;
+        std::optional<double> loopA;
+        std::optional<double> loopB;
+        bool loopEnabled = false;
 
         const auto currentTick = [&]() -> std::int64_t {
             if (audioReady) {
@@ -537,6 +540,28 @@ int main(int argc, char** argv) {
             }
             view.lampVisible = lampCountdown > 0;
         };
+
+        const auto resetTo = [&](double time) {
+            judge.load(song, options.difficulty);
+            judge.setInitial(options.score, options.gauge);
+            const auto tick = static_cast<std::int64_t>(
+                std::llround(time * static_cast<double>(song.tickRate)));
+            judge.skipBefore(tick);
+            view.difficulty = options.difficulty;
+            view.timeSeconds = time;
+            view.score = judge.score();
+            view.gauge = judge.gauge();
+            view.lampVisible = false;
+            clef.setLevel(options.clefLevel);
+            clefAccumulator = 0.0;
+            lampCountdown = 0;
+            ended = false;
+            passed = false;
+            if (audioReady) {
+                audio.seekSeconds(time);
+            }
+        };
+
         updateLamp();
 
         Uint64 lastCounter = SDL_GetPerformanceCounter();
@@ -643,6 +668,10 @@ int main(int argc, char** argv) {
                     audio.pause();
                 }
                 view.timeSeconds = audio.positionSeconds();
+                if (loopEnabled && loopA.has_value() && loopB.has_value() &&
+                    *loopB > *loopA && view.timeSeconds >= *loopB) {
+                    resetTo(*loopA);
+                }
                 if (view.timeSeconds >= duration) {
                     view.timeSeconds = duration;
                     playing = false;
@@ -650,7 +679,10 @@ int main(int argc, char** argv) {
                 }
             } else if (playing && !(imguiReady && ImGui::GetIO().WantCaptureKeyboard)) {
                 view.timeSeconds += dt * static_cast<double>(speed);
-                if (view.timeSeconds > duration) {
+                if (loopEnabled && loopA.has_value() && loopB.has_value() &&
+                    *loopB > *loopA && view.timeSeconds >= *loopB) {
+                    resetTo(*loopA);
+                } else if (view.timeSeconds > duration) {
                     view.timeSeconds = duration;
                     playing = false;
                 }
@@ -735,7 +767,7 @@ int main(int argc, char** argv) {
 
             if (showDebugPanel && !calibrateMode) {
                 ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
-                ImGui::SetNextWindowSize(ImVec2(390, 360), ImGuiCond_FirstUseEver);
+                ImGui::SetNextWindowSize(ImVec2(390, 460), ImGuiCond_FirstUseEver);
                 ImGui::Begin("Reader");
                 ImGui::Text("Song: %s", song.id.c_str());
                 int difficultyIndex = static_cast<int>(options.difficulty);
@@ -777,6 +809,23 @@ int main(int argc, char** argv) {
                     if (audioReady) {
                         audio.seekSeconds(time);
                     }
+                }
+                ImGui::Checkbox("A-B loop", &loopEnabled);
+                if (ImGui::Button("Set A")) {
+                    loopA = view.timeSeconds;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Set B")) {
+                    loopB = view.timeSeconds;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Clear loop")) {
+                    loopA.reset();
+                    loopB.reset();
+                    loopEnabled = false;
+                }
+                if (loopA.has_value() && loopB.has_value()) {
+                    ImGui::Text("Loop: %.3f .. %.3f", *loopA, *loopB);
                 }
                 ImGui::Checkbox("Play", &playing);
                 ImGui::SliderFloat("Music volume", &musicVolume, 0.0f, 1.5f, "%.2f");

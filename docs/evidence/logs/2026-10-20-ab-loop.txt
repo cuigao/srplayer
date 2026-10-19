@@ -1,0 +1,21 @@
+A-B loop check
+
+Date: 2026-10-20
+Build: srreader.exe (Release)
+
+UI:
+- A-B loop checkbox
+- Set A / Set B / Clear loop
+- loop range display
+
+Behavior:
+- A/B use current audio position
+- reaching B calls resetTo(A), seeks audio, reloads judge and resets visual state
+- no-audio mode also loops using frame time
+
+Smoke test:
+  srreader --song data/songs/demo --ui assets/ui/default \
+    --no-audio --time 1.0 --screenshot ...
+  screenshot saved successfully
+
+srjudge_test: ok
