@@ -38,6 +38,7 @@ struct Options {
     double time = 0.0;
     double mouthUnitMs = 233.333;
     double mouthStartOffsetMs = 30.0;
+    double inputOffsetMs = 0.0;
     sr::Difficulty difficulty = sr::Difficulty::Hard;
     int clefLevel = 2;
     int score = 0;
@@ -65,6 +66,7 @@ void printUsage() {
         << "  --lyric-y <px>     lyric top offset from word_panel (default: 15)\n"
         << "  --mouth-unit-ms <ms>  one S266 mouth unit (default: 233.333)\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
+        << "  --input-offset-ms <ms>        input latency compensation (default: 0)\n"
         << "  --difficulty <hard|normal|easy>  difficulty (default: hard)\n"
         << "  --time <seconds>   initial chart time\n"
         << "  --clef <0..6>      initial clef level\n"
@@ -105,6 +107,8 @@ Options parseOptions(int argc, char** argv) {
             options.mouthUnitMs = std::stod(value("--mouth-unit-ms"));
         } else if (arg == "--mouth-start-offset-ms") {
             options.mouthStartOffsetMs = std::stod(value("--mouth-start-offset-ms"));
+        } else if (arg == "--input-offset-ms") {
+            options.inputOffsetMs = std::stod(value("--input-offset-ms"));
         } else if (arg == "--difficulty") {
             if (!sr::parseDifficulty(value("--difficulty"), options.difficulty)) {
                 throw std::runtime_error("invalid difficulty (expected hard/normal/easy)");
@@ -429,6 +433,7 @@ int main(int argc, char** argv) {
         bool ended = false;
         bool passed = false;
         float speed = 1.0f;
+        float inputOffsetMs = static_cast<float>(options.inputOffsetMs);
         double clefAccumulator = 0.0;
         int lampCountdown = 0;
 
@@ -507,7 +512,10 @@ int main(int argc, char** argv) {
                     } else if (!screenshotMode && !ended && !event.key.repeat) {
                         const int lane = laneForScancode(event.key.keysym.scancode);
                         if (lane >= 0) {
-                            const auto judgement = judge.handleKey(lane, currentTick());
+                            const auto offsetTicks = static_cast<std::int64_t>(std::llround(
+                                inputOffsetMs * static_cast<double>(song.tickRate) / 1000.0));
+                            const auto judgement =
+                                judge.handleKey(lane, currentTick() - offsetTicks);
                             if (judgement.has_value()) {
                                 triggerClef(clef, judgement->grade);
                                 if (audioReady) {
@@ -611,6 +619,8 @@ int main(int argc, char** argv) {
                     }
                 }
                 ImGui::Checkbox("Play", &playing);
+                ImGui::SliderFloat("Input offset (ms)", &inputOffsetMs, -100.0f, 100.0f,
+                                   "%.1f ms");
                 if (audioReady) {
                     ImGui::BeginDisabled();
                 }

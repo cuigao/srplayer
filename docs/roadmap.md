@@ -65,6 +65,8 @@
 - [ ] 直接解析 `Key.pak`（当前通过 `srimport` 导入）
 - [x] Hard/Normal/Easy、Auto（初版）
 - [x] 曲末 CLEAR/FAILED 与 R 重试（初版）
+- [x] 可配置输入延迟补偿（初版）
+- [ ] 实际输入延迟测量
 - [ ] Continue/原版结算画面
 - [ ] headless replay 与测试向量
 

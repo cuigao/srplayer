@@ -1,0 +1,20 @@
+Input offset parameter check
+
+Date: 2026-10-19
+Build: srreader.exe (Release)
+
+CLI:
+  --input-offset-ms <ms>
+
+Semantics:
+  judge_tick = audio_tick - input_offset_ms * 88200 / 1000
+
+UI:
+  Input offset (ms) slider, -100..100
+
+Smoke test:
+  srreader --song data/songs/demo --ui assets/ui/default \
+    --input-offset-ms 20 --time 1.0 --screenshot ...
+  screenshot saved successfully
+
+srjudge_test: ok
