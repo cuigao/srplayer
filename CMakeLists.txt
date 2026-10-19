@@ -11,6 +11,7 @@ set(SR_DEPS_DIR "${CMAKE_SOURCE_DIR}/local/deps" CACHE PATH
     "Directory containing SDL2, SDL2_image, and imgui")
 
 add_library(sr_core
+    src/app/config.cpp
     src/core/cocotte.cpp
     src/core/hypack.cpp
     src/core/chart.cpp

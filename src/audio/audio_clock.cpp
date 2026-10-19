@@ -151,6 +151,8 @@ struct AudioClock::Impl {
 
     std::atomic<std::uint64_t> cursor{0};
     std::atomic<bool> playing{false};
+    std::atomic<float> musicVolume{1.0f};
+    std::atomic<float> sampleVolume{1.0f};
 
     static void dataCallback(ma_device* device, void* output, const void* input,
                              ma_uint32 frameCount) {
@@ -171,6 +173,10 @@ struct AudioClock::Impl {
             if (availableSamples > 0) {
                 std::memcpy(out, self->samples.data() + current * self->channels,
                             static_cast<std::size_t>(availableSamples) * sizeof(float));
+                const float gain = self->musicVolume.load(std::memory_order_relaxed);
+                for (std::uint64_t i = 0; i < availableSamples; ++i) {
+                    out[i] *= gain;
+                }
                 self->cursor.store(current + availableFrames, std::memory_order_relaxed);
             }
             if (availableSamples < requested) {
@@ -178,6 +184,7 @@ struct AudioClock::Impl {
             }
         }
 
+        const float sampleGain = self->sampleVolume.load(std::memory_order_relaxed);
         std::lock_guard<std::mutex> lock(self->voiceMutex);
         for (auto it = self->voices.begin(); it != self->voices.end();) {
             const Voice& voice = *it;
@@ -193,7 +200,7 @@ struct AudioClock::Impl {
                 for (std::uint32_t channel = 0; channel < self->channels; ++channel) {
                     out[frame * self->channels + channel] +=
                         voice.sample->samples[(voice.cursor + frame) * self->channels + channel] *
-                        voice.gain;
+                        voice.gain * sampleGain;
                 }
             }
             it->cursor += available;
@@ -202,6 +209,9 @@ struct AudioClock::Impl {
             } else {
                 ++it;
             }
+        }
+        for (std::uint64_t i = 0; i < requested; ++i) {
+            out[i] = std::clamp(out[i], -1.0f, 1.0f);
         }
     }
 };
@@ -421,6 +431,18 @@ std::size_t AudioClock::sampleCount() const {
     }
     std::lock_guard<std::mutex> lock(impl_->voiceMutex);
     return impl_->sampleBank.size();
+}
+
+void AudioClock::setMusicVolume(float volume) {
+    if (impl_ != nullptr) {
+        impl_->musicVolume.store(std::clamp(volume, 0.0f, 2.0f));
+    }
+}
+
+void AudioClock::setSampleVolume(float volume) {
+    if (impl_ != nullptr) {
+        impl_->sampleVolume.store(std::clamp(volume, 0.0f, 2.0f));
+    }
 }
 
 } // namespace sr::audio

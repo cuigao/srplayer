@@ -25,6 +25,8 @@ public:
                      std::uint32_t channels = 2, std::string* error = nullptr);
     bool loadSamples(const std::filesystem::path& directory, std::string* error = nullptr);
     void playSample(const std::string& name);
+    void setMusicVolume(float volume);
+    void setSampleVolume(float volume);
     bool startDevice(std::string* error = nullptr);
     void stop();
 

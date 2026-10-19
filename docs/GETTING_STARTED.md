@@ -105,8 +105,18 @@ Z X C V B N M , . /
 ```
 
 会播放 120 BPM 节拍。跟着节拍按 Space 或任意游戏键，程序统计每次按键相对节拍的
-median，并显示 suggested offset。`Use offset` 会保存到 `local/config.json`，
+median，并显示 suggested offset。`Use offset` 会保存到用户配置目录，
 下次启动自动读取；命令行 `--input-offset-ms` 优先于配置文件。
+
+用户配置位置：
+
+```text
+Windows: %APPDATA%\srplayer\config.json
+Linux:   $XDG_CONFIG_HOME/srplayer/config.json
+macOS:   ~/Library/Application Support/srplayer/config.json
+```
+
+Reader 面板可调 Music/Sample volume，并用 `Save settings` 保存。
 
 当前后端是 SDL_Renderer，作为可替换的临时 2D 后端；正式版本仍计划使用 OpenGL。
 
