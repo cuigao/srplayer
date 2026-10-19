@@ -508,22 +508,26 @@ int main(int argc, char** argv) {
                 }
             }
 
-            if (!screenshotMode) {
-                const auto grade = judge.update(currentTick());
-                if (grade.has_value()) {
-                    triggerClef(clef, *grade);
-                }
-                view.score = judge.score();
-                view.gauge = judge.gauge();
-            }
-
-            // The original feedback tick is 30Hz; rendering remains at display rate.
+            // Original feedback/judgement updates are 30Hz; rendering stays at
+            // display rate. Key-down still uses the current audio tick directly.
             clefAccumulator += dt;
             constexpr double kClefTick = 1.0 / 30.0;
             while (clefAccumulator >= kClefTick) {
+                const auto tick = currentTick();
+                if (!screenshotMode) {
+                    const auto grade = judge.update(tick);
+                    if (grade.has_value()) {
+                        triggerClef(clef, *grade);
+                    }
+                }
                 updateLamp();
                 clef.update(1);
                 clefAccumulator -= kClefTick;
+            }
+
+            if (!screenshotMode) {
+                view.score = judge.score();
+                view.gauge = judge.gauge();
             }
 
             ImGui_ImplSDLRenderer2_NewFrame();

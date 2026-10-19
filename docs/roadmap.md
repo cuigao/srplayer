@@ -60,6 +60,7 @@
 - [x] 输入扫描与键位映射（Hard，初版）
 - [x] Perfect/Great/Good/Miss（初版）
 - [x] 分数、Perfect 连击、气槽（初版）
+- [x] 30Hz 判定/自动 Miss update tick
 - [ ] `Key.pak` 样本混音
 - [ ] Hard/Normal/Easy、Auto
 - [ ] 失败/重试/结算的基础流程
