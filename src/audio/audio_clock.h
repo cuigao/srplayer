@@ -27,6 +27,7 @@ public:
     void playSample(const std::string& name);
     void setMusicVolume(float volume);
     void setSampleVolume(float volume);
+    void setPlaybackRate(float rate);
     bool startDevice(std::string* error = nullptr);
     void stop();
 

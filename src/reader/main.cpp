@@ -43,6 +43,7 @@ struct Options {
     double time = 0.0;
     double mouthUnitMs = 233.333;
     double mouthStartOffsetMs = 30.0;
+    float speed = 1.0f;
     double inputOffsetMs = 0.0;
     bool inputOffsetProvided = false;
     bool difficultyProvided = false;
@@ -76,6 +77,7 @@ void printUsage() {
         << "  --mouth-unit-ms <ms>  one S266 mouth unit (default: 233.333)\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
         << "  --input-offset-ms <ms>        input latency compensation (default: 0)\n"
+        << "  --speed <x>        playback speed 0.25..2.0 (changes pitch)\n"
         << "  --difficulty <hard|normal|easy>  difficulty (default: hard)\n"
         << "  --time <seconds>   initial chart time\n"
         << "  --clef <0..6>      initial clef level\n"
@@ -121,6 +123,9 @@ Options parseOptions(int argc, char** argv) {
         } else if (arg == "--input-offset-ms") {
             options.inputOffsetMs = std::stod(value("--input-offset-ms"));
             options.inputOffsetProvided = true;
+        } else if (arg == "--speed") {
+            options.speed = std::stof(value("--speed"));
+            options.speed = std::clamp(options.speed, 0.25f, 2.0f);
         } else if (arg == "--difficulty") {
             if (!sr::parseDifficulty(value("--difficulty"), options.difficulty)) {
                 throw std::runtime_error("invalid difficulty (expected hard/normal/easy)");
@@ -490,7 +495,7 @@ int main(int argc, char** argv) {
         bool playing = options.play;
         bool ended = false;
         bool passed = false;
-        float speed = 1.0f;
+        float speed = options.speed;
         float inputOffsetMs = static_cast<float>(savedInputOffsetMs);
         const auto saveCurrentConfig = [&] {
             sr::app::UserConfig updated;
@@ -575,6 +580,7 @@ int main(int argc, char** argv) {
             dt = std::min(dt, 0.1);
             audio.setMusicVolume(musicVolume);
             audio.setSampleVolume(sampleVolume);
+            audio.setPlaybackRate(speed);
 
             if (calibrateMode && calibrationAudioReady) {
                 const double time = audio.positionSeconds();
@@ -835,13 +841,8 @@ int main(int argc, char** argv) {
                 if (ImGui::Button("Save settings")) {
                     saveCurrentConfig();
                 }
-                if (audioReady) {
-                    ImGui::BeginDisabled();
-                }
                 ImGui::SliderFloat("Speed", &speed, 0.25f, 2.0f, "%.2fx");
-                if (audioReady) {
-                    ImGui::EndDisabled();
-                }
+                ImGui::TextDisabled("Speed also changes pitch.");
 
                 ImGui::Separator();
                 if (ImGui::Button("Perfect")) {

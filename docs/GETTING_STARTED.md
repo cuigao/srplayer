@@ -89,6 +89,7 @@ Reader 面板的 Difficulty 下拉框可在运行时切换并保存；切换会�
 --mouth-unit-ms <ms> 一个 S266 口型单位（默认 233.333）
 --mouth-start-offset-ms <ms> 口型起始延迟（默认 30）
 --input-offset-ms <ms> 输入延迟补偿（默认 0）
+--speed <x>        播放速度 0.25..2.0（变速会变调）
 --score <value>     初始分数
 --gauge <0..59>     初始气槽
 --play              启动后自动播放音频

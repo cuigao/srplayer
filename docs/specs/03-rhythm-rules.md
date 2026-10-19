@@ -105,7 +105,8 @@ Grade grade =
 `--calibrate` 提供 120 BPM 节拍、按键 phase 采样和 median；结果保存到用户配置
 （Windows 为 `%APPDATA%\srplayer\config.json`），启动时自动读取，命令行
 `--input-offset-ms` 可覆盖。用户配置还保存难度、UI pack、音乐/样本音量和限幅设置。
-难度折叠 UI 和原版 Continue/结算画面尚未接入。
+难度折叠 UI 和原版 Continue/结算画面尚未接入。训练器已支持 A-B 循环和
+0.25x~2.0x 播放速度（当前变速会改变音高）。
 
 ## 待实测
 

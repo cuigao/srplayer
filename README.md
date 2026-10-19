@@ -26,7 +26,7 @@
   - 音频时钟驱动谱面时间；30Hz 谱号反馈 tick
   - Hard/Normal/Easy 输入、Auto Note、Perfect/Great/Good/Miss、分数/气槽/连击初版
   - Reader 面板可直接切换难度并保存到用户配置
-  - A-B 循环（初版）
+  - A-B 循环、0.25x~2.0x 播放速度（初版，变速会变调）
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版
 - 文档见 `docs/`。
@@ -100,6 +100,7 @@ Z X C V B N M , . /
 --mouth-unit-ms <ms> 一个 S266 口型单位（默认 233.333）
 --mouth-start-offset-ms <ms> 口型起始延迟（默认 30）
 --input-offset-ms <ms> 输入延迟补偿（默认 0；会覆盖用户配置）
+--speed <x>         播放速度 0.25..2.0（变速会变调）
 --score <value>     初始分数
 --gauge <0..59>     初始气槽
 --play              启动后自动播放音频

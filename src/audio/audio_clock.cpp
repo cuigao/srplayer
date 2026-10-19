@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -153,6 +154,7 @@ struct AudioClock::Impl {
     std::atomic<bool> playing{false};
     std::atomic<float> musicVolume{1.0f};
     std::atomic<float> sampleVolume{1.0f};
+    std::atomic<float> playbackRate{1.0f};
 
     static void dataCallback(ma_device* device, void* output, const void* input,
                              ma_uint32 frameCount) {
@@ -165,22 +167,53 @@ struct AudioClock::Impl {
 
         if (self->playing.load(std::memory_order_relaxed)) {
             const std::uint64_t current = self->cursor.load(std::memory_order_relaxed);
-            const std::uint64_t remaining =
-                current < self->frameCount ? self->frameCount - current : 0;
-            const std::uint64_t availableFrames =
-                (std::min)(static_cast<std::uint64_t>(frameCount), remaining);
-            const std::uint64_t availableSamples = availableFrames * self->channels;
-            if (availableSamples > 0) {
-                std::memcpy(out, self->samples.data() + current * self->channels,
-                            static_cast<std::size_t>(availableSamples) * sizeof(float));
-                const float gain = self->musicVolume.load(std::memory_order_relaxed);
-                for (std::uint64_t i = 0; i < availableSamples; ++i) {
-                    out[i] *= gain;
+            const float rate =
+                std::clamp(self->playbackRate.load(std::memory_order_relaxed), 0.25f, 2.0f);
+            const float gain = self->musicVolume.load(std::memory_order_relaxed);
+
+            if (rate == 1.0f) {
+                const std::uint64_t remaining =
+                    current < self->frameCount ? self->frameCount - current : 0;
+                const std::uint64_t availableFrames =
+                    (std::min)(static_cast<std::uint64_t>(frameCount), remaining);
+                const std::uint64_t availableSamples = availableFrames * self->channels;
+                if (availableSamples > 0) {
+                    std::memcpy(out, self->samples.data() + current * self->channels,
+                                static_cast<std::size_t>(availableSamples) * sizeof(float));
+                    for (std::uint64_t i = 0; i < availableSamples; ++i) {
+                        out[i] *= gain;
+                    }
+                    self->cursor.store(current + availableFrames, std::memory_order_relaxed);
                 }
-                self->cursor.store(current + availableFrames, std::memory_order_relaxed);
-            }
-            if (availableSamples < requested) {
-                self->playing.store(false, std::memory_order_relaxed);
+                if (availableSamples < requested) {
+                    self->playing.store(false, std::memory_order_relaxed);
+                }
+            } else {
+                for (ma_uint32 frame = 0; frame < frameCount; ++frame) {
+                    const double sourcePosition = static_cast<double>(current) +
+                                                  static_cast<double>(frame) * rate;
+                    if (sourcePosition >= static_cast<double>(self->frameCount)) {
+                        break;
+                    }
+                    const auto index = static_cast<std::uint64_t>(sourcePosition);
+                    const auto next = (std::min)(index + 1, self->frameCount - 1);
+                    const float fraction = static_cast<float>(sourcePosition - index);
+                    for (std::uint32_t channel = 0; channel < self->channels; ++channel) {
+                        const float a =
+                            self->samples[index * self->channels + channel];
+                        const float b =
+                            self->samples[next * self->channels + channel];
+                        out[frame * self->channels + channel] =
+                            (a + (b - a) * fraction) * gain;
+                    }
+                }
+                const auto advance = static_cast<std::uint64_t>(
+                    std::llround(static_cast<double>(frameCount) * rate));
+                const auto nextCursor = (std::min)(self->frameCount, current + advance);
+                self->cursor.store(nextCursor, std::memory_order_relaxed);
+                if (nextCursor >= self->frameCount) {
+                    self->playing.store(false, std::memory_order_relaxed);
+                }
             }
         }
 
@@ -442,6 +475,12 @@ void AudioClock::setMusicVolume(float volume) {
 void AudioClock::setSampleVolume(float volume) {
     if (impl_ != nullptr) {
         impl_->sampleVolume.store(std::clamp(volume, 0.0f, 2.0f));
+    }
+}
+
+void AudioClock::setPlaybackRate(float rate) {
+    if (impl_ != nullptr) {
+        impl_->playbackRate.store(std::clamp(rate, 0.25f, 2.0f));
     }
 }
 

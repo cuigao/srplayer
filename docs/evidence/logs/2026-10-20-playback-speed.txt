@@ -1,0 +1,21 @@
+Playback speed check
+
+Date: 2026-10-20
+Build: srreader.exe (Release)
+
+CLI:
+  --speed <0.25..2.0>
+
+Reader:
+  Speed slider enabled with audio
+  pitch changes with speed
+
+Audio:
+  linear interpolation when rate != 1
+  cursor advances by frameCount * rate
+  final output clamped to [-1, 1]
+  hit sample voices remain at original rate
+
+Smoke test:
+  srreader --no-audio --speed 2 --time 1.0 --screenshot ...
+  screenshot saved successfully
