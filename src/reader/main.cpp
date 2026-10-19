@@ -348,7 +348,7 @@ int main(int argc, char** argv) {
 
         const sr::format::SongPackage song =
             sr::format::loadSongPackage(options.song, options.language);
-        const sr::ui::UiPack uiPack = sr::ui::loadUiPack(options.ui);
+        sr::ui::UiPack uiPack = sr::ui::loadUiPack(options.ui);
         const bool screenshotMode = !options.screenshot.empty();
         const bool calibrateMode = options.calibrate;
         float musicVolume = userConfig.musicVolume;
@@ -431,6 +431,23 @@ int main(int argc, char** argv) {
         view.song = &song;
         view.ui = &uiPack;
         view.textures = &textures;
+
+        std::vector<std::pair<std::string, std::filesystem::path>> uiPacks;
+        for (const auto& base : {std::filesystem::path("assets/ui"),
+                                 std::filesystem::path("build/ui"),
+                                 std::filesystem::path("local/ui")}) {
+            if (!std::filesystem::exists(base)) {
+                continue;
+            }
+            for (const auto& entry : std::filesystem::directory_iterator(base)) {
+                if (entry.is_directory() && std::filesystem::exists(entry.path() / "ui.json")) {
+                    uiPacks.emplace_back(entry.path().filename().string(), entry.path());
+                }
+            }
+        }
+        if (uiPacks.empty()) {
+            uiPacks.emplace_back(uiPack.name, uiPack.root);
+        }
         view.backgroundPath = options.background;
         view.timeSeconds = options.time;
         view.difficulty = options.difficulty;
@@ -503,7 +520,7 @@ int main(int argc, char** argv) {
             updated.sampleVolume = sampleVolume;
             updated.inputOffsetMs = inputOffsetMs;
             updated.difficulty = options.difficulty;
-            updated.uiPack = options.ui.filename().string();
+            updated.uiPack = options.ui.generic_string();
             if (!sr::app::saveUserConfig(updated)) {
                 std::cerr << "cannot save user config\n";
             }
@@ -795,6 +812,30 @@ int main(int argc, char** argv) {
                     saveCurrentConfig();
                 }
                 ImGui::Text("Difficulty: %s", sr::difficultyName(options.difficulty).c_str());
+                std::vector<const char*> uiNames;
+                uiNames.reserve(uiPacks.size());
+                int uiIndex = 0;
+                for (std::size_t i = 0; i < uiPacks.size(); ++i) {
+                    uiNames.push_back(uiPacks[i].first.c_str());
+                    if (uiPacks[i].second == uiPack.root) {
+                        uiIndex = static_cast<int>(i);
+                    }
+                }
+                if (!uiNames.empty() &&
+                    ImGui::Combo("UI pack", &uiIndex, uiNames.data(),
+                                 static_cast<int>(uiNames.size()))) {
+                    try {
+                        const auto path = uiPacks[static_cast<std::size_t>(uiIndex)].second;
+                        sr::ui::UiPack replacement = sr::ui::loadUiPack(path);
+                        uiPack = std::move(replacement);
+                        textures.clear();
+                        view.ui = &uiPack;
+                        options.ui = path;
+                        saveCurrentConfig();
+                    } catch (const std::exception& e) {
+                        std::cerr << "cannot switch UI pack: " << e.what() << "\n";
+                    }
+                }
                 ImGui::Text("UI: %s", uiPack.name.c_str());
                 ImGui::Text("Notes: %zu", song.notes.size());
                 if (!screenshotMode) {

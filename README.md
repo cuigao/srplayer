@@ -27,6 +27,7 @@
   - Hard/Normal/Easy 输入、Auto Note、Perfect/Great/Good/Miss、分数/气槽/连击初版
   - Reader 面板可直接切换难度并保存到用户配置
   - A-B 循环、0.25x~2.0x 播放速度（初版，变速会变调）
+  - Reader 面板可运行时切换 default/original UI pack
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版
 - 文档见 `docs/`。

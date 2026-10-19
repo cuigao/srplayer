@@ -1,0 +1,24 @@
+UI pack switch check
+
+Date: 2026-10-20
+Build: srreader.exe (Release)
+
+Search roots:
+  assets/ui/*/ui.json
+  build/ui/*/ui.json
+  local/ui/*/ui.json
+
+Reader panel:
+  UI pack combo
+
+Switch behavior:
+- reload UiPack
+- clear TextureCache
+- update ReaderView.ui
+- update options.ui
+- save user config
+
+Smoke test:
+  srreader --song data/songs/demo --ui assets/ui/default \
+    --no-audio --time 1.0 --screenshot ...
+  screenshot saved successfully

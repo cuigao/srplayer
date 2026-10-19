@@ -159,6 +159,11 @@ srvalidate --ui assets/ui/default
 - layout 是否越界；
 - 可选 sprite 缺失 warning。
 
+## 当前实现
+
+`srreader` 会扫描 `assets/ui/`、`build/ui/`、`local/ui/` 下的 `ui.json`，Reader 面板
+提供运行时 UI pack 切换；切换会重新加载 pack 并清空纹理缓存。
+
 ## 精确对比（待做）
 
 - 原版 1280×720、相同 FPSMode；
