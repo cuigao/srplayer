@@ -1,0 +1,16 @@
+A-B loop history check
+
+Date: 2026-10-20
+Build: srreader.exe (Release)
+
+Behavior:
+- each loop wrap pushes a snapshot
+- snapshot includes score, gauge, P/G/G/M, auto, mean offset
+- history capped at 20
+- reader shows last loop and 3 most recent summaries
+- retry/difficulty switch clears history
+
+Smoke test:
+  srreader --no-audio --time 1.0 --screenshot ...
+  screenshot saved successfully
+  srjudge_test: ok

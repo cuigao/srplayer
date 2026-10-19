@@ -542,17 +542,23 @@ int main(int argc, char** argv) {
             int good = 0;
             int miss = 0;
             int autoCount = 0;
+            double meanOffsetMs = 0.0;
         };
-        std::optional<LoopSnapshot> lastLoop;
+        std::vector<LoopSnapshot> loopHistory;
         int loopCount = 0;
         const auto captureLoop = [&] {
-            lastLoop = LoopSnapshot{judge.score(),
-                                    judge.gauge(),
-                                    judge.gradeCount(sr::game::Grade::Perfect),
-                                    judge.gradeCount(sr::game::Grade::Great),
-                                    judge.gradeCount(sr::game::Grade::Good),
-                                    judge.gradeCount(sr::game::Grade::Miss),
-                                    judge.autoCount()};
+            loopHistory.push_back(LoopSnapshot{
+                judge.score(),
+                judge.gauge(),
+                judge.gradeCount(sr::game::Grade::Perfect),
+                judge.gradeCount(sr::game::Grade::Great),
+                judge.gradeCount(sr::game::Grade::Good),
+                judge.gradeCount(sr::game::Grade::Miss),
+                judge.autoCount(),
+                judge.meanOffsetMs(static_cast<int>(song.tickRate))});
+            if (loopHistory.size() > 20) {
+                loopHistory.erase(loopHistory.begin());
+            }
             ++loopCount;
         };
 
@@ -656,7 +662,7 @@ int main(int argc, char** argv) {
                         ended = false;
                         passed = false;
                         playing = false;
-                        lastLoop.reset();
+                        loopHistory.clear();
                         loopCount = 0;
                         if (audioReady) {
                             audio.seekSeconds(0.0);
@@ -834,7 +840,7 @@ int main(int argc, char** argv) {
                     view.lampVisible = false;
                     ended = false;
                     passed = false;
-                    lastLoop.reset();
+                    loopHistory.clear();
                     loopCount = 0;
                     saveCurrentConfig();
                 }
@@ -921,12 +927,19 @@ int main(int argc, char** argv) {
                 if (loopA.has_value() && loopB.has_value()) {
                     ImGui::Text("Loop: %.3f .. %.3f", *loopA, *loopB);
                 }
-                if (lastLoop.has_value()) {
-                    ImGui::Text("Loops: %d  last score=%d gauge=%d", loopCount,
-                                lastLoop->score, lastLoop->gauge);
-                    ImGui::Text("last P/G/G/M/A: %d/%d/%d/%d/%d", lastLoop->perfect,
-                                lastLoop->great, lastLoop->good, lastLoop->miss,
-                                lastLoop->autoCount);
+                if (!loopHistory.empty()) {
+                    const LoopSnapshot& last = loopHistory.back();
+                    ImGui::Text("Loops: %d  last score=%d gauge=%d  mean=%.1f ms",
+                                loopCount, last.score, last.gauge, last.meanOffsetMs);
+                    ImGui::Text("last P/G/G/M/A: %d/%d/%d/%d/%d", last.perfect,
+                                last.great, last.good, last.miss, last.autoCount);
+                    const std::size_t show = std::min<std::size_t>(loopHistory.size(), 3);
+                    for (std::size_t i = 0; i < show; ++i) {
+                        const LoopSnapshot& s = loopHistory[loopHistory.size() - 1 - i];
+                        ImGui::Text("  #%zu score=%d gauge=%d mean=%.1f",
+                                    loopHistory.size() - i, s.score, s.gauge,
+                                    s.meanOffsetMs);
+                    }
                 }
                 ImGui::Checkbox("Play", &playing);
                 ImGui::SliderFloat("Music volume", &musicVolume, 0.0f, 1.5f, "%.2f");
