@@ -66,8 +66,8 @@
 - [x] Hard/Normal/Easy、Auto（初版）
 - [x] 曲末 CLEAR/FAILED 与 R 重试（初版）
 - [x] 可配置输入延迟补偿（初版）
-- [x] 标定模式骨架（未实现测量）
-- [ ] 实际输入延迟测量
+- [x] 标定模式：120 BPM + 中位数（初版）
+- [ ] 标定结果持久化/实际延迟验证
 - [ ] Continue/原版结算画面
 - [ ] headless replay 与测试向量
 

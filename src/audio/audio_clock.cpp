@@ -237,6 +237,22 @@ bool AudioClock::load(const std::filesystem::path& path, std::string* error) {
     return true;
 }
 
+bool AudioClock::loadSilence(double seconds, std::uint32_t sampleRate,
+                             std::uint32_t channels, std::string* error) {
+    if (seconds <= 0.0 || sampleRate == 0 || channels == 0) {
+        setError(error, "invalid silence configuration");
+        return false;
+    }
+    stop();
+    impl_->sampleRate = sampleRate;
+    impl_->channels = channels;
+    impl_->frameCount = static_cast<std::uint64_t>(seconds * sampleRate);
+    impl_->samples.assign(static_cast<std::size_t>(impl_->frameCount) * channels, 0.0f);
+    impl_->cursor.store(0);
+    impl_->playing.store(false);
+    return true;
+}
+
 bool AudioClock::loadSamples(const std::filesystem::path& directory, std::string* error) {
     if (impl_ == nullptr || impl_->sampleRate == 0 || impl_->channels == 0) {
         setError(error, "audio must be loaded before samples");

@@ -25,6 +25,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -318,7 +319,27 @@ int main(int argc, char** argv) {
 
         sr::audio::AudioClock audio;
         bool audioReady = false;
-        if (!screenshotMode && !calibrateMode && !options.noAudio && !song.audioFile.empty()) {
+        bool calibrationAudioReady = false;
+        if (calibrateMode) {
+            std::string error;
+            try {
+                audio.loadSilence(30.0, 48000, 2, &error);
+                const auto clickDir =
+                    std::filesystem::current_path() / "data" / "songs" / "demo" / "samples";
+                audio.loadSamples(clickDir, &error);
+                calibrationAudioReady = audio.startDevice(&error);
+                if (calibrationAudioReady) {
+                    audio.play();
+                    std::cout << "calibration audio: 120 BPM, " << audio.sampleCount()
+                              << " samples" << std::endl;
+                }
+            } catch (const std::exception& e) {
+                error = e.what();
+            }
+            if (!calibrationAudioReady) {
+                std::cerr << "calibration audio disabled: " << error << "\n";
+            }
+        } else if (!screenshotMode && !options.noAudio && !song.audioFile.empty()) {
             std::string error;
             try {
                 const auto audioPath = sr::format::resolveInside(song.root, song.audioFile);
@@ -441,6 +462,10 @@ int main(int argc, char** argv) {
         float inputOffsetMs = static_cast<float>(options.inputOffsetMs);
         double clefAccumulator = 0.0;
         int lampCountdown = 0;
+        std::vector<double> calibrationOffsets;
+        int calibrationLastBeat = -1;
+        int calibrationLastTapBeat = -1;
+        constexpr double kCalibrationBeat = 0.5;
 
         const auto currentTick = [&]() -> std::int64_t {
             if (audioReady) {
@@ -481,6 +506,17 @@ int main(int argc, char** argv) {
             lastCounter = nowCounter;
             dt = std::min(dt, 0.1);
 
+            if (calibrateMode && calibrationAudioReady) {
+                const double time = audio.positionSeconds();
+                const int beat = static_cast<int>(std::floor(time / kCalibrationBeat));
+                if (beat != calibrationLastBeat) {
+                    calibrationLastBeat = beat;
+                    if (beat >= 2) {
+                        audio.playSample("click1");
+                    }
+                }
+            }
+
             SDL_Event event;
             while (SDL_PollEvent(&event) != 0) {
                 if (imguiReady) {
@@ -514,6 +550,22 @@ int main(int argc, char** argv) {
                         playing = !playing;
                     } else if (event.key.keysym.sym == SDLK_F12) {
                         saveScreenshot(renderer, "reader.bmp");
+                    } else if (calibrateMode && event.key.keysym.sym == SDLK_r) {
+                        calibrationOffsets.clear();
+                        calibrationLastTapBeat = -1;
+                        inputOffsetMs = static_cast<float>(options.inputOffsetMs);
+                    } else if (calibrateMode && calibrationAudioReady && !event.key.repeat) {
+                        const double time = audio.positionSeconds();
+                        const int beat = static_cast<int>(std::floor(time / kCalibrationBeat));
+                        if (beat >= 2 && beat != calibrationLastTapBeat &&
+                            calibrationOffsets.size() < 64) {
+                            calibrationLastTapBeat = beat;
+                            double phase = std::fmod(time, kCalibrationBeat);
+                            if (phase > kCalibrationBeat * 0.5) {
+                                phase -= kCalibrationBeat;
+                            }
+                            calibrationOffsets.push_back(phase * 1000.0);
+                        }
                     } else if (!screenshotMode && !calibrateMode && !ended &&
                                !event.key.repeat) {
                         const int lane = laneForScancode(event.key.keysym.scancode);
@@ -605,11 +657,30 @@ int main(int argc, char** argv) {
                 ImGui::Begin("Calibration", nullptr,
                              ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
                 ImGui::TextUnformatted("Calibration mode");
-                ImGui::TextDisabled("Measurement is not implemented yet.");
-                ImGui::Text("Current input offset: %.1f ms", options.inputOffsetMs);
-                ImGui::BeginDisabled();
-                ImGui::Button("Start calibration (TODO)");
-                ImGui::EndDisabled();
+                ImGui::TextDisabled("Tap Space or any game key on the 120 BPM click.");
+                if (!calibrationAudioReady) {
+                    ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f),
+                                       "Audio/click unavailable.");
+                }
+                ImGui::Text("Taps: %zu", calibrationOffsets.size());
+                double median = 0.0;
+                if (!calibrationOffsets.empty()) {
+                    std::vector<double> sorted = calibrationOffsets;
+                    std::sort(sorted.begin(), sorted.end());
+                    median = sorted[sorted.size() / 2];
+                    ImGui::Text("Median: %.1f ms", median);
+                    ImGui::Text("Suggested offset: %.1f ms", median);
+                    if (ImGui::Button("Use offset")) {
+                        inputOffsetMs = static_cast<float>(median);
+                    }
+                } else {
+                    ImGui::TextUnformatted("Median: --");
+                }
+                ImGui::Text("Current offset: %.1f ms", inputOffsetMs);
+                if (ImGui::Button("Reset samples (R)")) {
+                    calibrationOffsets.clear();
+                }
+                ImGui::SameLine();
                 if (ImGui::Button("Exit")) {
                     running = false;
                 }

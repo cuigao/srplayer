@@ -21,6 +21,8 @@ public:
     AudioClock& operator=(const AudioClock&) = delete;
 
     bool load(const std::filesystem::path& path, std::string* error = nullptr);
+    bool loadSilence(double seconds, std::uint32_t sampleRate = 48000,
+                     std::uint32_t channels = 2, std::string* error = nullptr);
     bool loadSamples(const std::filesystem::path& directory, std::string* error = nullptr);
     void playSample(const std::string& name);
     bool startDevice(std::string* error = nullptr);

@@ -91,12 +91,22 @@ Z X C V B N M , . /
 --gauge <0..59>     初始气槽
 --play              启动后自动播放音频
 --no-audio          禁用音频，使用帧累加时间
---calibrate         打开标定模式骨架（暂不测量）
+--calibrate         打开 120 BPM 标定模式
 --screenshot <bmp>  渲染一帧并退出（不初始化音频）
 ```
 
 原版 `Anime_xx.txt` 的 `BGANIM` / `ECHAR00` 已导入：读谱器会切换 BGANIM 组并播放口型帧；
 当前 BGANIM 只取活动组首帧，组内帧循环和转场仍待确认。
+
+### 输入延迟标定
+
+```powershell
+.\build\Release\srreader.exe --calibrate
+```
+
+会播放 120 BPM 节拍。跟着节拍按 Space 或任意游戏键，程序统计每次按键相对节拍的
+median，并显示 suggested offset。`Use offset` 只影响当前运行；关闭后需要手动用
+`--input-offset-ms` 设置。结果暂不持久化。
 
 当前后端是 SDL_Renderer，作为可替换的临时 2D 后端；正式版本仍计划使用 OpenGL。
 

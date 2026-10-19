@@ -1,0 +1,24 @@
+Calibration metronome check
+
+Date: 2026-10-20
+Build: srreader.exe (Release)
+
+Command:
+  srreader --calibrate
+
+Startup output:
+  calibration audio: 120 BPM, 4 samples
+
+Behavior:
+- 30s silent playback buffer
+- 0.5s beat interval (120 BPM)
+- click sample from data/songs/demo/samples
+- one tap recorded per beat
+- phase relative to nearest beat shown as milliseconds
+- median and suggested offset shown
+- Use offset updates the runtime input offset
+- R clears samples, Esc/Exit exits
+
+Not implemented:
+- persistence
+- audio/display latency separation
