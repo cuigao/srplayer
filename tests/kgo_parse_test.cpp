@@ -1,4 +1,6 @@
 #include "core/kgo.h"
+#include "core/kgo_disasm.h"
+#include "core/kgo_opcode.h"
 
 #include <cstdint>
 #include <iostream>
@@ -204,10 +206,70 @@ std::vector<std::uint8_t> buildSceneTable() {
 
 } // namespace
 
+void checkDisassembly() {
+    {
+        const std::vector<std::uint8_t> code = {
+            0x01, 0x00, 0x05, 0x00, 0x00, 0x00, // PUSH 5
+            0x40, 0x00,                         // AVGMSG
+        };
+        const sr::KgoDisassembly dis = sr::disassembleKgo(code.data(), code.size());
+        expect(dis.complete && dis.problems.empty(), "disasm: simple complete");
+        expect(dis.instructions.size() == 2, "disasm: simple count");
+        if (dis.instructions.size() == 2) {
+            expect(dis.instructions[0].offset == 0 && dis.instructions[0].size == 6 &&
+                       dis.instructions[0].operand == 5,
+                   "disasm: push");
+            expect(dis.instructions[1].offset == 6 && dis.instructions[1].opcode == 0x40,
+                   "disasm: avgmsg");
+        }
+    }
+    {
+        const std::vector<std::uint8_t> code = {
+            0x03, 0x00, 0x06, 0x00, 0x00, 0x00, // JMP +6 -> 6 (next instruction)
+            0x01, 0x00, 0x07, 0x00, 0x00, 0x00, // PUSH 7
+        };
+        const sr::KgoDisassembly dis = sr::disassembleKgo(code.data(), code.size());
+        expect(dis.complete && dis.problems.empty(), "disasm: jump complete");
+        expect(!dis.instructions.empty() && dis.instructions[0].isJump, "disasm: jump flag");
+        if (!dis.instructions.empty()) {
+            expect(dis.instructions[0].target == 6, "disasm: jump target");
+        }
+    }
+    {
+        // 0x06 takes its target from the stack in this build: no inline operand.
+        const std::vector<std::uint8_t> code = {0x06, 0x00, 0x02, 0x00};
+        const sr::KgoDisassembly dis = sr::disassembleKgo(code.data(), code.size());
+        expect(dis.complete && dis.problems.empty(), "disasm: jmpplus complete");
+        expect(dis.instructions.size() == 2, "disasm: jmpplus + pop");
+        if (dis.instructions.size() == 2) {
+            expect(dis.instructions[0].size == 2, "disasm: jmpplus has no operand");
+            expect(dis.instructions[1].opcode == 0x02, "disasm: pop follows jmpplus");
+        }
+    }
+    {
+        const std::vector<std::uint8_t> code = {0x0C, 0x00};
+        const sr::KgoDisassembly dis = sr::disassembleKgo(code.data(), code.size());
+        expect(!dis.problems.empty(), "disasm: undefined opcode rejected");
+    }
+    {
+        const std::vector<std::uint8_t> code = {0x01, 0x00, 0x05, 0x00};
+        const sr::KgoDisassembly dis = sr::disassembleKgo(code.data(), code.size());
+        expect(!dis.problems.empty(), "disasm: truncated operand rejected");
+    }
+}
+
 int main() {
     try {
         const std::vector<std::uint8_t> sample = buildSample();
         checkSample(sample);
+        checkDisassembly();
+        const sr::KgoOpcode* jmpplus = sr::kgoOpcode(0x06);
+        expect(jmpplus != nullptr && jmpplus->operandBytes == 0,
+               "opcode: 0x06 has no inline operand");
+        const sr::KgoOpcode* push = sr::kgoOpcode(0x01);
+        expect(push != nullptr && push->operandBytes == 4, "opcode: PUSH has 4-byte operand");
+        expect(sr::kgoOpcode(0x0C) == nullptr, "opcode: 0x0C is undefined");
+        expect(sr::kgoOpcodeCount() > 100, "opcode: table size");
 
         // Corruption cases must be rejected rather than silently accepted.
         {

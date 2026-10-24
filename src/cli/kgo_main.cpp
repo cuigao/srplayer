@@ -1,5 +1,7 @@
 #include "core/hypack.h"
 #include "core/kgo.h"
+#include "core/kgo_disasm.h"
+#include "core/kgo_opcode.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -9,10 +11,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
-
 namespace {
 
 using sr::HyPack;
@@ -28,6 +30,8 @@ void printUsage() {
         << "  srkgo info     <script.kgo|pak> [entry]\n"
         << "  srkgo strings  <script.kgo|pak> [entry] [--limit N]\n"
         << "  srkgo sym      <script.kgo|pak> [entry]\n"
+        << "  srkgo disasm   <script.kgo|pak> [entry] [--func N] [--limit N]\n"
+        << "  srkgo opcodes  <pak>\n"
         << "  srkgo scenetbl <Scene.tbl|pak> [entry]\n"
         << "  srkgo verify   <pak> [--limit N]\n"
         << "\noptions:\n"
@@ -73,6 +77,7 @@ bool looksLikePak(const std::filesystem::path& path) {
 struct Loaded {
     std::string label;
     KgoScript script;
+    std::vector<std::uint8_t> bytes;
 };
 
 Loaded loadScript(const std::filesystem::path& path, const std::string& entry) {
@@ -82,13 +87,26 @@ Loaded loadScript(const std::filesystem::path& path, const std::string& entry) {
             throw std::runtime_error("entry name required when reading from " + path.string());
         }
         const HyPack pack = HyPack::open(path);
-        loaded.script = sr::loadKgoEntry(pack, entry);
+        loaded.bytes = pack.read(entry);
+        loaded.script = sr::parseKgo(loaded.bytes);
         loaded.label = entry;
     } else {
         if (!entry.empty()) {
             throw std::runtime_error("entry name is only valid with a pak path");
         }
         loaded.script = sr::loadKgoFile(path);
+        // Re-read the raw bytes: functions store absolute file offsets.
+        std::ifstream in(path, std::ios::binary | std::ios::ate);
+        if (!in) {
+            throw std::runtime_error("cannot open " + path.string());
+        }
+        const auto size = static_cast<std::size_t>(in.tellg());
+        in.seekg(0, std::ios::beg);
+        loaded.bytes.resize(size);
+        if (size != 0 &&
+            !in.read(reinterpret_cast<char*>(loaded.bytes.data()), static_cast<std::streamsize>(size))) {
+            throw std::runtime_error("cannot read " + path.string());
+        }
         loaded.label = path.filename().string();
     }
     return loaded;
@@ -189,6 +207,125 @@ void symCommand(std::ostream& out, const Loaded& loaded) {
     }
 }
 
+std::string bytesHex(const std::vector<std::uint8_t>& bytes, std::uint32_t offset,
+                     std::uint32_t size) {
+    static const char* digits = "0123456789abcdef";
+    std::string out;
+    out.reserve(static_cast<std::size_t>(size) * 3);
+    for (std::uint32_t i = 0; i < size; ++i) {
+        const std::uint8_t value = bytes[offset + i];
+        if (i != 0) {
+            out.push_back(' ');
+        }
+        out.push_back(digits[value >> 4]);
+        out.push_back(digits[value & 0xF]);
+    }
+    return out;
+}
+
+void disasmCommand(std::ostream& out, const Loaded& loaded, long onlyFunction, long limit) {
+    const KgoScript& script = loaded.script;
+    out << "file        " << loaded.label << '\n'
+        << "script      " << script.header.scriptNumber << '\n'
+        << "functions   " << script.functions.size() << '\n';
+
+    for (std::size_t fi = 0; fi < script.functions.size(); ++fi) {
+        if (onlyFunction >= 0 && static_cast<std::size_t>(onlyFunction) != fi) {
+            continue;
+        }
+        const KgoFunction& fn = script.functions[fi];
+        const sr::KgoDisassembly dis =
+            sr::disassembleKgo(loaded.bytes.data() + fn.codeOffset, fn.codeSize);
+
+        out << "\nfunction [" << fi << "] " << fn.name
+            << "  code=" << hexValue(fn.codeOffset)
+            << " size=" << fn.codeSize
+            << " instructions=" << dis.instructions.size()
+            << (dis.complete ? " complete" : " INCOMPLETE") << '\n';
+
+        long shown = 0;
+        for (const sr::KgoInstruction& inst : dis.instructions) {
+            if (limit >= 0 && shown >= limit) {
+                out << "  ... " << (dis.instructions.size() - static_cast<std::size_t>(shown))
+                    << " more\n";
+                break;
+            }
+            out << "  " << inst.offset << '\t'
+                << bytesHex(loaded.bytes, fn.codeOffset + inst.offset, inst.size) << '\t'
+                << inst.name;
+            if (inst.isJump) {
+                out << "\t@" << inst.operand << " -> " << inst.target;
+            } else if (inst.size > 2) {
+                out << "\t#" << inst.operand;
+            }
+            out << '\n';
+            ++shown;
+        }
+        for (const std::string& problem : dis.problems) {
+            out << "  FAIL " << problem << '\n';
+        }
+    }
+}
+
+int opcodeStatsCommand(std::ostream& out, const std::filesystem::path& pakPath) {
+    const HyPack pack = HyPack::open(pakPath);
+    std::map<std::uint16_t, std::size_t> counts;
+    std::size_t blocks = 0;
+    std::size_t instructions = 0;
+
+    for (const auto& entry : pack.entries()) {
+        const bool isKgo = entry.name.size() > 4 &&
+                           entry.name.compare(entry.name.size() - 4, 4, ".kgo") == 0;
+        if (!isKgo) {
+            continue;
+        }
+        std::vector<std::uint8_t> bytes;
+        try {
+            bytes = pack.read(entry.name);
+        } catch (const std::exception&) {
+            continue;
+        }
+        KgoScript script;
+        try {
+            script = sr::parseKgo(bytes);
+        } catch (const std::exception&) {
+            continue;
+        }
+        for (const KgoFunction& fn : script.functions) {
+            const sr::KgoDisassembly dis =
+                sr::disassembleKgo(bytes.data() + fn.codeOffset, fn.codeSize);
+            if (!dis.complete || !dis.problems.empty()) {
+                continue;
+            }
+            ++blocks;
+            for (const sr::KgoInstruction& inst : dis.instructions) {
+                ++counts[inst.opcode];
+                ++instructions;
+            }
+        }
+    }
+
+    out << "blocks        " << blocks << '\n'
+        << "instructions  " << instructions << '\n'
+        << "distinct      " << counts.size() << '\n'
+        << "code\tname\targs\trepush\toperand\tcount\n";
+
+    for (std::size_t i = 0; i < sr::kgoOpcodeCount(); ++i) {
+        const sr::KgoOpcode& op = sr::kgoOpcodeTable()[i];
+        const auto it = counts.find(op.code);
+        const std::size_t count = it == counts.end() ? 0 : it->second;
+        out << hexValue(op.code) << '\t' << op.name << '\t' << static_cast<int>(op.args) << '\t'
+            << static_cast<int>(op.repush) << '\t' << static_cast<int>(op.operandBytes) << '\t'
+            << count << '\n';
+    }
+    for (const auto& [code, count] : counts) {
+        if (sr::kgoOpcode(code) == nullptr) {
+            out << hexValue(code) << "\tUNDEFINED\t0\t0\t0\t" << count << '\n';
+        }
+    }
+    return 0;
+}
+
 void scenetableCommand(std::ostream& out, const SceneTable& table, const std::string& label,
                        long limit) {
     out << "file        " << label << '\n'
@@ -216,12 +353,14 @@ int verifyCommand(std::ostream& out, const std::filesystem::path& pakPath, long 
     const HyPack pack = HyPack::open(pakPath);
     std::vector<std::string> errors;
     std::vector<KgoScript> scripts;
-    std::vector<std::string> scriptNames;
 
     std::size_t totalScenes = 0;
     std::size_t totalSpecial = 0;
     std::size_t totalMessages = 0;
+    std::size_t totalInstructions = 0;
+    std::size_t totalNop = 0;
     std::size_t parsed = 0;
+    std::size_t parseFailures = 0;
 
     bool hasSceneTable = false;
     SceneTable sceneTable;
@@ -233,15 +372,34 @@ int verifyCommand(std::ostream& out, const std::filesystem::path& pakPath, long 
             continue;
         }
         try {
-            KgoScript script = sr::loadKgoEntry(pack, entry.name);
+            const std::vector<std::uint8_t> bytes = pack.read(entry.name);
+            KgoScript script = sr::parseKgo(bytes);
             totalScenes += script.scenes.size();
             totalSpecial += script.specialStrings.size();
             totalMessages += script.messages.size();
             ++parsed;
+
+            for (const KgoFunction& fn : script.functions) {
+                const sr::KgoDisassembly dis =
+                    sr::disassembleKgo(bytes.data() + fn.codeOffset, fn.codeSize);
+                totalInstructions += dis.instructions.size();
+                for (const sr::KgoInstruction& inst : dis.instructions) {
+                    if (inst.opcode == 0) {
+                        ++totalNop;
+                    }
+                }
+                for (const std::string& problem : dis.problems) {
+                    if (errors.size() < 10) {
+                        errors.push_back(entry.name + " " + fn.name + ": " + problem);
+                    }
+                    ++parseFailures;
+                }
+            }
+
             scripts.push_back(std::move(script));
-            scriptNames.push_back(entry.name);
         } catch (const std::exception& e) {
             errors.push_back(entry.name + ": " + e.what());
+            ++parseFailures;
         }
     }
 
@@ -256,7 +414,7 @@ int verifyCommand(std::ostream& out, const std::filesystem::path& pakPath, long 
     }
 
     std::size_t tableMatches = 0;
-    if (hasSceneTable && errors.empty()) {
+    if (hasSceneTable && parseFailures == 0) {
         if (sceneTable.entries.size() != totalScenes) {
             errors.push_back("Scene.tbl entry count " + std::to_string(sceneTable.entries.size()) +
                              " != script scene count " + std::to_string(totalScenes));
@@ -299,6 +457,8 @@ int verifyCommand(std::ostream& out, const std::filesystem::path& pakPath, long 
         << "scenes       " << totalScenes << '\n'
         << "special      " << totalSpecial << '\n'
         << "messages     " << totalMessages << '\n'
+        << "instructions " << totalInstructions << '\n'
+        << "nop          " << totalNop << '\n'
         << "scene.tbl    " << (hasSceneTable ? sceneTable.entries.size() : 0)
         << (hasSceneTable ? " entries" : " absent") << '\n'
         << "tbl matches  " << tableMatches << '\n';
@@ -327,6 +487,7 @@ int main(int argc, char** argv) {
         std::string entry;
         std::string outPath;
         long limit = -1;
+        long onlyFunction = -1;
 
         for (int i = 2; i < argc; ++i) {
             const std::string arg = argv[i];
@@ -340,6 +501,11 @@ int main(int argc, char** argv) {
                     throw std::runtime_error("--limit requires a number");
                 }
                 limit = std::stol(argv[++i]);
+            } else if (arg == "--func") {
+                if (i + 1 >= argc) {
+                    throw std::runtime_error("--func requires a number");
+                }
+                onlyFunction = std::stol(argv[++i]);
             } else if (arg.rfind("--", 0) == 0) {
                 throw std::runtime_error("unknown option: " + arg);
             } else if (path.empty()) {
@@ -367,6 +533,9 @@ int main(int argc, char** argv) {
         if (command == "verify") {
             return verifyCommand(out, path, limit);
         }
+        if (command == "opcodes") {
+            return opcodeStatsCommand(out, path);
+        }
         if (command == "scenetbl") {
             SceneTable table;
             std::string label = std::filesystem::path(path).filename().string();
@@ -391,6 +560,8 @@ int main(int argc, char** argv) {
             stringsCommand(out, loaded, limit);
         } else if (command == "sym") {
             symCommand(out, loaded);
+        } else if (command == "disasm") {
+            disasmCommand(out, loaded, onlyFunction, limit);
         } else {
             printUsage();
             return 1;

@@ -1,0 +1,138 @@
+KGO linear disassembly check
+
+Date: 2026-10-25
+Build: srkgo.exe, srkgo_test.exe (Release, MSVC)
+Source: <GAME_DIR>/Script_Cn.pak
+
+--------------------------------------------------------------------------
+1. Unit test
+--------------------------------------------------------------------------
+
+$ srkgo_test
+srkgo_test: ok
+
+Disassembly cases:
+  - PUSH(5) + AVGMSG                      offsets 0 and 6, sizes 6 and 2
+  - JMP +6 -> 6                            target on instruction boundary
+  - JMPPLUS followed by POP                JMPPLUS size is 2 (no inline operand)
+  - undefined opcode 0x0C                  rejected
+  - truncated PUSH operand                 rejected
+  - opcode table: 0x06 operand=0, PUSH operand=4, 0x0C undefined
+
+--------------------------------------------------------------------------
+2. Full corpus
+--------------------------------------------------------------------------
+
+$ srkgo verify <GAME_DIR>/Script_Cn.pak
+pak          <GAME_DIR>/Script_Cn.pak
+entries      187
+scripts      185
+scenes       228
+special      315
+messages     50956
+instructions 258607
+nop          0
+scene.tbl    228 entries
+tbl matches  228
+errors       0
+exit=0
+
+Criteria enforced for every function block:
+  1. linear decode consumes exactly codeSize bytes
+  2. every jump target is an instruction boundary (or code end)
+  3. no undefined opcode
+  4. no NOP instruction
+
+$ srkgo opcodes <GAME_DIR>/Script_Cn.pak
+blocks        187
+instructions  258607
+distinct      100
+code    name    args    repush  operand count
+0x0     NOP     0       0       0       0
+0x1     PUSH    0       0       4       93927
+0x2     POP     1       0       0       307
+...
+0xa4    OPCODE164 0     0       0       0
+
+Defined opcodes: 142 (0x00-0xA4 minus 23 gaps)
+Gaps: 0x0C 0x0D 0x11 0x12 0x2C-0x2F 0x31-0x3F
+
+--------------------------------------------------------------------------
+3. Operand size derivation
+--------------------------------------------------------------------------
+
+JMPPLUS (0x06) operand candidates, full corpus:
+
+  operand  undefined  bad-jump-target  jump-not-on-boundary  NOP
+  0 bytes      0            0                 0                0
+  2 bytes      0           15                 0              337
+  4 bytes      3           17                 3                0
+
+Only the 0-byte variant is self consistent.
+With 4 bytes the corpus produced bogus opcodes 0x00AA, 0x2710, 0x2EE0.
+
+Mutation test on the other operands (base = all 4 bytes):
+
+  base                                  258607 instr   0 NOP        0 undefined
+  JF operand 2 bytes                    258944 instr   337 NOP      0 undefined
+  JMP operand 2 bytes                   259095 instr   485 NOP      3 undefined
+  PUSH operand 2 bytes                  349824 instr   88738 NOP    81 undefined
+
+JF NOP count equals the number of JF instructions (337), because the
+high half of its operand is zero and decodes as NOP.
+
+--------------------------------------------------------------------------
+4. Jump targets
+--------------------------------------------------------------------------
+
+JMP/JF/JT occurrences: 488 / 337 / 0
+All 825 jump targets land on an instruction boundary. 0 exceptions.
+Jump semantics: target = opcode offset + signed 32-bit offset.
+Example: 03 00 06 00 00 00 = JMP +6 (instruction length 6, i.e. next instruction).
+
+--------------------------------------------------------------------------
+5. Cross checks
+--------------------------------------------------------------------------
+
+ENDSCRIPT      187  == number of function blocks (187)
+AVGSCENE       300  == special strings with kind=3 (300)
+JMPPLUS         15  == special strings with kind=2 (15)
+
+AVGSCENE argument is a byte offset into the special string area:
+  scr0002  4 blocks of 11 bytes, args 0/11/22/33
+  scr0003  5 blocks of  8 bytes, args 0/8/16/24/32
+300/300 arguments point at the start of a kind=3 block.
+
+JMPPLUS argument is a byte offset of a kind=2 function reference:
+  15/15 point at the start of a kind=2 block, e.g. SCR0183::Func_GrandEnd
+CALLFUNC (0x07) never occurs in this corpus.
+
+--------------------------------------------------------------------------
+6. Sample disassembly
+--------------------------------------------------------------------------
+
+$ srkgo disasm <GAME_DIR>/Script_Cn.pak scr0001.kgo --limit 12
+function [0] Func_a01  code=0x74 size=3446 instructions=1013 complete
+  0     01 00 64 00 00 00  PUSH          #100
+  6     91 00              AVGMSGPANELX
+  8     01 00 02 00 00 00  PUSH          #2
+  14    76 00              AVGBGEFFECT
+  16    01 00 3f 00 00 00  PUSH          #63
+  22    23 00              PUSHFLAGALT
+  24    10 00              PUSHNOT
+  26    4a 00              AVGFORCENOSKIP
+  28    01 00 01 00 00 00  PUSH          #1
+  34    87 00              AVGMSGPANELVIS
+  36    01 00 01 00 00 00  PUSH          #1
+  42    89 00              AVGMSGPANELTWOVIS
+
+--------------------------------------------------------------------------
+7. Scene to function mapping (multi-function scripts only)
+--------------------------------------------------------------------------
+
+scr0138  Ttaend, Ttaend_2          -> Func_Ttaend, Func_Ttaend_2
+scr0174  da07_1, da07_2, da07b_1, da07b_2
+                                   -> Func_da07, Func_da07b
+
+Rule: scene name without the trailing _N maps to Func_<base>.
+6/6 scenes match; sample size is small.

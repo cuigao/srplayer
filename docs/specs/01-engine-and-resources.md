@@ -83,6 +83,7 @@ GARbro 参考实现（外部工具）。
 - `.kgo`，头部 `SR10`，含 `Func_xxx` 符号。
 - Steam 版使用 `0x40` 字节固定头，详见 `specs/10-kgo-container.md`。
 - `srkgo` 已能解析头部、场景、函数、特殊字符串、消息表和 `Scene.tbl`。
+- 指令编码与验证方法见 `specs/11-kgo-mnemonics.md`；`JMPPLUS` 没有内联操作数。
 - 脚本命令表包含 `MusicGame`、`MusicGameEnable`、`SongPlay`、`SongPlayF`、`SongStop` 等。
 - 剧情/菜单脚本暂不需要完整反编译；音游规则可直接从 `TMusicUnit` 静态分析（见 `adr/0006-kgo-parser-scope.md`）。
 
