@@ -1,0 +1,17 @@
+A-B loop offset export check
+
+Date: 2026-10-25
+Build: srreader.exe (Release)
+
+Reader control:
+  Export loop offsets CSV
+
+Output:
+  out/loop_offsets.csv
+
+Columns:
+  loop,tick,lane,grade,offset_ms,sample,auto
+
+Smoke test:
+  srreader --no-audio --time 1.0 --screenshot ...
+  screenshot saved successfully

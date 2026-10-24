@@ -543,6 +543,7 @@ int main(int argc, char** argv) {
             int miss = 0;
             int autoCount = 0;
             double meanOffsetMs = 0.0;
+            std::vector<sr::game::HitRecord> records;
         };
         std::vector<LoopSnapshot> loopHistory;
         int loopCount = 0;
@@ -555,7 +556,8 @@ int main(int argc, char** argv) {
                 judge.gradeCount(sr::game::Grade::Good),
                 judge.gradeCount(sr::game::Grade::Miss),
                 judge.autoCount(),
-                judge.meanOffsetMs(static_cast<int>(song.tickRate))});
+                judge.meanOffsetMs(static_cast<int>(song.tickRate)),
+                judge.hitRecords()});
             if (loopHistory.size() > 20) {
                 loopHistory.erase(loopHistory.begin());
             }
@@ -963,6 +965,23 @@ int main(int argc, char** argv) {
                                 << s.perfect << ',' << s.great << ',' << s.good << ','
                                 << s.miss << ',' << s.autoCount << ','
                                 << s.meanOffsetMs << '\n';
+                        }
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button("Export loop offsets CSV")) {
+                        std::filesystem::create_directories("out");
+                        std::ofstream out("out/loop_offsets.csv");
+                        out << "loop,tick,lane,grade,offset_ms,sample,auto\n";
+                        for (std::size_t i = 0; i < loopHistory.size(); ++i) {
+                            for (const auto& record : loopHistory[i].records) {
+                                out << (i + 1) << ',' << record.noteTick << ','
+                                    << record.lane << ','
+                                    << sr::game::gradeName(record.grade) << ','
+                                    << static_cast<double>(record.offsetWords) * 1000.0 /
+                                           static_cast<double>(song.tickRate)
+                                    << ',' << record.sample << ','
+                                    << (record.autoPlay ? 1 : 0) << '\n';
+                            }
                         }
                     }
                     ImGui::SameLine();

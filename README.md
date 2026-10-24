@@ -32,6 +32,7 @@
   - A-B 循环上一轮成绩/判定统计与最近 3 轮历史
   - 循环历史可导出到 `out/loop_history.csv`
   - 逐次命中偏移明细可导出到 `out/offsets.csv`（tick/lane/grade/offset/sample/auto）
+  - A-B 循环明细可导出到 `out/loop_offsets.csv`（按 loop 分组）
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版
 - 文档见 `docs/`。
