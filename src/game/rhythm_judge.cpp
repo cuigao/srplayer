@@ -51,6 +51,7 @@ void RhythmJudge::load(const format::SongPackage& package, Difficulty difficulty
     gradeCounts_.fill(0);
     autoCount_ = 0;
     hitOffsets_.clear();
+    hitRecords_.clear();
 
     for (const auto& note : package.notes) {
         const int lane = noteLane(note, difficulty);
@@ -115,7 +116,9 @@ std::optional<Judgement> RhythmJudge::handleKey(int lane, std::int64_t nowTick) 
                                                        : Grade::Good;
     best->judged = true;
     ++judgedCount_;
-    hitOffsets_.push_back(nowTick - best->tick);
+    const std::int64_t offset = nowTick - best->tick;
+    hitOffsets_.push_back(offset);
+    hitRecords_.push_back(HitRecord{best->tick, best->lane, grade, offset, best->sample, false});
     applyGrade(grade);
     return Judgement{grade, best->sample, false};
 }
@@ -130,11 +133,14 @@ std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick) {
             note.judged = true;
             ++judgedCount_;
             applyAuto();
+            hitRecords_.push_back(HitRecord{note.tick, note.lane, Grade::Perfect, 0,
+                                            note.sample, true});
             events.push_back(Judgement{Grade::Perfect, note.sample, true});
         } else if (!note.autoPlay && nowTick > note.tick + kGoodWords) {
             note.judged = true;
             ++judgedCount_;
             applyGrade(Grade::Miss);
+            hitRecords_.push_back(HitRecord{note.tick, note.lane, Grade::Miss, 0, {}, false});
             events.push_back(Judgement{Grade::Miss, {}, false});
         }
     }

@@ -26,6 +26,15 @@ struct Judgement {
     bool autoPlay = false;
 };
 
+struct HitRecord {
+    std::int64_t noteTick = 0;
+    int lane = -1;
+    Grade grade = Grade::Miss;
+    std::int64_t offsetWords = 0;
+    std::string sample;
+    bool autoPlay = false;
+};
+
 class RhythmJudge {
 public:
     void load(const format::SongPackage& package, Difficulty difficulty = Difficulty::Hard);
@@ -46,6 +55,7 @@ public:
     int gradeCount(Grade grade) const;
     int autoCount() const { return autoCount_; }
     const std::vector<std::int64_t>& hitOffsets() const { return hitOffsets_; }
+    const std::vector<HitRecord>& hitRecords() const { return hitRecords_; }
     double meanOffsetMs(int tickRate = 88200) const;
 
 private:
@@ -69,6 +79,7 @@ private:
     std::array<int, 4> gradeCounts_{};
     int autoCount_ = 0;
     std::vector<std::int64_t> hitOffsets_;
+    std::vector<HitRecord> hitRecords_;
 };
 
 } // namespace sr::game

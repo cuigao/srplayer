@@ -896,9 +896,14 @@ int main(int argc, char** argv) {
                         if (ImGui::Button("Export offsets CSV")) {
                             std::filesystem::create_directories("out");
                             std::ofstream out("out/offsets.csv");
-                            out << "index,offset_ms\n";
-                            for (std::size_t i = 0; i < offsets.size(); ++i) {
-                                out << (i + 1) << ',' << offsets[i] << '\n';
+                            out << "tick,lane,grade,offset_ms,sample,auto\n";
+                            for (const auto& record : judge.hitRecords()) {
+                                out << record.noteTick << ',' << record.lane << ','
+                                    << sr::game::gradeName(record.grade) << ','
+                                    << static_cast<double>(record.offsetWords) * 1000.0 /
+                                           static_cast<double>(song.tickRate)
+                                    << ',' << record.sample << ','
+                                    << (record.autoPlay ? 1 : 0) << '\n';
                             }
                         }
                     }

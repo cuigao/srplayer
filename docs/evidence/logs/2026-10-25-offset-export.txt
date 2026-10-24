@@ -10,11 +10,12 @@ Output:
   out/offsets.csv
 
 Columns:
-  index,offset_ms
+  tick,lane,grade,offset_ms,sample,auto
 
 Definition:
   positive = late
   negative = early
+  Auto/Miss records have offset 0
 
 Smoke test:
   srreader --no-audio --time 1.0 --screenshot ...
