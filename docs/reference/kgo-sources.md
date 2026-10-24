@@ -18,17 +18,20 @@
 | `KgoData`（函数块） | 结构基本正确，`codeSize` 位置有偏差 |
 | 文本段 / 字符串块 | 正确 |
 | `Scene.tbl` | 结构正确，但文档暗示是哈希桶，实测是记录拼接 |
-| **mnemonics / opcode 表（0x00–0xA4）** | 本项目最重要的资产 |
-| 参数个数、栈行为（`Repush`） | 直接用于反汇编器的注解 |
+| **mnemonics / opcode 表（0x00–0xA4）** | 本项目最重要的资产，但需按 SR.exe 修正：实际实现 0x00–0x98 共 133 个 |
+| 参数个数、栈行为（`Repush`） | 用于反汇编器的注解，已通过栈平衡校验；`INCVARALT` 的 Repush 有误 |
 
 ### 文档自带的警告
 
-文档明确说明 "may be out of sync with the actual interpretation"。实测确认了多处不一致，详见 `specs/10-kgo-container.md` 的差异表。因此任何来自文档的结论都必须经过真实数据或 SR.exe 交叉验证后才能标 `[实测]`。
+文档明确说明 "may be out of sync with the actual interpretation"。实测确认了多处不一致，详见 `specs/10-kgo-container.md` 与 `specs/11-kgo-mnemonics.md` 的差异表。因此任何来自文档的结论都必须经过真实数据或 SR.exe 交叉验证后才能标 `[实测]`。
 
 ### 已知矛盾
 
 - 文档正文举例 `05 00 06 00 00 00` 为 JMP(+6)，但同文档的指令表里 `0x05` 是 `JT`、`0x03` 才是 `JMP`。
-- 结论：不能只信正文示例，必须用"反汇编恰好消耗 `codeSize` 字节"来验证 opcode 表。
+- 文档把 `0x06 JMPPLUS` 标为 read-ahead DWORD，实测该指令没有内联操作数（SR.exe `0x427A51` 的长度判定代码确认）。
+- 文档有 `0x07 CALLFUNC`，SR.exe 没有该 handler；文档缺 `0x2C/0x2D/0x2E/0x3F`，SR.exe 有。
+- 文档的 `0x99–0xA4` 在 SR.exe 里没有 handler（后续引擎才有）。
+- 结论：不能只信文档，必须用"反汇编恰好消耗 `codeSize` 字节 + 跳转落在指令边界 + 不出现 NOP"来验证，并最终与 `SR.exe` dispatch 对表。
 
 ## 2. KGO-RE（GitHub）
 
