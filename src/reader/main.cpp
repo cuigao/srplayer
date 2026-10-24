@@ -57,6 +57,7 @@ struct Options {
     bool play = false;
     bool noAudio = false;
     bool calibrate = false;
+    bool handHints = false;
 };
 
 void printUsage() {
@@ -86,6 +87,7 @@ void printUsage() {
         << "  --play             start with playback enabled\n"
         << "  --no-audio         disable audio playback/clock\n"
         << "  --calibrate        open the calibration-mode skeleton\n"
+        << "  --hand-hints       show upcoming key/hand hints\n"
         << "  --screenshot <bmp> render one frame, save BMP, and exit\n"
         << "  --help             show this help\n";
 }
@@ -145,6 +147,8 @@ Options parseOptions(int argc, char** argv) {
             options.noAudio = true;
         } else if (arg == "--calibrate") {
             options.calibrate = true;
+        } else if (arg == "--hand-hints") {
+            options.handHints = true;
         } else if (arg == "--screenshot") {
             options.screenshot = value("--screenshot");
         } else if (arg == "--help" || arg == "-h") {
@@ -513,6 +517,7 @@ int main(int argc, char** argv) {
         bool ended = false;
         bool passed = false;
         float speed = options.speed;
+        bool showHandHints = options.handHints;
         float inputOffsetMs = static_cast<float>(savedInputOffsetMs);
         const auto saveCurrentConfig = [&] {
             sr::app::UserConfig updated;
@@ -1009,6 +1014,7 @@ int main(int argc, char** argv) {
                 ImGui::SliderFloat("Sample volume", &sampleVolume, 0.0f, 1.5f, "%.2f");
                 ImGui::SliderFloat("Input offset (ms)", &inputOffsetMs, -100.0f, 100.0f,
                                    "%.1f ms");
+                ImGui::Checkbox("Hand hints", &showHandHints);
                 if (ImGui::Button("Save settings")) {
                     saveCurrentConfig();
                 }
@@ -1066,6 +1072,49 @@ int main(int argc, char** argv) {
                 ImGui::SliderInt("Gauge", &view.gauge, 0, 59);
                 ImGui::InputInt("Score", &view.score);
                 ImGui::Text("Space: play/pause  F12: screenshot");
+                ImGui::End();
+            }
+
+            if (showHandHints && showDebugPanel && !calibrateMode) {
+                const auto nowTick = currentTick();
+                const auto horizon = nowTick + static_cast<std::int64_t>(song.tickRate * 2);
+                std::string left;
+                std::string right;
+                int groups = 0;
+                std::int64_t lastTick = -1;
+                for (const auto& note : song.notes) {
+                    if (note.tick < nowTick || note.tick > horizon) {
+                        continue;
+                    }
+                    if (note.tick != lastTick) {
+                        if (groups >= 4) {
+                            break;
+                        }
+                        lastTick = note.tick;
+                        ++groups;
+                    }
+                    int lane = note.lane;
+                    if (lane < 0 && !note.key.empty()) {
+                        lane = sr::laneForChar(note.key.front());
+                    }
+                    if (lane < 0) {
+                        continue;
+                    }
+                    const std::string key = note.key.empty()
+                                                ? std::to_string(lane)
+                                                : std::string(1, note.key.front());
+                    if ((lane % 10) <= 4) {
+                        left += key + " ";
+                    } else {
+                        right += key + " ";
+                    }
+                }
+                ImGui::SetNextWindowPos(ImVec2(440, 620), ImGuiCond_Always);
+                ImGui::Begin("Hand hints", nullptr,
+                             ImGuiWindowFlags_NoCollapse |
+                                 ImGuiWindowFlags_AlwaysAutoResize);
+                ImGui::Text("L: %s", left.c_str());
+                ImGui::Text("R: %s", right.c_str());
                 ImGui::End();
             }
 

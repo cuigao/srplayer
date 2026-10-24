@@ -1,0 +1,22 @@
+Hand hints check
+
+Date: 2026-10-25
+Build: srreader.exe (Release)
+
+CLI:
+  --hand-hints
+
+UI:
+  Hand hints checkbox in Reader panel
+
+Behavior:
+- future 2s window
+- up to 4 note groups
+- left/right split by lane % 10 <= 4 / > 4
+- chords shown in the same group
+
+Note:
+  --screenshot hides ImGui panels, so hints appear only in interactive mode.
+
+Build:
+  srreader.exe built successfully

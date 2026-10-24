@@ -34,6 +34,7 @@
   - 逐次命中偏移明细可导出到 `out/offsets.csv`（tick/lane/grade/offset/sample/auto）
   - A-B 循环明细可导出到 `out/loop_offsets.csv`（按 loop 分组）
   - 气槽曲线与 `out/gauge.csv` 导出
+  - 键位/左右手提示（`--hand-hints`）
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版
 - 文档见 `docs/`。
@@ -113,6 +114,7 @@ Z X C V B N M , . /
 --play              启动后自动播放音频
 --no-audio          禁用音频，使用帧累加时间
 --calibrate         打开 120 BPM 标定模式
+--hand-hints        显示未来键位/左右手提示
 ```
 
 依赖缺失时，CMake 仍会构建数据层/CLI，只跳过 `srreader`。
