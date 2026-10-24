@@ -547,6 +547,11 @@ int main(int argc, char** argv) {
         };
         std::vector<LoopSnapshot> loopHistory;
         int loopCount = 0;
+        struct GaugeSample {
+            double time = 0.0;
+            int gauge = 20;
+        };
+        std::vector<GaugeSample> gaugeHistory;
         const auto captureLoop = [&] {
             loopHistory.push_back(LoopSnapshot{
                 judge.score(),
@@ -608,6 +613,7 @@ int main(int argc, char** argv) {
             lampCountdown = 0;
             ended = false;
             passed = false;
+            gaugeHistory.clear();
             if (audioReady) {
                 audio.seekSeconds(time);
             }
@@ -666,6 +672,7 @@ int main(int argc, char** argv) {
                         playing = false;
                         loopHistory.clear();
                         loopCount = 0;
+                        gaugeHistory.clear();
                         if (audioReady) {
                             audio.seekSeconds(0.0);
                             audio.pause();
@@ -761,6 +768,12 @@ int main(int argc, char** argv) {
                             }
                         }
                     }
+                    if (!screenshotMode) {
+                        gaugeHistory.push_back(GaugeSample{view.timeSeconds, judge.gauge()});
+                        if (gaugeHistory.size() > 20000) {
+                            gaugeHistory.erase(gaugeHistory.begin());
+                        }
+                    }
                     updateLamp();
                     clef.update(1);
                     clefAccumulator -= kClefTick;
@@ -844,6 +857,7 @@ int main(int argc, char** argv) {
                     passed = false;
                     loopHistory.clear();
                     loopCount = 0;
+                    gaugeHistory.clear();
                     saveCurrentConfig();
                 }
                 ImGui::Text("Difficulty: %s", sr::difficultyName(options.difficulty).c_str());
@@ -1000,6 +1014,26 @@ int main(int argc, char** argv) {
                 }
                 ImGui::SliderFloat("Speed", &speed, 0.25f, 2.0f, "%.2fx");
                 ImGui::TextDisabled("Speed also changes pitch.");
+
+                if (!gaugeHistory.empty()) {
+                    std::vector<float> gaugeValues;
+                    gaugeValues.reserve(gaugeHistory.size());
+                    for (const auto& sample : gaugeHistory) {
+                        gaugeValues.push_back(static_cast<float>(sample.gauge));
+                    }
+                    ImGui::Text("Gauge curve: %.1fs", gaugeHistory.back().time);
+                    ImGui::PlotLines("Gauge", gaugeValues.data(),
+                                     static_cast<int>(gaugeValues.size()), 0, nullptr,
+                                     0.0f, 59.0f, ImVec2(360, 60));
+                    if (ImGui::Button("Export gauge CSV")) {
+                        std::filesystem::create_directories("out");
+                        std::ofstream out("out/gauge.csv");
+                        out << "time,gauge\n";
+                        for (const auto& sample : gaugeHistory) {
+                            out << sample.time << ',' << sample.gauge << '\n';
+                        }
+                    }
+                }
 
                 ImGui::Separator();
                 if (ImGui::Button("Perfect")) {

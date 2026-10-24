@@ -1,0 +1,20 @@
+Gauge curve check
+
+Date: 2026-10-25
+Build: srreader.exe (Release)
+
+Reader:
+  Gauge curve plot 0..59
+  sampled at 30Hz
+
+Export:
+  out/gauge.csv
+  time,gauge
+
+Reset:
+  A-B loop reset, retry, difficulty switch clear history
+
+Smoke test:
+  srreader --no-audio --time 1.0 --screenshot ...
+  screenshot saved successfully
+  srjudge_test: ok
