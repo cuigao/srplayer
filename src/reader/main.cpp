@@ -893,6 +893,14 @@ int main(int argc, char** argv) {
                         ImGui::PlotHistogram("Offset (ms)", offsets.data(),
                                              static_cast<int>(offsets.size()), 0, nullptr,
                                              -100.0f, 100.0f, ImVec2(360, 60));
+                        if (ImGui::Button("Export offsets CSV")) {
+                            std::filesystem::create_directories("out");
+                            std::ofstream out("out/offsets.csv");
+                            out << "index,offset_ms\n";
+                            for (std::size_t i = 0; i < offsets.size(); ++i) {
+                                out << (i + 1) << ',' << offsets[i] << '\n';
+                            }
+                        }
                     }
                 }
                 if (audioReady) {
