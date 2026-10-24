@@ -1,0 +1,17 @@
+FIXED60 mode check
+
+Date: 2026-10-25
+Build: srreader.exe (Release)
+
+Command:
+  srreader --fixed60 --no-audio --time 1
+
+Startup output:
+  fixed60: enabled (60Hz frame pacing)
+
+Behavior:
+- VSync disabled
+- frame end padded to 1/60s
+- input polling ~60Hz
+- audio remains chart clock
+- 30Hz judge/clef ticks unchanged

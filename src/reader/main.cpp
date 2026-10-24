@@ -58,6 +58,7 @@ struct Options {
     bool noAudio = false;
     bool calibrate = false;
     bool handHints = false;
+    bool fixed60 = false;
 };
 
 void printUsage() {
@@ -88,6 +89,7 @@ void printUsage() {
         << "  --no-audio         disable audio playback/clock\n"
         << "  --calibrate        open the calibration-mode skeleton\n"
         << "  --hand-hints       show upcoming key/hand hints\n"
+        << "  --fixed60          fixed 60Hz frame pacing (training mode)\n"
         << "  --screenshot <bmp> render one frame, save BMP, and exit\n"
         << "  --help             show this help\n";
 }
@@ -149,6 +151,8 @@ Options parseOptions(int argc, char** argv) {
             options.calibrate = true;
         } else if (arg == "--hand-hints") {
             options.handHints = true;
+        } else if (arg == "--fixed60") {
+            options.fixed60 = true;
         } else if (arg == "--screenshot") {
             options.screenshot = value("--screenshot");
         } else if (arg == "--help" || arg == "-h") {
@@ -429,6 +433,10 @@ int main(int argc, char** argv) {
             throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
         }
         SDL_RenderSetLogicalSize(renderer, sr::ui::kCanvasWidth, sr::ui::kCanvasHeight);
+        if (options.fixed60) {
+            SDL_RenderSetVSync(renderer, 0);
+            std::cout << "fixed60: enabled (60Hz frame pacing)" << std::endl;
+        }
 
         sr::render::TextureCache textures(renderer);
         sr::render::ReaderView view;
@@ -1148,6 +1156,15 @@ int main(int argc, char** argv) {
                 running = false;
             } else {
                 SDL_RenderPresent(renderer);
+                if (options.fixed60) {
+                    const double elapsed = static_cast<double>(
+                        SDL_GetPerformanceCounter() - nowCounter) /
+                                           static_cast<double>(frequency);
+                    const double remaining = (1.0 / 60.0) - elapsed;
+                    if (remaining > 0.0) {
+                        SDL_Delay(static_cast<Uint32>(remaining * 1000.0));
+                    }
+                }
             }
         }
 

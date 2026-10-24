@@ -97,6 +97,7 @@ A-B loop 可用当前时间设置循环起止，到 B 后回到 A 并重置该�
 --no-audio          禁用音频，使用帧累加时间
 --calibrate         打开 120 BPM 标定模式
 --hand-hints        显示未来键位/左右手提示
+--fixed60           固定 60Hz 渲染/输入轮询
 --screenshot <bmp>  渲染一帧并退出（不初始化音频）
 ```
 
