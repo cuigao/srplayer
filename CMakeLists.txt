@@ -15,6 +15,7 @@ add_library(sr_core
     src/core/cocotte.cpp
     src/core/hypack.cpp
     src/core/chart.cpp
+    src/core/kgo.cpp
     src/core/songmeta.cpp
     src/core/json.cpp
 )
@@ -147,12 +148,20 @@ target_link_libraries(srjudge_test PRIVATE sr_game)
 add_executable(srreplay src/cli/replay_main.cpp)
 target_link_libraries(srreplay PRIVATE sr_format sr_game)
 
+add_executable(srkgo src/cli/kgo_main.cpp)
+target_link_libraries(srkgo PRIVATE sr_core)
+
+add_executable(srkgo_test tests/kgo_parse_test.cpp)
+target_link_libraries(srkgo_test PRIVATE sr_core)
+
 if (MSVC)
     target_compile_options(srjudge_test PRIVATE /W4 /permissive-)
     target_compile_options(srreplay PRIVATE /W4 /permissive-)
     target_compile_options(srchart PRIVATE /W4 /permissive-)
     target_compile_options(srimport PRIVATE /W4 /permissive-)
     target_compile_options(srvalidate PRIVATE /W4 /permissive-)
+    target_compile_options(srkgo PRIVATE /W4 /permissive-)
+    target_compile_options(srkgo_test PRIVATE /W4 /permissive-)
     target_compile_definitions(sr_import PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(sr_format PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(sr_ui PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -168,6 +177,8 @@ else()
     target_compile_options(srreplay PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srimport PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srvalidate PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(srkgo PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(srkgo_test PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(sr_game PRIVATE -Wall -Wextra -Wpedantic)
     if (TARGET sr_render)
         target_compile_options(sr_render PRIVATE -Wall -Wextra -Wpedantic)

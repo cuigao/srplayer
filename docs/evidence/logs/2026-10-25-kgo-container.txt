@@ -1,0 +1,167 @@
+KGO container parsing check
+
+Date: 2026-10-25
+Build: srkgo.exe, srkgo_test.exe (Release, MSVC)
+Source: <GAME_DIR>/Script_Cn.pak
+
+--------------------------------------------------------------------------
+1. Unit test (synthetic script + corrupted inputs)
+--------------------------------------------------------------------------
+
+$ srkgo_test
+srkgo_test: ok
+
+Covers:
+  - 1 scene, 1 function, 2 special strings, 2 messages round trip
+  - field values and block offsets
+  - rejected inputs: bad tag, file size mismatch,
+    non-zero scene padding, unsupported 0x34 header
+
+--------------------------------------------------------------------------
+2. Full corpus verification
+--------------------------------------------------------------------------
+
+$ srkgo verify <GAME_DIR>/Script_Cn.pak
+pak          <GAME_DIR>/Script_Cn.pak
+entries      187
+scripts      185
+scenes       228
+special      315
+messages     50956
+scene.tbl    228 entries
+tbl matches  228
+errors       0
+exit=0
+
+Invariants enforced by the parser (any violation is an error):
+  tag == "SR10"
+  0x04 == actual file size
+  0x10 == 0x40
+  0x1C and 0x20 are 16-byte aligned
+  0x28 == 0x1C + 0x20
+  scene records fill 0x14 bytes, remaining header padding < 16 and all zero
+  scene record scriptNumber == header scriptNumber
+  scene record 0x04 and 0x0C are zero
+  function blocks fill the function area exactly, padding all zero
+  special string blocks fill their area exactly
+  message blocks fill the text section exactly
+  Scene.tbl records fill the file exactly
+
+--------------------------------------------------------------------------
+3. Sample: scr0001.kgo
+--------------------------------------------------------------------------
+
+$ srkgo info <GAME_DIR>/Script_Cn.pak scr0001.kgo
+file        scr0001.kgo
+tag         SR10
+file size   12624
+script      1
+build time  2018-04-02T03:56:41Z (1522641401)
+header      fixed=0x40 size=0x60
+scenes      1 (26 bytes)
+functions   1 (3472 bytes)
+special     1 (8 bytes at 0xdf0)
+messages    187 (9038 bytes at 0xe00)
+
+scenes:
+  [0] a01 script=1 handle=0xe327 id=1127 group=1800 alt=0 extra=0
+functions:
+  [0] Func_a01 block=0x60 size=3472 code=0x74 bytes=3446
+
+Cross-check:
+  0x60 + 0xd90                        = 0xdf0  (text offset)
+  0xe00 + 0x234e                      = 0x314e (file 0x3150, 2-byte align)
+  10 + 10 + 3446 + 6                  = 3472   (function block size)
+
+--------------------------------------------------------------------------
+4. Sample: multi-scene script
+--------------------------------------------------------------------------
+
+$ srkgo sym <GAME_DIR>/Script_Cn.pak scr0003.kgo
+script	3
+scene	at01_1
+scene	at01_2
+scene	at01_3
+scene	at01_4
+function	Func_at01
+ref-scene	a03
+ref-scene	a04
+ref-scene	a05
+ref-scene	a06
+ref-scene	a07
+
+--------------------------------------------------------------------------
+5. Sample: message table and special strings
+--------------------------------------------------------------------------
+
+$ srkgo strings <GAME_DIR>/Script_Cn.pak scr0002.kgo --limit 4
+# special strings
+special[0]	scene	at01_1
+special[1]	scene	af01_1
+special[2]	scene	al01_1
+special[3]	scene	ax02_1
+# messages
+msg[1]	我做了个梦。
+msg[2]	是那种眼睛一睁开就会忘记内容的梦。
+msg[3]	但是那个梦有着令人厌恶的真实感，伴随着令人几乎尖叫的
+msg[4]	不愉快。
+... 1149 more
+
+--------------------------------------------------------------------------
+6. Scene.tbl
+--------------------------------------------------------------------------
+
+$ srkgo scenetbl <GAME_DIR>/Script_Cn.pak Scene.tbl --limit 3
+file        Scene.tbl
+tag         SR10
+data size   6418
+entries     228
+unknown      0x5270 0x69 0xd478 0x512
+  [0] a01 script=1 handle=0xe327 id=1127 group=1800 alt=0 extra=0
+  [1] a02 script=2 handle=0xe328 id=1128 group=900 alt=0 extra=0
+  [2] at01_1 script=3 handle=0x6eea id=1128 group=1325 alt=0 extra=0
+... 225 more
+
+All 228 entries match the concatenation of the per-script scene records
+(name, script number, handle, scene id, group, alt, extra).
+
+--------------------------------------------------------------------------
+7. Header field evidence
+--------------------------------------------------------------------------
+
+0x04 == file size:
+  185/185 files
+
+0x0C as Unix timestamp, 10 distinct values:
+  0x5a13fd83  2017-11-21T10:18:43Z   2 files
+  0x5a13fd84  2017-11-21T10:18:44Z   2 files
+  0x5a7cfbcc  2018-02-09T01:39:24Z  19 files
+  0x5a7cfbcd  2018-02-09T01:39:25Z  13 files
+  0x5a8a5a08  2018-02-19T05:00:56Z   1 file
+  0x5ac1a9f9  2018-04-02T03:56:41Z  91 files
+  0x5ac1a9fa  2018-04-02T03:56:42Z  54 files
+  0x5ad848a7  2018-04-19T07:43:35Z   1 file
+  0x5c1c7b52  2018-12-21T05:34:10Z   1 file
+  0x5c235230  2018-12-26T10:04:32Z   1 file
+
+0x14 == sum of scene record sizes:
+  scr0001  26   (1 record of 22+4)
+  scr0003  120  (4 records of 30)
+  scr0004  150  (5 records of 30)
+
+0x30 == special string count, 0x3C == message count:
+  scr0001  0x30=1    0x3C=187
+  scr0002  0x30=4    0x3C=1153
+  scr0003  0x30=5    0x3C=585
+
+Function block padding:
+  observed pad sizes: 0,2,4,6,8,10,12,14 (all zero)
+  all 187 blocks are 16-byte aligned
+
+Special string kinds:
+  kind 3 (scene)   300
+  kind 2 (function) 15
+
+Multi-function scripts:
+  scr0138  Func_Ttaend, Func_Ttaend_2
+  scr0174  Func_da07, Func_da07b
