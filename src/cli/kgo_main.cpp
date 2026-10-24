@@ -1,5 +1,7 @@
 #include "core/hypack.h"
+#include "core/json.h"
 #include "core/kgo.h"
+#include "core/kgo_analysis.h"
 #include "core/kgo_disasm.h"
 #include "core/kgo_opcode.h"
 
@@ -31,6 +33,7 @@ void printUsage() {
         << "  srkgo strings  <script.kgo|pak> [entry] [--limit N]\n"
         << "  srkgo sym      <script.kgo|pak> [entry]\n"
         << "  srkgo disasm   <script.kgo|pak> [entry] [--func N] [--limit N]\n"
+        << "  srkgo dump-json <script.kgo|pak> [entry]\n"
         << "  srkgo opcodes  <pak>\n"
         << "  srkgo scenetbl <Scene.tbl|pak> [entry]\n"
         << "  srkgo verify   <pak> [--limit N]\n"
@@ -234,21 +237,26 @@ void disasmCommand(std::ostream& out, const Loaded& loaded, long onlyFunction, l
             continue;
         }
         const KgoFunction& fn = script.functions[fi];
-        const sr::KgoDisassembly dis =
-            sr::disassembleKgo(loaded.bytes.data() + fn.codeOffset, fn.codeSize);
+        const sr::KgoAnalysis analysis =
+            sr::analyseKgoFunction(script, fn, loaded.bytes.data() + fn.codeOffset);
 
         out << "\nfunction [" << fi << "] " << fn.name
             << "  code=" << hexValue(fn.codeOffset)
             << " size=" << fn.codeSize
-            << " instructions=" << dis.instructions.size()
-            << (dis.complete ? " complete" : " INCOMPLETE") << '\n';
+            << " instructions=" << analysis.instructions.size()
+            << (analysis.complete ? " complete" : " INCOMPLETE")
+            << " labels=" << analysis.labels.size() << '\n';
 
         long shown = 0;
-        for (const sr::KgoInstruction& inst : dis.instructions) {
+        for (const sr::KgoAnalysedInstruction& entry : analysis.instructions) {
             if (limit >= 0 && shown >= limit) {
-                out << "  ... " << (dis.instructions.size() - static_cast<std::size_t>(shown))
+                out << "  ... " << (analysis.instructions.size() - static_cast<std::size_t>(shown))
                     << " more\n";
                 break;
+            }
+            const sr::KgoInstruction& inst = entry.inst;
+            if (entry.isLabel) {
+                out << "L" << inst.offset << ":\n";
             }
             out << "  " << inst.offset << '\t'
                 << bytesHex(loaded.bytes, fn.codeOffset + inst.offset, inst.size) << '\t'
@@ -258,13 +266,129 @@ void disasmCommand(std::ostream& out, const Loaded& loaded, long onlyFunction, l
             } else if (inst.size > 2) {
                 out << "\t#" << inst.operand;
             }
+            if (!entry.note.empty()) {
+                out << "\t; " << entry.note;
+            }
             out << '\n';
             ++shown;
         }
-        for (const std::string& problem : dis.problems) {
+        for (const std::string& problem : analysis.problems) {
             out << "  FAIL " << problem << '\n';
         }
     }
+}
+
+void dumpJsonCommand(std::ostream& out, const Loaded& loaded) {
+    using sr::json::Value;
+    const KgoScript& script = loaded.script;
+    const sr::KgoHeader& h = script.header;
+
+    Value root = Value::makeObject();
+    root["format"] = Value::makeString("srkgo/v1");
+
+    Value header = Value::makeObject();
+    header["tag"] = Value::makeString(h.tag);
+    header["fileSize"] = Value::makeNumber(h.fileSize);
+    header["scriptNumber"] = Value::makeNumber(h.scriptNumber);
+    header["buildTime"] = Value::makeNumber(h.buildTime);
+    header["buildTimeIso"] = Value::makeString(formatTime(h.buildTime));
+    header["headerSize"] = Value::makeNumber(h.headerSize);
+    header["functionDataSize"] = Value::makeNumber(h.functionDataSize);
+    header["specialStringCount"] = Value::makeNumber(h.specialStringCount);
+    header["messageCount"] = Value::makeNumber(h.messageCount);
+    root["header"] = header;
+
+    Value scenes = Value::makeArray();
+    for (const KgoScene& scene : script.scenes) {
+        Value item = Value::makeObject();
+        item["name"] = Value::makeString(scene.name);
+        item["scriptNumber"] = Value::makeNumber(scene.scriptNumber);
+        item["handle"] = Value::makeNumber(scene.handle);
+        item["sceneId"] = Value::makeNumber(scene.sceneId);
+        item["sceneGroup"] = Value::makeNumber(scene.sceneGroup);
+        item["sceneIdAlt"] = Value::makeNumber(scene.sceneIdAlt);
+        item["sceneExtra"] = Value::makeNumber(scene.sceneExtra);
+        scenes.array.push_back(std::move(item));
+    }
+    root["scenes"] = scenes;
+
+    Value specials = Value::makeArray();
+    for (const sr::KgoSpecialString& entry : script.specialStrings) {
+        Value item = Value::makeObject();
+        item["kind"] = Value::makeNumber(entry.kind);
+        item["kindName"] = Value::makeString(sr::kgoSpecialKindName(entry.kind));
+        item["offset"] = Value::makeNumber(entry.offset);
+        item["text"] = Value::makeString(entry.text);
+        specials.array.push_back(std::move(item));
+    }
+    root["specialStrings"] = specials;
+
+    Value messages = Value::makeArray();
+    for (std::size_t i = 0; i < script.messages.size(); ++i) {
+        Value item = Value::makeObject();
+        item["index"] = Value::makeNumber(static_cast<double>(i + 1));
+        item["text"] = Value::makeString(script.messages[i]);
+        messages.array.push_back(std::move(item));
+    }
+    root["messages"] = messages;
+
+    Value functions = Value::makeArray();
+    for (const KgoFunction& fn : script.functions) {
+        const sr::KgoAnalysis analysis =
+            sr::analyseKgoFunction(script, fn, loaded.bytes.data() + fn.codeOffset);
+
+        Value item = Value::makeObject();
+        item["name"] = Value::makeString(fn.name);
+        item["codeOffset"] = Value::makeNumber(fn.codeOffset);
+        item["codeSize"] = Value::makeNumber(fn.codeSize);
+        item["blockSize"] = Value::makeNumber(fn.blockSize);
+        item["instructionCount"] = Value::makeNumber(
+            static_cast<double>(analysis.instructions.size()));
+        item["complete"] = Value::makeBool(analysis.complete);
+
+        Value labels = Value::makeArray();
+        for (std::uint32_t label : analysis.labels) {
+            labels.array.push_back(Value::makeNumber(label));
+        }
+        item["jumpTargets"] = labels;
+
+        Value problems = Value::makeArray();
+        for (const std::string& problem : analysis.problems) {
+            problems.array.push_back(Value::makeString(problem));
+        }
+        item["problems"] = problems;
+
+        Value instructions = Value::makeArray();
+        for (const sr::KgoAnalysedInstruction& entry : analysis.instructions) {
+            const sr::KgoInstruction& inst = entry.inst;
+            Value ins = Value::makeObject();
+            ins["offset"] = Value::makeNumber(inst.offset);
+            ins["size"] = Value::makeNumber(inst.size);
+            ins["opcode"] = Value::makeNumber(inst.opcode);
+            ins["name"] = Value::makeString(inst.name);
+            ins["args"] = Value::makeNumber(inst.args);
+            ins["repush"] = Value::makeNumber(inst.repush);
+            ins["depth"] = Value::makeNumber(entry.depth);
+            if (inst.size > 2) {
+                ins["operand"] = Value::makeNumber(inst.operand);
+            }
+            if (inst.isJump) {
+                ins["target"] = Value::makeNumber(inst.target);
+            }
+            if (entry.isLabel) {
+                ins["label"] = Value::makeBool(true);
+            }
+            if (!entry.note.empty()) {
+                ins["note"] = Value::makeString(entry.note);
+            }
+            instructions.array.push_back(std::move(ins));
+        }
+        item["instructions"] = instructions;
+        functions.array.push_back(std::move(item));
+    }
+    root["functions"] = functions;
+
+    out << root.dump(2) << '\n';
 }
 
 int opcodeStatsCommand(std::ostream& out, const std::filesystem::path& pakPath) {
@@ -359,6 +483,9 @@ int verifyCommand(std::ostream& out, const std::filesystem::path& pakPath, long 
     std::size_t totalMessages = 0;
     std::size_t totalInstructions = 0;
     std::size_t totalNop = 0;
+    std::size_t stackUnderflows = 0;
+    std::size_t jumpStackProblems = 0;
+    std::size_t endStackProblems = 0;
     std::size_t parsed = 0;
     std::size_t parseFailures = 0;
 
@@ -380,15 +507,24 @@ int verifyCommand(std::ostream& out, const std::filesystem::path& pakPath, long 
             ++parsed;
 
             for (const KgoFunction& fn : script.functions) {
-                const sr::KgoDisassembly dis =
-                    sr::disassembleKgo(bytes.data() + fn.codeOffset, fn.codeSize);
-                totalInstructions += dis.instructions.size();
-                for (const sr::KgoInstruction& inst : dis.instructions) {
-                    if (inst.opcode == 0) {
+                const sr::KgoAnalysis analysis =
+                    sr::analyseKgoFunction(script, fn, bytes.data() + fn.codeOffset);
+                totalInstructions += analysis.instructions.size();
+                for (const sr::KgoAnalysedInstruction& decoded : analysis.instructions) {
+                    if (decoded.inst.opcode == 0) {
                         ++totalNop;
                     }
                 }
-                for (const std::string& problem : dis.problems) {
+                if (analysis.underflow) {
+                    ++stackUnderflows;
+                }
+                if (analysis.unbalancedJumpTargets) {
+                    ++jumpStackProblems;
+                }
+                if (analysis.unbalancedEnd) {
+                    ++endStackProblems;
+                }
+                for (const std::string& problem : analysis.problems) {
                     if (errors.size() < 10) {
                         errors.push_back(entry.name + " " + fn.name + ": " + problem);
                     }
@@ -459,6 +595,9 @@ int verifyCommand(std::ostream& out, const std::filesystem::path& pakPath, long 
         << "messages     " << totalMessages << '\n'
         << "instructions " << totalInstructions << '\n'
         << "nop          " << totalNop << '\n'
+        << "underflow    " << stackUnderflows << '\n'
+        << "jump stack   " << jumpStackProblems << '\n'
+        << "end stack    " << endStackProblems << '\n'
         << "scene.tbl    " << (hasSceneTable ? sceneTable.entries.size() : 0)
         << (hasSceneTable ? " entries" : " absent") << '\n'
         << "tbl matches  " << tableMatches << '\n';
@@ -562,6 +701,8 @@ int main(int argc, char** argv) {
             symCommand(out, loaded);
         } else if (command == "disasm") {
             disasmCommand(out, loaded, onlyFunction, limit);
+        } else if (command == "dump-json") {
+            dumpJsonCommand(out, loaded);
         } else {
             printUsage();
             return 1;

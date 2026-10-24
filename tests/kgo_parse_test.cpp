@@ -1,4 +1,5 @@
 #include "core/kgo.h"
+#include "core/kgo_analysis.h"
 #include "core/kgo_disasm.h"
 #include "core/kgo_opcode.h"
 
@@ -258,11 +259,70 @@ void checkDisassembly() {
     }
 }
 
+void checkAnalysis() {
+    sr::KgoScript script;
+    script.messages = {"hello"};
+    script.specialStrings.push_back(sr::KgoSpecialString{3, 0, 8, "s02"});
+
+    sr::KgoFunction fn;
+    auto run = [&](const std::vector<std::uint8_t>& code) {
+        fn.codeSize = static_cast<std::uint32_t>(code.size());
+        return sr::analyseKgoFunction(script, fn, code.data());
+    };
+
+    {
+        const std::vector<std::uint8_t> code = {
+            0x01, 0x00, 0x01, 0x00, 0x00, 0x00, // PUSH 1
+            0x40, 0x00,                         // AVGMSG
+        };
+        const sr::KgoAnalysis analysis = run(code);
+        expect(analysis.complete, "analysis: complete");
+        expect(!analysis.underflow && !analysis.unbalancedEnd, "analysis: balanced");
+        expect(analysis.instructions.size() == 2, "analysis: instruction count");
+        if (analysis.instructions.size() == 2) {
+            expect(analysis.instructions[1].note == "msg[1] \"hello\"", "analysis: msg note");
+        }
+    }
+    {
+        const std::vector<std::uint8_t> code = {
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, // PUSH 0
+            0x30, 0x00,                         // AVGSCENE
+        };
+        const sr::KgoAnalysis analysis = run(code);
+        expect(analysis.complete && !analysis.underflow, "analysis: scene complete");
+        if (analysis.instructions.size() == 2) {
+            expect(analysis.instructions[1].note.find("\"s02\"") != std::string::npos,
+                   "analysis: scene note");
+        }
+    }
+    {
+        // INCVARALT keeps one value on the stack, so the comparison below has
+        // both of its arguments.
+        const std::vector<std::uint8_t> code = {
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, // PUSH 0
+            0x25, 0x00,                         // INCVARALT
+            0x01, 0x00, 0x01, 0x00, 0x00, 0x00, // PUSH 1
+            0x18, 0x00,                         // PUSHCMPGT
+            0x02, 0x00,                         // POP
+        };
+        const sr::KgoAnalysis analysis = run(code);
+        expect(analysis.complete, "analysis: incref complete");
+        expect(!analysis.underflow, "analysis: INCVARALT repushes a value");
+        expect(!analysis.unbalancedEnd, "analysis: incref balanced");
+    }
+    {
+        const std::vector<std::uint8_t> code = {0x40, 0x00}; // AVGMSG with empty stack
+        const sr::KgoAnalysis analysis = run(code);
+        expect(analysis.underflow, "analysis: underflow detected");
+    }
+}
+
 int main() {
     try {
         const std::vector<std::uint8_t> sample = buildSample();
         checkSample(sample);
         checkDisassembly();
+        checkAnalysis();
         const sr::KgoOpcode* jmpplus = sr::kgoOpcode(0x06);
         expect(jmpplus != nullptr && jmpplus->operandBytes == 0,
                "opcode: 0x06 has no inline operand");

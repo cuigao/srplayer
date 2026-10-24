@@ -107,6 +107,53 @@ AVGPAUSE     3326
 - `JMPPLUS` 出现 15 次，等于 `kind=2` 特殊字符串条数 15；
 - `JT`（`0x05`）在本语料中从未出现，其编码仍未实测。
 
+## 栈效应
+
+文档的 `Repush` 列不包含"指令自己新压入的值"，因此栈效应要按指令区分：
+
+```text
+PUSH          净 +1（压入操作数）
+其他指令       净 = repush - args
+```
+
+用这个模型做线性栈模拟，并检查三个不变量：
+
+1. 任何指令执行前，栈深不小于 `args`（不下溢）；
+2. 任何跳转**目标**入口的栈深为 0（编译器不跨越基本块携带栈值）；
+3. 函数结束栈为空。
+
+全库结果：
+
+```text
+下溢            0
+跳转目标栈非空    0
+函数结束栈非空    0
+```
+
+### 修正：`INCVARALT`（`0x25`）会压回自增后的值
+
+文档标 `Repush 0`。按文档实现时全库出现 65 处下溢，集中在 6 条指令：
+
+```text
+PUSHSWAPTWOTHREE 27   PUSHCMPEQ 22   PUSHCMPLE 11
+PUSHCMPGT 2           PUSHCMPGE 2    PUSHAND 1
+```
+
+把 `INCVARALT` 改成 `(args=1, repush=1)` 后，三个不变量同时归零，且其余任何单项改动（`PUSHSWAPTWOTHREE` 改 2、比较指令改 1）都会破坏跳转目标的栈平衡。
+
+典型上下文：
+
+```text
+PUSH 0
+PUSH <index>
+INCVARALT      ; 自增并留下值
+PUSH 1
+PUSHADD        ; 两个操作数都在
+PUSHEVAL
+```
+
+`DECVARALT`（`0x26`）在本语料中未出现，按同族处理为 `(1,1)`，标记 `[推测]`。
+
 ## 已确认的操作数含义
 
 ### `AVGSCENE`
@@ -173,7 +220,7 @@ POP
 | `0x22` | SETFLAGALT | 2 | 0 | 0 | 38 |
 | `0x23` | PUSHFLAGALT | 1 | 1 | 0 | 195 |
 | `0x24` | SETVARALT | 2 | 0 | 0 | 27 |
-| `0x25` | INCVARALT | 1 | 0 | 0 | 65 |
+| `0x25` | INCVARALT | 1 | 1 | 0 | 65 |
 | `0x26` | DECVARALT | 1 | 0 | 0 | 0 |
 | `0x27` | PUSHVARALT | 1 | 1 | 0 | 0 |
 | `0x28` | OPCODE40 | 2 | 0 | 0 | 0 |
@@ -286,8 +333,8 @@ POP
 
 ## 未验证
 
-- 除 `AVGSCENE` / `JMPPLUS` 外，所有指令的操作数含义仍只有文档来源，没有语料或 SR.exe 交叉验证；
-- `args` / `repush` 尚未用栈平衡分析校验（计划在节点 3 做）；
+- 除 `AVGSCENE` / `JMPPLUS` 外，所有指令的操作数**含义**仍只有文档来源，没有语料或 SR.exe 交叉验证；
+- `args` / `repush` 已通过栈平衡校验（唯一例外是 `DECVARALT`，未出现）；
 - `JT`（`0x05`）没有样本；
 - 文档里 15 条以上 "Unresolved/Unreviewed" 指令的实际作用未知。
 

@@ -16,6 +16,7 @@ add_library(sr_core
     src/core/hypack.cpp
     src/core/chart.cpp
     src/core/kgo.cpp
+    src/core/kgo_analysis.cpp
     src/core/kgo_disasm.cpp
     src/core/kgo_opcode.cpp
     src/core/songmeta.cpp

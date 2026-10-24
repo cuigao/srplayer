@@ -45,7 +45,7 @@ constexpr KgoOpcode kTable[] = {
     {0x22, "SETFLAGALT", 2, 0, 0, false},
     {0x23, "PUSHFLAGALT", 1, 1, 0, false},
     {0x24, "SETVARALT", 2, 0, 0, false},
-    {0x25, "INCVARALT", 1, 0, 0, false},
+    {0x25, "INCVARALT", 1, 1, 0, false}, // repushes the incremented value (doc says 0)
     {0x26, "DECVARALT", 1, 0, 0, false},
     {0x27, "PUSHVARALT", 1, 1, 0, false},
     {0x28, "OPCODE40", 2, 0, 0, false},

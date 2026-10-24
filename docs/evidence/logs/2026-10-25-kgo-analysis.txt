@@ -1,0 +1,121 @@
+KGO symbolisation and stack-effect check
+
+Date: 2026-10-25
+Build: srkgo.exe, srkgo_test.exe (Release, MSVC)
+Source: <GAME_DIR>/Script_Cn.pak
+
+--------------------------------------------------------------------------
+1. Unit test
+--------------------------------------------------------------------------
+
+$ srkgo_test
+srkgo_test: ok
+
+Analysis cases:
+  - PUSH 1 + AVGMSG            -> note "msg[1] \"hello\""
+  - PUSH 0 + AVGSCENE          -> note contains scene "s02"
+  - PUSH 0 / INCVARALT / PUSH 1 / PUSHCMPGT / POP
+                               -> no underflow, stack balanced
+  - AVGMSG with an empty stack -> underflow reported
+
+--------------------------------------------------------------------------
+2. Full corpus, stack invariants
+--------------------------------------------------------------------------
+
+$ srkgo verify <GAME_DIR>/Script_Cn.pak
+pak          <GAME_DIR>/Script_Cn.pak
+entries      187
+scripts      185
+scenes       228
+special      315
+messages     50956
+instructions 258607
+nop          0
+underflow    0
+jump stack   0
+end stack    0
+scene.tbl    228 entries
+tbl matches  228
+errors       0
+
+Invariants:
+  1. no instruction ever pops more values than the stack holds
+  2. every jump target is entered with an empty argument stack
+  3. every function ends with an empty argument stack
+
+--------------------------------------------------------------------------
+3. Deriving INCVARALT's stack effect
+--------------------------------------------------------------------------
+
+Baseline (doc values), underflow count by opcode:
+
+  PUSHSWAPTWOTHREE 27, PUSHCMPEQ 22, PUSHCMPLE 11,
+  PUSHCMPGT 2, PUSHCMPGE 2, PUSHAND 1     total 65
+
+Single-change experiments:
+
+  change                                   underflow  jump-stack  end-stack
+  doc values                                    65        0          0
+  INCVARALT (1,0) -> (1,1)                       0        0          0
+  PUSHSWAPTWOTHREE (3,3) -> (2,2)               65        0          0
+  six compare ops args 2 -> 1                   15      783         86
+  INCVARALT + PUSHSWAPTWOTHREE                   0        0          0
+  INCVARALT + compare ops                        0      822         93
+
+Only the INCVARALT change keeps all three invariants at zero.
+
+--------------------------------------------------------------------------
+4. Annotated disassembly
+--------------------------------------------------------------------------
+
+$ srkgo disasm <GAME_DIR>/Script_Cn.pak scr0001.kgo -o out/scr0001.asm
+  132   40 00   AVGMSG    ; msg[1] "库里斯。你那边现在也正下着雨吗？"
+  172   40 00   AVGMSG    ; msg[2] "鹰玭寄来的信，总是这样开始的。"
+  9820  30 00   AVGSCENE  ; scene "a03" at +0
+  9850  30 00   AVGSCENE  ; scene "a04" at +8
+  1662  06 00   JMPPLUS   ; call SCR0183::Func_GrandEnd      (scr0108)
+
+Annotation sources:
+  AVGMSG   -> 1-based message index
+  AVGSCENE -> byte offset into the special string area, kind=3
+  JMPPLUS  -> byte offset into the special string area, kind=2
+  AVGBGM   -> NN.bgm
+  AVGSE    -> NNN.wav (se)
+  AVGVOICE -> NNNNNN.wav (voice)
+
+--------------------------------------------------------------------------
+5. Jump labels
+--------------------------------------------------------------------------
+
+$ srkgo disasm ... scr0002.kgo --limit 20
+function [0] Func_a02  code=0x74 size=19684 instructions=5704 complete labels=20
+  0     01 00 02 00 00 00  PUSH          #2
+  6     76 00              AVGBGEFFECT
+  ...
+  24    04 00 20 00 00 00  JF            @32 -> 56
+  ...
+L56:
+  56    01 00 4e 00 00 00  PUSH          #78
+  62    21 00              PUSHFLAGVAR
+
+--------------------------------------------------------------------------
+6. JSON dump
+--------------------------------------------------------------------------
+
+$ srkgo dump-json <GAME_DIR>/Script_Cn.pak scr0001.kgo -o out/scr0001.json
+python: json.load  -> ok
+keys: format, functions, header, messages, scenes, specialStrings
+header.scriptNumber = 1
+scenes = 1, messages = 187, functions = 1
+functions[0].instructionCount = 1013, problems = []
+first instruction:
+  {"args":0,"depth":0,"name":"PUSH","offset":0,"opcode":1,
+   "operand":100,"repush":0,"size":6}
+
+--------------------------------------------------------------------------
+7. Bug found and fixed during this step
+--------------------------------------------------------------------------
+
+Message text was truncated at 40 *bytes* for the note, which cut UTF-8
+sequences in half and produced invalid UTF-8 (json.load raised
+UnicodeDecodeError). Truncation now walks UTF-8 character boundaries.

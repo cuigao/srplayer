@@ -9,7 +9,7 @@
   - HyPack 读取、Cocotte 解码
   - `song.txt` 解析、曲目清单/manifest
   - `srchart` CLI
-  - `srkgo` CLI（`.kgo` 容器解析、反汇编与校验）
+  - `srkgo` CLI（`.kgo` 容器解析、反汇编、符号注解与校验）
 - 标准化歌曲包已建立：
   - `song.json` + `chart/*.csv` + `lyrics/*.csv` + `audio/` + `samples/` + `bg/`
   - `srimport` 原版资源导入
@@ -171,9 +171,10 @@ $GameDir = "<GAME_DIR>"
 .\build\srkgo.exe sym "$GameDir\Script_Cn.pak" scr0003.kgo
 .\build\srkgo.exe strings "$GameDir\Script_Cn.pak" scr0002.kgo --limit 20
 
-# 反汇编 / 指令统计
+# 反汇编 / 指令统计 / 结构化导出
 .\build\srkgo.exe disasm "$GameDir\Script_Cn.pak" scr0001.kgo --limit 40
 .\build\srkgo.exe opcodes "$GameDir\Script_Cn.pak"
+.\build\srkgo.exe dump-json "$GameDir\Script_Cn.pak" scr0001.kgo -o out\scr0001.json
 
 # 校验全部脚本与 Scene.tbl
 .\build\srkgo.exe verify "$GameDir\Script_Cn.pak"

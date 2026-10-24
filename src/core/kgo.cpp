@@ -231,6 +231,8 @@ KgoScript parseKgo(const std::vector<std::uint8_t>& bytes) {
         r.expect(off + blockSize <= specialEnd, "special string block past end of area");
         KgoSpecialString entry;
         entry.kind = r.u16(off + 2);
+        entry.offset = static_cast<std::uint32_t>(off - h.textOffset);
+        entry.size = blockSize;
         entry.text = r.fixedString(off + 4, static_cast<std::size_t>(blockSize) - 4);
         script.specialStrings.push_back(std::move(entry));
         off += blockSize;

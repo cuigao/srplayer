@@ -76,6 +76,8 @@ struct KgoHeader {
 // Special string blocks carry a kind: 2 = function id, 3 = scene name.
 struct KgoSpecialString {
     std::uint16_t kind = 0;
+    std::uint32_t offset = 0; // byte offset inside the special string area
+    std::uint32_t size = 0;   // full block size
     std::string text;
 };
 
