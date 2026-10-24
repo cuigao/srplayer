@@ -940,6 +940,23 @@ int main(int argc, char** argv) {
                                     loopHistory.size() - i, s.score, s.gauge,
                                     s.meanOffsetMs);
                     }
+                    if (ImGui::Button("Export loop CSV")) {
+                        std::filesystem::create_directories("out");
+                        std::ofstream out("out/loop_history.csv");
+                        out << "loop,score,gauge,perfect,great,good,miss,auto,mean_offset_ms\n";
+                        for (std::size_t i = 0; i < loopHistory.size(); ++i) {
+                            const LoopSnapshot& s = loopHistory[i];
+                            out << (i + 1) << ',' << s.score << ',' << s.gauge << ','
+                                << s.perfect << ',' << s.great << ',' << s.good << ','
+                                << s.miss << ',' << s.autoCount << ','
+                                << s.meanOffsetMs << '\n';
+                        }
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button("Clear history")) {
+                        loopHistory.clear();
+                        loopCount = 0;
+                    }
                 }
                 ImGui::Checkbox("Play", &playing);
                 ImGui::SliderFloat("Music volume", &musicVolume, 0.0f, 1.5f, "%.2f");

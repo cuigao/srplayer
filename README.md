@@ -30,6 +30,7 @@
   - Reader 面板可运行时切换 default/original UI pack
   - 判定计数、均值偏移与偏移直方图
   - A-B 循环上一轮成绩/判定统计与最近 3 轮历史
+  - 循环历史可导出到 `out/loop_history.csv`
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版
 - 文档见 `docs/`。

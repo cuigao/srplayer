@@ -1,0 +1,18 @@
+A-B loop export check
+
+Date: 2026-10-25
+Build: srreader.exe (Release)
+
+Reader controls:
+  Export loop CSV
+  Clear history
+
+Output:
+  out/loop_history.csv
+
+Columns:
+  loop,score,gauge,perfect,great,good,miss,auto,mean_offset_ms
+
+Smoke test:
+  srreader --no-audio --time 1.0 --screenshot ...
+  screenshot saved successfully
