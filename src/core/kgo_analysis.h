@@ -28,6 +28,9 @@ struct KgoAnalysis {
     bool underflow = false;
     bool unbalancedJumpTargets = false;
     bool unbalancedEnd = false;
+    // Set when a function uses an opcode whose stack effect is unknown; the
+    // stack checks above are then not meaningful for that function.
+    bool unknownSemantics = false;
 };
 
 // Linear disassembly + argument stack simulation + symbol resolution.

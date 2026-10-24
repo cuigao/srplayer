@@ -1,7 +1,7 @@
 ---
 status: verified
 confidence: high
-evidence: [D-2026-10-25-09]
+evidence: [D-2026-10-25-09, D-2026-10-25-11]
 ---
 
 # 11 KGO 指令编码
@@ -82,9 +82,10 @@ PUSH 改为 2 字节                      349824 条       88738 NOP
 ## 语料覆盖
 
 ```text
-定义操作码 142 个（0x00–0xA4 中除去 23 个空洞）
+SR.exe 实现的操作码 133 个（0x00–0x98）
 语料实际出现 100 个
-未定义空洞 0x0C 0x0D 0x11 0x12 0x2C–0x2F 0x31–0x3F，语料中未出现
+实现但语料未出现 33 个
+语料中未出现的空洞：0x07（无 handler）与 0x99 以上（SR.exe 不实现）
 ```
 
 高频指令：
@@ -105,7 +106,64 @@ AVGPAUSE     3326
 - `ENDSCRIPT` 出现 187 次，等于函数块数 187；
 - `AVGSCENE` 出现 300 次，等于 `kind=3` 特殊字符串条数 300；
 - `JMPPLUS` 出现 15 次，等于 `kind=2` 特殊字符串条数 15；
-- `JT`（`0x05`）在本语料中从未出现，其编码仍未实测。
+- `JT`（`0x05`）在本语料中从未出现；其 6 字节编码由 SR.exe 的长度判定代码确认。
+
+## SR.exe 交叉验证
+
+`SR.exe` 1.0.0.3 的 VM 派发循环位于 `0x427A4B` 附近（image base `0x400000`，RVA `0x27A4B`）：
+
+```text
+00427a4b  mov edi, [0x6D4FBC]              ; 指令指针 ip
+00427a51  mov edx, 2                       ; 默认操作数长度
+00427a59  mov eax, [esi + 0x64]            ; 字节码基址
+00427a5c  movzx eax, word ptr [edi + eax]  ; opcode = u16[ip]
+00427a60  cmp eax, 0x10
+00427a63  jae 0x427a76                     ; opcode >= 0x10 -> 2 字节
+00427a65  cmp eax, 1
+00427a68  je 0x427a71                      ; opcode == 1 -> 6 字节
+00427a6a  add eax, -3
+00427a6d  cmp eax, edx                     ; (opcode - 3) <= 2 ?
+00427a6f  ja 0x427a76
+00427a71  mov edx, 6                       ; opcode in {3,4,5} -> 6 字节
+00427a76  ...
+00427a7d  lea eax, [edi + edx]
+00427a80  mov [esi + 0x78], eax            ; next ip = ip + 长度
+00427a83  cmp ecx, 0x40
+00427a86  jae 0x427a91
+00427a88  mov eax, [ecx*4 + 0x670908]      ; handler 表，opcode 0x00–0x3F
+00427a8f  jmp 0x427a98
+00427a91  mov eax, [ecx*4 + 0x670608]      ; handler 表，opcode 0x40–0xBF
+00427a98  test eax, eax
+00427a9a  jne 0x427ab2                     ; null = 非法 opcode
+```
+
+`0x427B10` 是 `PeekOpcode(ip)`：`mov ax, word ptr [esi + eax]`，即操作码是 **16 位字**。
+
+### 结论 1：read-ahead 集合确认为 `{0x01, 0x03, 0x04, 0x05}`
+
+内联操作数长度判定与语料推导完全一致，`0x06 JMPPLUS` 不在其中。这一条从静态代码层面证实了 D-2026-10-25-09 的反推结果。
+
+### 结论 2：实现的操作码是 0x00–0x98，共 133 个
+
+`0x670908` 起是 `0x00–0x3F` 的 handler 表（64 项，非空项 44 个）。
+`0x670608` 起是 `0x40–0xBF` 的 handler 表（128 项）。该区域在文件里是被加密的（on-disk 值不是地址），但 PE 重定位表仍标记了每个指针槽位，因此可以恢复"哪些 opcode 有 handler"：
+
+```text
+0x40–0x98  全部有 handler（89 个）
+0x99–0xBF  全部为 null
+```
+
+加总 `44 + 89 = 133`，与 `srkgo opcodes` 的定义数一致。
+
+### 结论 3：与 TLWiki 表的三处差异
+
+| 差异 | 说明 |
+|---|---|
+| `0x07 CALLFUNC` | TLWiki 有，SR.exe **无 handler**。跨脚本调用实际用 `0x06 JMPPLUS`，与语料一致。 |
+| `0x2C 0x2D 0x2E 0x3F` | TLWiki 缺，SR.exe **有 handler**。语料未使用，语义未知。 |
+| `0x99–0xA4` | TLWiki 有（标 `[SRTE:Unsupported]`），SR.exe **无 handler**。属后续引擎。 |
+
+因此代码里的 opcode 表按 SR.exe 修正为 133 项：删除 `0x07`、`0x99–0xA4`，补上 `0x2C–0x2E`、`0x3F`（标 `semanticsUnknown`）。
 
 ## 栈效应
 
@@ -194,7 +252,6 @@ POP
 | `0x04` | JF | 1 | 0 | 4 | 337 |
 | `0x05` | JT | 1 | 0 | 4 | 0 |
 | `0x06` | JMPPLUS | 1 | 1 | 0 | 15 |
-| `0x07` | CALLFUNC | 1 | 1 | 0 | 0 |
 | `0x08` | PUSHEVAL | 0 | 1 | 0 | 291 |
 | `0x09` | PUSHSWAPTWO | 2 | 2 | 0 | 0 |
 | `0x0a` | PUSHEVALTWO | 1 | 2 | 0 | 0 |
@@ -227,7 +284,11 @@ POP
 | `0x29` | PUSHSIGNBIT | 1 | 1 | 0 | 0 |
 | `0x2a` | ASSIGNEVAL | 1 | 0 | 0 | 118 |
 | `0x2b` | PUSHASSIGNEDEVAL | 0 | 1 | 0 | 225 |
+| `0x2c` | OP_002C | 0 | 0 | 0 | 0 |
+| `0x2d` | OP_002D | 0 | 0 | 0 | 0 |
+| `0x2e` | OP_002E | 0 | 0 | 0 | 0 |
 | `0x30` | AVGSCENE | 1 | 0 | 0 | 300 |
+| `0x3f` | OP_003F | 0 | 0 | 0 | 0 |
 | `0x40` | AVGMSG | 1 | 0 | 0 | 50890 |
 | `0x41` | AVGCRLF | 0 | 0 | 0 | 23077 |
 | `0x42` | AVGCLR | 0 | 0 | 0 | 27876 |
@@ -317,27 +378,18 @@ POP
 | `0x96` | OPCODE150 | 1 | 0 | 0 | 10 |
 | `0x97` | OPCODE151 | 1 | 0 | 0 | 1 |
 | `0x98` | OPCODE152 | 1 | 0 | 0 | 2 |
-| `0x99` | OPCODE153 | 1 | 0 | 0 | 0 |
-| `0x9a` | OPCODE154 | 1 | 0 | 0 | 0 |
-| `0x9b` | OPCODE155 | 0 | 0 | 0 | 0 |
-| `0x9c` | OPCODE156 | 0 | 0 | 0 | 0 |
-| `0x9d` | OPCODE157 | 1 | 0 | 0 | 0 |
-| `0x9e` | OPCODE158 | 0 | 0 | 0 | 0 |
-| `0x9f` | OPCODE159 | 1 | 0 | 0 | 0 |
-| `0xa0` | OPCODE160 | 1 | 0 | 0 | 0 |
-| `0xa1` | OPCODE161 | 1 | 1 | 0 | 0 |
-| `0xa2` | OPCODE162 | 1 | 0 | 0 | 0 |
-| `0xa3` | OPCODE163 | 1 | 0 | 0 | 0 |
-| `0xa4` | OPCODE164 | 0 | 0 | 0 | 0 |
-
 
 ## 未验证
 
 - 除 `AVGSCENE` / `JMPPLUS` 外，所有指令的操作数**含义**仍只有文档来源，没有语料或 SR.exe 交叉验证；
 - `args` / `repush` 已通过栈平衡校验（唯一例外是 `DECVARALT`，未出现）；
-- `JT`（`0x05`）没有样本；
+- `0x2C` / `0x2D` / `0x2E` / `0x3F` 在 SR.exe 有 handler，但语义与栈效应未知（语料未使用）；
+- `JT`（`0x05`）没有样本，6 字节编码由 SR.exe 的长度判定确认；
 - 文档里 15 条以上 "Unresolved/Unreviewed" 指令的实际作用未知。
 
 ## 后续验证
 
-节点 4 会把本表与 `SR.exe` 的 VM dispatch（文档给出的旧版位置在 `0x424804` 附近，Steam 版需重新定位）逐项比对，确认操作码上限与 read-ahead 集合。
+VM 派发已定位（`0x427A4B`）并完成操作码集合与 read-ahead 集合的比对。下一步若需要精确语义，可以逐个 handler 静态阅读：
+
+- `0x00–0x3F` 的 handler 地址可直接从 `0x670908` 读取（明文）；
+- `0x40–0xBF` 的 handler 表在文件中被加密，需要先在运行时 dump 解密后的表（或用 x32dbg 在 `0x427A91` 下断点读取 `eax`）。

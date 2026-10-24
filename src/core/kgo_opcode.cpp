@@ -10,7 +10,8 @@ namespace {
 // that document: they were re-derived from Script_Cn.pak and verified by
 // "every function block decodes to exactly codeSize bytes, every jump lands on
 // an instruction boundary, and no NOP is ever emitted" over 258k instructions.
-// See specs/11-kgo-mnemonics.md.
+// The set of implemented opcodes is cross-checked against the dispatch tables
+// inside SR.exe itself (see specs/11-kgo-mnemonics.md).
 constexpr KgoOpcode kTable[] = {
     {0x00, "NOP", 0, 0, 0, false},
     {0x01, "PUSH", 0, 0, 4, false},
@@ -19,7 +20,6 @@ constexpr KgoOpcode kTable[] = {
     {0x04, "JF", 1, 0, 4, true},
     {0x05, "JT", 1, 0, 4, true},
     {0x06, "JMPPLUS", 1, 1, 0, false}, // target comes from the argument stack
-    {0x07, "CALLFUNC", 1, 1, 0, false},
     {0x08, "PUSHEVAL", 0, 1, 0, false},
     {0x09, "PUSHSWAPTWO", 2, 2, 0, false},
     {0x0A, "PUSHEVALTWO", 1, 2, 0, false},
@@ -52,7 +52,11 @@ constexpr KgoOpcode kTable[] = {
     {0x29, "PUSHSIGNBIT", 1, 1, 0, false},
     {0x2A, "ASSIGNEVAL", 1, 0, 0, false},
     {0x2B, "PUSHASSIGNEDEVAL", 0, 1, 0, false},
+    {0x2C, "OP_002C", 0, 0, 0, false, true}, // dispatched by SR.exe, semantics unknown
+    {0x2D, "OP_002D", 0, 0, 0, false, true},
+    {0x2E, "OP_002E", 0, 0, 0, false, true},
     {0x30, "AVGSCENE", 1, 0, 0, false},
+    {0x3F, "OP_003F", 0, 0, 0, false, true}, // dispatched by SR.exe, semantics unknown
     {0x40, "AVGMSG", 1, 0, 0, false},
     {0x41, "AVGCRLF", 0, 0, 0, false},
     {0x42, "AVGCLR", 0, 0, 0, false},
@@ -142,18 +146,8 @@ constexpr KgoOpcode kTable[] = {
     {0x96, "OPCODE150", 1, 0, 0, false},
     {0x97, "OPCODE151", 1, 0, 0, false},
     {0x98, "OPCODE152", 1, 0, 0, false},
-    {0x99, "OPCODE153", 1, 0, 0, false},
-    {0x9A, "OPCODE154", 1, 0, 0, false},
-    {0x9B, "OPCODE155", 0, 0, 0, false},
-    {0x9C, "OPCODE156", 0, 0, 0, false},
-    {0x9D, "OPCODE157", 1, 0, 0, false},
-    {0x9E, "OPCODE158", 0, 0, 0, false},
-    {0x9F, "OPCODE159", 1, 0, 0, false},
-    {0xA0, "OPCODE160", 1, 0, 0, false},
-    {0xA1, "OPCODE161", 1, 1, 0, false},
-    {0xA2, "OPCODE162", 1, 0, 0, false},
-    {0xA3, "OPCODE163", 1, 0, 0, false},
-    {0xA4, "OPCODE164", 0, 0, 0, false},
+    // TLWiki lists 0x99-0xA4 (OPCODE153..164) but SR.exe has no dispatch entry
+    // for them: the handler table ends at 0x98. They belong to a later engine.
 };
 
 } // namespace

@@ -132,6 +132,10 @@ KgoAnalysis analyseKgoFunction(const KgoScript& script, const KgoFunction& fn,
         entry.inst = inst;
         entry.depth = static_cast<int>(stack.size());
 
+        if (!inst.argsKnown) {
+            analysis.unknownSemantics = true;
+        }
+
         if (inst.opcode == kOpPush) {
             stack.push_back(inst.operand);
             analysis.instructions.push_back(std::move(entry));
@@ -164,8 +168,10 @@ KgoAnalysis analyseKgoFunction(const KgoScript& script, const KgoFunction& fn,
 
     if (!stack.empty()) {
         analysis.unbalancedEnd = true;
-        analysis.problems.push_back("function ends with " + std::to_string(stack.size()) +
-                                    " value(s) on the argument stack");
+        if (!analysis.unknownSemantics) {
+            analysis.problems.push_back("function ends with " + std::to_string(stack.size()) +
+                                        " value(s) on the argument stack");
+        }
     }
 
     for (const KgoInstruction& inst : dis.instructions) {

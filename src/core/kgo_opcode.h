@@ -18,6 +18,9 @@ struct KgoOpcode {
     std::uint8_t repush = 0;
     std::uint8_t operandBytes = 0;
     bool jump = false; // operand is a signed offset relative to the opcode
+    // True when SR.exe dispatches the opcode but its argument/stack behaviour is
+    // not documented. The analyser skips stack checks for such instructions.
+    bool semanticsUnknown = false;
 };
 
 // Returns nullptr for opcode values that are not defined in this build.

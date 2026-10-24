@@ -63,7 +63,7 @@ KgoDisassembly disassembleKgo(const std::uint8_t* code, std::size_t size) {
 
         inst.name = info->name;
         inst.known = true;
-        inst.argsKnown = true;
+        inst.argsKnown = !info->semanticsUnknown;
         inst.args = info->args;
         inst.repush = info->repush;
         inst.size = static_cast<std::uint32_t>(2 + info->operandBytes);
