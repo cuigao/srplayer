@@ -62,8 +62,10 @@ This matches the corpus-derived result from D-2026-10-25-09 exactly.
 3. Handler tables
 --------------------------------------------------------------------------
 
-0x670908 + opcode*4   opcodes 0x00-0x3F   readable in the file
-0x670608 + opcode*4   opcodes 0x40-0xBF   encrypted on disk
+0x670908 + opcode*4   opcodes 0x00-0x3F   64 entries, readable
+0x670608 + opcode*4   opcodes 0x40-0xBF   128 entries, readable
+                      (opcode 0x40 -> 0x670708; the 64 dwords at
+                       0x670608-0x670708 are unrelated data before the table)
 
 Low table, non-null entries (44):
   0x00 0x01 0x02 0x03 0x04 0x05 0x06 0x08 0x09 0x0a 0x0b
@@ -73,12 +75,16 @@ Low table, non-null entries (44):
 
 Null in the low table: 0x07 0x0c 0x0d 0x11 0x12 0x2f 0x31-0x3e
 
-High table recovery via relocations:
-  .rdata region 0x66D000-0x66F000 is high entropy (>7.5 bit/byte) = encrypted
-  PE base relocations still mark every pointer slot:
-      0x40-0x98   89 slots relocated
-      0x99-0xBF    0 slots
+High table, non-null entries (89): 0x40-0x98, null: 0x99-0xbf
+
+All 133 handler addresses are inside .text (0x401000-0x637000).
+Full opcode -> handler map: evidence/logs/2026-10-25-kgo-handlers.txt
+
   -> 44 + 89 = 133 implemented opcodes, opcodes 0x00-0x98
+
+Correction: an earlier pass mis-treated 0x670608 as the table base and
+concluded the table was encrypted. The code indexes by opcode, so the first
+slot (opcode 0x40) is 0x670708; the dwords before it are unrelated data.
 
 --------------------------------------------------------------------------
 4. Differences against the TLWiki table
@@ -119,7 +125,8 @@ distinct      100
 6. Remaining
 --------------------------------------------------------------------------
 
-- The 0x40-0xBF handler table is encrypted at rest; reading individual
-  handler addresses needs a runtime dump (breakpoint at 0x427A91) or
-  reproducing the decryption.
+- Handler addresses are all statically readable; see
+  evidence/logs/2026-10-25-kgo-handlers.txt.
 - Semantics of 0x2C/0x2D/0x2E/0x3F are unknown; the corpus never uses them.
+- Per-handler behaviour (e.g. the six AVGBGEFFECT modes, how AVGBGFADEINTO
+  interacts with AVGBGANIM) still needs reading each handler.

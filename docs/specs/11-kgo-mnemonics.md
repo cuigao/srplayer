@@ -145,15 +145,14 @@ AVGPAUSE     3326
 
 ### 结论 2：实现的操作码是 0x00–0x98，共 133 个
 
-`0x670908` 起是 `0x00–0x3F` 的 handler 表（64 项，非空项 44 个）。
-`0x670608` 起是 `0x40–0xBF` 的 handler 表（128 项）。该区域在文件里是被加密的（on-disk 值不是地址），但 PE 重定位表仍标记了每个指针槽位，因此可以恢复"哪些 opcode 有 handler"：
-
 ```text
-0x40–0x98  全部有 handler（89 个）
-0x99–0xBF  全部为 null
+0x670908 + op*4   opcode 0x00–0x3F   64 项，非空 44 个
+0x670608 + op*4   opcode 0x40–0xBF   128 项，非空 89 个   (op 0x40 落在 0x670708)
 ```
 
-加总 `44 + 89 = 133`，与 `srkgo opcodes` 的定义数一致。
+注意第二张表的基址不是表头：代码直接按 opcode 索引，`0x670608–0x670708` 的 64 个 dword 是表前的无关数据。
+
+两张表在文件里都是明文，133 个 handler 地址全部可直接读取，并且全部落在 `.text`。加总 `44 + 89 = 133`，与 `srkgo opcodes` 的定义数一致。完整映射见 `evidence/logs/2026-10-25-kgo-handlers.txt`。
 
 ### 结论 3：与 TLWiki 表的三处差异
 
@@ -389,7 +388,14 @@ POP
 
 ## 后续验证
 
-VM 派发已定位（`0x427A4B`）并完成操作码集合与 read-ahead 集合的比对。下一步若需要精确语义，可以逐个 handler 静态阅读：
+VM 派发已定位（`0x427A4B`），操作码集合、read-ahead 集合与 handler 地址均已与 `SR.exe` 对上。若要继续精确语义，可以直接静态阅读 handler：
 
-- `0x00–0x3F` 的 handler 地址可直接从 `0x670908` 读取（明文）；
-- `0x40–0xBF` 的 handler 表在文件中被加密，需要先在运行时 dump 解密后的表（或用 x32dbg 在 `0x427A91` 下断点读取 `eax`）。
+```text
+0x00–0x3F  -> [0x670908 + op*4]
+0x40–0xBF  -> [0x670608 + op*4]     (op 0x40 起为 0x670708)
+```
+
+已顺带确认：
+
+- `0x76 AVGBGEFFECT`（handler `0x42A040`）把参数 clamp 到 `0..5`，与文档的 6 种效果一致；
+- `0x62 AVGBGFADE`（handler `0x42AF50`）连续两次取参数，确认是两个参数。

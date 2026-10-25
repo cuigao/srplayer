@@ -78,6 +78,26 @@ Image base: 0x400000
 
 大小 `0x1C`。
 
+## KGO 脚本 VM
+
+| 地址 | 作用 | 置信度 |
+|---:|---|---|
+| `0x427A4B` | VM 派发循环主体 | 高 |
+| `0x427B10` | `PeekOpcode(ip)`，`u16[ip]`，含边界检查 | 高 |
+| `0x670908` | handler 表，opcode `0x00–0x3F`（`+op*4`） | 高 |
+| `0x670708` | handler 表，opcode `0x40–0xBF`（`0x670608 + op*4`） | 高 |
+
+派发规则：
+
+```text
+length = 2
+if op == 0x01:                 length = 6
+elif (op - 3) <= 2:            length = 6      # 0x03 0x04 0x05
+handler = table[op];  null -> 非法 opcode
+```
+
+实现 133 个 opcode（`0x00–0x98`）。完整 `opcode -> handler` 映射见 `docs/evidence/logs/2026-10-25-kgo-handlers.txt`。
+
 ## FPSMode
 
 | 配置 | 内部值 |

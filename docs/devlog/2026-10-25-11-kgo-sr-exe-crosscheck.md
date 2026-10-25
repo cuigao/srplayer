@@ -74,22 +74,23 @@ elif opcode - 3 <= 2: len = 6      # 0x03, 0x04, 0x05
 两张 handler 表：
 
 ```text
-0x670908 + op*4   opcode 0x00–0x3F   （明文，可直接读）
-0x670608 + op*4   opcode 0x40–0xBF   （文件中被加密）
+0x670908 + op*4   opcode 0x00–0x3F
+0x670608 + op*4   opcode 0x40–0xBF     ; opcode 0x40 落在 0x670708
 ```
 
-`0x670908` 的 64 项中非空 44 个，与 TLWiki 的 0x00–0x3F 完全对得上（除了下面三处差异）。
+注意第二张表的**基址不是表头**：代码用 `[ecx*4 + 0x670608]` 直接索引 opcode，所以 opcode 0x40 的槽位在 `0x670708`。`0x670608–0x670708` 这 64 个 dword 是表前的无关数据。
 
-`0x670608` 区域在磁盘上是密文（值形如 `0xaac780a8`），不能直接读 handler 地址。但 **PE 重定位表仍然标记了每个指针槽位**——链接器只在槽位写了真实地址时才生成重定位。用 `reloc ∩ [0x670608, 0x670808)` 就能恢复"哪些 opcode 有 handler"：
+两张表在文件里都是**明文**，可以直接读出每个 handler 地址：
 
 ```text
-0x40–0x98   89 个槽位全部有重定位
-0x99–0xBF   0 个
+0x670908 的 64 项中非空 44 个   -> opcode 0x00–0x3F
+0x670708 起的 128 项中非空 89 个 -> opcode 0x40–0xBF
+44 + 89 = 133
 ```
 
-`44 + 89 = 133`，与 `srkgo opcodes` 的"定义 133 个"完全相等。
+133 个 handler 全部落在 `.text`（`0x401000–0x637000`），与 `srkgo opcodes` 的定义数一致。完整映射见 `evidence/logs/2026-10-25-kgo-handlers.txt`。
 
-顺带发现：`.rdata` 里 `0x66D000–0x66F000` 是整段高熵（> 7.5 bit/byte）数据，就是被加密的块；这也解释了为什么直接读表会得到随机值。
+> 记录一次自查错误：第一次 dump 时我把基址当成了表头，读到 `0x670608` 处的无关数据，误判为"表被加密"，还试图用重定位表反推。后来重新核对 `opcode 0x40 -> 0x670708` 才发现表是明文。教训：`[reg*4 + base]` 的 base 不等于表的第一个元素，当索引不从 0 开始时必须换算。
 
 ## 结论 3：与 TLWiki 表的三处差异
 
@@ -108,6 +109,24 @@ elif opcode - 3 <= 2: len = 6      # 0x03, 0x04, 0x05
 - `KgoInstruction::argsKnown` 与 `KgoAnalysis::unknownSemantics` 联动：遇到语义未知的 opcode 时跳过该函数的栈平衡判定，避免误报；
 - `srkgo verify` 结果不变（258607 条、0 NOP、0 下溢、0 跳转栈异常）。
 
+## 附带观察
+
+读表顺带看到几个 handler 的明文代码，可直接确认参数语义：
+
+```text
+0x76 AVGBGEFFECT   0x42A040
+   cmp eax, 5 ; cmovbe ecx, eax ; mov [0x6D56C8], ecx
+   -> 模式参数被限制在 0..5，与文档的 6 种效果一致
+
+0x62 AVGBGFADE     0x42AF50
+   两次出栈后 call 0x42B720
+   -> 确认是两个参数（fade mask、目标背景）
+
+0x7C AVGSONG       0x429D70
+   mov [0x6EBB04], eax，随后在 [esi+1] == 0 时操作
+   [0x6D0430]/[0x6D0440] 结构
+```
+
 ## 工具说明
 
 本次分析用 Python + capstone（仅分析用，不进最终栈）：
@@ -115,13 +134,11 @@ elif opcode - 3 <= 2: len = 6      # 0x03, 0x04, 0x05
 ```text
 out/pe_probe.py         PE 头/段表、字节模式搜索
 out/pe_disasm.py        capstone 反汇编任意 VA 区间
-out/pe_handlers.py      两张 handler 表 dump
-out/pe_reloc.py         重定位解析 + .rdata 熵扫描
-out/pe_opcode_set.py    重定位反推 opcode 集合 + 与本项目表比对
+out/pe_handler_map.py   opcode -> handler 全表 + 关键 handler 反汇编
 ```
 
 ## 遗留问题
 
-- `0x40–0xBF` 的 handler 表在文件里是密文：要读具体 handler 地址，需要在 `0x427A91` 下断点 dump `eax`，或先复现解密；
 - `0x2C/0x2D/0x2E/0x3F` 的语义未知（语料未使用，不影响当前流程复刻）；
-- 每个 handler 的具体行为（尤其 `AVGBGEFFECT` 的模式、`AVGBGFADEINTO` 的配合）仍需逐个阅读 handler 才能确认。
+- 每个 handler 的具体行为（尤其 `AVGBGEFFECT` 的 6 个模式、`AVGBGFADEINTO` 的配合）仍需逐个阅读 handler 才能确认；
+- 部分 handler 会调用 `0x40D510`（取一个参数）等helper，helper 的语义尚未整理。
