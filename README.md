@@ -9,7 +9,8 @@
   - HyPack 读取、Cocotte 解码
   - `song.txt` 解析、曲目清单/manifest
   - `srchart` CLI
-  - `srkgo` CLI（`.kgo` 容器解析、反汇编、符号注解与校验）
+  - srkgo CLI（.kgo 容器解析、反汇编、符号注解与校验）
+  - srdfm CLI（引擎窗体布局解析）
 - 标准化歌曲包已建立：
   - `song.json` + `chart/*.csv` + `lyrics/*.csv` + `audio/` + `samples/` + `bg/`
   - `srimport` 原版资源导入

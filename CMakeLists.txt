@@ -13,6 +13,7 @@ set(SR_DEPS_DIR "${CMAKE_SOURCE_DIR}/local/deps" CACHE PATH
 add_library(sr_core
     src/app/config.cpp
     src/core/cocotte.cpp
+    src/core/dfm.cpp
     src/core/hypack.cpp
     src/core/chart.cpp
     src/core/kgo.cpp
@@ -178,6 +179,12 @@ target_link_libraries(srjudge_test PRIVATE sr_game)
 add_executable(srreplay src/cli/replay_main.cpp)
 target_link_libraries(srreplay PRIVATE sr_format sr_game)
 
+add_executable(srdfm src/cli/dfm_main.cpp)
+target_link_libraries(srdfm PRIVATE sr_core)
+
+add_executable(srdfm_test tests/dfm_test.cpp)
+target_link_libraries(srdfm_test PRIVATE sr_core)
+
 add_executable(srkgo src/cli/kgo_main.cpp)
 target_link_libraries(srkgo PRIVATE sr_core)
 
@@ -191,6 +198,8 @@ if (MSVC)
     target_compile_options(srimport PRIVATE /W4 /permissive-)
     target_compile_options(srvalidate PRIVATE /W4 /permissive-)
     target_compile_options(srkgo PRIVATE /W4 /permissive-)
+    target_compile_options(srdfm PRIVATE /W4 /permissive-)
+    target_compile_options(srdfm_test PRIVATE /W4 /permissive-)
     target_compile_options(srkgo_test PRIVATE /W4 /permissive-)
     target_compile_definitions(sr_import PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_definitions(sr_format PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -209,6 +218,8 @@ else()
     target_compile_options(srimport PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srvalidate PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srkgo PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(srdfm PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(srdfm_test PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srkgo_test PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(sr_game PRIVATE -Wall -Wextra -Wpedantic)
     if (TARGET sr_render)

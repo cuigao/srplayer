@@ -1,0 +1,94 @@
+Form (DFM) parser check
+
+Date: 2026-10-26
+Target: <GAME_DIR>/SR.exe 1.0.0.3
+Tool: srdfm.exe, srdfm_test.exe (Release)
+
+--------------------------------------------------------------------------
+1. Unit test
+--------------------------------------------------------------------------
+
+$ srdfm_test
+dfm_test: ok
+
+Covers:
+  - BOM-prefixed synthetic form with nested children
+  - dotted property names (Font.Name / Font.Style)
+  - negative ints, bools, strings with '' escaping, set values
+  - two forms in one buffer separated by NUL padding
+  - "object " inside a line is not treated as a form start
+  - unterminated form and forms containing NUL lines are rejected
+
+--------------------------------------------------------------------------
+2. Full scan of SR.exe
+--------------------------------------------------------------------------
+
+$ srdfm list <GAME_DIR>/SR.exe
+forms        16
+candidates   16
+failed       0
+skipped      0
+
+form                 class              widgets  offset
+DlgUnit              TDlgUnit                 6  0x2c941b
+MovieUnit            TMovieUnit               2  0x2c9abb
+ConfigMenu           TConfigMenu             60  0x2c9bc3
+SaveMenu             TSaveMenu               40  0x2ccfc3
+SubWinUnit           TSubWinUnit             48  0x2d0ac3
+StageUnit            TStageUnit              21  0x2d4243
+AvgUnit              TAvgUnit                 2  0x2d524b
+MapUnit              TMapUnit                13  0x2d5363
+EndingUnit           TEndingUnit              2  0x2d6460
+MusicUnit            TMusicUnit              59  0x2d6588
+TitleMenu            TTitleMenu              17  0x2d9713
+AlbumMenu            TAlbumMenu              32  0x2daf50
+SoundMenu            TSoundMenu              35  0x2dd268
+SongSelectMenu       TSongSelectMenu          9  0x2deff0
+NameEntryMenu        TNameEntryMenu          54  0x2df9f0
+SongScoreMenu        TSongScoreMenu          50  0x2e2d03
+
+--------------------------------------------------------------------------
+3. MusicUnit: authoritative geometry
+--------------------------------------------------------------------------
+
+Extracted from the form text (runtime offsets, not IDE Left/Top):
+
+  MusicPanel     0,0        1280x720
+  BGPanel        0,0        1280x450     (bg*.png is 454 -> 4 px open question)
+  SheetP         267,450    1013x270     <- matches existing ui.json
+  ScoreFrameP    0,450       267x270
+  HitLamp        392,450      39x45
+  GClef          261,412     126x348
+  WordP          64,0       1152x38
+  TitleP         361,137     562x220
+  ContinueCount  240,60      800x227     NumBlock=12
+  Curtain00..18  0,0        1280x24      NumBlock=3 (19 strips)
+  Score00..08    213,95       18x29      NumBlock=10
+  FrameBottom    46,434      1185x16
+
+Cross-check with earlier measurements:
+  - 19 curtain strips of 24 px, 3 cell blocks -> matches the recording-derived
+    "19 steps x 24 px / 33.3 ms" and SongCurtain.png being 3 x 24 px.
+  - SheetP geometry matches assets/ui/*/ui.json exactly.
+
+--------------------------------------------------------------------------
+4. Fonts found in form text
+--------------------------------------------------------------------------
+
+  SaveMenu      Font.Name = 'ＭＳ ゴシック'   Font.Height = 28 / 34
+  SubWinUnit    Font.Name = 'ＭＳ ゴシック'   Font.Height = 32
+  TitleMenu     Font.Name = 'ＭＳ ゴシック'   Font.Height = -16
+
+MusicUnit has no Font property: the lyrics are drawn manually by WordP OnDraw,
+so the lyric font still needs dynamic confirmation.
+
+--------------------------------------------------------------------------
+5. Parser rules
+--------------------------------------------------------------------------
+
+  candidate start : "object " preceded by EF BB BF or by 00
+  structure       : object ... end pairing, indentation ignored
+  property line   : Key = Value, Key may be dotted (Font.Name)
+  value kinds     : int / bool / ident / string ('..' with '' escape) / set [..]
+  abort           : a NUL byte inside a line makes the candidate invalid
+  dedupe          : forms are unique by name
