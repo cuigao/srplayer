@@ -56,7 +56,7 @@ constexpr KgoOpcode kTable[] = {
     {0x2D, "OP_002D", 1, 1, 0, false}, // pushes var8[index] from a second array
     {0x2E, "OP_002E", 0, 1, 0, false}, // pushes global [0x6D4B50]
     {0x30, "AVGSCENE", 1, 0, 0, false},
-    {0x3F, "OP_003F", 0, 0, 0, false, true}, // dispatched by SR.exe, semantics unknown
+    {0x3F, "OP_003F", 0, 0, 0, false}, // teardown: releases map entries / strings
     {0x40, "AVGMSG", 1, 0, 0, false},
     {0x41, "AVGCRLF", 0, 0, 0, false},
     {0x42, "AVGCLR", 0, 0, 0, false},

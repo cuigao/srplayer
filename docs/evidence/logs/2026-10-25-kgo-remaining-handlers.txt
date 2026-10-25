@@ -1,0 +1,62 @@
+KGO remaining handler semantics: 0x3F and 0x42B720
+
+Date: 2026-10-25
+Target: <GAME_DIR>/SR.exe 1.0.0.3
+
+--------------------------------------------------------------------------
+1. 0x3F = 0x429910 : release / teardown
+--------------------------------------------------------------------------
+
+00429935  mov edx, [0x6D4FB4]
+0042993e  call 0x47BEF0            ; build a key string
+0042994e  call 0x47BE70
+00429965  call 0x47A630
+0042997C  call 0x47C4A0            ; map lookup
+00429999  mov dword ptr [ecx + 0x18], 0
+004299A0  dec dword ptr [ecx + 0x1C]   ; --refcount
+004299A3  cmp dword ptr [ecx + 0x1C], 1
+004299AE  call 0x47C240            ; erase entry when refcount < 1
+004299B6  call 0x47D910            ; free node
+
+... the same block is repeated for three more objects ...
+
+00429A21  mov ecx, 0x6C3D38
+00429A2D  cmp dword ptr [ecx + 0x14], 0x10
+00429A33  mov ecx, [ecx]
+00429A36  call dword ptr [0x63748C]    ; string destructor
+
+No Pop, no Push -> args = 0, repush = 0.
+Not used by the corpus (0 occurrences).
+
+--------------------------------------------------------------------------
+2. 0x42B720 : background transition
+--------------------------------------------------------------------------
+
+0042B723  mov eax, [0x6D56E0]
+0042B728  mov [0x6D56D4], eax      ; current bg -> previous bg
+0042B735  mov eax, [0x6D56E4]
+0042B73A  mov ecx, [0x6D56D0]
+0042B740  mov eax, [0x6D56E8]
+0042B745  mov [0x6D56CC], ecx      ; fade mask
+0042B74B  mov [0x6D56DC], eax
+0042B750  cmp byte ptr [esi + 2], 0
+0042B756  mov eax, 0x10624DD3      ; divide by 1000
+0042B76F  lea eax, [ecx - 0x1f4]   ; (arg % 1000) - 500
+0042B775  cmp eax, 0x7f
+0042B797  or byte ptr [eax + 0x6D0958], dl   ; set a bit
+0042B79D  cmp byte ptr [esi + 1], 0
+0042B7A3  push dword ptr [ebp + 8]
+0042B7AC  call 0x4375A0            ; start the transition
+0042B7B3  mov [0x6D56EC], 0
+0042B7BD  call 0x42B8B0
+0042B7C2  mov byte ptr [esi + 0x74], 1
+
+Interpretation:
+  - the E0/E4/E8 -> D4/D8/DC copies keep the previous background for a
+    cross-fade;
+  - arg % 1000 compared with 500 suggests the mask encodes a duration in
+    milliseconds (inferred);
+  - 0x4375A0 starts the transition, 0x42B8B0 finalises the state.
+
+Note: 0x42B7D0 is a different wrapper (0 -> fade(0), 1 -> fade(2), other ->
+copy background state and call 0x4377C0).
