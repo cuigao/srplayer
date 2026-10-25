@@ -37,6 +37,7 @@
   - 气槽曲线与 `out/gauge.csv` 导出
   - 键位/左右手提示（`--hand-hints`）
   - `FIXED60` 固定 60Hz 渲染/输入轮询
+  - OpenGL 3.3 后端（`--renderer gl`，SDLRenderer 仍为默认）
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版
 - 文档见 `docs/`。

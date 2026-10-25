@@ -8,6 +8,8 @@
 
 namespace sr::render {
 
+enum class Backend { Sdl, Gl };
+
 class Texture {
 public:
     Texture() = default;
@@ -19,24 +21,32 @@ public:
     Texture(Texture&& other) noexcept;
     Texture& operator=(Texture&& other) noexcept;
 
-    static Texture load(SDL_Renderer* renderer, const std::filesystem::path& path,
-                        bool grayscale = false, bool transparentBlack = false,
-                        bool maskPanelBackground = false, bool transparentGreen = false);
+    static Texture load(Backend backend, SDL_Renderer* renderer,
+                        const std::filesystem::path& path, bool grayscale = false,
+                        bool transparentBlack = false, bool maskPanelBackground = false,
+                        bool transparentGreen = false);
 
     SDL_Texture* get() const { return texture_; }
+    unsigned int glId() const { return glTexture_; }
+    bool isGl() const { return gl_; }
     int width() const { return width_; }
     int height() const { return height_; }
-    explicit operator bool() const { return texture_ != nullptr; }
+    explicit operator bool() const { return texture_ != nullptr || glTexture_ != 0; }
 
 private:
+    void release();
+
     SDL_Texture* texture_ = nullptr;
+    unsigned int glTexture_ = 0;
+    bool gl_ = false;
     int width_ = 0;
     int height_ = 0;
 };
 
 class TextureCache {
 public:
-    explicit TextureCache(SDL_Renderer* renderer) : renderer_(renderer) {}
+    TextureCache(Backend backend, SDL_Renderer* renderer)
+        : backend_(backend), renderer_(renderer) {}
 
     const Texture* get(const std::filesystem::path& path, bool grayscale = false,
                        bool transparentBlack = false, bool maskPanelBackground = false,
@@ -44,6 +54,7 @@ public:
     void clear();
 
 private:
+    Backend backend_ = Backend::Sdl;
     SDL_Renderer* renderer_ = nullptr;
     std::map<std::string, Texture> cache_;
 };

@@ -1,12 +1,16 @@
 #include "render/texture.h"
 
+#include "render/gl_api.h"
+
 #include <SDL_image.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 namespace sr::render {
 namespace {
@@ -23,33 +27,48 @@ void ensureImageSupport() {
 
 } // namespace
 
-Texture::~Texture() {
+void Texture::release() {
     if (texture_ != nullptr) {
         SDL_DestroyTexture(texture_);
+        texture_ = nullptr;
     }
+    if (glTexture_ != 0) {
+        if (gl::Api* api = gl::api(); api != nullptr) {
+            api->DeleteTextures(1, &glTexture_);
+        }
+        glTexture_ = 0;
+    }
+    gl_ = false;
+}
+
+Texture::~Texture() {
+    release();
 }
 
 Texture::Texture(Texture&& other) noexcept
     : texture_(std::exchange(other.texture_, nullptr)),
+      glTexture_(std::exchange(other.glTexture_, 0)),
+      gl_(std::exchange(other.gl_, false)),
       width_(std::exchange(other.width_, 0)),
       height_(std::exchange(other.height_, 0)) {}
 
 Texture& Texture::operator=(Texture&& other) noexcept {
     if (this != &other) {
-        if (texture_ != nullptr) {
-            SDL_DestroyTexture(texture_);
-        }
+        release();
         texture_ = std::exchange(other.texture_, nullptr);
+        glTexture_ = std::exchange(other.glTexture_, 0);
+        gl_ = std::exchange(other.gl_, false);
         width_ = std::exchange(other.width_, 0);
         height_ = std::exchange(other.height_, 0);
     }
     return *this;
 }
 
-Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
-                      bool grayscale, bool transparentBlack, bool maskPanelBackground,
+Texture Texture::load(Backend backend, SDL_Renderer* renderer,
+                      const std::filesystem::path& path, bool grayscale,
+                      bool transparentBlack, bool maskPanelBackground,
                       bool transparentGreen) {
-    if (renderer == nullptr) {
+    if (backend == Backend::Sdl && renderer == nullptr) {
         throw std::runtime_error("texture: null renderer");
     }
     ensureImageSupport();
@@ -120,10 +139,56 @@ Texture Texture::load(SDL_Renderer* renderer, const std::filesystem::path& path,
         source = convertedSurface;
     }
 
-    SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, source);
     Texture result;
     result.width_ = surface->w;
     result.height_ = surface->h;
+
+    if (backend == Backend::Gl) {
+        gl::Api* api = gl::api();
+        if (api == nullptr) {
+            if (convertedSurface != nullptr) {
+                SDL_FreeSurface(convertedSurface);
+            }
+            SDL_FreeSurface(surface);
+            throw std::runtime_error("texture: GL API not loaded");
+        }
+        SDL_Surface* rgba = SDL_ConvertSurfaceFormat(source, SDL_PIXELFORMAT_ABGR8888, 0);
+        if (convertedSurface != nullptr) {
+            SDL_FreeSurface(convertedSurface);
+        }
+        SDL_FreeSurface(surface);
+        if (rgba == nullptr) {
+            throw std::runtime_error("cannot convert image for GL " + path.string() + ": " +
+                                     SDL_GetError());
+        }
+
+        api->GenTextures(1, &result.glTexture_);
+        api->BindTexture(GL_TEXTURE_2D, result.glTexture_);
+        api->PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        if (static_cast<int>(rgba->pitch) == rgba->w * 4) {
+            api->TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rgba->w, rgba->h, 0, GL_RGBA,
+                            GL_UNSIGNED_BYTE, rgba->pixels);
+        } else {
+            std::vector<std::uint8_t> tight(static_cast<std::size_t>(rgba->w) * rgba->h * 4);
+            for (int y = 0; y < rgba->h; ++y) {
+                std::memcpy(tight.data() + static_cast<std::size_t>(y) * rgba->w * 4,
+                            static_cast<const std::uint8_t*>(rgba->pixels) +
+                                static_cast<std::size_t>(y) * rgba->pitch,
+                            static_cast<std::size_t>(rgba->w) * 4);
+            }
+            api->TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rgba->w, rgba->h, 0, GL_RGBA,
+                            GL_UNSIGNED_BYTE, tight.data());
+        }
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        SDL_FreeSurface(rgba);
+        result.gl_ = true;
+        return result;
+    }
+
+    SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, source);
     if (convertedSurface != nullptr) {
         SDL_FreeSurface(convertedSurface);
     }
@@ -151,7 +216,7 @@ const Texture* TextureCache::get(const std::filesystem::path& path, bool graysca
 
     try {
         auto [it, inserted] = cache_.emplace(
-            key, Texture::load(renderer_, path, grayscale, transparentBlack,
+            key, Texture::load(backend_, renderer_, path, grayscale, transparentBlack,
                                maskPanelBackground, transparentGreen));
         (void)inserted;
         return &it->second;

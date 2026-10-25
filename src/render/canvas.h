@@ -3,6 +3,7 @@
 #include <SDL.h>
 
 #include <cstdint>
+#include <string>
 
 namespace sr::render {
 
@@ -36,6 +37,33 @@ public:
 
 private:
     SDL_Renderer* renderer_ = nullptr;
+};
+
+// OpenGL 3.3 sprite batch. Logical coordinates are 1280x720 with the origin at
+// the top left, matching SDL_RenderSetLogicalSize.
+class GlCanvas : public Canvas {
+public:
+    GlCanvas();
+    ~GlCanvas() override;
+
+    GlCanvas(const GlCanvas&) = delete;
+    GlCanvas& operator=(const GlCanvas&) = delete;
+
+    bool init(std::string* error = nullptr);
+
+    // Called once per frame; computes the letterboxed viewport and clears.
+    void beginFrame(int drawableWidth, int drawableHeight);
+    void endFrame();
+
+    void fillRect(const SDL_Rect& rect, SDL_Color color) override;
+    void copy(const Texture& texture, const SDL_Rect* src, const SDL_Rect& dst,
+              SDL_Color color) override;
+    void setClipRect(const SDL_Rect* rect) override;
+    void flush() override;
+
+private:
+    struct Impl;
+    Impl* impl_ = nullptr;
 };
 
 } // namespace sr::render

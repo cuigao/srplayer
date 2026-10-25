@@ -85,6 +85,7 @@ if (SR_READER_DEPS_READY)
         "${IMGUI_ROOT}/imgui_widgets.cpp"
         "${IMGUI_ROOT}/backends/imgui_impl_sdl2.cpp"
         "${IMGUI_ROOT}/backends/imgui_impl_sdlrenderer2.cpp"
+        "${IMGUI_ROOT}/backends/imgui_impl_opengl3.cpp"
     )
     target_include_directories(sr_imgui PUBLIC
         "${IMGUI_ROOT}"
@@ -94,6 +95,7 @@ if (SR_READER_DEPS_READY)
 
     add_library(sr_render
         src/render/canvas.cpp
+        src/render/gl_api.cpp
         src/render/texture.cpp
         src/render/reader_scene.cpp
     )
@@ -105,6 +107,12 @@ if (SR_READER_DEPS_READY)
         SDL2::SDL2
         SDL2::SDL2_image
     )
+    if (WIN32)
+        target_link_libraries(sr_render PUBLIC opengl32)
+    elseif (UNIX)
+        find_package(OpenGL REQUIRED)
+        target_link_libraries(sr_render PUBLIC OpenGL::GL)
+    endif()
 
     add_library(sr_audio
         src/audio/audio_clock.cpp

@@ -1,0 +1,53 @@
+OpenGL 3.3 backend check
+
+Date: 2026-10-26
+Build: srreader.exe (Release)
+Usage: srreader --renderer gl   (default stays sdl)
+
+--------------------------------------------------------------------------
+1. Pixel comparison against the SDL backend
+--------------------------------------------------------------------------
+
+  SR03 t=35.4   max diff 2   mean 0.005   pixels>8: 0
+  SR09 t=99.5   max diff 2   mean 0.003   pixels>8: 0
+
+The 1-2 level differences come from linear filtering rounding.
+
+Same-build repeat renders are byte identical for both backends, so the
+comparison is meaningful.
+
+--------------------------------------------------------------------------
+2. Windowed run
+--------------------------------------------------------------------------
+
+  srreader --song data/songs/SR03 --ui assets/ui/original --renderer gl \
+           --no-audio --time 2
+
+  stdout: "renderer: OpenGL 3.3"
+  ran 3 seconds without errors, then killed
+
+ImGui uses imgui_impl_opengl3; the lyric text (drawn through the ImGui
+background draw list) appears in the GL screenshot, so the UI layer works too.
+
+--------------------------------------------------------------------------
+3. Bugs found while porting
+--------------------------------------------------------------------------
+
+a) <windows.h> macro pollution
+   Including windows.h from gl_api.h brought in near/far/min/max macros and
+   broke ool near = false; in reader/main.cpp.
+   Fixed by defining only APIENTRY/WINGDIAPI/CALLBACK before <GL/gl.h>.
+
+b) Texture uploads rebinding the unit mid-batch
+   The first batching version smeared the whole screen. Cause: drawCharacter
+   loads (and uploads) the mouth texture *before* calling canvas.copy(), so the
+   pending background batch was flushed with the new texture bound.
+   Fixed by re-binding the batch texture inside flush().
+
+--------------------------------------------------------------------------
+4. Not done yet
+--------------------------------------------------------------------------
+
+  - window resize / DPI change / multi-monitor
+  - long-running stability
+  - flipping the default backend to GL (one-line change once the above pass)

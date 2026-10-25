@@ -3,6 +3,7 @@
 #include <SDL.h>
 
 #include "imgui.h"
+#include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl2.h"
 #include "imgui_impl_sdlrenderer2.h"
 
@@ -13,6 +14,7 @@
 #include "game/rhythm_judge.h"
 #include "format/song_package.h"
 #include "render/canvas.h"
+#include "render/gl_api.h"
 #include "render/reader_scene.h"
 #include "render/texture.h"
 #include "ui/ui_pack.h"
@@ -62,6 +64,7 @@ struct Options {
     bool calibrate = false;
     bool handHints = false;
     bool fixed60 = false;
+    bool useOpenGl = false;
 };
 
 void printUsage() {
@@ -82,6 +85,7 @@ void printUsage() {
         << "  --mouth-unit-ms <ms>  one S266 mouth unit (default: 233.333)\n"
         << "  --bganim-frame-ms <ms> BGANIM frame interval (0 = static first frame)\n"
         << "  --bganim-fade-ms <ms>  BGANIM group crossfade (0 = instant)\n"
+        << "  --renderer <sdl|gl>    rendering backend (default: sdl)\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
         << "  --input-offset-ms <ms>        input latency compensation (default: 0)\n"
         << "  --speed <x>        playback speed 0.25..2.0 (pitch preserved)\n"
@@ -162,6 +166,15 @@ Options parseOptions(int argc, char** argv) {
             options.handHints = true;
         } else if (arg == "--fixed60") {
             options.fixed60 = true;
+        } else if (arg == "--renderer") {
+            const std::string mode = value("--renderer");
+            if (mode == "gl" || mode == "opengl") {
+                options.useOpenGl = true;
+            } else if (mode == "sdl") {
+                options.useOpenGl = false;
+            } else {
+                throw std::runtime_error("unknown renderer: " + mode);
+            }
         } else if (arg == "--screenshot") {
             options.screenshot = value("--screenshot");
         } else if (arg == "--help" || arg == "-h") {
@@ -197,6 +210,54 @@ bool saveScreenshot(SDL_Renderer* renderer, const std::string& path) {
         SDL_FreeSurface(surface);
         return false;
     }
+
+    const std::filesystem::path output(path);
+    if (output.has_parent_path()) {
+        std::filesystem::create_directories(output.parent_path());
+    }
+    const int saved = SDL_SaveBMP(surface, output.string().c_str());
+    SDL_FreeSurface(surface);
+    if (saved != 0) {
+        std::cerr << "screenshot: " << SDL_GetError() << "\n";
+        return false;
+    }
+    std::cout << "saved screenshot: " << output.string() << "\n";
+    return true;
+}
+
+bool saveScreenshotGl(SDL_Window* window, const std::string& path) {
+    int width = 0;
+    int height = 0;
+    SDL_GL_GetDrawableSize(window, &width, &height);
+    sr::render::gl::Api* api = sr::render::gl::api();
+    if (api == nullptr || width <= 0 || height <= 0) {
+        std::cerr << "screenshot: no GL context\n";
+        return false;
+    }
+
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(width) * height * 4);
+    api->PixelStorei(GL_PACK_ALIGNMENT, 1);
+    api->ReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+
+    SDL_Surface* surface =
+        SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (surface == nullptr) {
+        std::cerr << "screenshot: " << SDL_GetError() << "\n";
+        return false;
+    }
+    SDL_LockSurface(surface);
+    auto* out = static_cast<std::uint32_t*>(surface->pixels);
+    for (int y = 0; y < height; ++y) {
+        const unsigned char* src =
+            pixels.data() + static_cast<std::size_t>(height - 1 - y) * width * 4;
+        std::uint32_t* dst = out + static_cast<std::size_t>(y) * (surface->pitch / 4);
+        for (int x = 0; x < width; ++x) {
+            dst[x] = 0xFF000000U | (static_cast<std::uint32_t>(src[x * 4]) << 16) |
+                     (static_cast<std::uint32_t>(src[x * 4 + 1]) << 8) |
+                     static_cast<std::uint32_t>(src[x * 4 + 2]);
+        }
+    }
+    SDL_UnlockSurface(surface);
 
     const std::filesystem::path output(path);
     if (output.has_parent_path()) {
@@ -427,29 +488,64 @@ int main(int argc, char** argv) {
             throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
         }
 
+        Uint32 windowFlags = SDL_WINDOW_RESIZABLE;
+        if (options.useOpenGl) {
+            windowFlags |= SDL_WINDOW_OPENGL;
+        }
         SDL_Window* window = SDL_CreateWindow(
             "Symphonic Rain Reader", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-            sr::ui::kCanvasWidth, sr::ui::kCanvasHeight, SDL_WINDOW_RESIZABLE);
+            sr::ui::kCanvasWidth, sr::ui::kCanvasHeight, windowFlags);
         if (window == nullptr) {
             throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
         }
 
-        SDL_Renderer* renderer = SDL_CreateRenderer(
-            window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-        if (renderer == nullptr) {
-            renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
-        }
-        if (renderer == nullptr) {
-            throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") + SDL_GetError());
-        }
-        SDL_RenderSetLogicalSize(renderer, sr::ui::kCanvasWidth, sr::ui::kCanvasHeight);
-        if (options.fixed60) {
-            SDL_RenderSetVSync(renderer, 0);
-            std::cout << "fixed60: enabled (60Hz frame pacing)" << std::endl;
+        SDL_Renderer* renderer = nullptr;
+        sr::render::gl::Api glApi{};
+        std::unique_ptr<sr::render::GlCanvas> glCanvas;
+        if (options.useOpenGl) {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+            SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+            SDL_GLContext context = SDL_GL_CreateContext(window);
+            if (context == nullptr) {
+                throw std::runtime_error(std::string("SDL_GL_CreateContext failed: ") +
+                                         SDL_GetError());
+            }
+            std::string glError;
+            if (!sr::render::gl::load(glApi, &glError)) {
+                throw std::runtime_error("OpenGL loader: " + glError);
+            }
+            sr::render::gl::setApi(&glApi);
+            SDL_GL_SetSwapInterval(options.fixed60 ? 0 : 1);
+            glCanvas = std::make_unique<sr::render::GlCanvas>();
+            if (!glCanvas->init(&glError)) {
+                throw std::runtime_error("OpenGL canvas: " + glError);
+            }
+            std::cout << "renderer: OpenGL 3.3" << std::endl;
+        } else {
+            renderer = SDL_CreateRenderer(window, -1,
+                                          SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+            if (renderer == nullptr) {
+                renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+            }
+            if (renderer == nullptr) {
+                throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") +
+                                         SDL_GetError());
+            }
+            SDL_RenderSetLogicalSize(renderer, sr::ui::kCanvasWidth, sr::ui::kCanvasHeight);
+            if (options.fixed60) {
+                SDL_RenderSetVSync(renderer, 0);
+                std::cout << "fixed60: enabled (60Hz frame pacing)" << std::endl;
+            }
+            std::cout << "renderer: SDL" << std::endl;
         }
 
-        sr::render::TextureCache textures(renderer);
-        sr::render::SdlCanvas canvas(renderer);
+        sr::render::TextureCache textures(
+            options.useOpenGl ? sr::render::Backend::Gl : sr::render::Backend::Sdl, renderer);
+        sr::render::SdlCanvas sdlCanvas(renderer);
+        sr::render::Canvas& canvas =
+            options.useOpenGl ? static_cast<sr::render::Canvas&>(*glCanvas) : sdlCanvas;
         sr::render::ReaderView view;
         view.song = &song;
         view.ui = &uiPack;
@@ -516,11 +612,20 @@ int main(int argc, char** argv) {
             lyricFont = ImGui::GetIO().Fonts->AddFontDefault();
         }
 
-        if (!ImGui_ImplSDL2_InitForSDLRenderer(window, renderer)) {
-            throw std::runtime_error("ImGui SDL2 backend init failed");
-        }
-        if (!ImGui_ImplSDLRenderer2_Init(renderer)) {
-            throw std::runtime_error("ImGui SDL_Renderer backend init failed");
+        if (options.useOpenGl) {
+            if (!ImGui_ImplSDL2_InitForOpenGL(window, SDL_GL_GetCurrentContext())) {
+                throw std::runtime_error("ImGui SDL2 backend init failed");
+            }
+            if (!ImGui_ImplOpenGL3_Init("#version 330 core")) {
+                throw std::runtime_error("ImGui OpenGL3 backend init failed");
+            }
+        } else {
+            if (!ImGui_ImplSDL2_InitForSDLRenderer(window, renderer)) {
+                throw std::runtime_error("ImGui SDL2 backend init failed");
+            }
+            if (!ImGui_ImplSDLRenderer2_Init(renderer)) {
+                throw std::runtime_error("ImGui SDL_Renderer backend init failed");
+            }
         }
         const bool imguiReady = true;
         const bool showDebugPanel = !screenshotMode;
@@ -605,17 +710,17 @@ int main(int argc, char** argv) {
 
         const auto updateLamp = [&] {
             const auto tick = currentTick();
-            bool near = false;
+            bool nearNote = false;
             for (const auto& note : song.notes) {
                 if (note.sample.empty()) {
                     continue;
                 }
                 if (std::llabs(note.tick - tick) <= 0x498) {
-                    near = true;
+                    nearNote = true;
                     break;
                 }
             }
-            if (near) {
+            if (nearNote) {
                 lampCountdown = 3;
             } else if (lampCountdown > 0) {
                 --lampCountdown;
@@ -819,7 +924,11 @@ int main(int argc, char** argv) {
                 }
             }
 
-            ImGui_ImplSDLRenderer2_NewFrame();
+            if (options.useOpenGl) {
+                ImGui_ImplOpenGL3_NewFrame();
+            } else {
+                ImGui_ImplSDLRenderer2_NewFrame();
+            }
             ImGui_ImplSDL2_NewFrame();
             ImGui::NewFrame();
 
@@ -1161,16 +1270,43 @@ int main(int argc, char** argv) {
             }
             ImGui::Render();
 
-            SDL_SetRenderDrawColor(renderer, 12, 12, 18, 255);
-            SDL_RenderClear(renderer);
-            if (!calibrateMode) {
-                sr::render::drawReader(canvas, view, clef);
+            if (options.useOpenGl) {
+                int drawableWidth = 0;
+                int drawableHeight = 0;
+                SDL_GL_GetDrawableSize(window, &drawableWidth, &drawableHeight);
+                glCanvas->beginFrame(drawableWidth, drawableHeight);
+                if (!calibrateMode) {
+                    sr::render::drawReader(canvas, view, clef);
+                }
+                glCanvas->endFrame();
+                ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+            } else {
+                SDL_SetRenderDrawColor(renderer, 12, 12, 18, 255);
+                SDL_RenderClear(renderer);
+                if (!calibrateMode) {
+                    sr::render::drawReader(canvas, view, clef);
+                }
+                ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
             }
-            ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
 
             if (screenshotMode) {
-                saveScreenshot(renderer, options.screenshot);
+                if (options.useOpenGl) {
+                    saveScreenshotGl(window, options.screenshot);
+                } else {
+                    saveScreenshot(renderer, options.screenshot);
+                }
                 running = false;
+            } else if (options.useOpenGl) {
+                SDL_GL_SwapWindow(window);
+                if (options.fixed60) {
+                    const double elapsed = static_cast<double>(
+                        SDL_GetPerformanceCounter() - nowCounter) /
+                                           static_cast<double>(frequency);
+                    const double remaining = (1.0 / 60.0) - elapsed;
+                    if (remaining > 0.0) {
+                        SDL_Delay(static_cast<Uint32>(remaining * 1000.0));
+                    }
+                }
             } else {
                 SDL_RenderPresent(renderer);
                 if (options.fixed60) {
@@ -1186,7 +1322,11 @@ int main(int argc, char** argv) {
         }
 
         if (imguiReady) {
+            if (options.useOpenGl) {
+            ImGui_ImplOpenGL3_Shutdown();
+        } else {
             ImGui_ImplSDLRenderer2_Shutdown();
+        }
             ImGui_ImplSDL2_Shutdown();
             ImGui::DestroyContext();
         }
