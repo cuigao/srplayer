@@ -39,7 +39,7 @@
   - 键位/左右手提示（`--hand-hints`）
   - `FIXED60` 固定 60Hz 渲染/输入轮询
   - OpenGL 3.3 后端（`--renderer gl`，SDLRenderer 仍为默认）
-  - 开场幕布/标题（`--intro`，默认 1.0s pre-roll）
+  - 开场幕布/标题（`--intro`，默认 2.7s pre-roll；RE 确认 60+21 tick）
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版
 - 文档见 `docs/`。

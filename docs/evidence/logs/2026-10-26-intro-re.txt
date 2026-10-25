@@ -1,0 +1,99 @@
+Opening curtain: RE confirmation and pre-roll audio fix
+Date: 2026-10-26
+Build: srreader.exe / srdfm_test / srkgo_test / srjudge_test / srtimestretch_test (Release)
+
+--------------------------------------------------------------------------
+1. Engine state machine (SR.exe 1.0.0.3, image base 0x400000)
+--------------------------------------------------------------------------
+
+  0x44E8B2  mov eax,[esi+0x13c]        ; sub-state
+  0x44E8BC  cmp [esi+0x140],0x3C       ; closed hold: 60 ticks
+  0x44E8C9  sub-state = 1, timer = 0
+  0x44E8ED  cmp eax,0x15               ; opening ends at 21 ticks
+  0x44E8F6  edi = 18 - t
+  0x44E902  curtain[edi]   -> frame 1
+  0x44E916  curtain[edi+1] -> frame 2 (scalloped trim)
+  0x44E92A  curtain[edi+2] -> reset
+  0x44E94D  title.y = 0x71 - 24*t      ; 113 - 24t, t < 0x10
+  0x44E9F5  Play(0)                    ; audio starts after t = 21
+
+The timer is incremented before the branch, so the first opening tick is t = 1.
+
+--------------------------------------------------------------------------
+2. Video <-> song offset
+--------------------------------------------------------------------------
+
+Audio cross-correlation (song.ogg 10..22 s against the capture):
+
+  best at video 22.922  ->  song 0 at video 12.922
+  but song.ogg has ~6 s of leading silence; visual sync uses the audio clock:
+  video = song + 12.83
+
+The note-based offset 12.921 includes ~90 ms of input/display latency and is
+NOT valid for frame-by-frame curtain comparison.
+
+--------------------------------------------------------------------------
+3. Measured curtain (60 fps capture, client crop 1280x720 at 8,31)
+--------------------------------------------------------------------------
+
+  video   song     t   bottom  title
+  12.150  -0.680   0   449     226   closed
+  12.167  -0.663   1   449     203   title jumps 48 px
+  12.200  -0.630   2   426     179
+  12.233  -0.597   3   402     155
+  12.300  -0.530   5   354     107
+  12.400  -0.430   8   282      35 (clipped by the valance, visible 57..74)
+  12.750  -0.080  18    66     off
+  12.800  -0.030  19    52     off   fully open
+  12.920   0.000  21    52     off   Play(0)
+
+Implementation:
+  intro     = 81/30 = 2.7 s
+  openStart = intro - 20/30
+  tick      = floor((elapsed - openStart) / (1/30))
+  hidden    = clamp(tick, 0, 19)
+  titleY    = 137 - clamp((tick + 2) * 24, 0, 480)
+
+--------------------------------------------------------------------------
+4. Render comparison (srreader --no-audio --time <song> --screenshot)
+--------------------------------------------------------------------------
+
+  ref 12.167 vs --time -0.663   title white bbox y 178..220 (ref 178..219)
+  ref 12.300 vs --time -0.530   bottom 355, title text top 82 (ref 82)
+  ref 12.400 vs --time -0.430   title clipped at 57..74 (ref 57..74)
+  ref 12.000 vs --time -0.830   title bbox 226..268 (ref 226..267)
+                                background mean |diff| 6.8/255 (H.264 + colour)
+
+Curtain body: reference row bands match frame 0 tiled every 24 px, mean diff
+3.4; the 52 px bottom band uses rows [20,72). No vertical stretching.
+
+Title asset: curtain_cn.png 562x220 (alpha), drawn at the title panel
+(361,137). songtitle_cn.png is the result/song card (opaque, 528x216).
+
+--------------------------------------------------------------------------
+5. Pre-roll does not touch normal timing
+--------------------------------------------------------------------------
+
+  srreader --no-audio --time 35.4, intro on vs off:
+    max diff 0, mean 0.000
+
+Pre-roll runs only when: interactive, not calibration, intro > 0, time <= 0.
+During it: judge.update is skipped, audio is paused. Audio starts with
+seek(0) + play() when the countdown reaches 0.
+
+Audio path check (--play):
+  0.18 s  intro: 2.7 s pre-roll
+  1.12 s  audio: audio/song.ogg (44100 Hz, 155.992 s)
+  1.21 s  renderer: SDL
+  4.15 s  intro: open, audio start
+
+--------------------------------------------------------------------------
+6. Tests
+--------------------------------------------------------------------------
+
+  dfm_test: ok
+  srkgo_test: ok
+  rhythm_judge_test: ok
+  time_stretch_test: ok
+  srvalidate data/songs/SR03: errors=0 warnings=0
+  srvalidate --ui assets/ui/original: errors=0 warnings=1

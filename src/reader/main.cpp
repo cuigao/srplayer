@@ -49,7 +49,8 @@ struct Options {
     double mouthStartOffsetMs = 30.0;
     double bganimFrameMs = 0.0;
     double bganimFadeMs = 0.0;
-    double introSeconds = 1.0;
+    // Engine-confirmed: 60 ticks of closed curtain + 21 ticks of opening at 30Hz.
+    double introSeconds = 81.0 / 30.0;
     float speed = 1.0f;
     double inputOffsetMs = 0.0;
     bool inputOffsetProvided = false;
@@ -90,7 +91,7 @@ void printUsage() {
         << "  --bganim-fade-ms <ms>  BGANIM group crossfade (0 = instant)\n"
         << "  --renderer <sdl|gl>    rendering backend (default: sdl)\n"
         << "  --no-layout            ignore layout.json, use ui.json geometry\n"
-        << "  --intro <seconds>      opening curtain pre-roll (default 1.0, 0 = off)\n"
+        << "  --intro <seconds>      opening curtain pre-roll (default 2.7, 0 = off)\n"
         << "  --no-intro             same as --intro 0\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
         << "  --input-offset-ms <ms>        input latency compensation (default: 0)\n"
@@ -456,6 +457,14 @@ int main(int argc, char** argv) {
         }
         const bool screenshotMode = !options.screenshot.empty();
         const bool calibrateMode = options.calibrate;
+        // The opening curtain pre-roll only runs when starting the song from the
+        // very beginning in interactive mode. Everything that starts the clock
+        // (audio init, intro countdown) keys off this single decision.
+        const bool introWillRun = !screenshotMode && !calibrateMode &&
+                                  options.introSeconds > 0.0 && options.time <= 0.0;
+        if (introWillRun) {
+            std::cout << "intro: " << options.introSeconds << " s pre-roll" << std::endl;
+        }
         float musicVolume = userConfig.musicVolume;
         float sampleVolume = userConfig.sampleVolume;
 
@@ -496,7 +505,9 @@ int main(int argc, char** argv) {
             }
             if (audioReady) {
                 audio.seekSeconds(options.time);
-                if (options.play) {
+                // With a pre-roll the music must not start until the curtain is
+                // open, otherwise the first second plays twice.
+                if (options.play && !introWillRun) {
                     audio.play();
                 }
                 std::cout << "audio: " << song.audioFile << " (" << audio.sampleRate()
@@ -671,8 +682,7 @@ int main(int argc, char** argv) {
         // Opening curtain pre-roll. Only runs when playback starts at song 0 in
         // interactive mode; seeks, A-B loops and retries to a non-zero position
         // clear it, so the normal chart timing is untouched.
-        double introRemaining =
-            (!screenshotMode && !calibrateMode && options.time <= 0.0) ? options.introSeconds : 0.0;
+        double introRemaining = introWillRun ? options.introSeconds : 0.0;
         bool ended = false;
         bool passed = false;
         float speed = options.speed;
@@ -894,6 +904,7 @@ int main(int argc, char** argv) {
                             audio.seekSeconds(0.0);
                             audio.play();
                         }
+                        std::cout << "intro: open, audio start" << std::endl;
                     }
                 }
                 // Song time during the pre-roll: starts at -introSeconds and
@@ -1117,9 +1128,15 @@ int main(int argc, char** argv) {
                 }
 
                 float time = static_cast<float>(view.timeSeconds);
+                if (time < 0.0f) {
+                    time = 0.0f;
+                }
                 if (ImGui::SliderFloat("Time", &time, 0.0f, static_cast<float>(duration),
                                        "%.3f s")) {
                     view.timeSeconds = time;
+                    // Seeking cancels the opening pre-roll: the user asked for a
+                    // specific chart position, not the intro.
+                    introRemaining = 0.0;
                     if (audioReady) {
                         audio.seekSeconds(time);
                     }

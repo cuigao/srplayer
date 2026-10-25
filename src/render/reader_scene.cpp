@@ -299,13 +299,17 @@ void drawCurtain(Canvas& canvas, const ReaderView& view) {
         return;
     }
 
+    // Engine state machine (SR.exe 0x44E8B2). Sub-state 0 holds the closed curtain
+    // for 0x3C = 60 ticks. Sub-state 1 then hides curtain[18 - t] at 30 Hz; the
+    // update counter is incremented before the branch, so the first opening tick
+    // already has t = 1. It hands over at t = 0x15 = 21, which is when the music
+    // starts. The title uses y = 0x71 - 24 * t, i.e. it starts one tick earlier
+    // than the visible strip movement.
     const double elapsed = view.timeSeconds + view.introSeconds;
-    const double openStart = view.introSeconds - 0.721;
     const double step = 1.0 / 30.0;
-    // The first strip disappears on the first step (captured: bottom 450 -> 428
-    // at song -0.721), so the step count is offset by one.
-    int hidden = static_cast<int>(std::floor((elapsed - openStart) / step)) + 1;
-    hidden = std::clamp(hidden, 0, 19);
+    const double openStart = view.introSeconds - 20.0 * step;
+    const int tickIndex = static_cast<int>(std::floor((elapsed - openStart) / step));
+    const int hidden = std::clamp(tickIndex, 0, 19);
     if (hidden >= 19) {
         return;
     }
@@ -318,29 +322,34 @@ void drawCurtain(Canvas& canvas, const ReaderView& view) {
     const SDL_Rect bgRect{0, 0, 1280, 450};
     const int bottom = std::min(450, (19 - hidden) * 24);
     canvas.setClipRect(&bgRect);
-    // The 1280x72 texture is the bottom edge of the curtain: the upper rows are
-    // plain velvet with vertical folds, the lower rows are the scalloped trim.
-    // Stretch the plain rows for the body and overlay the trim at the bottom.
-    const SDL_Rect bodySrc{0, 4, 1280, 20};
-    const SDL_Rect bodyDst{0, 0, 1280, bottom};
-    canvas.copy(*curtain, &bodySrc, bodyDst, SDL_Color{255, 255, 255, 255});
+    // The 1280x72 texture is three 24 px frames. Frame 0 is the plain velvet
+    // strip and repeats vertically; frame 2 carries the scalloped gold trim.
+    // Reference frame 12.00 matches frame 0 tiled every 24 px (mean diff 3.4),
+    // so do not stretch it. Overlay the trim (rows 20..71, 52 px) at the bottom.
+    for (int y = 0; y < bottom - 52; y += 24) {
+        const int height = std::min(24, bottom - 52 - y);
+        const SDL_Rect bodySrc{0, 0, 1280, height};
+        const SDL_Rect bodyDst{0, y, 1280, height};
+        canvas.copy(*curtain, &bodySrc, bodyDst, SDL_Color{255, 255, 255, 255});
+    }
     const SDL_Rect edgeSrc{0, 20, 1280, 52};
     const SDL_Rect edgeDst{0, bottom - 52, 1280, 52};
     canvas.copy(*curtain, &edgeSrc, edgeDst, SDL_Color{255, 255, 255, 255});
     canvas.setClipRect(nullptr);
 
-    // The song title rises with the curtain: two captured frames give a 24 px
-    // rise per hidden strip, starting at the title widget rect.
-    // The title card is opaque; its first pixel is the colour key, so build the
-    // alpha mask from the distance to it (same helper used by the score panel).
+    // The localized curtain logo (`curtain_xx.png`, the `title` widget at
+    // 361,137 562x220) starts two ticks earlier than the strips and then rides
+    // up at the same 24 px per tick. Captured ellipse top: 251 (closed), 203
+    // (-48 px while still closed), then 179/155/131/107 at the first four
+    // strips, i.e. offset = 24 * (hidden + 2).
     const Texture* titleSprite = view.textures->get(
-        view.song->root / "bg" / ("songtitle_" + view.language + ".png"), false, false, true,
-        false);
-    if (titleSprite != nullptr && hidden <= 5) {
+        view.song->root / "bg" / ("curtain_" + view.language + ".png"));
+    if (titleSprite != nullptr) {
         const int width = titleSprite->width();
         const int height = titleSprite->height();
         const int x = view.ui->titlePanel.x + (view.ui->titlePanel.w - width) / 2;
-        const int y = view.ui->titlePanel.y - hidden * 24;
+        const int offset = std::clamp((tickIndex + 2) * 24, 0, 480);
+        const int y = view.ui->titlePanel.y - offset;
         if (y + height > 0) {
             canvas.setClipRect(&bgRect);
             canvas.copy(*titleSprite, nullptr, SDL_Rect{x, y, width, height},
