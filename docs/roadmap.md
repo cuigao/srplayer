@@ -105,7 +105,7 @@
 
 - [x] VM 参数栈（`Push` 0x40D450 / `Pop` 0x40D510）与 handler 参数个数校验
 - [x] AVG 系列 handler 语义（`AVGSCENE` / `AVGBGM` / `AVGBGEFFECT` / `AVGBGFADE*` / `AVGSONG`）
-- [ ] 场景图（B 阶段）：`srkgo graph`
+- [x] 场景图（B 阶段）：`srkgo graph`（529 边，a01 可达 193 场景）
 
 ### Phase 4：流程与结算
 

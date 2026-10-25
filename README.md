@@ -176,6 +176,10 @@ $GameDir = "<GAME_DIR>"
 .\build\srkgo.exe opcodes "$GameDir\Script_Cn.pak"
 .\build\srkgo.exe dump-json "$GameDir\Script_Cn.pak" scr0001.kgo -o out\scr0001.json
 
+# 场景流程图
+.\build\srkgo.exe graph "$GameDir\Script_Cn.pak" --from a01
+.\build\srkgo.exe graph "$GameDir\Script_Cn.pak" --dot -o out\scenes.dot
+
 # 校验全部脚本与 Scene.tbl
 .\build\srkgo.exe verify "$GameDir\Script_Cn.pak"
 ```

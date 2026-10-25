@@ -81,37 +81,54 @@ const KgoSpecialString* findSpecial(const KgoScript& script, std::int32_t offset
     return nullptr;
 }
 
-std::string noteFor(const KgoScript& script, std::uint16_t opcode, std::int32_t value) {
+struct ResolvedNote {
+    std::string text;
+    std::string symbol;
+};
+
+ResolvedNote noteFor(const KgoScript& script, std::uint16_t opcode, std::int32_t value) {
+    ResolvedNote out;
     switch (opcode) {
     case kOpAvgMsg: {
         if (value < 1 || static_cast<std::size_t>(value) > script.messages.size()) {
-            return "msg[?]";
+            out.text = "msg[?]";
+            return out;
         }
         const std::string& text = script.messages[static_cast<std::size_t>(value) - 1];
-        return "msg[" + std::to_string(value) + "] " + quote(text, 40);
+        out.text = "msg[" + std::to_string(value) + "] " + quote(text, 40);
+        return out;
     }
     case kOpAvgScene: {
         const KgoSpecialString* entry = findSpecial(script, value);
         if (entry == nullptr) {
-            return "scene[?] offset=" + std::to_string(value);
+            out.text = "scene[?] offset=" + std::to_string(value);
+            return out;
         }
-        return "scene " + quote(entry->text, 40) + " at +" + std::to_string(entry->offset);
+        out.text = "scene " + quote(entry->text, 40) + " at +" + std::to_string(entry->offset);
+        out.symbol = entry->text;
+        return out;
     }
     case kOpJmpPlus: {
         const KgoSpecialString* entry = findSpecial(script, value);
         if (entry == nullptr) {
-            return "call[?] offset=" + std::to_string(value);
+            out.text = "call[?] offset=" + std::to_string(value);
+            return out;
         }
-        return "call " + entry->text;
+        out.text = "call " + entry->text;
+        out.symbol = entry->text;
+        return out;
     }
     case kOpAvgBgm:
-        return numberWithWidth(value, 2, ".bgm");
+        out.text = numberWithWidth(value, 2, ".bgm");
+        return out;
     case kOpAvgSe:
-        return numberWithWidth(value, 3, ".wav (se)");
+        out.text = numberWithWidth(value, 3, ".wav (se)");
+        return out;
     case kOpAvgVoice:
-        return numberWithWidth(value, 6, ".wav (voice)");
+        out.text = numberWithWidth(value, 6, ".wav (voice)");
+        return out;
     default:
-        return {};
+        return out;
     }
 }
 
@@ -161,7 +178,9 @@ KgoAnalysis analyseKgoFunction(const KgoScript& script, const KgoFunction& fn,
         // Arguments are pushed right to left (Arg1 last), so Arg1 is on top of
         // the stack and is the value that gets popped first.
         if (!args.empty() && args.back().has_value()) {
-            entry.note = noteFor(script, inst.opcode, *args.back());
+            const ResolvedNote resolved = noteFor(script, inst.opcode, *args.back());
+            entry.note = resolved.text;
+            entry.symbol = resolved.symbol;
         }
 
         analysis.instructions.push_back(std::move(entry));

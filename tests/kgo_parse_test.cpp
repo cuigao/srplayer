@@ -293,6 +293,7 @@ void checkAnalysis() {
         if (analysis.instructions.size() == 2) {
             expect(analysis.instructions[1].note.find("\"s02\"") != std::string::npos,
                    "analysis: scene note");
+            expect(analysis.instructions[1].symbol == "s02", "analysis: scene symbol");
         }
     }
     {

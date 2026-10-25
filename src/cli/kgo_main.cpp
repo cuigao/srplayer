@@ -35,6 +35,7 @@ void printUsage() {
         << "  srkgo disasm   <script.kgo|pak> [entry] [--func N] [--limit N]\n"
         << "  srkgo dump-json <script.kgo|pak> [entry]\n"
         << "  srkgo opcodes  <pak>\n"
+        << "  srkgo graph    <pak> [entry] [--from <scene>] [--dot]\n"
         << "  srkgo scenetbl <Scene.tbl|pak> [entry]\n"
         << "  srkgo verify   <pak> [--limit N]\n"
         << "\noptions:\n"
@@ -450,6 +451,149 @@ int opcodeStatsCommand(std::ostream& out, const std::filesystem::path& pakPath) 
     return 0;
 }
 
+int graphCommand(std::ostream& out, const std::filesystem::path& pakPath, const std::string& onlyEntry,
+                 const std::string& fromScene, bool dotFormat) {
+    const HyPack pack = HyPack::open(pakPath);
+
+    struct Edge {
+        std::string from;
+        std::string to;
+        std::string kind;
+    };
+    std::vector<Edge> edges;
+    std::map<std::string, std::string> sceneOwner; // scene -> function
+
+    auto functionForScene = [](const std::string& scene, const std::vector<std::string>& functions) {
+        std::string base = scene;
+        const std::size_t pos = base.find_last_of('_');
+        if (pos != std::string::npos && pos + 1 < base.size()) {
+            bool digits = true;
+            for (std::size_t i = pos + 1; i < base.size(); ++i) {
+                if (base[i] < '0' || base[i] > '9') {
+                    digits = false;
+                    break;
+                }
+            }
+            if (digits) {
+                base = base.substr(0, pos);
+            }
+        }
+        const std::string wanted = "Func_" + base;
+        for (const std::string& name : functions) {
+            if (name == wanted) {
+                return name;
+            }
+        }
+        return functions.empty() ? std::string() : functions.front();
+    };
+
+    for (const auto& entry : pack.entries()) {
+        const bool isKgo = entry.name.size() > 4 &&
+                           entry.name.compare(entry.name.size() - 4, 4, ".kgo") == 0;
+        if (!isKgo || (!onlyEntry.empty() && entry.name != onlyEntry)) {
+            continue;
+        }
+        std::vector<std::uint8_t> bytes;
+        KgoScript script;
+        try {
+            bytes = pack.read(entry.name);
+            script = sr::parseKgo(bytes);
+        } catch (const std::exception&) {
+            continue;
+        }
+
+        std::vector<std::string> functionNames;
+        for (const KgoFunction& fn : script.functions) {
+            functionNames.push_back(fn.name);
+        }
+
+        for (const KgoScene& scene : script.scenes) {
+            sceneOwner[scene.name] = functionForScene(scene.name, functionNames);
+        }
+
+        for (const KgoFunction& fn : script.functions) {
+            std::vector<std::string> sources;
+            for (const KgoScene& scene : script.scenes) {
+                if (sceneOwner[scene.name] == fn.name) {
+                    sources.push_back(scene.name);
+                }
+            }
+            if (sources.empty()) {
+                sources.push_back(fn.name);
+            }
+
+            const sr::KgoAnalysis analysis =
+                sr::analyseKgoFunction(script, fn, bytes.data() + fn.codeOffset);
+            for (const sr::KgoAnalysedInstruction& ins : analysis.instructions) {
+                if (ins.symbol.empty()) {
+                    continue;
+                }
+                std::string kind;
+                if (ins.inst.opcode == 0x30) {
+                    kind = "goto";
+                } else if (ins.inst.opcode == 0x06) {
+                    kind = "call";
+                } else {
+                    continue;
+                }
+                for (const std::string& source : sources) {
+                    edges.push_back(Edge{source, ins.symbol, kind});
+                }
+            }
+        }
+    }
+
+    // Optional reachability filter.
+    if (!fromScene.empty()) {
+        std::vector<std::string> queue{fromScene};
+        std::map<std::string, bool> seen{{fromScene, true}};
+        std::vector<Edge> kept;
+        for (std::size_t i = 0; i < queue.size(); ++i) {
+            for (const Edge& edge : edges) {
+                if (edge.from != queue[i]) {
+                    continue;
+                }
+                kept.push_back(edge);
+                if (!seen[edge.to]) {
+                    seen[edge.to] = true;
+                    queue.push_back(edge.to);
+                }
+            }
+        }
+        edges = kept;
+    }
+
+    std::sort(edges.begin(), edges.end(), [](const Edge& a, const Edge& b) {
+        if (a.from != b.from) return a.from < b.from;
+        if (a.to != b.to) return a.to < b.to;
+        return a.kind < b.kind;
+    });
+    edges.erase(std::unique(edges.begin(), edges.end(), [](const Edge& a, const Edge& b) {
+                    return a.from == b.from && a.to == b.to && a.kind == b.kind;
+                }),
+                edges.end());
+
+    if (dotFormat) {
+        out << "digraph kgo {\n  rankdir=LR;\n  node [shape=box, fontname=\"Consolas\"];\n";
+        for (const Edge& edge : edges) {
+            out << "  \"" << edge.from << "\" -> \"" << edge.to << "\"";
+            if (edge.kind != "goto") {
+                out << " [style=dashed, label=\"" << edge.kind << "\"]";
+            }
+            out << ";\n";
+        }
+        out << "}\n";
+        return 0;
+    }
+
+    out << "# from\tkind\tto\n";
+    for (const Edge& edge : edges) {
+        out << edge.from << '\t' << edge.kind << '\t' << edge.to << '\n';
+    }
+    out << "# edges " << edges.size() << '\n';
+    return 0;
+}
+
 void scenetableCommand(std::ostream& out, const SceneTable& table, const std::string& label,
                        long limit) {
     out << "file        " << label << '\n'
@@ -625,8 +769,10 @@ int main(int argc, char** argv) {
         std::string path;
         std::string entry;
         std::string outPath;
+        std::string fromScene;
         long limit = -1;
         long onlyFunction = -1;
+        bool dotFormat = false;
 
         for (int i = 2; i < argc; ++i) {
             const std::string arg = argv[i];
@@ -640,6 +786,13 @@ int main(int argc, char** argv) {
                     throw std::runtime_error("--limit requires a number");
                 }
                 limit = std::stol(argv[++i]);
+            } else if (arg == "--from") {
+                if (i + 1 >= argc) {
+                    throw std::runtime_error("--from requires a scene name");
+                }
+                fromScene = argv[++i];
+            } else if (arg == "--dot") {
+                dotFormat = true;
             } else if (arg == "--func") {
                 if (i + 1 >= argc) {
                     throw std::runtime_error("--func requires a number");
@@ -674,6 +827,9 @@ int main(int argc, char** argv) {
         }
         if (command == "opcodes") {
             return opcodeStatsCommand(out, path);
+        }
+        if (command == "graph") {
+            return graphCommand(out, path, entry, fromScene, dotFormat);
         }
         if (command == "scenetbl") {
             SceneTable table;
