@@ -141,4 +141,4 @@ out/pe_handler_map.py   opcode -> handler 全表 + 关键 handler 反汇编
 
 - `0x2C/0x2D/0x2E/0x3F` 的语义未知（语料未使用，不影响当前流程复刻）；
 - 每个 handler 的具体行为（尤其 `AVGBGEFFECT` 的 6 个模式、`AVGBGFADEINTO` 的配合）仍需逐个阅读 handler 才能确认；
-- 部分 handler 会调用 `0x40D510`（取一个参数）等helper，helper 的语义尚未整理。
+- 部分 handler 会调用 `0x40D510`（`[推测]` 为"从参数栈取一个值"）等 helper，helper 语义尚未整理；

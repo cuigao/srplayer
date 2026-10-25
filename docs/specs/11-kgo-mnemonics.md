@@ -397,5 +397,5 @@ VM 派发已定位（`0x427A4B`），操作码集合、read-ahead 集合与 hand
 
 已顺带确认：
 
-- `0x76 AVGBGEFFECT`（handler `0x42A040`）把参数 clamp 到 `0..5`，与文档的 6 种效果一致；
-- `0x62 AVGBGFADE`（handler `0x42AF50`）连续两次取参数，确认是两个参数。
+- `0x76 AVGBGEFFECT`（handler `0x42A040`）把参数 clamp 到 `0..5`，与文档的 6 种效果一致（`[实测]`）；
+- `0x62 AVGBGFADE`（handler `0x42AF50`）连续两次调用 `0x40D510`，`[推测]` 该 helper 是"从参数栈取一个值"，从而确认是两个参数。
