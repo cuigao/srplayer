@@ -14,6 +14,7 @@ add_library(sr_core
     src/app/config.cpp
     src/core/cocotte.cpp
     src/core/dfm.cpp
+    src/core/layout.cpp
     src/core/hypack.cpp
     src/core/chart.cpp
     src/core/kgo.cpp
@@ -33,6 +34,7 @@ target_link_libraries(sr_format PUBLIC sr_core)
 add_library(sr_import
     src/import/song_import.cpp
     src/import/ui_import.cpp
+    src/import/layout_import.cpp
 )
 target_link_libraries(sr_import PUBLIC sr_core)
 
@@ -180,10 +182,10 @@ add_executable(srreplay src/cli/replay_main.cpp)
 target_link_libraries(srreplay PRIVATE sr_format sr_game)
 
 add_executable(srdfm src/cli/dfm_main.cpp)
-target_link_libraries(srdfm PRIVATE sr_core)
+target_link_libraries(srdfm PRIVATE sr_import)
 
 add_executable(srdfm_test tests/dfm_test.cpp)
-target_link_libraries(srdfm_test PRIVATE sr_core)
+target_link_libraries(srdfm_test PRIVATE sr_import)
 
 add_executable(srkgo src/cli/kgo_main.cpp)
 target_link_libraries(srkgo PRIVATE sr_core)

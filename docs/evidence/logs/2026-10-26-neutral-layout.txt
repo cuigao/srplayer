@@ -1,0 +1,80 @@
+Neutral layout export check
+
+Date: 2026-10-26
+Target: <GAME_DIR>/SR.exe 1.0.0.3
+Tool: srdfm.exe, srdfm_test.exe (Release)
+
+--------------------------------------------------------------------------
+1. Export MusicUnit
+--------------------------------------------------------------------------
+
+$ srdfm check <GAME_DIR>/SR.exe MusicUnit
+form         MusicUnit
+widgets      57
+canvas       1280x720
+warnings     0
+
+$ srdfm export <GAME_DIR>/SR.exe MusicUnit --id music -o music.layout.json
+
+Top-level widgets (33):
+  bg
+  curtain.00 .. curtain.18          (19)
+  title, sheet, score_frame
+  frame_top, frame_left, frame_right, frame_bottom
+  hit_lamp, clef, lyrics
+  continue_count, continue_info, caption
+
+score_frame children:
+  pop_big.00 .. pop_big.04
+  pop_small.00 .. pop_small.09
+  score_digit.00 .. score_digit.08
+
+--------------------------------------------------------------------------
+2. Cross-check against assets/ui/original/ui.json
+--------------------------------------------------------------------------
+
+  id             exported              ui.json               result
+  sheet          267,450,1013,270      267,450,1013,270      OK
+  score_frame      0,450,267,270         0,450,267,270       OK
+  hit_lamp       392,450,39,45         392,450,39,45         OK
+  clef           261,412,126,348       261,412,126,348       OK
+  title          361,137,562,220       361,137,562,220       OK
+  frame_top       46,0,1185,59          46,0,1185,59         OK
+  frame_left       0,0,46,459            0,0,46,459          OK
+  frame_right   1231,0,49,459         1231,0,49,459          OK
+  caption        512,60,256,72         512,60,256,72         OK
+  lyrics          64,0,1152,38           64,375,1152,38      DIFF
+  frame_bottom    46,434,1185,16        (absent)             DIFF
+
+  lyrics: WordP has only OffsetX in the form; OffsetY is set at runtime by code
+  (already documented in specs/05), so the DFM value must not override it.
+  frame_bottom: previously not drawn at all; authoritative values now known.
+
+--------------------------------------------------------------------------
+3. Neutrality checks (srdfm_test)
+--------------------------------------------------------------------------
+
+The exported JSON contains none of:
+  THyRGB      engine class names
+  Parent      parent references
+  OffsetX     DFM offsets
+  SizeX       DFM sizes
+
+Round trip toJson -> fromJson keeps rect and cells.
+
+--------------------------------------------------------------------------
+4. Layout hierarchy discovery
+--------------------------------------------------------------------------
+
+Indentation in the form text is IDE designer layout, not the widget tree.
+The real parent is the Parent property (an unquoted identifier):
+
+  object MusicPanel: THyRGBPanel     <- sibling of BGPanel in the text
+  end
+  object BGPanel: THyRGBPanel
+    Parent = MusicPanel
+  end
+
+The importer collects all nodes and rebuilds the tree from Parent.
+First version only accepted quoted strings and therefore silently missed every
+parent mismatch (0 warnings); fixed by accepting Ident or String.

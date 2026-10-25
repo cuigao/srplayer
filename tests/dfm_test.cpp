@@ -1,4 +1,6 @@
 #include "core/dfm.h"
+#include "core/layout.h"
+#include "import/layout_import.h"
 
 #include <cstdint>
 #include <iostream>
@@ -118,12 +120,85 @@ void checkRejects() {
     }
 }
 
+void checkLayoutImport() {
+    std::vector<std::uint8_t> data;
+    data.push_back(0xEF);
+    data.push_back(0xBB);
+    data.push_back(0xBF);
+    append(data,
+           "object MusicUnit: TMusicUnit\r\n"
+           "  object MusicPanel: THyRGBPanel\r\n"
+           "    SizeX = 1280\r\n"
+           "    SizeY = 720\r\n"
+           "  end\r\n"
+           "  object BGPanel: THyRGBPanel\r\n"
+           "    Parent = MusicPanel\r\n"
+           "    SizeX = 1280\r\n"
+           "    SizeY = 450\r\n"
+           "  end\r\n"
+           "  object Curtain00: THyRGBPanel\r\n"
+           "    Parent = MusicPanel\r\n"
+           "    SizeX = 1280\r\n"
+           "    SizeY = 24\r\n"
+           "    NumBlock = 3\r\n"
+           "  end\r\n"
+           "  object SheetP: THyRGBPanel\r\n"
+           "    Parent = MusicPanel\r\n"
+           "    OffsetX = 267\r\n"
+           "    OffsetY = 450\r\n"
+           "    SizeX = 1013\r\n"
+           "    SizeY = 270\r\n"
+           "  end\r\n"
+           "end\r\n");
+
+    const sr::dfm::ParseReport report = sr::dfm::parseForms(data);
+    expect(report.forms.size() == 1, "layout: form parsed");
+    if (report.forms.empty()) {
+        return;
+    }
+    const sr::import::LayoutResult imported =
+        sr::import::layoutFromForm(report.forms.front(), "music");
+    expect(imported.warnings.empty(), "layout: no warnings");
+    expect(imported.layout.width == 1280 && imported.layout.height == 720, "layout: canvas");
+    expect(imported.layout.widgets.size() == 3, "layout: canvas children are top level");
+
+    const sr::layout::Widget* bg = imported.layout.find("bg");
+    expect(bg != nullptr && bg->rect.w == 1280 && bg->rect.h == 450, "layout: bg rect");
+    const sr::layout::Widget* curtain = imported.layout.find("curtain.00");
+    expect(curtain != nullptr && curtain->kind == sr::layout::Kind::StripGroup,
+           "layout: curtain kind");
+    expect(curtain != nullptr && curtain->cells == 3, "layout: curtain cells");
+    const sr::layout::Widget* sheet = imported.layout.find("sheet");
+    expect(sheet != nullptr && sheet->rect.x == 267 && sheet->rect.y == 450,
+           "layout: sheet offset resolved");
+    expect(sheet != nullptr && sheet->rect.w == 1013 && sheet->rect.h == 270,
+           "layout: sheet size");
+
+    // The exported JSON must be neutral: no engine class names, no DFM fields.
+    const std::string text = sr::layout::toJson(imported.layout).dump(0);
+    expect(text.find("THyRGB") == std::string::npos, "layout: no engine class names");
+    expect(text.find("Parent") == std::string::npos, "layout: no parent references");
+    expect(text.find("OffsetX") == std::string::npos, "layout: no DFM offsets");
+    expect(text.find("SizeX") == std::string::npos, "layout: no DFM sizes");
+
+    // Round trip.
+    const sr::layout::Layout parsed =
+        sr::layout::fromJson(sr::json::Value::parse(text));
+    expect(parsed.width == 1280 && parsed.height == 720, "layout: round trip canvas");
+    const sr::layout::Widget* roundSheet = parsed.find("sheet");
+    expect(roundSheet != nullptr && roundSheet->rect.x == 267 && roundSheet->rect.y == 450,
+           "layout: round trip sheet");
+    const sr::layout::Widget* roundCurtain = parsed.find("curtain.00");
+    expect(roundCurtain != nullptr && roundCurtain->cells == 3, "layout: round trip cells");
+}
+
 } // namespace
 
 int main() {
     checkSample();
     checkMultipleForms();
     checkRejects();
+    checkLayoutImport();
 
     if (failures == 0) {
         std::cout << "dfm_test: ok\n";

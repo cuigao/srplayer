@@ -184,6 +184,10 @@ $GameDir = "<GAME_DIR>"
 
 # 校验全部脚本与 Scene.tbl
 .\build\srkgo.exe verify "$GameDir\Script_Cn.pak"
+
+# 界面布局：列出窗体 / 导出中立布局
+.\build\srdfm.exe list "$GameDir\SR.exe"
+.\build\srdfm.exe export "$GameDir\SR.exe" MusicUnit --id music -o out\music.layout.json
 ```
 
 ## 文档

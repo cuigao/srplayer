@@ -83,8 +83,8 @@
 
 ### Phase 3：视觉复刻
 
-- [x] 窗体（DFM）解析：srdfm list/dump（16 个窗体）
-- [ ] 中立布局 sr-layout/1 导出
+- [x] 窗体（DFM）解析：`srdfm list/dump`（16 个窗体）
+- [x] 中立布局 `sr-layout/1` 导出（`srdfm export`）
 - [ ] reader 接入中立布局
 - [ ] 五线谱、音符、HitLamp
 - [ ] 9 位分数、5+10 气槽
@@ -143,6 +143,7 @@
 - `ADR-0002`：多种帧率模式，默认 `FULL`，训练器提供 `FIXED60`。
 - `ADR-0003`：`devlog + specs + adr + final` 文档工作流。
 - `ADR-0006`：KGO 只做容器解析 + 反汇编 + 注解，不做完整反编译。
+- `ADR-0007`：运行时只读中立布局 `sr-layout/1`，不读游戏窗体。
 
 ## 当前未决
 

@@ -1,4 +1,6 @@
 #include "core/dfm.h"
+#include "core/layout.h"
+#include "import/layout_import.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -16,7 +18,9 @@ void printUsage() {
         << "usage:\n"
         << "  srdfm list <SR.exe>\n"
         << "  srdfm dump <SR.exe> <form> [-o file]\n"
-        << "  srdfm widgets <SR.exe> <form>\n";
+        << "  srdfm widgets <SR.exe> <form>\n"
+        << "  srdfm check   <SR.exe> <form>        import diagnostics\n"
+        << "  srdfm export  <SR.exe> <form> [-o layout.json] [--id NAME]\n";
 }
 
 const char* kindName(sr::dfm::ValueKind kind) {
@@ -94,6 +98,7 @@ int main(int argc, char** argv) {
         const std::string command = argv[1];
         const std::filesystem::path exePath = argv[2];
         std::string formName;
+        std::string layoutId;
         std::filesystem::path outPath;
         for (int i = 3; i < argc; ++i) {
             const std::string arg = argv[i];
@@ -102,6 +107,11 @@ int main(int argc, char** argv) {
                     throw std::runtime_error("-o requires a file name");
                 }
                 outPath = argv[++i];
+            } else if (arg == "--id") {
+                if (i + 1 >= argc) {
+                    throw std::runtime_error("--id requires a name");
+                }
+                layoutId = argv[++i];
             } else if (!arg.empty() && arg[0] == '-') {
                 throw std::runtime_error("unknown option: " + arg);
             } else if (formName.empty()) {
@@ -124,6 +134,34 @@ int main(int argc, char** argv) {
 
         if (command == "list") {
             listCommand(out, report);
+            return 0;
+        }
+        if (command == "check" || command == "export") {
+            if (formName.empty()) {
+                throw std::runtime_error("form name required");
+            }
+            const sr::dfm::Form* form = findForm(report, formName);
+            if (form == nullptr) {
+                std::cerr << "error: form not found: " << formName << '\n';
+                return 2;
+            }
+            const sr::import::LayoutResult imported =
+                sr::import::layoutFromForm(*form, layoutId.empty() ? form->name : layoutId);
+            if (command == "check") {
+                out << "form         " << form->name << '\n'
+                    << "widgets      " << imported.layout.countWidgets() << '\n'
+                    << "canvas       " << imported.layout.width << "x"
+                    << imported.layout.height << '\n'
+                    << "warnings     " << imported.warnings.size() << '\n';
+                for (const auto& warning : imported.warnings) {
+                    out << "  " << warning.widget << ": " << warning.message << '\n';
+                }
+                return 0;
+            }
+            out << sr::layout::toJson(imported.layout).dump(2) << '\n';
+            for (const auto& warning : imported.warnings) {
+                std::cerr << "warn: " << warning.widget << ": " << warning.message << '\n';
+            }
             return 0;
         }
         if (command == "dump" || command == "widgets") {
