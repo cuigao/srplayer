@@ -1,0 +1,53 @@
+Lyrics font comparison
+
+Date: 2026-10-25
+Reference: <recording>, 1920x1080, 60 fps, client crop 1280x720 at (8,31)
+Song: SR03, lyric line at song 35.357 s (video 48.321 s)
+
+--------------------------------------------------------------------------
+Method
+--------------------------------------------------------------------------
+
+1. Extract the reference frame at the matching song time.
+2. Render the reader at the same song time with the original UI pack.
+3. Render a second "clean" frame with --font pointing at a missing file
+   (font load fails, drawLyrics returns early) to get the background alone.
+4. |frame - clean| gives a text mask; column/row statistics give the bbox.
+
+--------------------------------------------------------------------------
+Results
+--------------------------------------------------------------------------
+
+  reference   width 420 px   height 35 px   rows 393..427   centre x = 638
+  reader      width 465 px   height 31 px   rows 390..420   centre x = 638
+              (SimHei 30 px + 2 px outline)
+
+  SimSun 30 px: width 464 px, height 31 px (same metrics, serif shapes)
+  MSYH:         354 px wide  -> most CJK glyphs missing, unusable as default
+
+Both are horizontally centred identically. The original face is narrower and
+taller than SimHei, so it is most likely a different compact gothic face
+(inferred).
+
+--------------------------------------------------------------------------
+Change
+--------------------------------------------------------------------------
+
+Windows fallback order changed from
+
+  simsun.ttc, simhei.ttf, msyh.ttc, msyhbd.ttc
+
+to
+
+  simhei.ttf, msyh.ttc, simsun.ttc
+
+Visual check: the SimHei render matches the reference stroke weight, outline and
+centering; the SimSun render is visibly serif.
+
+--------------------------------------------------------------------------
+Not done
+--------------------------------------------------------------------------
+
+  - size was not forced to 28/32 (420x35 vs 465x31 is not a uniform scale)
+  - no horizontal squeeze was applied
+  - --lyric-y default unchanged (the 4 px vertical difference needs more samples)

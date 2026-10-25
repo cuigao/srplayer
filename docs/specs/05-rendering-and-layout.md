@@ -288,6 +288,32 @@ SR09  8 张 / 5 个不同   （group 3 的 bg06/bg07 不同，是唯一真正会
 - `SongCurtain.png` 1280×72 = 3 帧 × 24px，用于 21 条幕布。
 - `SongCapAuto.png` / `SongCapDemo.png` 为 AUTO/DEMO 提示。
 
+## 歌词字体
+
+原版中文版用**无衬线（黑体）**渲染歌词：白色字身 + 深色描边，居中于 word panel 顶部。
+
+读谱器默认字体顺序已改为：
+
+```text
+C:/Windows/Fonts/simhei.ttf     (黑体，最接近原版)
+C:/Windows/Fonts/msyh.ttc
+C:/Windows/Fonts/simsun.ttc     (宋体，衬线，明显不同)
+```
+
+之前默认取 SimSun，与参考录屏差异明显；改为 SimHei 后字形风格一致。
+
+以 SR03 第 2 句（song 35.4s）对比参考录屏（1920×1080 裁剪客户区 8,31）：
+
+```text
+参考：文字宽约 420px，高约 35px，纵向 393..427
+读谱器：宽 465px，高 31px，纵向 390..420（30px 字号 + 2px 描边）
+```
+
+两者居中位置一致（中心 x≈638），但参考字体**更窄更高**，推测原版用的是另一种
+更紧凑的黑体（`[推测]`）。当前保留 30px，未按单帧强行拉伸。
+
+日语歌词需要 `--font C:/Windows/Fonts/msgothic.ttc`（SimHei 的假名覆盖不完整）。
+
 ## 待确认
 
 - 原版纹理过滤（point/linear）。
@@ -297,4 +323,4 @@ SR09  8 张 / 5 个不同   （group 3 的 bg06/bg07 不同，是唯一真正会
 - BGANIM 组内帧间隔（`--bganim-frame-ms` 默认关闭）与组切换淡入时长。
 - `BGANIM` 额外参数（如 SR09 的 `40, 30`）的含义。
 - 幕布/标题入场时间轴。
-- 歌词字体、颜色、淡入淡出、语言选择。
+- 歌词的精确字体族与字号（当前 SimHei 30px，仍比参考略宽略矮）、淡入淡出、语言选择。

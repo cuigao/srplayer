@@ -252,11 +252,12 @@ std::filesystem::path findLyricFont(const std::filesystem::path& requested) {
         return requested;
     }
 #ifdef _WIN32
+    // The original Chinese build renders lyrics with a gothic (sans) face; a
+    // serif like SimSun is visibly different. SimHei is the closest system match.
     const std::filesystem::path candidates[] = {
-        "C:/Windows/Fonts/simsun.ttc",
         "C:/Windows/Fonts/simhei.ttf",
         "C:/Windows/Fonts/msyh.ttc",
-        "C:/Windows/Fonts/msyhbd.ttc",
+        "C:/Windows/Fonts/simsun.ttc",
     };
 #else
     const std::filesystem::path candidates[] = {
