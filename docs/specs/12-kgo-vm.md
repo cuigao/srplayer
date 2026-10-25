@@ -58,8 +58,25 @@ mov eax, [ecx + eax*4 + 0xDCC] ; return stack[sp]
 结论：
 
 - 参数栈**向上增长**，最多 256 项；
-- 参数按左到右压栈，所以 `Pop()` 先返回最后一个参数；
+- 参数按**右到左**压栈（`ArgN` 先压、`Arg1` 最后压），所以 `Pop()` 先返回 `Arg1`；
 - `Push` / `Pop` 各有异常路径（栈溢出 / 栈空）。
+
+### 参数顺序的证据
+
+`PUSHSUB`（`0x17`）handler `0x4291E0`：
+
+```text
+call Pop        ; -> esi
+call Pop        ; -> eax
+sub eax, esi    ; eax = second - first
+call Push
+```
+
+文档公式是 `Arg2 - Arg1`，所以 `second = Arg2`、`first = Arg1`，即**第一次 `Pop` 得到 `Arg1`**。
+
+`PUSHCMPGT`（`0x18`）handler `0x429210` 同样：`cmp eax, esi; setl` ⇒ `Arg2 < Arg1` ⇒ `Arg1 > Arg2`，与文档一致。
+
+因此 TLWiki 正文的 "Arguments are pushed Left-To-Right" 不适用于本 build：实际是右到左压栈。这条修正也影响了注解代码（取栈顶 = `Arg1`）。
 
 ## 参数个数（args）
 
@@ -102,9 +119,87 @@ TLWiki 的 `0x24–0x27` 一族名称与实际行为不符：
 | `0x6D3F2C` | 8 × u32 | `var8` #2 | `0x2D` 读 |
 | `0x6D4B50` | u32 | 全局值 | `0x2E` 读 |
 
+## AVG 系列 handler 语义
+
+### `AVGSCENE`（`0x30`，handler `0x429810`）
+
+```text
+Pop -> edx                          ; 参数 = 特殊字符串区字节偏移
+if ([esi+2] != 0) { [0x6D4FC0] = 1; return; }   ; 中止标志
+ecx = [esi+0x68]                    ; 特殊字符串区基址
+if (word [ecx + edx + 2] != 3) [0x6D4FC0] = 1   ; kind != 3 视为错误
+eax = [esi+0x68] + 4 + edx          ; 名字字符串
+push eax; call 0x479980             ; 构造字符串对象
+call 0x47C4A0                       ; 按名字查场景
+if (场景对象) inc dword [obj + 0x1C]
+call 0x426FF0                       ; 进入场景，失败则置 0x6D4FC0 = 1
+if ([esi+1] == 0) call 0x4351D0
+[esi+0x78] = [0x6D4FBC]             ; next ip
+```
+
+`[实测]` 直接确认了三件事：
+
+1. 参数是**字节偏移**（`base + offset`）；
+2. 块头 `+2` 是 `kind`，且必须是 `3`；
+3. 名字从 `+4` 开始，NUL 结尾。
+
+这与 `srkgo` 的解析模型完全一致。
+
+### `AVGBGM`（`0x8A`，handler `0x42A4C0`）
+
+```text
+Pop -> edi                          ; 曲目号
+if ([esi+1] == 0) { ... call 0x41A1B0(track) ... }   ; 启动 BGM
+[0x6EBAB0] = (edi >= 0 ? edi : -1)
+```
+
+`[实测]` 曲目号存在 `0x6EBAB0`，负数记为 `-1`。
+
+### `AVGBGEFFECT`（`0x76`，handler `0x42A040`）
+
+```text
+Pop -> eax
+cmp eax, 5
+cmovbe ecx, eax
+[0x6D56C8] = ecx
+```
+
+`[实测]` 模式被限制在 `0..5`，与文档的 6 种效果一致，结果存 `0x6D56C8`。
+
+### `AVGFADE` / `AVGBGFADE`（`0x61` / `0x62`）
+
+```text
+AVGFADE   0x42AF30: Pop(Arg1) -> push -> call 0x42B720
+AVGBGFADE 0x42AF50: Pop(Arg1, mask) -> push -> call 0x42B720
+                    Pop(Arg2, 目标背景) -> [0x6D56D0]
+```
+
+`[实测]` 两者都汇聚到 `0x42B720`，且都把 `Arg1` 作为参数传入；`AVGBGFADE` 额外把 `Arg2` 写入 `0x6D56D0`，由 `0x42B720` 从全局读取。这与文档 "Arg1=FadeMask, Arg2=目标背景" 一致。
+`0x42B720` 内部把参数按 `1000` 取模、与 `0x1F4`（500）比较，像是在换算淡入淡出的时长/步数（`[推测]`）。
+
+### `AVGSONG`（`0x7C`，handler `0x429D70`）
+
+```text
+Pop -> eax
+[0x6EBB04] = eax                    ; 记录曲目/事件号
+if ([esi+1] == 0) {
+    [edx+0x1C] = 2
+    [eax+0x88] = 1
+    [edx+0x20] = 1
+    [ecx+0x78] = 0
+}
+[0x6D3DE0] = 4                      ; VM 状态 = 4
+[0x6D4FC1] = 1
+[esi+0x74] = 1
+```
+
+`[实测]` 这条指令会让 VM 进入状态 `4` 并置两个全局标志，是"脚本切换到音游"的入口。`0x6D3DE0` 既是 VM 上下文地址、也在这里被写成 `4`，说明它是"当前 VM 状态"的一部分（`[推测]`）。
+
 ## 未决
 
 - `+0x68` 到底指向什么表（`JMPPLUS` 在 `offset+2` 处读一个 16 位值并与 1 比较）；
 - `+0x11CC` 的初值语义；
 - `0x3F` 的行为；
-- 剩余 120 个 handler 的副作用（写哪些全局/字段）尚未逐个整理。
+- `0x42B720` 的参数含义（时长？步数？）；
+- `AVGBGFADEINTO`、`AVGPLACE`、`AVGCHARONE` 尚未逐行读完；
+- 其余 120 个 handler 的副作用（写哪些全局/字段）还没逐个整理。

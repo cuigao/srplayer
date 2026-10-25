@@ -1,0 +1,115 @@
+KGO AVG handler semantics and argument order
+
+Date: 2026-10-25
+Target: <GAME_DIR>/SR.exe 1.0.0.3
+Method: capstone linear disassembly of individual handlers
+
+--------------------------------------------------------------------------
+1. Argument order: Arg1 is popped first
+--------------------------------------------------------------------------
+
+PUSHSUB (0x17) handler 0x4291E0
+004291e6  call 0x40D510          ; -> esi
+004291f2  call 0x40D510          ; -> eax
+004291f7  sub eax, esi           ; eax = second - first
+004291ff  call 0x40D450          ; push
+
+Documented formula: Arg2 - Arg1
+=> second pop = Arg2, first pop = Arg1
+
+PUSHCMPGT (0x18) handler 0x429210
+00429216  call 0x40D510          ; -> esi
+00429222  call 0x40D510          ; -> eax
+00429227  cmp eax, esi
+00429231  setl al                ; eax < esi  => Arg2 < Arg1 => Arg1 > Arg2
+
+Conclusion: arguments are pushed right to left (ArgN first, Arg1 last), so
+Pop() returns Arg1 first. The TLWiki statement "Arguments are pushed
+Left-To-Right" does not apply to this build.
+
+--------------------------------------------------------------------------
+2. AVGSCENE (0x30) handler 0x429810
+--------------------------------------------------------------------------
+
+0042983e  call 0x40D510          ; offset
+00429843  cmp byte ptr [esi + 2], 0
+00429849  je 0x429863            ; abort flag clear -> continue
+0042984b  mov byte ptr [0x6D4FC0], 1
+00429863  mov ecx, [esi + 0x68]  ; special string area base
+00429872  cmp word ptr [ecx + edx + 2], 3      ; kind must be 3
+0042987b  cmovne eax, edi
+00429886  add eax, 4
+00429889  add eax, edx           ; name = base + offset + 4
+0042988c  call 0x479980          ; build string object
+004298af  call 0x47C4A0          ; lookup scene by name
+004298c1  inc dword ptr [eax + 0x1c]
+004298c6  call 0x426FF0          ; enter scene
+004298ee  mov [esi + 0x78], eax  ; next ip
+
+Confirms the offset + kind(3) + NUL string at +4 model used by srkgo.
+
+--------------------------------------------------------------------------
+3. AVGBGM (0x8A) handler 0x42A4C0
+--------------------------------------------------------------------------
+
+0042a4c9  call 0x40D510          ; track number
+0042a4ce  cmp byte ptr [esi + 1], 0
+0042a4d4  jne 0x42a510
+0042a4fd  call 0x41A1B0          ; start BGM with the track number
+0042a510  or eax, 0xffffffff
+0042a513  test edi, edi
+0042a515  cmovns eax, edi
+0042a519  mov dword ptr [0x6EBAB0], eax    ; -1 when negative
+
+--------------------------------------------------------------------------
+4. AVGBGEFFECT (0x76) handler 0x42A040
+--------------------------------------------------------------------------
+
+0042a045  call 0x40D510          ; mode
+0042a050  cmp eax, 5
+0042a053  cmovbe ecx, eax        ; clamp to 0..5
+0042a056  mov dword ptr [0x6D56C8], ecx
+
+Matches the six documented modes.
+
+--------------------------------------------------------------------------
+5. AVGSONG (0x7C) handler 0x429D70
+--------------------------------------------------------------------------
+
+00429d78  call 0x40D510
+00429d7d  mov dword ptr [0x6EBB04], eax
+00429d82  cmp byte ptr [esi + 1], 0
+00429d86  jne 0x429db3
+00429d9d  mov dword ptr [edx + 0x1c], 2
+00429da4  mov byte ptr [eax + 0x88], 1
+00429dab  mov byte ptr [edx + 0x20], 1
+00429daf  mov byte ptr [ecx + 0x78], 0
+00429db3  mov dword ptr [0x6D3DE0], 4      ; VM state = 4
+00429dbd  mov byte ptr [0x6D4FC1], 1
+00429dc4  mov byte ptr [esi + 0x74], 1
+
+This is the "switch from script to music game" entry point.
+
+--------------------------------------------------------------------------
+6. AVGFADE / AVGBGFADE
+--------------------------------------------------------------------------
+
+0x61 AVGFADE    handler 0x42AF30
+0042af38  call 0x40D510
+0042af3d  push eax
+0042af40  call 0x42B720
+
+0x62 AVGBGFADE  handler 0x42AF50
+0042af59  call 0x40D510
+0042af63  mov esi, eax                  ; Arg1 = fade mask
+0042af65  call 0x40D510
+0042af6d  mov dword ptr [0x6D56D0], eax ; Arg2 = target background
+0042af6a  push esi
+0042af72  call 0x42B720
+
+0x42B720 body:
+0042b750  cmp byte ptr [esi + 2], 0
+0042b756  mov eax, 0x10624DD3            ; divide by 1000
+0042b76f  lea eax, [ecx - 0x1f4]         ; compare with 500
+0042b775  cmp eax, 0x7f
+=> looks like converting a duration into a step count (inferred, not proven)

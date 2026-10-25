@@ -158,9 +158,10 @@ KgoAnalysis analyseKgoFunction(const KgoScript& script, const KgoFunction& fn,
             stack.emplace_back(std::nullopt);
         }
 
-        // Arguments are pushed left to right, so the first argument is the deepest.
-        if (!args.empty() && args.front().has_value()) {
-            entry.note = noteFor(script, inst.opcode, *args.front());
+        // Arguments are pushed right to left (Arg1 last), so Arg1 is on top of
+        // the stack and is the value that gets popped first.
+        if (!args.empty() && args.back().has_value()) {
+            entry.note = noteFor(script, inst.opcode, *args.back());
         }
 
         analysis.instructions.push_back(std::move(entry));
