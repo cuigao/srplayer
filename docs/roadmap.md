@@ -101,6 +101,12 @@
 - [x] 节点 4：与 `SR.exe` dispatch 交叉验证（read-ahead 集合、133 个操作码）
 - [ ] 节点 5：最小 VM trace（做完 1–4 再决定）
 
+### Phase 4 前置：KGO handler 语义（A 阶段）
+
+- [x] VM 参数栈（`Push` 0x40D450 / `Pop` 0x40D510）与 handler 参数个数校验
+- [ ] AVG 系列 handler 语义（`AVGSCENE` / `AVGBGM` / `AVGBGEFFECT` / `AVGBGFADE*` / `AVGSONG`）
+- [ ] 场景图（B 阶段）：`srkgo graph`
+
 ### Phase 4：流程与结算
 
 - [ ] 曲目选择

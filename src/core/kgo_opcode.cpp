@@ -44,17 +44,17 @@ constexpr KgoOpcode kTable[] = {
     {0x21, "PUSHFLAGVAR", 1, 1, 0, false},
     {0x22, "SETFLAGALT", 2, 0, 0, false},
     {0x23, "PUSHFLAGALT", 1, 1, 0, false},
-    {0x24, "SETVARALT", 2, 0, 0, false},
-    {0x25, "INCVARALT", 1, 1, 0, false}, // repushes the incremented value (doc says 0)
-    {0x26, "DECVARALT", 1, 0, 0, false},
-    {0x27, "PUSHVARALT", 1, 1, 0, false},
+    {0x24, "SETVARALT", 2, 0, 0, false}, // var64[index] = value, index <= 0x3F
+    {0x25, "INCVARALT", 1, 1, 0, false}, // actually pushes var64[index] (doc name is wrong)
+    {0x26, "DECVARALT", 2, 0, 0, false}, // actually var8[index] = value, index <= 7
+    {0x27, "PUSHVARALT", 1, 1, 0, false}, // pushes var8[index]
     {0x28, "OPCODE40", 2, 0, 0, false},
     {0x29, "PUSHSIGNBIT", 1, 1, 0, false},
     {0x2A, "ASSIGNEVAL", 1, 0, 0, false},
     {0x2B, "PUSHASSIGNEDEVAL", 0, 1, 0, false},
-    {0x2C, "OP_002C", 0, 0, 0, false, true}, // dispatched by SR.exe, semantics unknown
-    {0x2D, "OP_002D", 0, 0, 0, false, true},
-    {0x2E, "OP_002E", 0, 0, 0, false, true},
+    {0x2C, "OP_002C", 1, 1, 0, false}, // pushes flag bit (index <= 0x3F)
+    {0x2D, "OP_002D", 1, 1, 0, false}, // pushes var8[index] from a second array
+    {0x2E, "OP_002E", 0, 1, 0, false}, // pushes global [0x6D4B50]
     {0x30, "AVGSCENE", 1, 0, 0, false},
     {0x3F, "OP_003F", 0, 0, 0, false, true}, // dispatched by SR.exe, semantics unknown
     {0x40, "AVGMSG", 1, 0, 0, false},

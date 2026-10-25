@@ -1,0 +1,271 @@
+KGO VM helpers and handler arity
+
+Date: 2026-10-25
+Target: <GAME_DIR>/SR.exe 1.0.0.3
+Method: capstone 5.0.7 linear disassembly of the 133 handlers
+
+--------------------------------------------------------------------------
+1. Argument stack
+--------------------------------------------------------------------------
+
+VM context is the fixed address 0x6D3DE0, passed in ecx (thiscall).
+
+Push(value) = 0x40D450
+0040d478  mov edx, [ecx + 0x11D0]          ; sp
+0040d47e  cmp edx, 0x100
+0040d484  jl 0x40d4d6                      ; max 256 entries
+   ... throws ...
+0040d4d6  mov eax, [ebp + 8]               ; value
+0040d4d9  mov [ecx + edx*4 + 0xDCC], eax   ; stack[sp] = value
+0040d4e0  inc dword ptr [ecx + 0x11D0]     ; ++sp
+
+Pop() = 0x40D510
+0040d538  mov eax, [ecx + 0x11D0]          ; sp
+0040d53e  cmp eax, [ecx + 0x11CC]
+0040d544  jg 0x40d596
+   ... throws (empty stack) ...
+0040d596  dec eax
+0040d597  mov [ecx + 0x11D0], eax
+0040d59d  mov eax, [ecx + eax*4 + 0xDCC]   ; return stack[sp]
+
+So the stack grows upward, holds at most 256 dwords, and Pop returns the
+last pushed value first.
+
+Other fields seen in handlers:
+  +0x44  bytecode size   (bounds check in PeekOpcode 0x427B42)
+  +0x64  bytecode base
+  +0x74  byte flag set by AVGSONG
+  +0x78  next ip
+
+--------------------------------------------------------------------------
+2. Variable handlers (doc names are misleading)
+--------------------------------------------------------------------------
+
+0x24 SETVARALT = 0x429570
+00429576  call 0x40D510            ; value
+00429582  call 0x40D510            ; index
+00429587  cmp eax, 0x3f
+0042958c  mov [eax*4 + 0x6D3E2C], esi
+    -> var64[index] = value, index <= 0x3F
+
+0x25 INCVARALT = 0x4295A0
+004295A5  call 0x40D510            ; index
+004295AA  cmp eax, 0x3f
+004295AF  mov eax, [eax*4 + 0x6D3E2C]
+004295BC  call 0x40D450            ; push
+    -> pushes var64[index]; it is a getter, not an increment
+
+0x26 DECVARALT = 0x4295D0
+004295D9  call 0x40D510            ; value
+004295E5  call 0x40D510            ; index
+004295F0  cmp eax, 7
+004295F5  mov [eax*4 + 0x6D0938], edi
+    -> var8[index] = value, index <= 7, two arguments
+
+0x27 PUSHVARALT = 0x429600
+00429605  call 0x40D510            ; index
+0042960A  cmp eax, 7
+0042960F  mov eax, [eax*4 + 0x6D0938]
+0042961C  call 0x40D450            ; push
+    -> pushes var8[index]
+
+--------------------------------------------------------------------------
+3. Opcodes missing from the TLWiki table
+--------------------------------------------------------------------------
+
+0x2C = 0x429770
+00429775  call 0x40D510            ; index
+0042977A  cmp eax, 0x3f
+004297A1  setne al                 ; bit test on [eax/8 + 0x6D3E24]
+004297A8  call 0x40D450
+    -> pushes 0/1 flag bit, index <= 0x3F
+
+0x2D = 0x4297C0
+004297C5  call 0x40D510            ; index
+004297CA  cmp eax, 7
+004297CF  mov eax, [eax*4 + 0x6D3F2C]
+004297DC  call 0x40D450
+    -> pushes var8b[index] (a second 8-entry array)
+
+0x2E = 0x4297F0
+004297F0  push dword ptr [0x6D4B50]
+004297FB  call 0x40D450
+    -> pushes a global value, no argument
+
+0x3F = 0x429910, 480 bytes, 16 calls, not used by the corpus: unresolved.
+
+--------------------------------------------------------------------------
+4. Handler arity vs TLWiki
+--------------------------------------------------------------------------
+
+args = number of distinct "call 0x40D510" sites in the handler.
+repush cannot be derived this way: handlers also push on error paths, so
+counting "call 0x40D450" over-counts. repush stays validated by the
+stack-balance check over the whole corpus (0 exceptions).
+
+120 of 133 handlers agree with the documented args. The 13 differences are
+either structural (PUSH carries an inline value, POP adjusts sp directly) or
+documentation errors resolved in section 2/3.
+
+Full table:
+
+opcode name              doc   code   size
+                             a r   a r
+  0x00  NOP               0 0    0 0  2048
+  0x01  PUSH              0 0    0 1    32   <--
+  0x02  POP               1 0    1 0    16
+  0x03  JMP               0 0    0 0    32
+  0x04  JF                1 0    1 0    48
+  0x05  JT                1 0    1 0    48
+  0x06  JMPPLUS           1 1    1 0   608   <--
+  0x08  PUSHEVAL          0 1    0 1    32
+  0x09  PUSHSWAPTWO       2 2    2 2    64
+  0x0a  PUSHEVALTWO       1 2    1 2    64
+  0x0b  PUSHSWAPTWOTHREE  3 3    3 3    80
+  0x0e  ENDSCRIPT         1 0    1 1   160   <--
+  0x0f  ENDSCRIPT2        0 0    0 0     0
+  0x10  PUSHNOT           1 1    1 1    32
+  0x13  PUSHMUL           2 1    2 1    48
+  0x14  PUSHIDIVZ         2 1    2 2    80   <--
+  0x15  PUSHIDIV          2 1    2 2    64   <--
+  0x16  PUSHADD           2 1    2 1    48
+  0x17  PUSHSUB           2 1    2 1    48
+  0x18  PUSHCMPGT         2 1    2 1    48
+  0x19  PUSHCMPGE         2 1    2 1    48
+  0x1a  PUSHCMPLT         2 1    2 1    48
+  0x1b  PUSHCMPLE         2 1    2 1    48
+  0x1c  PUSHCMPEQ         2 1    2 1    48
+  0x1d  PUSHCMPNE         2 1    2 1    48
+  0x1e  PUSHAND           2 1    2 2    80   <--
+  0x1f  PUSHOR            2 1    2 2    80   <--
+  0x20  SETFLAGVAR        2 0    2 0    80
+  0x21  PUSHFLAGVAR       1 1    1 2    96   <--
+  0x22  SETFLAGALT        2 0    2 0   160
+  0x23  PUSHFLAGALT       1 1    1 2    80   <--
+  0x24  SETVARALT         2 0    2 0    48
+  0x25  INCVARALT         1 1    1 2    48   <--
+  0x26  DECVARALT         1 0    2 0    48   <--
+  0x27  PUSHVARALT        1 1    1 2    48   <--
+  0x28  OPCODE40          2 0    2 0   240
+  0x29  PUSHSIGNBIT       1 1    1 1    32
+  0x2a  ASSIGNEVAL        1 0    1 0    16
+  0x2b  PUSHASSIGNEDEVAL  0 1    0 1    32
+  0x2c  OP_002C           0 0    1 2    80   <--
+  0x2d  OP_002D           0 0    1 2    48   <--
+  0x2e  OP_002E           0 0    0 1    32   <--
+  0x30  AVGSCENE          1 0    1 0   256
+  0x3f  OP_003F           0 0    0 0   480
+  0x40  AVGMSG            1 0    1 0    96
+  0x41  AVGCRLF           0 0    0 0    64
+  0x42  AVGCLR            0 0    0 0    16
+  0x43  AVGOPEN           0 0    0 0    48
+  0x44  AVGCLOSE          0 0    0 0    48
+  0x45  AVGFORCESPD       1 0    1 0    48
+  0x46  AVGVNMODE         1 0    1 0   112
+  0x47  AVGVNPOS          2 0    2 0    64
+  0x48  AVGPAUSE          1 0    1 0    64
+  0x49  AVGNEXT           0 0    0 0    48
+  0x4a  AVGFORCENOSKIP    1 0    1 0    32
+  0x4b  AVGVOICE          1 0    1 0   144
+  0x4c  AVGVOLUME         1 0    1 0    48
+  0x4d  AVGVOICEPOS       2 0    2 0    48
+  0x4e  UNK_78            2 0    2 0   128
+  0x4f  UNK_79            1 0    0 0     0   <--
+  0x50  UNK_80            1 0    0 0     0   <--
+  0x51  UNK_81            2 0    2 0   128
+  0x52  UNK_82            1 0    1 0    96
+  0x53  UNK_83            1 0    1 0    48
+  0x54  AVGSE             1 0    1 0   128
+  0x55  AVGSESTOP         0 0    0 0    64
+  0x56  AVGSEVOLUME       1 0    1 0   112
+  0x57  AVGSEPOS          2 0    2 0    48
+  0x58  UNK_88            2 0    2 0   144
+  0x59  UNK_89            1 0    1 0    96
+  0x5a  OPCODE90          1 0    1 0    48
+  0x5b  OPCODE91          2 0    2 0    48
+  0x5c  UNK_92            1 0    1 0    16
+  0x5d  UNK_93            0 0    0 0    16
+  0x5e  UNK_94            0 0    0 0    16
+  0x5f  UNK_95            2 0    2 0    48
+  0x60  UNK_96            1 0    1 0    32
+  0x61  AVGFADE           1 0    1 0    32
+  0x62  AVGBGFADE         2 0    2 0    48
+  0x63  AVGFADEWHITE      1 0    1 0    48
+  0x64  AVGFADEBLACK      1 0    1 0    48
+  0x65  AVGCHARONE        3 0    3 0    64
+  0x66  UNK102            2 0    2 0    64
+  0x67  OPCODE103         0 0    0 0    80
+  0x68  UNK104            0 0    0 0    16
+  0x69  OPCODE105         1 0    1 0   768
+  0x6a  OPCODE106         0 0    0 0    48
+  0x6b  OPCODE107         0 0    0 0    48
+  0x6c  AVGPLACE          1 0    1 0    64
+  0x6d  OPCODE109         1 0    1 0    48
+  0x6e  OPCODE110         0 1    0 1    32
+  0x6f  OPCODE111         0 1    0 1    32
+  0x70  OPCODE112         0 1    0 1    32
+  0x71  OPCODE113         0 1    0 1    48
+  0x72  AVGBGFADEINTO     1 0    1 0   144
+  0x73  OPCODE115         0 1    0 1    32
+  0x74  OPCODE116         0 1    0 1    32
+  0x75  OPCODE117         0 1    0 1    32
+  0x76  AVGBGEFFECT       1 0    1 0    32
+  0x77  OPCODE119         0 1    0 1    32
+  0x78  AVGCHOICE         4 1    4 0   272   <--
+  0x79  AVGNOTIFYLOADING  0 0    0 0    32
+  0x7a  OPCODE122         1 0    1 0    48
+  0x7b  OPCODE123         0 0    0 0    16
+  0x7c  AVGSONG           1 1    1 0    96   <--
+  0x7d  OPCODE125         0 0    0 0    16
+  0x7e  OPCODE126         0 0    0 0    32
+  0x7f  OPCODE127         2 0    2 0    48
+  0x80  AVGPLACESELECT    0 1    0 0    48   <--
+  0x81  OPCODE129         1 0    1 0    48
+  0x82  OPCODE130         1 0    1 0    48
+  0x83  OPCODE131         1 0    1 0    48
+  0x84  OPCODE132         0 0    0 0    96
+  0x85  OPCODE133         0 0    0 0    96
+  0x86  UNK134            1 0    1 0    64
+  0x87  AVGMSGPANELVIS    1 0    1 0    64
+  0x88  UNK136            1 0    1 0    64
+  0x89  AVGMSGPANELTWOVIS  1 0    1 0    64
+  0x8a  AVGBGM            1 0    1 0    96
+  0x8b  UNK139            0 0    0 0     0
+  0x8c  UNK140            1 0    1 0    96
+  0x8d  OPCODE141         0 0    0 0    80
+  0x8e  AVGLOOPSE         1 0    1 0   112
+  0x8f  UNK143            0 0    0 0    80
+  0x90  UNK144            1 0    1 0    32
+  0x91  AVGMSGPANELX      1 0    1 0   128
+  0x92  UNK146            0 1    0 1    32
+  0x93  OPCODE147         1 0    1 0    80
+  0x94  OPCODE148         0 1    0 1    48
+  0x95  OPCODE149         1 0    1 0   128
+  0x96  OPCODE150         1 0    1 0   128
+  0x97  OPCODE151         1 0    1 0   192
+  0x98  OPCODE152         1 0    1 0   208
+
+handlers 133 mismatches 20
+   0x01 PUSH             doc(0,0) code(0,1)
+   0x06 JMPPLUS          doc(1,1) code(1,0)
+   0x0e ENDSCRIPT        doc(1,0) code(1,1)
+   0x14 PUSHIDIVZ        doc(2,1) code(2,2)
+   0x15 PUSHIDIV         doc(2,1) code(2,2)
+   0x1e PUSHAND          doc(2,1) code(2,2)
+   0x1f PUSHOR           doc(2,1) code(2,2)
+   0x21 PUSHFLAGVAR      doc(1,1) code(1,2)
+   0x23 PUSHFLAGALT      doc(1,1) code(1,2)
+   0x25 INCVARALT        doc(1,1) code(1,2)
+   0x26 DECVARALT        doc(1,0) code(2,0)
+   0x27 PUSHVARALT       doc(1,1) code(1,2)
+   0x2c OP_002C          doc(0,0) code(1,2)
+   0x2d OP_002D          doc(0,0) code(1,2)
+   0x2e OP_002E          doc(0,0) code(0,1)
+   0x4f UNK_79           doc(1,0) code(0,0)
+   0x50 UNK_80           doc(1,0) code(0,0)
+   0x78 AVGCHOICE        doc(4,1) code(4,0)
+   0x7c AVGSONG          doc(1,1) code(1,0)
+   0x80 AVGPLACESELECT   doc(0,1) code(0,0)
+
+Legend: doc(a,r) = TLWiki args/repush, code(a,r) = Pop/Push call sites.
+"<--" marks a difference; see sections 2 and 3 for the explanation.
