@@ -1,0 +1,47 @@
+Pitch-preserving time stretch check
+
+Date: 2026-10-25
+Build: srtimestretch_test.exe, srreader.exe (Release, MSVC)
+Dependency: signalsmith-stretch (MIT) + signalsmith-linear, header-only
+
+--------------------------------------------------------------------------
+1. Stretcher unit test
+--------------------------------------------------------------------------
+
+$ srtimestretch_test
+time_stretch_test: ok
+
+Source: 440 Hz sine, 48 kHz, stereo, 2 seconds.
+Cases: rate 0.5, 0.75, 1.5, 2.0.
+
+Checks per case:
+  - output starts with audio right after seek() (outputSeek alignment)
+  - zero-crossing frequency in a 1 second window stays within 15 Hz of 440
+  - the source cursor reaches the end (relative error < 2%)
+
+--------------------------------------------------------------------------
+2. Integration smoke test
+--------------------------------------------------------------------------
+
+$ srreader --song data/songs/demo --ui assets/ui/default --speed 1.5 --time 2 --screenshot out/reader_stretch_audio.bmp
+saved screenshot: out/reader_stretch_audio.bmp
+exit=0
+
+The audio device ran for 2 seconds at 1.5x with the stretcher active.
+
+--------------------------------------------------------------------------
+3. Clock behaviour
+--------------------------------------------------------------------------
+
+process() consumes round(outFrames * rate) input frames for outFrames output
+frames, so:
+
+  positionSeconds() = cursor / sampleRate      (unchanged)
+
+Speed changes and seeks only set an atomic request; the audio thread calls
+outputSeek() to re-align, so the visual timeline and the audible position stay
+in sync.
+
+rate == 1.0 still uses the direct memcpy path (zero latency).
+When the dependency is missing the build falls back to resampling and the UI
+shows "stretch unavailable".

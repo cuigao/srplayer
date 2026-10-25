@@ -27,7 +27,7 @@
   - 音频时钟驱动谱面时间；30Hz 谱号反馈 tick
   - Hard/Normal/Easy 输入、Auto Note、Perfect/Great/Good/Miss、分数/气槽/连击初版
   - Reader 面板可直接切换难度并保存到用户配置
-  - A-B 循环、0.25x~2.0x 播放速度（初版，变速会变调）
+  - A-B 循环、0.25x~2.0x 播放速度（保持音高，依赖 Signalsmith Stretch）
   - Reader 面板可运行时切换 default/original UI pack
   - 判定计数、均值偏移与偏移直方图
   - A-B 循环上一轮成绩/判定统计与最近 3 轮历史

@@ -31,6 +31,30 @@ t_now = 已播放的 16-bit word 数
 
 判定、滚动、自动演奏全部使用 `t_now`。
 
+## 播放速度与时间伸缩（训练器）
+
+训练器支持 `0.25x`–`2.0x` 播放速度，并且保持音高。
+
+```text
+rate = 1.0            直接 memcpy，零延迟、零处理
+rate != 1.0           Signalsmith Stretch 做时间伸缩，音高不变
+依赖缺失              退回线性重采样（会变调），UI 显示提示
+```
+
+实现要点：
+
+- 每个音频回调输出 `N` 帧，向伸缩器输入 `round(N * rate)` 帧，因此**消耗的输入帧数就是流逝的歌曲时间**，时钟仍为 `cursor / sampleRate`；
+- 跳转（seek / A-B 循环 / 速度切换）用 `outputSeek()` 重新对齐，保证输出与目标位置对齐；
+- 伸缩器只在音频线程访问，UI 通过原子 `seekRequest` 请求重新对齐；
+- 参数栈：输入/输出使用平面缓冲，最大块按需扩容。
+
+```text
+Push 依赖：local/deps/signalsmith-stretch + local/deps/signalsmith-linear
+许可证：MIT
+```
+
+验证：`srtimestretch_test` 用 440 Hz 正弦在 `0.5 / 0.75 / 1.5 / 2.0` 四档测试，输出频率保持 440 Hz（±15 Hz），seek 后立刻有声音，游标走完全曲。
+
 ## 原版 FPSMode
 
 | 配置 | 内部值 | 行为 |

@@ -79,7 +79,7 @@ void printUsage() {
         << "  --mouth-unit-ms <ms>  one S266 mouth unit (default: 233.333)\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
         << "  --input-offset-ms <ms>        input latency compensation (default: 0)\n"
-        << "  --speed <x>        playback speed 0.25..2.0 (changes pitch)\n"
+        << "  --speed <x>        playback speed 0.25..2.0 (pitch preserved)\n"
         << "  --difficulty <hard|normal|easy>  difficulty (default: hard)\n"
         << "  --time <seconds>   initial chart time\n"
         << "  --clef <0..6>      initial clef level\n"
@@ -1027,7 +1027,11 @@ int main(int argc, char** argv) {
                     saveCurrentConfig();
                 }
                 ImGui::SliderFloat("Speed", &speed, 0.25f, 2.0f, "%.2fx");
-                ImGui::TextDisabled("Speed also changes pitch.");
+                if (audio.isPitchPreserving()) {
+                    ImGui::TextDisabled("Pitch preserved.");
+                } else {
+                    ImGui::TextDisabled("Speed also changes pitch (stretch unavailable).");
+                }
 
                 if (!gaugeHistory.empty()) {
                     std::vector<float> gaugeValues;

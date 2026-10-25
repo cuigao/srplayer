@@ -107,6 +107,7 @@ if (SR_READER_DEPS_READY)
 
     add_library(sr_audio
         src/audio/audio_clock.cpp
+        src/audio/time_stretch.cpp
         "${MINIAUDIO_ROOT}/stb_vorbis.c"
     )
     target_include_directories(sr_audio PUBLIC
@@ -115,8 +116,25 @@ if (SR_READER_DEPS_READY)
     )
     target_compile_definitions(sr_audio PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+    set(STRETCH_ROOT "${SR_DEPS_DIR}/signalsmith-stretch")
+    set(LINEAR_ROOT "${SR_DEPS_DIR}/signalsmith-linear")
+    if (EXISTS "${STRETCH_ROOT}/signalsmith-stretch.h"
+        AND EXISTS "${LINEAR_ROOT}/include/signalsmith-linear/stft.h")
+        target_include_directories(sr_audio PRIVATE
+            "${STRETCH_ROOT}"
+            "${LINEAR_ROOT}/include"
+        )
+        target_compile_definitions(sr_audio PRIVATE SR_HAVE_TIMESTRETCH=1)
+        message(STATUS "sr_audio: pitch-preserving time stretch enabled")
+    else()
+        message(STATUS "sr_audio: time stretch disabled (speed changes pitch)")
+    endif()
+
     add_executable(srreader src/reader/main.cpp)
     target_link_libraries(srreader PRIVATE sr_render sr_imgui sr_audio)
+
+    add_executable(srtimestretch_test tests/time_stretch_test.cpp)
+    target_link_libraries(srtimestretch_test PRIVATE sr_audio)
 
     add_custom_command(TARGET srreader POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -174,6 +192,7 @@ if (MSVC)
         target_compile_options(srreader PRIVATE /W4 /permissive-)
         target_compile_options(sr_imgui PRIVATE /W3 /permissive-)
         target_compile_options(sr_audio PRIVATE /W3 /permissive-)
+        target_compile_options(srtimestretch_test PRIVATE /W4 /permissive-)
     endif()
 else()
     target_compile_options(srchart PRIVATE -Wall -Wextra -Wpedantic)

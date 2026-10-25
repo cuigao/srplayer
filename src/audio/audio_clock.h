@@ -28,6 +28,7 @@ public:
     void setMusicVolume(float volume);
     void setSampleVolume(float volume);
     void setPlaybackRate(float rate);
+    bool isPitchPreserving() const;
     bool startDevice(std::string* error = nullptr);
     void stop();
 

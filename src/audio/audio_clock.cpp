@@ -3,6 +3,8 @@
 
 #include "audio/audio_clock.h"
 
+#include "audio/time_stretch.h"
+
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -156,6 +158,12 @@ struct AudioClock::Impl {
     std::atomic<float> sampleVolume{1.0f};
     std::atomic<float> playbackRate{1.0f};
 
+    // Pitch-preserving time stretch for non-1.0 playback speed. Only touched by
+    // the audio thread; the UI asks for a re-align through `seekRequest`.
+    TimeStretch stretch;
+    std::atomic<bool> stretchReady{false};
+    std::atomic<std::uint64_t> seekRequest{static_cast<std::uint64_t>(-1)};
+
     static void dataCallback(ma_device* device, void* output, const void* input,
                              ma_uint32 frameCount) {
         (void)input;
@@ -166,52 +174,74 @@ struct AudioClock::Impl {
         std::memset(out, 0, static_cast<std::size_t>(requested) * sizeof(float));
 
         if (self->playing.load(std::memory_order_relaxed)) {
+            const std::uint64_t pendingSeek = self->seekRequest.exchange(
+                static_cast<std::uint64_t>(-1), std::memory_order_relaxed);
+            if (pendingSeek != static_cast<std::uint64_t>(-1)) {
+                self->cursor.store(pendingSeek, std::memory_order_relaxed);
+                if (self->stretchReady.load(std::memory_order_relaxed)) {
+                    self->stretch.seek(pendingSeek, self->samples.data(), self->frameCount,
+                                       self->playbackRate.load(std::memory_order_relaxed));
+                }
+            }
+
             const std::uint64_t current = self->cursor.load(std::memory_order_relaxed);
             const float rate =
                 std::clamp(self->playbackRate.load(std::memory_order_relaxed), 0.25f, 2.0f);
             const float gain = self->musicVolume.load(std::memory_order_relaxed);
 
-            if (rate == 1.0f) {
-                const std::uint64_t remaining =
-                    current < self->frameCount ? self->frameCount - current : 0;
-                const std::uint64_t availableFrames =
-                    (std::min)(static_cast<std::uint64_t>(frameCount), remaining);
-                const std::uint64_t availableSamples = availableFrames * self->channels;
-                if (availableSamples > 0) {
-                    std::memcpy(out, self->samples.data() + current * self->channels,
-                                static_cast<std::size_t>(availableSamples) * sizeof(float));
-                    for (std::uint64_t i = 0; i < availableSamples; ++i) {
-                        out[i] *= gain;
+            if (rate == 1.0f || !self->stretchReady.load(std::memory_order_relaxed)) {
+                if (rate == 1.0f) {
+                    const std::uint64_t remaining =
+                        current < self->frameCount ? self->frameCount - current : 0;
+                    const std::uint64_t availableFrames =
+                        (std::min)(static_cast<std::uint64_t>(frameCount), remaining);
+                    const std::uint64_t availableSamples = availableFrames * self->channels;
+                    if (availableSamples > 0) {
+                        std::memcpy(out, self->samples.data() + current * self->channels,
+                                    static_cast<std::size_t>(availableSamples) * sizeof(float));
+                        for (std::uint64_t i = 0; i < availableSamples; ++i) {
+                            out[i] *= gain;
+                        }
+                        self->cursor.store(current + availableFrames, std::memory_order_relaxed);
                     }
-                    self->cursor.store(current + availableFrames, std::memory_order_relaxed);
-                }
-                if (availableSamples < requested) {
-                    self->playing.store(false, std::memory_order_relaxed);
+                    if (availableSamples < requested) {
+                        self->playing.store(false, std::memory_order_relaxed);
+                    }
+                } else {
+                    // Fallback when the stretcher is unavailable: resampling, which
+                    // changes pitch.
+                    for (ma_uint32 frame = 0; frame < frameCount; ++frame) {
+                        const double sourcePosition = static_cast<double>(current) +
+                                                      static_cast<double>(frame) * rate;
+                        if (sourcePosition >= static_cast<double>(self->frameCount)) {
+                            break;
+                        }
+                        const auto index = static_cast<std::uint64_t>(sourcePosition);
+                        const auto next = (std::min)(index + 1, self->frameCount - 1);
+                        const float fraction = static_cast<float>(sourcePosition - index);
+                        for (std::uint32_t channel = 0; channel < self->channels; ++channel) {
+                            const float a =
+                                self->samples[index * self->channels + channel];
+                            const float b =
+                                self->samples[next * self->channels + channel];
+                            out[frame * self->channels + channel] =
+                                (a + (b - a) * fraction) * gain;
+                        }
+                    }
+                    const auto advance = static_cast<std::uint64_t>(
+                        std::llround(static_cast<double>(frameCount) * rate));
+                    const auto nextCursor = (std::min)(self->frameCount, current + advance);
+                    self->cursor.store(nextCursor, std::memory_order_relaxed);
+                    if (nextCursor >= self->frameCount) {
+                        self->playing.store(false, std::memory_order_relaxed);
+                    }
                 }
             } else {
-                for (ma_uint32 frame = 0; frame < frameCount; ++frame) {
-                    const double sourcePosition = static_cast<double>(current) +
-                                                  static_cast<double>(frame) * rate;
-                    if (sourcePosition >= static_cast<double>(self->frameCount)) {
-                        break;
-                    }
-                    const auto index = static_cast<std::uint64_t>(sourcePosition);
-                    const auto next = (std::min)(index + 1, self->frameCount - 1);
-                    const float fraction = static_cast<float>(sourcePosition - index);
-                    for (std::uint32_t channel = 0; channel < self->channels; ++channel) {
-                        const float a =
-                            self->samples[index * self->channels + channel];
-                        const float b =
-                            self->samples[next * self->channels + channel];
-                        out[frame * self->channels + channel] =
-                            (a + (b - a) * fraction) * gain;
-                    }
-                }
-                const auto advance = static_cast<std::uint64_t>(
-                    std::llround(static_cast<double>(frameCount) * rate));
-                const auto nextCursor = (std::min)(self->frameCount, current + advance);
-                self->cursor.store(nextCursor, std::memory_order_relaxed);
-                if (nextCursor >= self->frameCount) {
+                std::uint64_t advancing = current;
+                self->stretch.process(advancing, self->samples.data(), self->frameCount, rate, out,
+                                      static_cast<std::size_t>(frameCount), gain);
+                self->cursor.store(advancing, std::memory_order_relaxed);
+                if (advancing >= self->frameCount) {
                     self->playing.store(false, std::memory_order_relaxed);
                 }
             }
@@ -277,6 +307,9 @@ bool AudioClock::load(const std::filesystem::path& path, std::string* error) {
         setError(error, "decoded audio is empty: " + path.string());
         return false;
     }
+    const bool stretchReady = impl_->stretch.prepare(impl_->channels, impl_->sampleRate);
+    impl_->stretchReady.store(stretchReady);
+    impl_->seekRequest.store(0);
     return true;
 }
 
@@ -428,7 +461,9 @@ void AudioClock::seekSeconds(double seconds) {
     const double duration = durationSeconds();
     seconds = std::clamp(seconds, 0.0, duration);
     const auto frame = static_cast<std::uint64_t>(seconds * impl_->sampleRate);
-    impl_->cursor.store((std::min)(frame, impl_->frameCount));
+    const auto target = (std::min)(frame, impl_->frameCount);
+    impl_->cursor.store(target);
+    impl_->seekRequest.store(target);
 }
 
 double AudioClock::durationSeconds() const {
@@ -480,8 +515,18 @@ void AudioClock::setSampleVolume(float volume) {
 
 void AudioClock::setPlaybackRate(float rate) {
     if (impl_ != nullptr) {
-        impl_->playbackRate.store(std::clamp(rate, 0.25f, 2.0f));
+        const float clamped = std::clamp(rate, 0.25f, 2.0f);
+        const float previous = impl_->playbackRate.exchange(clamped);
+        if (previous != clamped) {
+            // Re-align the stretcher at the current position so that a rate
+            // change (or leaving the 1.0 fast path) does not shift the timeline.
+            impl_->seekRequest.store(impl_->cursor.load());
+        }
     }
+}
+
+bool AudioClock::isPitchPreserving() const {
+    return impl_ != nullptr && impl_->stretchReady.load();
 }
 
 } // namespace sr::audio
