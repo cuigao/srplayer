@@ -121,6 +121,42 @@ std::filesystem::path backgroundImageForCue(const ReaderView& view, const format
     return {};
 }
 
+// Transition timing measured from the SR03 reference recording (see
+// specs/05-rendering-and-layout.md). Types that were not measured stay instant.
+struct CueFade {
+    double seconds = 0.0;
+    int steps = 0; // 0 = smooth ramp, > 0 = discrete steps
+};
+
+CueFade fadeForTransition(int transition) {
+    switch (transition) {
+    case 1:
+        return CueFade{0.50, 0};
+    case 4:
+        return CueFade{2.133, 16};
+    default:
+        return CueFade{0.0, 0};
+    }
+}
+
+double cueAlpha(const ReaderView& view, const format::AnimeCue& cue, double elapsed) {
+    CueFade fade = fadeForTransition(cue.transition);
+    if (view.bganimFadeSeconds > 0.0) {
+        fade = CueFade{view.bganimFadeSeconds, 0};
+    }
+    if (fade.seconds <= 0.0 || elapsed >= fade.seconds) {
+        return 1.0;
+    }
+    if (elapsed <= 0.0) {
+        return 0.0;
+    }
+    if (fade.steps > 0) {
+        const double step = fade.seconds / fade.steps;
+        return std::min(1.0, std::floor(elapsed / step) / fade.steps);
+    }
+    return elapsed / fade.seconds;
+}
+
 void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
     if (view.song == nullptr) {
         return;
@@ -140,8 +176,8 @@ void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
         if (active != nullptr) {
             const double elapsed = view.timeSeconds - active->time;
             path = backgroundImageForCue(view, *active, elapsed);
-            if (previous != nullptr && view.bganimFadeSeconds > 0.0 && elapsed >= 0.0 &&
-                elapsed < view.bganimFadeSeconds) {
+            const double fade = cueAlpha(view, *active, elapsed);
+            if (previous != nullptr && fade < 1.0) {
                 const std::filesystem::path previousPath =
                     backgroundImageForCue(view, *previous, view.timeSeconds - previous->time);
                 const Texture* previousTexture = view.textures->get(previousPath);
@@ -149,7 +185,7 @@ void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
                     drawTexture(renderer, previousTexture,
                                 SDL_Rect{0, 0, previousTexture->width(), previousTexture->height()});
                 }
-                alpha = elapsed / view.bganimFadeSeconds;
+                alpha = fade;
             }
         }
     }
