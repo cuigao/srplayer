@@ -85,7 +85,7 @@
 
 - [x] 窗体（DFM）解析：`srdfm list/dump`（16 个窗体）
 - [x] 中立布局 `sr-layout/1` 导出（`srdfm export`）
-- [ ] reader 接入中立布局
+- [x] reader 接入中立布局（`layout.json` + `--no-layout`）
 - [ ] 五线谱、音符、HitLamp
 - [ ] 9 位分数、5+10 气槽
 - [x] 背景静态底图（初版）

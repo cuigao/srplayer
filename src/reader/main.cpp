@@ -14,6 +14,7 @@
 #include "game/rhythm_judge.h"
 #include "format/song_package.h"
 #include "render/canvas.h"
+#include "ui/layout_bridge.h"
 #include "render/gl_api.h"
 #include "render/reader_scene.h"
 #include "render/texture.h"
@@ -65,6 +66,7 @@ struct Options {
     bool handHints = false;
     bool fixed60 = false;
     bool useOpenGl = false;
+    bool noLayout = false;
 };
 
 void printUsage() {
@@ -86,6 +88,7 @@ void printUsage() {
         << "  --bganim-frame-ms <ms> BGANIM frame interval (0 = static first frame)\n"
         << "  --bganim-fade-ms <ms>  BGANIM group crossfade (0 = instant)\n"
         << "  --renderer <sdl|gl>    rendering backend (default: sdl)\n"
+        << "  --no-layout            ignore layout.json, use ui.json geometry\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
         << "  --input-offset-ms <ms>        input latency compensation (default: 0)\n"
         << "  --speed <x>        playback speed 0.25..2.0 (pitch preserved)\n"
@@ -166,6 +169,8 @@ Options parseOptions(int argc, char** argv) {
             options.handHints = true;
         } else if (arg == "--fixed60") {
             options.fixed60 = true;
+        } else if (arg == "--no-layout") {
+            options.noLayout = true;
         } else if (arg == "--renderer") {
             const std::string mode = value("--renderer");
             if (mode == "gl" || mode == "opengl") {
@@ -428,6 +433,20 @@ int main(int argc, char** argv) {
         const sr::format::SongPackage song =
             sr::format::loadSongPackage(options.song, options.language);
         sr::ui::UiPack uiPack = sr::ui::loadUiPack(options.ui);
+        {
+            // layout.json (neutral geometry) is optional; ui.json stays the fallback.
+            std::string layoutError;
+            const bool applied =
+                !options.noLayout && sr::ui::applyLayoutIfPresent(uiPack, &layoutError);
+            if (applied) {
+                std::cout << "layout: layout.json (" << uiPack.layoutWidgets
+                          << " widgets, id " << uiPack.layoutId << ")" << std::endl;
+            } else if (!layoutError.empty()) {
+                std::cerr << "warning: layout.json ignored: " << layoutError << std::endl;
+            } else {
+                std::cout << "layout: ui.json" << std::endl;
+            }
+        }
         const bool screenshotMode = !options.screenshot.empty();
         const bool calibrateMode = options.calibrate;
         float musicVolume = userConfig.musicVolume;

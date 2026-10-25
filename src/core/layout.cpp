@@ -110,6 +110,27 @@ const Widget* Widget::find(const std::string& widgetId) const {
     return nullptr;
 }
 
+Widget* Widget::find(const std::string& widgetId) {
+    if (id == widgetId) {
+        return this;
+    }
+    for (Widget& child : children) {
+        if (Widget* found = child.find(widgetId); found != nullptr) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+Widget* Layout::find(const std::string& widgetId) {
+    for (Widget& widget : widgets) {
+        if (Widget* found = widget.find(widgetId); found != nullptr) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
 const Widget* Layout::find(const std::string& widgetId) const {
     for (const Widget& widget : widgets) {
         if (const Widget* found = widget.find(widgetId); found != nullptr) {

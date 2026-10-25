@@ -32,6 +32,7 @@ struct Widget {
     std::vector<Widget> children;
 
     const Widget* find(const std::string& widgetId) const;
+    Widget* find(const std::string& widgetId);
     std::size_t countWidgets() const;
 };
 
@@ -42,6 +43,7 @@ struct Layout {
     std::vector<Widget> widgets;
 
     const Widget* find(const std::string& widgetId) const;
+    Widget* find(const std::string& widgetId);
     std::size_t countWidgets() const;
 };
 

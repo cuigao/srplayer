@@ -168,6 +168,25 @@ warnings 0
 
 并且 `toJson → fromJson` 往返后矩形、`cells` 保持。
 
+## 运行时接入
+
+UI pack 里放一个可选的 `layout.json`（与本文件同格式）。加载顺序：
+
+```text
+ui.json          资源、精灵、字体、颜色、默认几何
+layout.json      存在时覆盖 11 个控件的矩形
+--no-layout      强制忽略 layout.json
+```
+
+已桥接的 id：`sheet` `score_frame` `hit_lamp` `clef` `lyrics` `title` `caption`
+`frame_top` `frame_bottom` `frame_left` `frame_right`。
+其它 id（`curtain.*`、`score_digit.*`、`pop_*`）留在数据里，供后续绘制使用。
+
+`WordP` 这类运行期被代码移动的控件，由导入器在导出时写入实测值（`lyrics.y = 375`），
+运行时不需要特例分支。
+
+`srvalidate --ui <pack>` 会校验 `layout.json`（存在时）。
+
 ## 工具
 
 ```text

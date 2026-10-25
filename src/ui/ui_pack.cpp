@@ -1,5 +1,7 @@
 #include "ui/ui_pack.h"
 
+#include "ui/layout_bridge.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -391,7 +393,13 @@ ValidationReport validateUiPack(const UiPack& pack) {
 ValidationReport validateUiDirectory(const std::filesystem::path& root) {
     ValidationReport report;
     try {
-        const UiPack pack = loadUiPack(root);
+        UiPack pack = loadUiPack(root);
+        if (std::filesystem::exists(root / "layout.json")) {
+            std::string layoutError;
+            if (!applyLayoutFile(pack, root / "layout.json", &layoutError)) {
+                report.issues.push_back(Issue{true, "layout.json: " + layoutError});
+            }
+        }
         report = validateUiPack(pack);
     } catch (const std::exception& e) {
         report.issues.push_back(Issue{true, e.what()});

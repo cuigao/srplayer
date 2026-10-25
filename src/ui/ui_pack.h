@@ -57,6 +57,11 @@ struct UiPack {
     Rect frameRight;
     int hitLineX = 0;
 
+    // Set when layout.json was applied on top of ui.json.
+    bool neutralLayout = false;
+    std::string layoutId;
+    std::size_t layoutWidgets = 0;
+
     std::array<int, 10> noteY{};
     std::array<int, 10> noteSprite{};
 

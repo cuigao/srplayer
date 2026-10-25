@@ -40,6 +40,7 @@ target_link_libraries(sr_import PUBLIC sr_core)
 
 add_library(sr_ui
     src/ui/ui_pack.cpp
+    src/ui/layout_bridge.cpp
 )
 target_link_libraries(sr_ui PUBLIC sr_core)
 

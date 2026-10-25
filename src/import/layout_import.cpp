@@ -258,6 +258,17 @@ LayoutResult layoutFromForm(const sr::dfm::Form& form, const std::string& layout
     for (const FlatNode* flat : top) {
         result.layout.widgets.push_back(convert(*flat));
     }
+
+    // Widgets that the engine moves at runtime. The form only carries the
+    // designer/serialized value, so we bake the measured runtime value into our
+    // own layout instead of letting the runtime second-guess it.
+    // `WordP` (lyrics) is serialized with OffsetY missing; it is drawn at y=375
+    // (see specs/05 and the SR03 capture).
+    if (form.name == "MusicUnit") {
+        if (sr::layout::Widget* lyrics = result.layout.find("lyrics"); lyrics != nullptr) {
+            lyrics->rect.y = 375;
+        }
+    }
     return result;
 }
 
