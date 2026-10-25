@@ -283,6 +283,73 @@ void drawCharacter(Canvas& canvas, const ReaderView& view) {
     drawTexture(canvas, texture, dst, &src);
 }
 
+// Opening curtain. Only draws while the clock is negative (pre-roll); at song
+// time >= 0 it is fully open and this returns immediately, so normal playback is
+// unaffected.
+//
+// Measured from the SR03 capture: the opening starts at song -0.721 s, hides one
+// 24 px strip every 1/30 s, and is done at song -0.188 s.
+void drawCurtain(Canvas& canvas, const ReaderView& view) {
+    if (view.song == nullptr || view.ui == nullptr || view.introSeconds <= 0.0 ||
+        view.timeSeconds >= 0.0) {
+        return;
+    }
+    const auto strip = view.ui->sprites.find("curtain");
+    if (strip == view.ui->sprites.end()) {
+        return;
+    }
+
+    const double elapsed = view.timeSeconds + view.introSeconds;
+    const double openStart = view.introSeconds - 0.721;
+    const double step = 1.0 / 30.0;
+    // The first strip disappears on the first step (captured: bottom 450 -> 428
+    // at song -0.721), so the step count is offset by one.
+    int hidden = static_cast<int>(std::floor((elapsed - openStart) / step)) + 1;
+    hidden = std::clamp(hidden, 0, 19);
+    if (hidden >= 19) {
+        return;
+    }
+
+    const Texture* curtain = view.textures->get(view.ui->root / strip->second.file);
+    if (curtain == nullptr) {
+        return;
+    }
+
+    const SDL_Rect bgRect{0, 0, 1280, 450};
+    const int bottom = std::min(450, (19 - hidden) * 24);
+    canvas.setClipRect(&bgRect);
+    // The 1280x72 texture is the bottom edge of the curtain: the upper rows are
+    // plain velvet with vertical folds, the lower rows are the scalloped trim.
+    // Stretch the plain rows for the body and overlay the trim at the bottom.
+    const SDL_Rect bodySrc{0, 4, 1280, 20};
+    const SDL_Rect bodyDst{0, 0, 1280, bottom};
+    canvas.copy(*curtain, &bodySrc, bodyDst, SDL_Color{255, 255, 255, 255});
+    const SDL_Rect edgeSrc{0, 20, 1280, 52};
+    const SDL_Rect edgeDst{0, bottom - 52, 1280, 52};
+    canvas.copy(*curtain, &edgeSrc, edgeDst, SDL_Color{255, 255, 255, 255});
+    canvas.setClipRect(nullptr);
+
+    // The song title rises with the curtain: two captured frames give a 24 px
+    // rise per hidden strip, starting at the title widget rect.
+    // The title card is opaque; its first pixel is the colour key, so build the
+    // alpha mask from the distance to it (same helper used by the score panel).
+    const Texture* titleSprite = view.textures->get(
+        view.song->root / "bg" / ("songtitle_" + view.language + ".png"), false, false, true,
+        false);
+    if (titleSprite != nullptr && hidden <= 5) {
+        const int width = titleSprite->width();
+        const int height = titleSprite->height();
+        const int x = view.ui->titlePanel.x + (view.ui->titlePanel.w - width) / 2;
+        const int y = view.ui->titlePanel.y - hidden * 24;
+        if (y + height > 0) {
+            canvas.setClipRect(&bgRect);
+            canvas.copy(*titleSprite, nullptr, SDL_Rect{x, y, width, height},
+                        SDL_Color{255, 255, 255, 255});
+            canvas.setClipRect(nullptr);
+        }
+    }
+}
+
 void drawScore(Canvas& canvas, const ReaderView& view) {
     if (!view.drawScore || view.ui == nullptr) {
         return;
@@ -395,6 +462,7 @@ void drawReader(Canvas& canvas, const ReaderView& view,
 
     drawBackground(canvas, view);
     drawCharacter(canvas, view);
+    drawCurtain(canvas, view);
 
     drawNamed(canvas, view, "sheet", toRect(view.ui->sheet));
     drawNamed(canvas, view, "score_frame", toRect(view.ui->scoreFrame));

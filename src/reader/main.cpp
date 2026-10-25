@@ -49,6 +49,7 @@ struct Options {
     double mouthStartOffsetMs = 30.0;
     double bganimFrameMs = 0.0;
     double bganimFadeMs = 0.0;
+    double introSeconds = 1.0;
     float speed = 1.0f;
     double inputOffsetMs = 0.0;
     bool inputOffsetProvided = false;
@@ -89,6 +90,8 @@ void printUsage() {
         << "  --bganim-fade-ms <ms>  BGANIM group crossfade (0 = instant)\n"
         << "  --renderer <sdl|gl>    rendering backend (default: sdl)\n"
         << "  --no-layout            ignore layout.json, use ui.json geometry\n"
+        << "  --intro <seconds>      opening curtain pre-roll (default 1.0, 0 = off)\n"
+        << "  --no-intro             same as --intro 0\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
         << "  --input-offset-ms <ms>        input latency compensation (default: 0)\n"
         << "  --speed <x>        playback speed 0.25..2.0 (pitch preserved)\n"
@@ -169,6 +172,10 @@ Options parseOptions(int argc, char** argv) {
             options.handHints = true;
         } else if (arg == "--fixed60") {
             options.fixed60 = true;
+        } else if (arg == "--intro") {
+            options.introSeconds = std::max(0.0, std::stod(value("--intro")));
+        } else if (arg == "--no-intro") {
+            options.introSeconds = 0.0;
         } else if (arg == "--no-layout") {
             options.noLayout = true;
         } else if (arg == "--renderer") {
@@ -593,6 +600,8 @@ int main(int argc, char** argv) {
         view.mouthStartOffsetMs = options.mouthStartOffsetMs;
         view.bganimFrameMs = options.bganimFrameMs;
         view.bganimFadeSeconds = options.bganimFadeMs / 1000.0;
+        view.introSeconds = options.introSeconds;
+        view.language = options.language;
         view.score = options.score;
         view.gauge = options.gauge;
 
@@ -659,6 +668,11 @@ int main(int argc, char** argv) {
 
         bool running = true;
         bool playing = options.play;
+        // Opening curtain pre-roll. Only runs when playback starts at song 0 in
+        // interactive mode; seeks, A-B loops and retries to a non-zero position
+        // clear it, so the normal chart timing is untouched.
+        double introRemaining =
+            (!screenshotMode && !calibrateMode && options.time <= 0.0) ? options.introSeconds : 0.0;
         bool ended = false;
         bool passed = false;
         float speed = options.speed;
@@ -764,6 +778,8 @@ int main(int argc, char** argv) {
             ended = false;
             passed = false;
             gaugeHistory.clear();
+            introRemaining =
+                (!screenshotMode && !calibrateMode && time <= 0.0) ? options.introSeconds : 0.0;
             if (audioReady) {
                 audio.seekSeconds(time);
             }
@@ -868,7 +884,22 @@ int main(int argc, char** argv) {
                 }
             }
 
-            if (audioReady) {
+            const bool introActive = introRemaining > 0.0;
+            if (introActive) {
+                if (playing) {
+                    introRemaining -= dt;
+                    if (introRemaining <= 0.0) {
+                        introRemaining = 0.0;
+                        if (audioReady) {
+                            audio.seekSeconds(0.0);
+                            audio.play();
+                        }
+                    }
+                }
+                // Song time during the pre-roll: starts at -introSeconds and
+                // reaches 0 exactly when the countdown ends.
+                view.timeSeconds = -introRemaining;
+            } else if (audioReady) {
                 if (playing && !audio.isPlaying()) {
                     if (audio.positionSeconds() >= duration - 0.001) {
                         playing = false;
@@ -908,7 +939,7 @@ int main(int argc, char** argv) {
                 constexpr double kClefTick = 1.0 / 30.0;
                 while (clefAccumulator >= kClefTick) {
                     const auto tick = currentTick();
-                    if (!screenshotMode) {
+                    if (!screenshotMode && !introActive) {
                         for (const auto& judgement : judge.update(tick)) {
                             if (!judgement.autoPlay) {
                                 triggerClef(clef, judgement.grade);

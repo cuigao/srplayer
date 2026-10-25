@@ -27,6 +27,9 @@ struct ReaderView {
     // is the documented baseline until the original timing is measured.
     double bganimFrameMs = 0.0;
     double bganimFadeSeconds = 0.0;
+    // Opening curtain: active only while timeSeconds is negative (pre-roll).
+    double introSeconds = 0.0;
+    std::string language = "en";
     Difficulty difficulty = Difficulty::Hard;
     bool showNotes = true;
     bool drawScore = true;
