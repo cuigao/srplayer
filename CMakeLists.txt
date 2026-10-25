@@ -93,6 +93,7 @@ if (SR_READER_DEPS_READY)
     target_link_libraries(sr_imgui PUBLIC SDL2::SDL2)
 
     add_library(sr_render
+        src/render/canvas.cpp
         src/render/texture.cpp
         src/render/reader_scene.cpp
     )

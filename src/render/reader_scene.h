@@ -12,6 +12,8 @@
 
 namespace sr::render {
 
+class Canvas;
+
 struct ReaderView {
     const format::SongPackage* song = nullptr;
     const ui::UiPack* ui = nullptr;
@@ -34,7 +36,6 @@ struct ReaderView {
 };
 
 // Draws one reader frame in 1280x720 logical coordinates.
-void drawReader(SDL_Renderer* renderer, const ReaderView& view,
-                const game::ClefAnimation& clef);
+void drawReader(Canvas& canvas, const ReaderView& view, const game::ClefAnimation& clef);
 
 } // namespace sr::render

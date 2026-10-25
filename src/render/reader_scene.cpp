@@ -1,5 +1,7 @@
 #include "render/reader_scene.h"
 
+#include "render/canvas.h"
+
 #include "core/chart.h"
 
 #include <algorithm>
@@ -29,21 +31,16 @@ SDL_Color parseHexColor(const std::string& text, SDL_Color fallback) {
                      static_cast<Uint8>(value & 0xFF), 255};
 }
 
-void fillRect(SDL_Renderer* renderer, const SDL_Rect& rect, SDL_Color color) {
-    SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
-    SDL_RenderFillRect(renderer, &rect);
+void fillRect(Canvas& canvas, const SDL_Rect& rect, SDL_Color color) {
+    canvas.fillRect(rect, color);
 }
 
-void drawTexture(SDL_Renderer* renderer, const Texture* texture, const SDL_Rect& dst,
+void drawTexture(Canvas& canvas, const Texture* texture, const SDL_Rect& dst,
                  const SDL_Rect* src = nullptr, SDL_Color color = SDL_Color{255, 255, 255, 255}) {
-    if (texture == nullptr || texture->get() == nullptr) {
+    if (texture == nullptr) {
         return;
     }
-    SDL_SetTextureColorMod(texture->get(), color.r, color.g, color.b);
-    SDL_SetTextureAlphaMod(texture->get(), color.a);
-    SDL_RenderCopy(renderer, texture->get(), src, &dst);
-    SDL_SetTextureColorMod(texture->get(), 255, 255, 255);
-    SDL_SetTextureAlphaMod(texture->get(), 255);
+    canvas.copy(*texture, src, dst, color);
 }
 
 const Texture* spriteTexture(const ReaderView& view, const std::string& name) {
@@ -57,12 +54,12 @@ const Texture* spriteTexture(const ReaderView& view, const std::string& name) {
     return view.textures->get(view.ui->root / it->second.file);
 }
 
-void drawNamed(SDL_Renderer* renderer, const ReaderView& view, const std::string& name,
+void drawNamed(Canvas& canvas, const ReaderView& view, const std::string& name,
                const SDL_Rect& dst, SDL_Color color = SDL_Color{255, 255, 255, 255}) {
-    drawTexture(renderer, spriteTexture(view, name), dst, nullptr, color);
+    drawTexture(canvas, spriteTexture(view, name), dst, nullptr, color);
 }
 
-void drawCell(SDL_Renderer* renderer, const ReaderView& view, const std::string& name,
+void drawCell(Canvas& canvas, const ReaderView& view, const std::string& name,
               int cell, const SDL_Rect& dst, SDL_Color color = SDL_Color{255, 255, 255, 255},
               bool grayscale = false, bool transparentBlack = false,
               bool maskPanelBackground = false) {
@@ -75,7 +72,7 @@ void drawCell(SDL_Renderer* renderer, const ReaderView& view, const std::string&
     }
     const ui::Sprite& sprite = it->second;
     if (sprite.cellW <= 0 || sprite.cellH <= 0 || sprite.cols <= 0 || sprite.rows <= 0) {
-        drawNamed(renderer, view, name, dst, color);
+        drawNamed(canvas, view, name, dst, color);
         return;
     }
     const int count = sprite.cols * sprite.rows;
@@ -85,7 +82,7 @@ void drawCell(SDL_Renderer* renderer, const ReaderView& view, const std::string&
     const int col = cell % sprite.cols;
     const int row = cell / sprite.cols;
     const SDL_Rect src{col * sprite.cellW, row * sprite.cellH, sprite.cellW, sprite.cellH};
-    drawTexture(renderer,
+    drawTexture(canvas,
                 view.textures->get(view.ui->root / sprite.file, grayscale, transparentBlack,
                                    maskPanelBackground),
                 dst, &src, color);
@@ -157,7 +154,7 @@ double cueAlpha(const ReaderView& view, const format::AnimeCue& cue, double elap
     return elapsed / fade.seconds;
 }
 
-void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
+void drawBackground(Canvas& canvas, const ReaderView& view) {
     if (view.song == nullptr) {
         return;
     }
@@ -182,7 +179,7 @@ void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
                     backgroundImageForCue(view, *previous, view.timeSeconds - previous->time);
                 const Texture* previousTexture = view.textures->get(previousPath);
                 if (previousTexture != nullptr) {
-                    drawTexture(renderer, previousTexture,
+                    drawTexture(canvas, previousTexture,
                                 SDL_Rect{0, 0, previousTexture->width(), previousTexture->height()});
                 }
                 alpha = fade;
@@ -203,12 +200,12 @@ void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
     const Texture* texture = view.textures->get(path);
     if (texture != nullptr) {
         const auto level = static_cast<Uint8>(std::clamp(alpha, 0.0, 1.0) * 255.0);
-        drawTexture(renderer, texture, SDL_Rect{0, 0, texture->width(), texture->height()},
+        drawTexture(canvas, texture, SDL_Rect{0, 0, texture->width(), texture->height()},
                     nullptr, SDL_Color{255, 255, 255, level});
     }
 }
 
-void drawCharacter(SDL_Renderer* renderer, const ReaderView& view) {
+void drawCharacter(Canvas& canvas, const ReaderView& view) {
     if (view.song == nullptr || view.song->characterCues.empty() ||
         view.song->mouths.empty()) {
         return;
@@ -283,10 +280,10 @@ void drawCharacter(SDL_Renderer* renderer, const ReaderView& view) {
                        mouth->cellW, mouth->cellH};
     const SDL_Rect dst{view.song->characterX, view.song->characterY,
                        mouth->cellW, mouth->cellH};
-    drawTexture(renderer, texture, dst, &src);
+    drawTexture(canvas, texture, dst, &src);
 }
 
-void drawScore(SDL_Renderer* renderer, const ReaderView& view) {
+void drawScore(Canvas& canvas, const ReaderView& view) {
     if (!view.drawScore || view.ui == nullptr) {
         return;
     }
@@ -303,7 +300,7 @@ void drawScore(SDL_Renderer* renderer, const ReaderView& view) {
         const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
                            view.ui->scoreFrame.y + point.y, 18, 29};
         const bool leading = static_cast<int>(i) >= significant;
-        drawCell(renderer, view, "score_digits", remaining % 10, dst,
+        drawCell(canvas, view, "score_digits", remaining % 10, dst,
                  leading ? dim : SDL_Color{255, 255, 255, 255}, leading, false, true);
         remaining /= 10;
     }
@@ -315,23 +312,23 @@ void drawScore(SDL_Renderer* renderer, const ReaderView& view) {
         const ui::Point& point = view.ui->gaugeBig[i];
         const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
                            view.ui->scoreFrame.y + point.y, 34, 38};
-        drawCell(renderer, view, "gauge_big", i < big ? 1 : 0, dst);
+        drawCell(canvas, view, "gauge_big", i < big ? 1 : 0, dst);
     }
     for (int i = 0; i < static_cast<int>(view.ui->gaugeSmall.size()); ++i) {
         const ui::Point& point = view.ui->gaugeSmall[i];
         const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
                            view.ui->scoreFrame.y + point.y, 15, 17};
-        drawCell(renderer, view, "gauge_small", i < small ? 1 : 0, dst);
+        drawCell(canvas, view, "gauge_small", i < small ? 1 : 0, dst);
     }
 }
 
-void drawNotes(SDL_Renderer* renderer, const ReaderView& view) {
+void drawNotes(Canvas& canvas, const ReaderView& view) {
     if (!view.showNotes || view.song == nullptr || view.ui == nullptr) {
         return;
     }
 
     const SDL_Rect sheet = toRect(view.ui->sheet);
-    SDL_RenderSetClipRect(renderer, &sheet);
+    canvas.setClipRect(&sheet);
 
     const double currentTick = view.timeSeconds * static_cast<double>(view.song->tickRate);
     const SDL_Color autoTint = parseHexColor(view.ui->autoTint, SDL_Color{138, 138, 138, 255});
@@ -365,54 +362,54 @@ void drawNotes(SDL_Renderer* renderer, const ReaderView& view) {
                               (view.difficulty == Difficulty::Easy &&
                                (displayLane < 2 || displayLane > 5));
         const SDL_Color color = autoNote ? autoTint : SDL_Color{255, 255, 255, 255};
-        drawCell(renderer, view, "note", spriteIndex, dst, color);
+        drawCell(canvas, view, "note", spriteIndex, dst, color);
 
         // Atlas rows are two note orientations: 0..4 head at the bottom,
         // 5..9 head at the top. The letter follows the head, not the stem.
         const int letterY = spriteIndex >= 5 ? 0 : 59;
         const int alphabetLane =
             view.difficulty == Difficulty::Hard ? lane : displayLane;
-        drawCell(renderer, view, "alphabet", alphabetLane,
+        drawCell(canvas, view, "alphabet", alphabetLane,
                  SDL_Rect{x, y + letterY, 41, 35});
     }
 
-    SDL_RenderSetClipRect(renderer, nullptr);
+    canvas.setClipRect(nullptr);
 }
 
-void drawFrames(SDL_Renderer* renderer, const ReaderView& view) {
-    drawNamed(renderer, view, "frame_top", toRect(view.ui->frameTop));
-    drawNamed(renderer, view, "frame_left", toRect(view.ui->frameLeft));
-    drawNamed(renderer, view, "frame_right", toRect(view.ui->frameRight));
+void drawFrames(Canvas& canvas, const ReaderView& view) {
+    drawNamed(canvas, view, "frame_top", toRect(view.ui->frameTop));
+    drawNamed(canvas, view, "frame_left", toRect(view.ui->frameLeft));
+    drawNamed(canvas, view, "frame_right", toRect(view.ui->frameRight));
     if (view.ui->frameBottom.w > 0 && view.ui->frameBottom.h > 0) {
-        drawNamed(renderer, view, "frame_bottom", toRect(view.ui->frameBottom));
+        drawNamed(canvas, view, "frame_bottom", toRect(view.ui->frameBottom));
     }
 }
 
 } // namespace
 
-void drawReader(SDL_Renderer* renderer, const ReaderView& view,
+void drawReader(Canvas& canvas, const ReaderView& view,
                 const game::ClefAnimation& clef) {
-    if (renderer == nullptr || view.ui == nullptr || view.textures == nullptr) {
+    if (view.ui == nullptr || view.textures == nullptr) {
         return;
     }
 
-    drawBackground(renderer, view);
-    drawCharacter(renderer, view);
+    drawBackground(canvas, view);
+    drawCharacter(canvas, view);
 
-    drawNamed(renderer, view, "sheet", toRect(view.ui->sheet));
-    drawNamed(renderer, view, "score_frame", toRect(view.ui->scoreFrame));
-    drawScore(renderer, view);
-    drawNotes(renderer, view);
+    drawNamed(canvas, view, "sheet", toRect(view.ui->sheet));
+    drawNamed(canvas, view, "score_frame", toRect(view.ui->scoreFrame));
+    drawScore(canvas, view);
+    drawNotes(canvas, view);
 
     const game::ClefSize clefSize = clef.size();
     const game::ClefPoint clefPos = clef.topLeft();
-    drawNamed(renderer, view, "clef",
+    drawNamed(canvas, view, "clef",
               SDL_Rect{clefPos.x, clefPos.y, clefSize.width, clefSize.height});
 
     if (view.lampVisible) {
-        drawNamed(renderer, view, "hit_lamp", toRect(view.ui->hitLamp));
+        drawNamed(canvas, view, "hit_lamp", toRect(view.ui->hitLamp));
     }
-    drawFrames(renderer, view);
+    drawFrames(canvas, view);
 }
 
 } // namespace sr::render

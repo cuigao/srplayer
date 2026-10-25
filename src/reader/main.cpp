@@ -12,6 +12,7 @@
 #include "game/clef_animation.h"
 #include "game/rhythm_judge.h"
 #include "format/song_package.h"
+#include "render/canvas.h"
 #include "render/reader_scene.h"
 #include "render/texture.h"
 #include "ui/ui_pack.h"
@@ -448,6 +449,7 @@ int main(int argc, char** argv) {
         }
 
         sr::render::TextureCache textures(renderer);
+        sr::render::SdlCanvas canvas(renderer);
         sr::render::ReaderView view;
         view.song = &song;
         view.ui = &uiPack;
@@ -1162,7 +1164,7 @@ int main(int argc, char** argv) {
             SDL_SetRenderDrawColor(renderer, 12, 12, 18, 255);
             SDL_RenderClear(renderer);
             if (!calibrateMode) {
-                sr::render::drawReader(renderer, view, clef);
+                sr::render::drawReader(canvas, view, clef);
             }
             ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
 
