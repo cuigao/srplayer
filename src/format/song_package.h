@@ -38,6 +38,9 @@ struct AnimeCue {
 struct BackgroundFrameGroup {
     int id = 0;
     std::vector<std::string> images;
+    // Extra BGANIM arguments (SR09 group 3 uses `..., 40, 30`). Meaning unknown;
+    // kept so the original data is not lost.
+    std::vector<int> extra;
 };
 
 struct MouthFrame {

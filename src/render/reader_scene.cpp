@@ -91,36 +91,65 @@ void drawCell(SDL_Renderer* renderer, const ReaderView& view, const std::string&
                 dst, &src, color);
 }
 
+std::filesystem::path backgroundImageForCue(const ReaderView& view, const format::AnimeCue& cue,
+                                            double elapsed) {
+    if (cue.group >= 0) {
+        const auto group = std::find_if(
+            view.song->backgroundGroups.begin(), view.song->backgroundGroups.end(),
+            [&](const format::BackgroundFrameGroup& item) { return item.id == cue.group; });
+        if (group != view.song->backgroundGroups.end() && !group->images.empty()) {
+            std::size_t index = 0;
+            if (view.bganimFrameMs > 0.0 && group->images.size() > 1) {
+                const double step = std::floor(elapsed * 1000.0 / view.bganimFrameMs);
+                if (step > 0.0) {
+                    index = static_cast<std::size_t>(step) % group->images.size();
+                }
+            }
+            return view.song->root / "bg" / group->images[index];
+        }
+    } else if (!cue.image.empty()) {
+        try {
+            std::filesystem::path path = format::resolveInside(view.song->root, cue.image);
+            if (!std::filesystem::exists(path)) {
+                path = view.song->root / "bg" / cue.image;
+            }
+            return path;
+        } catch (const std::exception&) {
+            return {};
+        }
+    }
+    return {};
+}
+
 void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
     if (view.song == nullptr) {
         return;
     }
 
     std::filesystem::path path = view.backgroundPath;
+    double alpha = 1.0;
     if (path.empty() && !view.song->anime.empty()) {
         const format::AnimeCue* active = nullptr;
+        const format::AnimeCue* previous = nullptr;
         for (const auto& cue : view.song->anime) {
             if (cue.time <= view.timeSeconds) {
+                previous = active;
                 active = &cue;
             }
         }
-        if (active != nullptr && active->group >= 0) {
-            const auto group = std::find_if(
-                view.song->backgroundGroups.begin(), view.song->backgroundGroups.end(),
-                [&](const format::BackgroundFrameGroup& item) {
-                    return item.id == active->group;
-                });
-            if (group != view.song->backgroundGroups.end() && !group->images.empty()) {
-                path = view.song->root / "bg" / group->images.front();
-            }
-        } else if (active != nullptr && !active->image.empty()) {
-            try {
-                path = format::resolveInside(view.song->root, active->image);
-                if (!std::filesystem::exists(path)) {
-                    path = view.song->root / "bg" / active->image;
+        if (active != nullptr) {
+            const double elapsed = view.timeSeconds - active->time;
+            path = backgroundImageForCue(view, *active, elapsed);
+            if (previous != nullptr && view.bganimFadeSeconds > 0.0 && elapsed >= 0.0 &&
+                elapsed < view.bganimFadeSeconds) {
+                const std::filesystem::path previousPath =
+                    backgroundImageForCue(view, *previous, view.timeSeconds - previous->time);
+                const Texture* previousTexture = view.textures->get(previousPath);
+                if (previousTexture != nullptr) {
+                    drawTexture(renderer, previousTexture,
+                                SDL_Rect{0, 0, previousTexture->width(), previousTexture->height()});
                 }
-            } catch (const std::exception&) {
-                path.clear();
+                alpha = elapsed / view.bganimFadeSeconds;
             }
         }
     }
@@ -137,8 +166,9 @@ void drawBackground(SDL_Renderer* renderer, const ReaderView& view) {
 
     const Texture* texture = view.textures->get(path);
     if (texture != nullptr) {
-        drawTexture(renderer, texture,
-                    SDL_Rect{0, 0, texture->width(), texture->height()});
+        const auto level = static_cast<Uint8>(std::clamp(alpha, 0.0, 1.0) * 255.0);
+        drawTexture(renderer, texture, SDL_Rect{0, 0, texture->width(), texture->height()},
+                    nullptr, SDL_Color{255, 255, 255, level});
     }
 }
 

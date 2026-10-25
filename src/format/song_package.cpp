@@ -309,6 +309,14 @@ void loadAnimeInto(const std::filesystem::path& path, SongPackage& package) {
                 }
             }
             if (!group.images.empty()) {
+                if (const auto* extra = groupValue.find("extra");
+                    extra != nullptr && extra->isArray()) {
+                    for (const auto& value : extra->array) {
+                        if (value.isNumber()) {
+                            group.extra.push_back(static_cast<int>(value.number));
+                        }
+                    }
+                }
                 package.backgroundGroups.push_back(std::move(group));
             }
         }

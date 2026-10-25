@@ -253,7 +253,11 @@ MouthSpec parseKuchi(const std::string& text) {
 
 json::Value buildAnime(const std::vector<AnimeEvent>& events, const HyPack& pack) {
     std::map<std::string, std::string> images;
-    std::map<int, std::vector<std::string>> groups;
+    struct GroupSpec {
+        std::vector<std::string> images;
+        std::vector<int> extra;
+    };
+    std::map<int, GroupSpec> groups;
     std::map<int, MouthSpec> mouths;
     int characterX = 0;
     int characterY = 0;
@@ -265,7 +269,15 @@ json::Value buildAnime(const std::vector<AnimeEvent>& events, const HyPack& pack
         if (event.command == "BGPIC" && event.args.size() >= 2) {
             images[event.args[0]] = event.args[1];
         } else if (event.command == "BGANIM" && event.args.size() >= 2) {
-            groups[std::stoi(event.args[0])] = expandFramePattern(event.args[1]);
+            GroupSpec& spec = groups[std::stoi(event.args[0])];
+            spec.images = expandFramePattern(event.args[1]);
+            spec.extra.clear();
+            for (std::size_t i = 2; i < event.args.size(); ++i) {
+                try {
+                    spec.extra.push_back(std::stoi(event.args[i]));
+                } catch (const std::exception&) {
+                }
+            }
         } else if (event.command == "ECHAR00" && event.args.size() >= 2) {
             const std::string text = readPackText(pack, event.args[1]);
             MouthSpec spec = parseKuchi(text);
@@ -316,14 +328,21 @@ json::Value buildAnime(const std::vector<AnimeEvent>& events, const HyPack& pack
     }
 
     json::Value groupArray = json::Value::makeArray();
-    for (const auto& [id, frames] : groups) {
+    for (const auto& [id, spec] : groups) {
         json::Value group = json::Value::makeObject();
         group["id"] = json::Value::makeNumber(id);
         json::Value imagesArray = json::Value::makeArray();
-        for (const auto& image : frames) {
+        for (const auto& image : spec.images) {
             imagesArray.array.push_back(json::Value::makeString(image));
         }
         group["images"] = std::move(imagesArray);
+        if (!spec.extra.empty()) {
+            json::Value extraArray = json::Value::makeArray();
+            for (int value : spec.extra) {
+                extraArray.array.push_back(json::Value::makeNumber(value));
+            }
+            group["extra"] = std::move(extraArray);
+        }
         groupArray.array.push_back(std::move(group));
     }
 

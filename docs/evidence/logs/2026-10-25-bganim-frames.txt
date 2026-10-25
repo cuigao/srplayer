@@ -1,0 +1,68 @@
+BGANIM group playback check
+
+Date: 2026-10-25
+Build: srreader.exe (Release)
+Package: data/songs/SR09 (local import of <GAME_DIR>/Song/SR09)
+
+--------------------------------------------------------------------------
+1. Are the group frames actually different?
+--------------------------------------------------------------------------
+
+SHA-256 per bg*.png inside each Song.pak:
+
+  SR03   4 images / 2 distinct
+  SR05   4 images / 2 distinct
+  SR07   4 images / 2 distinct
+  SR09   8 images / 5 distinct
+
+SR03/SR05/SR07 store byte-identical pairs, so showing only the first frame is
+visually identical to cycling. SR09 group 3 (bg06/bg07) is the only animated
+group in the sampled songs.
+
+bg06 vs bg07 difference bounding box: x=433..839, y=62..453.
+
+--------------------------------------------------------------------------
+2. Frame cycling
+--------------------------------------------------------------------------
+
+Command:
+  srreader --song data/songs/SR09 --no-audio --time <t> --bganim-frame-ms 200 --screenshot ...
+
+Distances measured inside the bg06/bg07 difference box:
+
+  t=99.0, frame-ms=200   -> bg07 (d=9.08)   index 1
+  t=99.2, frame-ms=200   -> bg06 (d=9.04)   index 0
+
+  t=99.0, default        -> bg06 (d=9.04)   index 0
+  t=99.2, default        -> bg06 (d=9.04)   index 0
+  default 99.0 vs 99.2 pixel diff in that box: 0.000
+
+So the default (static first frame) is unchanged, and the opt-in flag really
+advances the frame by time.
+
+--------------------------------------------------------------------------
+3. Importer fix: BGANIM extra arguments
+--------------------------------------------------------------------------
+
+SR09 Anime_en.txt:
+
+  BGANIM,   0, bg0[0-1].png
+  BGANIM,   1, bg0[2-3].png
+  BGANIM,   2, bg0[4-5].png
+  BGANIM,   3, bg0[6-7].png ,40 ,30
+
+The importer used to drop everything after args[1]. It now stores them:
+
+  anime.json -> groups[3] = { id: 3, images: [bg06.png, bg07.png], extra: [40, 30] }
+
+Meaning of the extra values is not known; every bg*.png is a full 1280x454
+image, so they are probably not a simple sprite offset.
+
+--------------------------------------------------------------------------
+4. Open items
+--------------------------------------------------------------------------
+
+  - real frame interval (needs a recording of SR09 while group 3 is active,
+    T98.000-T106.500)
+  - crossfade duration and the meaning of transition 0..4
+  - meaning of the BGANIM extra arguments

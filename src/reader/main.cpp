@@ -43,6 +43,8 @@ struct Options {
     double time = 0.0;
     double mouthUnitMs = 233.333;
     double mouthStartOffsetMs = 30.0;
+    double bganimFrameMs = 0.0;
+    double bganimFadeMs = 0.0;
     float speed = 1.0f;
     double inputOffsetMs = 0.0;
     bool inputOffsetProvided = false;
@@ -77,6 +79,8 @@ void printUsage() {
         << "  --lyric-size <px>  lyric font size (default: 30)\n"
         << "  --lyric-y <px>     lyric top offset from word_panel (default: 15)\n"
         << "  --mouth-unit-ms <ms>  one S266 mouth unit (default: 233.333)\n"
+        << "  --bganim-frame-ms <ms> BGANIM frame interval (0 = static first frame)\n"
+        << "  --bganim-fade-ms <ms>  BGANIM group crossfade (0 = instant)\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
         << "  --input-offset-ms <ms>        input latency compensation (default: 0)\n"
         << "  --speed <x>        playback speed 0.25..2.0 (pitch preserved)\n"
@@ -124,6 +128,10 @@ Options parseOptions(int argc, char** argv) {
             options.mouthUnitMs = std::stod(value("--mouth-unit-ms"));
         } else if (arg == "--mouth-start-offset-ms") {
             options.mouthStartOffsetMs = std::stod(value("--mouth-start-offset-ms"));
+        } else if (arg == "--bganim-frame-ms") {
+            options.bganimFrameMs = std::stod(value("--bganim-frame-ms"));
+        } else if (arg == "--bganim-fade-ms") {
+            options.bganimFadeMs = std::stod(value("--bganim-fade-ms"));
         } else if (arg == "--input-offset-ms") {
             options.inputOffsetMs = std::stod(value("--input-offset-ms"));
             options.inputOffsetProvided = true;
@@ -465,6 +473,8 @@ int main(int argc, char** argv) {
         view.difficulty = options.difficulty;
         view.mouthUnitMs = options.mouthUnitMs;
         view.mouthStartOffsetMs = options.mouthStartOffsetMs;
+        view.bganimFrameMs = options.bganimFrameMs;
+        view.bganimFadeSeconds = options.bganimFadeMs / 1000.0;
         view.score = options.score;
         view.gauge = options.gauge;
 

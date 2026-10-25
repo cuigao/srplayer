@@ -21,6 +21,10 @@ struct ReaderView {
     double timeSeconds = 0.0;
     double mouthUnitMs = 233.333;
     double mouthStartOffsetMs = 30.0;
+    // BGANIM group playback. Zero keeps the first frame / instant switch, which
+    // is the documented baseline until the original timing is measured.
+    double bganimFrameMs = 0.0;
+    double bganimFadeSeconds = 0.0;
     Difficulty difficulty = Difficulty::Hard;
     bool showNotes = true;
     bool drawScore = true;
