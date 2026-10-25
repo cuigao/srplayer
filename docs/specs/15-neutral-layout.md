@@ -52,7 +52,7 @@ srreader                   只认 id / kind / rect / cells / visible
 | `widgets` | 顶层控件，坐标是**绝对矩形** `[x, y, w, h]` |
 | `kind` | `group` / `image` / `button` / `digits` / `strip_group` / `text` / `unknown` |
 | `rect` | 绝对像素矩形，左上原点 |
-| `visible` | 缺省 `true`，只有 `false` 才写出 |
+| `visible` | 缺省 `true`，只有 `false` 才写出；语义是**序列化初始状态**
 | `cells` | 精灵图集格数，缺省 1；`strip_group` 表示竖直重复条带 |
 | `children` | 嵌套控件（坐标同样是绝对坐标，不需要累加） |
 
@@ -182,8 +182,15 @@ layout.json      存在时覆盖 11 个控件的矩形
 `frame_top` `frame_bottom` `frame_left` `frame_right`。
 其它 id（`curtain.*`、`score_digit.*`、`pop_*`）留在数据里，供后续绘制使用。
 
-`WordP` 这类运行期被代码移动的控件，由导入器在导出时写入实测值（`lyrics.y = 375`），
-运行时不需要特例分支。
+运行期被引擎移动的控件，由导入器在导出时写成最终值，运行时不需要特例分支：
+
+```text
+lyrics        y = 375        （窗体里没有 OffsetY，代码在运行时设置）
+curtain.NN    y = NN * 24    （19 条在窗体里 OffsetY 全是 0，运行时按 24px 堆叠）
+```
+
+`visible` 只是序列化时的初始状态：`FrameTop/Left/Right/Bottom` 在窗体里都是
+`Visible = False`，但运行时会显示。读谱器自己决定这些控件的可见性。
 
 `srvalidate --ui <pack>` 会校验 `layout.json`（存在时）。
 

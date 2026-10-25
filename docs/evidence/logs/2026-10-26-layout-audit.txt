@@ -1,0 +1,64 @@
+Layout audit: curtains, 450/454, frame visibility
+
+Date: 2026-10-26
+Target: <GAME_DIR>/SR.exe 1.0.0.3 + SR03 reference capture
+
+--------------------------------------------------------------------------
+1. Curtain strips are stacked at import time
+--------------------------------------------------------------------------
+
+All 19 Curtain00..18 are serialized with OffsetY=0 and SizeX/SizeY=1280x24.
+The engine stacks them at runtime; the importer now writes that into the layout:
+
+  curtain.00   0,0
+  curtain.05   0,120
+  curtain.18   0,432
+
+19 strips cover 0..456 while BGPanel is 450 tall, so the last strip is clipped
+by 6 px. This matches the capture: the first opening step moves the bottom edge
+from 450 to 428 (22 px, not 24).
+
+Test: srdfm_test asserts curtain.03.y == 72.
+
+--------------------------------------------------------------------------
+2. BGPanel 450 vs bg*.png 454 is visually irrelevant
+--------------------------------------------------------------------------
+
+Reference frame at song 35.4 (client coords, x=600 / x=100):
+
+  y=448   [154,147,149]   [67,65,59]
+  y=449   [108,101,103]   [101,99,93]
+  y=450   [124, 88, 51]   [147,117,76]      <- wooden sheet edge starts
+  y=451   [168,132, 95]   [164,134,93]
+
+Rows 450..453 of the background image are covered by SheetP / ScoreFrameP
+(both start at y=450), so cropping the panel at 450 changes nothing on screen.
+The 4 px difference is explained and closed.
+
+--------------------------------------------------------------------------
+3. Frame panels are serialized Visible=False but drawn at runtime
+--------------------------------------------------------------------------
+
+Form text:
+
+  FrameTop     Visible=False   OffsetX=46          1185x59
+  FrameLeft    Visible=False                      46x459
+  FrameRight   Visible=False   OffsetX=1231         49x459
+  FrameBottom  Visible=False   OffsetX=46 OffsetY=434  1185x16
+
+Yet the capture shows the frames, and the reader (which draws them) matches the
+reference with MAE 0.17 in the opaque border region. So Visible is the serialized
+initial state, not the runtime truth.
+
+Consequence: 'visible' in sr-layout/1 is documented as "initial state". The
+reader keeps deciding visibility itself. It also explains why frame_bottom was
+never drawn.
+
+--------------------------------------------------------------------------
+4. Data status
+--------------------------------------------------------------------------
+
+  curtain stacking      in layout.json (19 strips, 24 px apart)
+  lyrics y=375          in layout.json (runtime-moved in the engine)
+  frame rects           in layout.json (visible flag initial-only)
+  score digits          in layout.json (cells=10, children of score_frame)

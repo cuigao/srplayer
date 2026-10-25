@@ -142,6 +142,12 @@ void checkLayoutImport() {
            "    SizeY = 24\r\n"
            "    NumBlock = 3\r\n"
            "  end\r\n"
+           "  object Curtain03: THyRGBPanel\r\n"
+           "    Parent = MusicPanel\r\n"
+           "    SizeX = 1280\r\n"
+           "    SizeY = 24\r\n"
+           "    NumBlock = 3\r\n"
+           "  end\r\n"
            "  object SheetP: THyRGBPanel\r\n"
            "    Parent = MusicPanel\r\n"
            "    OffsetX = 267\r\n"
@@ -160,7 +166,7 @@ void checkLayoutImport() {
         sr::import::layoutFromForm(report.forms.front(), "music");
     expect(imported.warnings.empty(), "layout: no warnings");
     expect(imported.layout.width == 1280 && imported.layout.height == 720, "layout: canvas");
-    expect(imported.layout.widgets.size() == 3, "layout: canvas children are top level");
+    expect(imported.layout.widgets.size() == 4, "layout: canvas children are top level");
 
     const sr::layout::Widget* bg = imported.layout.find("bg");
     expect(bg != nullptr && bg->rect.w == 1280 && bg->rect.h == 450, "layout: bg rect");
@@ -168,6 +174,8 @@ void checkLayoutImport() {
     expect(curtain != nullptr && curtain->kind == sr::layout::Kind::StripGroup,
            "layout: curtain kind");
     expect(curtain != nullptr && curtain->cells == 3, "layout: curtain cells");
+    const sr::layout::Widget* curtain3 = imported.layout.find("curtain.03");
+    expect(curtain3 != nullptr && curtain3->rect.y == 72, "layout: curtain strips are stacked");
     const sr::layout::Widget* sheet = imported.layout.find("sheet");
     expect(sheet != nullptr && sheet->rect.x == 267 && sheet->rect.y == 450,
            "layout: sheet offset resolved");

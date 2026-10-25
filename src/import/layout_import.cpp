@@ -262,11 +262,25 @@ LayoutResult layoutFromForm(const sr::dfm::Form& form, const std::string& layout
     // Widgets that the engine moves at runtime. The form only carries the
     // designer/serialized value, so we bake the measured runtime value into our
     // own layout instead of letting the runtime second-guess it.
-    // `WordP` (lyrics) is serialized with OffsetY missing; it is drawn at y=375
-    // (see specs/05 and the SR03 capture).
     if (form.name == "MusicUnit") {
+        // WordP (lyrics) is serialized without OffsetY; it is drawn at y=375
+        // (see specs/05 and the SR03 capture).
         if (sr::layout::Widget* lyrics = result.layout.find("lyrics"); lyrics != nullptr) {
             lyrics->rect.y = 375;
+        }
+        // The 19 curtain strips are all serialized at OffsetY=0; the engine stacks
+        // them at 24 px intervals (SongCurtain.png is three 24 px rows and the
+        // reference capture shows exactly 19 steps of 24 px).
+        for (sr::layout::Widget& widget : result.layout.widgets) {
+            if (widget.id.rfind("curtain.", 0) != 0) {
+                continue;
+            }
+            const std::string suffix = widget.id.substr(8);
+            try {
+                widget.rect.y = std::stoi(suffix) * widget.rect.h;
+            } catch (const std::exception&) {
+                result.warnings.push_back({widget.id, "cannot parse curtain index"});
+            }
         }
     }
     return result;
