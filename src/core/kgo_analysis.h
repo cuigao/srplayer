@@ -16,6 +16,8 @@ struct KgoAnalysedInstruction {
     int depth = 0;           // argument stack depth before the instruction
     std::string note;        // resolved operand, e.g. `msg[12] "..."` or `scene "a02"`
     std::string symbol;      // bare target name for AVGSCENE / JMPPLUS, else empty
+    std::string expr;        // expression this instruction pushes, when reconstructable
+    std::string branchTrue;  // for JF/JT: condition under which execution falls through
     bool isLabel = false;    // instruction is targeted by a jump
 };
 

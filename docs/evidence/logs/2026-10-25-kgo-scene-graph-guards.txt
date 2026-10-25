@@ -1,0 +1,602 @@
+KGO scene graph with edge guards
+
+Date: 2026-10-25
+Source: <GAME_DIR>/Script_Cn.pak (185 scripts, 228 scenes)
+
+Tool:
+  srkgo graph <pak> [entry] [--from <scene>] [--dot] [-o file]
+
+Edge kinds:
+  AVGSCENE (0x30)  -> goto, target = kind=3 special string (scene name)
+  JMPPLUS  (0x06)  -> call, target = kind=2 special string (SCRxxxx::Func_yyy)
+
+Guard reconstruction:
+  JF falls through when the condition holds, JT when it is negated.
+  guard = (entry condition of the basic block) && (inner forward-skip conditions)
+  multiple block predecessors are joined with ||.
+  Unreconstructable expressions are printed as "?" (never guessed).
+
+--------------------------------------------------------------------------
+Totals
+--------------------------------------------------------------------------
+
+edges            539   (goto 502, call 37)
+with a guard     422
+guard == "?"       0
+source nodes     228   (equals Scene.tbl entry count)
+longest guard     96 characters
+
+The 10 extra edges compared to the unguarded graph come from transitions that
+share endpoints but differ in condition.
+
+--------------------------------------------------------------------------
+Example: scr0002 (Func_a02 dispatch)
+--------------------------------------------------------------------------
+
+a02  goto af01_1   (#8 == assignedEval)
+a02  goto al01_1   !(#8 == assignedEval) && (#9 == assignedEval)
+a02  goto at01_1   !(#1 == assignedEval)
+a02  goto ax02_1   !(#9 == assignedEval) && (#3 == assignedEval)
+
+Disassembly that produced the first guard:
+
+  19580  2b 00              PUSHASSIGNEDEVAL
+  19582  01 00 08 00 00 00  PUSH  #8
+  19588  1c 00              PUSHCMPEQ
+  19590  04 00 16 00 00 00  JF    @22 -> 19612   ; fallthrough if (#8 == assignedEval)
+  19604  30 00              AVGSCENE               ; scene "af01_1"
+
+--------------------------------------------------------------------------
+Reachability from the two story starts
+--------------------------------------------------------------------------
+
+  a01 (Al Fine)   499 reachable edges
+  t01 (Da Capo)   33 scenes
+
+Scenes unreachable from a01 remain the t* route plus LCTEST/SETest.
+
+--------------------------------------------------------------------------
+Full edge list
+--------------------------------------------------------------------------
+
+# from	kind	to	guard
+FAend	call	SCR0183::Func_GrandEnd	(#1 == flag[54])
+Func_Ttaend_2	call	SCR0183::Func_GrandEnd	
+Func_b05_2	goto	b06	!(#3 == var64[3])
+Func_b05_2	goto	ba01	(#3 == var64[4])
+Func_b05_2	goto	bl01	!(#3 == var64[4]) && (#3 == var64[3])
+Tbend	call	SCR0183::Func_GrandEnd	!((#1 == flagalt[56]) && (#1 == flagalt[54]))
+Ttaend	goto	Ttaend_2	
+Ttaend_2	goto	Ttaend_2	
+Ttbend	call	SCR0183::Func_GrandEnd	
+a01	goto	a02	
+a02	goto	af01_1	(#8 == assignedEval)
+a02	goto	al01_1	!(#8 == assignedEval) && (#9 == assignedEval)
+a02	goto	at01_1	!(#1 == assignedEval)
+a02	goto	ax02_1	!(#9 == assignedEval) && (#3 == assignedEval)
+a03	goto	af01_2	!(#7 == assignedEval) && (#8 == assignedEval)
+a03	goto	al01_2	!(#8 == assignedEval) && (#9 == assignedEval)
+a03	goto	at01_2	(#7 == assignedEval)
+a03	goto	ax01_1	!(#3 == assignedEval) && (#5 == assignedEval)
+a03	goto	ax02_2	!(#9 == assignedEval) && (#3 == assignedEval)
+a04	goto	af01_3	!(#7 == assignedEval) && (#8 == assignedEval)
+a04	goto	al01_3	!(#8 == assignedEval) && (#9 == assignedEval)
+a04	goto	at01_3	(#7 == assignedEval)
+a04	goto	ax01_2	!(#3 == assignedEval) && (#5 == assignedEval)
+a04	goto	ax02_3	!(#9 == assignedEval) && (#3 == assignedEval)
+a05	goto	af01_4	(#8 == assignedEval)
+a05	goto	al01_4	!(#8 == assignedEval) && (#9 == assignedEval)
+a05	goto	ax01_3	!(#3 == assignedEval) && (#5 == assignedEval)
+a05	goto	ax02_4	!(#9 == assignedEval) && (#3 == assignedEval)
+a06	goto	af01_5	(#8 == assignedEval)
+a06	goto	al01_5	!(#8 == assignedEval) && (#9 == assignedEval)
+a06	goto	at01_4	!(#1 == flag[14])
+a06	goto	ax01_4	!(#3 == assignedEval) && (#5 == assignedEval)
+a06	goto	ax02_5	!(#9 == assignedEval) && (#3 == assignedEval)
+a07	goto	b01	
+af01_1	goto	a03	!(#1 == assignedEval) && (#1 == assignedEval)
+af01_1	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+af01_1	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+af01_1	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+af01_1	goto	a07	!(#4 == assignedEval)
+af01_2	goto	a03	!(#1 == assignedEval) && (#1 == assignedEval)
+af01_2	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+af01_2	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+af01_2	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+af01_2	goto	a07	!(#4 == assignedEval)
+af01_3	goto	a03	!(#1 == assignedEval) && (#1 == assignedEval)
+af01_3	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+af01_3	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+af01_3	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+af01_3	goto	a07	!(#4 == assignedEval)
+af01_4	goto	a03	!(#1 == assignedEval) && (#1 == assignedEval)
+af01_4	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+af01_4	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+af01_4	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+af01_4	goto	a07	!(#4 == assignedEval)
+af01_5	goto	a03	!(#1 == assignedEval) && (#1 == assignedEval)
+af01_5	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+af01_5	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+af01_5	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+af01_5	goto	a07	!(#4 == assignedEval)
+al01_1	goto	a03	(#1128 == assignedEval)
+al01_1	goto	a04	!(#1128 == assignedEval) && (#1129 == assignedEval)
+al01_1	goto	a05	!(#1129 == assignedEval) && (#1130 == assignedEval)
+al01_1	goto	a06	!(#1130 == assignedEval) && (#1201 == assignedEval)
+al01_1	goto	a07	!(#1201 == assignedEval) && (#1202 == assignedEval)
+al01_2	goto	a03	(#1128 == assignedEval)
+al01_2	goto	a04	!(#1128 == assignedEval) && (#1129 == assignedEval)
+al01_2	goto	a05	!(#1129 == assignedEval) && (#1130 == assignedEval)
+al01_2	goto	a06	!(#1130 == assignedEval) && (#1201 == assignedEval)
+al01_2	goto	a07	!(#1201 == assignedEval) && (#1202 == assignedEval)
+al01_3	goto	a03	(#1128 == assignedEval)
+al01_3	goto	a04	!(#1128 == assignedEval) && (#1129 == assignedEval)
+al01_3	goto	a05	!(#1129 == assignedEval) && (#1130 == assignedEval)
+al01_3	goto	a06	!(#1130 == assignedEval) && (#1201 == assignedEval)
+al01_3	goto	a07	!(#1201 == assignedEval) && (#1202 == assignedEval)
+al01_4	goto	a03	(#1128 == assignedEval)
+al01_4	goto	a04	!(#1128 == assignedEval) && (#1129 == assignedEval)
+al01_4	goto	a05	!(#1129 == assignedEval) && (#1130 == assignedEval)
+al01_4	goto	a06	!(#1130 == assignedEval) && (#1201 == assignedEval)
+al01_4	goto	a07	!(#1201 == assignedEval) && (#1202 == assignedEval)
+al01_5	goto	a03	(#1128 == assignedEval)
+al01_5	goto	a04	!(#1128 == assignedEval) && (#1129 == assignedEval)
+al01_5	goto	a05	!(#1129 == assignedEval) && (#1130 == assignedEval)
+al01_5	goto	a06	!(#1130 == assignedEval) && (#1201 == assignedEval)
+al01_5	goto	a07	!(#1201 == assignedEval) && (#1202 == assignedEval)
+at01_1	goto	a03	(#1 == assignedEval)
+at01_1	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+at01_1	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+at01_1	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+at01_1	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+at01_2	goto	a03	(#1 == assignedEval)
+at01_2	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+at01_2	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+at01_2	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+at01_2	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+at01_3	goto	a03	(#1 == assignedEval)
+at01_3	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+at01_3	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+at01_3	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+at01_3	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+at01_4	goto	a03	(#1 == assignedEval)
+at01_4	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+at01_4	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+at01_4	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+at01_4	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+ax01_1	goto	a04	!(#0 == flag[86]) && (#2 == assignedEval)
+ax01_1	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+ax01_1	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+ax01_1	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+ax01_2	goto	a04	!(#0 == flag[86]) && (#2 == assignedEval)
+ax01_2	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+ax01_2	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+ax01_2	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+ax01_3	goto	a04	!(#0 == flag[86]) && (#2 == assignedEval)
+ax01_3	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+ax01_3	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+ax01_3	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+ax01_4	goto	a04	!(#0 == flag[86]) && (#2 == assignedEval)
+ax01_4	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+ax01_4	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+ax01_4	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+ax02_1	goto	a03	(#1 == assignedEval)
+ax02_1	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+ax02_1	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+ax02_1	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+ax02_1	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+ax02_2	goto	a03	(#1 == assignedEval)
+ax02_2	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+ax02_2	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+ax02_2	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+ax02_2	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+ax02_3	goto	a03	(#1 == assignedEval)
+ax02_3	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+ax02_3	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+ax02_3	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+ax02_3	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+ax02_4	goto	a03	(#1 == assignedEval)
+ax02_4	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+ax02_4	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+ax02_4	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+ax02_4	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+ax02_5	goto	a03	(#1 == assignedEval)
+ax02_5	goto	a04	!(#1 == assignedEval) && (#2 == assignedEval)
+ax02_5	goto	a05	!(#2 == assignedEval) && (#3 == assignedEval)
+ax02_5	goto	a06	!(#3 == assignedEval) && (#4 == assignedEval)
+ax02_5	goto	a07	!(#4 == assignedEval) && (#5 == assignedEval)
+b01	goto	bam01	!(#9 == assignedEval) && (#8 == assignedEval)
+b01	goto	blm01_1	!(#1 == flag[79]) && (#9 == assignedEval)
+b01	goto	blm01_1	!(#5 == assignedEval) && (#9 == assignedEval)
+b01	goto	btm01_1	!(#1 == assignedEval)
+b01	goto	bxm01_1	!(#8 == assignedEval) && (#5 == assignedEval)
+b01	goto	bxm01_1	!(#9 == assignedEval) && (#5 == assignedEval)
+b02	goto	bam02	!(#6 == assignedEval) && (#0 == assignedEval)
+b02	goto	bfm01_1	!(#5 == assignedEval) && (#6 == assignedEval)
+b02	goto	blm01_2	!(#1 == var64[3])
+b02	goto	blm02_1	!(#1 != flag[0]) && (#9 == assignedEval) && (#1 == var64[3])
+b02	goto	bxm01_2	!(#9 == assignedEval) && (#5 == assignedEval)
+b03	goto	blm02_2	!(#2 == var64[3])
+b03	goto	blm03	!(#7 == assignedEval) && (#9 == assignedEval) && (#2 == var64[3])
+b03	goto	btm01_2	!(#1 == var64[1])
+b03	goto	btm02_1	!((#1 <= var64[3]) && (#1 != flag[0])) && (#7 == assignedEval) && (#1 == var64[1])
+b03	goto	bxm01_3	!(#1 <= var64[4])
+b03	goto	bxm02_1	!(#9 == assignedEval) && (#5 == assignedEval) && (#1 <= var64[4])
+b04	goto	bam03	!(#6 == assignedEval) && (#0 == assignedEval)
+b04	goto	bfm01_2	!(#5 == assignedEval) && (#6 == assignedEval) && (#0 == var64[2])
+b04	goto	bfm01_2	((#0 == var64[2]) && (#1 >= var64[4]))
+b04	goto	bfm02_1	!(#0 == var64[2])
+b04	goto	bxm01_4	(#5 == assignedEval)
+b05	goto	bf01	!(#7 == assignedEval) && (#6 == assignedEval)
+b05	goto	btm01_3	!(#1 == var64[1])
+b05	goto	btm02_2	!(#2 == var64[2]) && (#7 == assignedEval) && (#1 == var64[1])
+b05	goto	btm03_1	!(#2 == var64[2]) && (#7 == assignedEval)
+b05	goto	bxm01_5	!(#1 <= var64[4])
+b05	goto	bxm02_2	!(#6 == assignedEval) && (#5 == assignedEval) && (#1 <= var64[4])
+b06	goto	b07	
+b07	goto	blm04	!(#7 == assignedEval) && (#9 == assignedEval)
+b07	goto	btm02_3	!(#2 == var64[1])
+b07	goto	btm03_2	!(#3 == var64[1]) && (#2 == var64[1])
+b07	goto	btm04_1	!(#1 == flag[3]) && (#7 == assignedEval) && (#3 == var64[1])
+b07	goto	bxm01_6	!(#1 == flag[80])
+b07	goto	bxm03	!(#9 == assignedEval) && (#5 == assignedEval) && (#1 == flag[80])
+b08	goto	bfm02_2	!(#2 == var64[2])
+b08	goto	bfm03_1	!(#5 == assignedEval) && (#6 == assignedEval) && (#2 == var64[2])
+b08	goto	bl02	!(#1 <= var64[2]) && (#9 == assignedEval)
+b08	goto	bxm01_7	!(#1 == flag[65])
+b08	goto	bxm04	!(#9 == assignedEval) && (#5 == assignedEval) && (#1 == flag[65])
+b09	goto	bam04	!(#6 == assignedEval) && (#0 == assignedEval)
+b09	goto	bf03	!(#5 == assignedEval) && (#6 == assignedEval)
+b09	goto	btm03_3	!(#3 == var64[1])
+b09	goto	btm04_2	!(#4 == var64[1]) && (#3 == var64[1])
+b09	goto	btm05_1	!(#1 == flag[66]) && (#7 == assignedEval) && (#4 == var64[1])
+b09	goto	bxm01_8	!(#7 == assignedEval) && (#5 == assignedEval)
+b10	goto	bf04	((#1 == flag[32]) && (#0 == flag[61])) && (#0 == assignedEval)
+b10	goto	bfm03_2	!(#2 <= var64[2]) && (#6 == assignedEval) && (#0 == flag[27])
+b10	goto	bfm04	!(#0 == flag[27])
+b10	goto	bxm01_9	!(#6 == assignedEval)
+b10	goto	bxm01_9	(#5 == assignedEval)
+b11	goto	btm04_3	!(#4 == var64[1])
+b11	goto	btm05_2	!(#5 == var64[1]) && (#4 == var64[1])
+b11	goto	btm06	!(#3 <= var64[1]) && (#7 == assignedEval) && (#5 == var64[1])
+b11	goto	bxm01_10	!(#7 == assignedEval) && (#5 == assignedEval)
+b12	goto	b13	
+b13	goto	b14	!(#0 == flag[35])
+b13	goto	b16	
+b14	goto	bfm05	!(#5 == assignedEval) && (#6 == assignedEval)
+b14	goto	bxm05	(#5 == assignedEval)
+b15	goto	b16	!(#0 == assignedEval)
+b15	goto	bf07	(((#1 == flag[29]) && (#1 == flag[83])) && (#0 == flag[63])) && (#0 == assignedEval)
+b16	goto	dx01	
+ba01	goto	b06	
+ba01	goto	b06	!(#1 >= var64[6])
+ba02	goto	ba03	
+ba03	goto	ba04	
+ba04	goto	ba05	
+ba05	goto	ba06	
+ba06	goto	ba07	
+ba07	goto	ba08	
+ba08	goto	ba09	
+ba09	goto	da01	
+bam01	goto	b02	
+bam02	goto	b03	
+bam03	goto	b05	
+bam04	goto	ba02	
+bf01	goto	bf02	((#1 == flag[26]) && (#0 == flag[30]))
+bf02	goto	b06	((#1 == flag[30]) && (#0 == flag[31]))
+bf03	goto	b10	((#1 == flag[31]) && (#0 == flag[32]))
+bf04	goto	b11	(((#1 == flag[32]) && (#1 == flag[61])) && (#0 == flag[33]))
+bf05	goto	b12	!(#0 == assignedEval)
+bf05	goto	bf06	((#1 == flag[33]) && (#0 == flag[34])) && (#0 == assignedEval)
+bf06	goto	b13	((#1 == flag[34]) && (#0 == flag[35]))
+bf07	goto	bf08	!((#1 == flag[63]) && (#0 == flag[36]))
+bf08	goto	bf09	!((#1 == flag[36]) && (#0 == flag[37]))
+bf09	goto	df01	!((#1 == flag[37]) && (#0 == flag[38]))
+bfm01_1	goto	b03	!(#0 == flag[25]) && (#1206 == assignedEval)
+bfm01_1	goto	b05	!(#1206 == assignedEval)
+bfm01_2	goto	b03	!(#0 == flag[25]) && (#1206 == assignedEval)
+bfm01_2	goto	b05	!(#1206 == assignedEval)
+bfm02_1	goto	b05	!(((#2 == assignedEval) || (#4 == assignedEval)) && (#0 == flag[26])) && (#1208 == assignedEval)
+bfm02_1	goto	b09	!(#1208 == assignedEval)
+bfm02_2	goto	b05	!(((#2 == assignedEval) || (#4 == assignedEval)) && (#0 == flag[26])) && (#1208 == assignedEval)
+bfm02_2	goto	b09	!(#1208 == assignedEval)
+bfm03_1	goto	b09	!(((#2 == assignedEval) || (#4 == assignedEval)) && (#0 == flag[27])) && (#1213 == assignedEval)
+bfm03_1	goto	b11	!(#1213 == assignedEval)
+bfm03_2	goto	b09	!(((#2 == assignedEval) || (#4 == assignedEval)) && (#0 == flag[27])) && (#1213 == assignedEval)
+bfm03_2	goto	b11	!(#1213 == assignedEval)
+bfm04	goto	b11	!(#0 == flag[28])
+bfm05	goto	b15	
+bfm05	goto	b16	!(#1 == flag[82])
+bl01	goto	b06	
+bl02	goto	bl03	
+bl03	goto	bl04	
+bl04	goto	bl05	
+bl04	goto	bl05	!(#1 == assignedEval)
+bl05	goto	b13	
+bl05	goto	bl06	!(#0 == flag[1])
+bl06	goto	bl07	
+bl07	goto	bl08	
+bl08	goto	bl09	
+bl09	goto	bl10	
+bl10	goto	bl11	
+bl11	goto	dl01	
+blm01_1	goto	b02	(#1205 == assignedEval)
+blm01_1	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+blm01_2	goto	b02	(#1205 == assignedEval)
+blm01_2	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+blm02_1	goto	b03	(#1206 == assignedEval)
+blm02_1	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+blm02_2	goto	b03	(#1206 == assignedEval)
+blm02_2	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+blm03	goto	b04	
+blm04	goto	bl02	
+bt01	goto	b07	
+bt02	goto	b13	!(#1 == flag[77])
+bt02	goto	bt03	(#1 == flag[77])
+bt03	goto	bt04	!(#40 <= assignedEval)
+bt04	goto	bt05	
+bt05	goto	bt06	
+bt06	goto	bt07	
+bt07	goto	dt01	
+btm01_1	call	SCR0180::Func_b05_2	!(#1207 == assignedEval) && (#1209 == assignedEval)
+btm01_1	goto	b02	(#1205 == assignedEval)
+btm01_1	goto	b04	!(#1205 == assignedEval) && (#1207 == assignedEval)
+btm01_2	call	SCR0180::Func_b05_2	!(#1207 == assignedEval) && (#1209 == assignedEval)
+btm01_2	goto	b02	(#1205 == assignedEval)
+btm01_2	goto	b04	!(#1205 == assignedEval) && (#1207 == assignedEval)
+btm01_3	call	SCR0180::Func_b05_2	!(#1207 == assignedEval) && (#1209 == assignedEval)
+btm01_3	goto	b02	(#1205 == assignedEval)
+btm01_3	goto	b04	!(#1205 == assignedEval) && (#1207 == assignedEval)
+btm02_1	call	SCR0180::Func_b05_2	!(#1207 == assignedEval) && (#1209 == assignedEval)
+btm02_1	goto	b04	!(#40 <= assignedEval) && (#1207 == assignedEval)
+btm02_1	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+btm02_2	call	SCR0180::Func_b05_2	!(#1207 == assignedEval) && (#1209 == assignedEval)
+btm02_2	goto	b04	!(#40 <= assignedEval) && (#1207 == assignedEval)
+btm02_2	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+btm02_3	call	SCR0180::Func_b05_2	!(#1207 == assignedEval) && (#1209 == assignedEval)
+btm02_3	goto	b04	!(#40 <= assignedEval) && (#1207 == assignedEval)
+btm02_3	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+btm03_1	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+btm03_1	goto	b10	!(#1212 == assignedEval) && (#1214 == assignedEval)
+btm03_1	goto	bt01	!(#1214 == assignedEval)
+btm03_2	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+btm03_2	goto	b10	!(#1212 == assignedEval) && (#1214 == assignedEval)
+btm03_2	goto	bt01	!(#1214 == assignedEval)
+btm03_3	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+btm03_3	goto	b10	!(#1212 == assignedEval) && (#1214 == assignedEval)
+btm03_3	goto	bt01	!(#1214 == assignedEval)
+btm04_1	goto	b08	(#1212 == assignedEval)
+btm04_1	goto	b10	!(#1212 == assignedEval) && (#1214 == assignedEval)
+btm04_1	goto	b12	!(#1214 == assignedEval)
+btm04_2	goto	b08	(#1212 == assignedEval)
+btm04_2	goto	b10	!(#1212 == assignedEval) && (#1214 == assignedEval)
+btm04_2	goto	b12	!(#1214 == assignedEval)
+btm04_3	goto	b08	(#1212 == assignedEval)
+btm04_3	goto	b10	!(#1212 == assignedEval) && (#1214 == assignedEval)
+btm04_3	goto	b12	!(#1214 == assignedEval)
+btm05_1	goto	b10	
+btm05_1	goto	b12	
+btm05_2	goto	b10	
+btm05_2	goto	b12	
+btm06	goto	b12	
+btm06	goto	bt02	!(#0 == flag[76])
+bxm01_1	call	SCR0180::Func_b05_2	!(#1208 == assignedEval) && (#1209 == assignedEval)
+bxm01_1	goto	b02	(#1205 == assignedEval)
+bxm01_1	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+bxm01_1	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+bxm01_1	goto	b05	!(#1207 == assignedEval) && (#1208 == assignedEval)
+bxm01_1	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+bxm01_1	goto	b09	!(#1212 == assignedEval) && (#1213 == assignedEval)
+bxm01_1	goto	b10	!(#1213 == assignedEval) && (#1214 == assignedEval)
+bxm01_1	goto	b11	!(#1214 == assignedEval) && (#1215 == assignedEval)
+bxm01_1	goto	b12	!(#1 == flag[33])
+bxm01_1	goto	bf05	!(#1215 == assignedEval) && (#1 == flag[33])
+bxm01_10	call	SCR0180::Func_b05_2	!(#1208 == assignedEval) && (#1209 == assignedEval)
+bxm01_10	goto	b02	(#1205 == assignedEval)
+bxm01_10	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+bxm01_10	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+bxm01_10	goto	b05	!(#1207 == assignedEval) && (#1208 == assignedEval)
+bxm01_10	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+bxm01_10	goto	b09	!(#1212 == assignedEval) && (#1213 == assignedEval)
+bxm01_10	goto	b10	!(#1213 == assignedEval) && (#1214 == assignedEval)
+bxm01_10	goto	b11	!(#1214 == assignedEval) && (#1215 == assignedEval)
+bxm01_10	goto	b12	!(#1 == flag[33])
+bxm01_10	goto	bf05	!(#1215 == assignedEval) && (#1 == flag[33])
+bxm01_2	call	SCR0180::Func_b05_2	!(#1208 == assignedEval) && (#1209 == assignedEval)
+bxm01_2	goto	b02	(#1205 == assignedEval)
+bxm01_2	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+bxm01_2	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+bxm01_2	goto	b05	!(#1207 == assignedEval) && (#1208 == assignedEval)
+bxm01_2	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+bxm01_2	goto	b09	!(#1212 == assignedEval) && (#1213 == assignedEval)
+bxm01_2	goto	b10	!(#1213 == assignedEval) && (#1214 == assignedEval)
+bxm01_2	goto	b11	!(#1214 == assignedEval) && (#1215 == assignedEval)
+bxm01_2	goto	b12	!(#1 == flag[33])
+bxm01_2	goto	bf05	!(#1215 == assignedEval) && (#1 == flag[33])
+bxm01_3	call	SCR0180::Func_b05_2	!(#1208 == assignedEval) && (#1209 == assignedEval)
+bxm01_3	goto	b02	(#1205 == assignedEval)
+bxm01_3	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+bxm01_3	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+bxm01_3	goto	b05	!(#1207 == assignedEval) && (#1208 == assignedEval)
+bxm01_3	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+bxm01_3	goto	b09	!(#1212 == assignedEval) && (#1213 == assignedEval)
+bxm01_3	goto	b10	!(#1213 == assignedEval) && (#1214 == assignedEval)
+bxm01_3	goto	b11	!(#1214 == assignedEval) && (#1215 == assignedEval)
+bxm01_3	goto	b12	!(#1 == flag[33])
+bxm01_3	goto	bf05	!(#1215 == assignedEval) && (#1 == flag[33])
+bxm01_4	call	SCR0180::Func_b05_2	!(#1208 == assignedEval) && (#1209 == assignedEval)
+bxm01_4	goto	b02	(#1205 == assignedEval)
+bxm01_4	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+bxm01_4	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+bxm01_4	goto	b05	!(#1207 == assignedEval) && (#1208 == assignedEval)
+bxm01_4	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+bxm01_4	goto	b09	!(#1212 == assignedEval) && (#1213 == assignedEval)
+bxm01_4	goto	b10	!(#1213 == assignedEval) && (#1214 == assignedEval)
+bxm01_4	goto	b11	!(#1214 == assignedEval) && (#1215 == assignedEval)
+bxm01_4	goto	b12	!(#1 == flag[33])
+bxm01_4	goto	bf05	!(#1215 == assignedEval) && (#1 == flag[33])
+bxm01_5	call	SCR0180::Func_b05_2	!(#1208 == assignedEval) && (#1209 == assignedEval)
+bxm01_5	goto	b02	(#1205 == assignedEval)
+bxm01_5	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+bxm01_5	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+bxm01_5	goto	b05	!(#1207 == assignedEval) && (#1208 == assignedEval)
+bxm01_5	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+bxm01_5	goto	b09	!(#1212 == assignedEval) && (#1213 == assignedEval)
+bxm01_5	goto	b10	!(#1213 == assignedEval) && (#1214 == assignedEval)
+bxm01_5	goto	b11	!(#1214 == assignedEval) && (#1215 == assignedEval)
+bxm01_5	goto	b12	!(#1 == flag[33])
+bxm01_5	goto	bf05	!(#1215 == assignedEval) && (#1 == flag[33])
+bxm01_6	call	SCR0180::Func_b05_2	!(#1208 == assignedEval) && (#1209 == assignedEval)
+bxm01_6	goto	b02	(#1205 == assignedEval)
+bxm01_6	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+bxm01_6	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+bxm01_6	goto	b05	!(#1207 == assignedEval) && (#1208 == assignedEval)
+bxm01_6	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+bxm01_6	goto	b09	!(#1212 == assignedEval) && (#1213 == assignedEval)
+bxm01_6	goto	b10	!(#1213 == assignedEval) && (#1214 == assignedEval)
+bxm01_6	goto	b11	!(#1214 == assignedEval) && (#1215 == assignedEval)
+bxm01_6	goto	b12	!(#1 == flag[33])
+bxm01_6	goto	bf05	!(#1215 == assignedEval) && (#1 == flag[33])
+bxm01_7	call	SCR0180::Func_b05_2	!(#1208 == assignedEval) && (#1209 == assignedEval)
+bxm01_7	goto	b02	(#1205 == assignedEval)
+bxm01_7	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+bxm01_7	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+bxm01_7	goto	b05	!(#1207 == assignedEval) && (#1208 == assignedEval)
+bxm01_7	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+bxm01_7	goto	b09	!(#1212 == assignedEval) && (#1213 == assignedEval)
+bxm01_7	goto	b10	!(#1213 == assignedEval) && (#1214 == assignedEval)
+bxm01_7	goto	b11	!(#1214 == assignedEval) && (#1215 == assignedEval)
+bxm01_7	goto	b12	!(#1 == flag[33])
+bxm01_7	goto	bf05	!(#1215 == assignedEval) && (#1 == flag[33])
+bxm01_8	call	SCR0180::Func_b05_2	!(#1208 == assignedEval) && (#1209 == assignedEval)
+bxm01_8	goto	b02	(#1205 == assignedEval)
+bxm01_8	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+bxm01_8	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+bxm01_8	goto	b05	!(#1207 == assignedEval) && (#1208 == assignedEval)
+bxm01_8	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+bxm01_8	goto	b09	!(#1212 == assignedEval) && (#1213 == assignedEval)
+bxm01_8	goto	b10	!(#1213 == assignedEval) && (#1214 == assignedEval)
+bxm01_8	goto	b11	!(#1214 == assignedEval) && (#1215 == assignedEval)
+bxm01_8	goto	b12	!(#1 == flag[33])
+bxm01_8	goto	bf05	!(#1215 == assignedEval) && (#1 == flag[33])
+bxm01_9	call	SCR0180::Func_b05_2	!(#1208 == assignedEval) && (#1209 == assignedEval)
+bxm01_9	goto	b02	(#1205 == assignedEval)
+bxm01_9	goto	b03	!(#1205 == assignedEval) && (#1206 == assignedEval)
+bxm01_9	goto	b04	!(#1206 == assignedEval) && (#1207 == assignedEval)
+bxm01_9	goto	b05	!(#1207 == assignedEval) && (#1208 == assignedEval)
+bxm01_9	goto	b08	!(#1209 == assignedEval) && (#1212 == assignedEval)
+bxm01_9	goto	b09	!(#1212 == assignedEval) && (#1213 == assignedEval)
+bxm01_9	goto	b10	!(#1213 == assignedEval) && (#1214 == assignedEval)
+bxm01_9	goto	b11	!(#1214 == assignedEval) && (#1215 == assignedEval)
+bxm01_9	goto	b12	!(#1 == flag[33])
+bxm01_9	goto	bf05	!(#1215 == assignedEval) && (#1 == flag[33])
+bxm02_1	call	SCR0180::Func_b05_2	!(#1207 == assignedEval)
+bxm02_1	goto	b04	!(#3 > var64[6]) && (#1207 == assignedEval)
+bxm02_2	call	SCR0180::Func_b05_2	!(#1207 == assignedEval)
+bxm02_2	goto	b04	!(#3 > var64[6]) && (#1207 == assignedEval)
+bxm03	goto	b08	!(#0 == flag[65])
+bxm04	goto	b09	!((#1 == flag[65]) && (#0 == flag[66]))
+bxm05	goto	b16	
+da01	goto	da02	
+da02	goto	da03	
+da03	goto	da04	
+da04	goto	da05	
+da05	goto	da06	
+da06	goto	da07_1	!(#1 == flag[81])
+da06	goto	da07_2	(#1 == flag[81])
+da07_1	goto	da07b_1	!(#1 == flag[81])
+da07_1	goto	da07b_2	(#1 == flag[81])
+da07_2	goto	da07b_1	!(#1 == flag[81])
+da07_2	goto	da07b_2	(#1 == flag[81])
+da07b_1	call	SCR0183::Func_GrandEnd	
+da07b_2	call	SCR0183::Func_GrandEnd	
+df01	goto	df02	((#1 == flag[38]) && (#0 == flag[39]))
+df02	goto	df03	((#1 == flag[39]) && (#0 == flag[40]))
+df03	goto	df04	((#1 == flag[40]) && (#0 == flag[41]))
+df04	goto	df05	((#1 == flag[41]) && (#0 == flag[42]))
+df05	goto	df06	
+df06	goto	df07	((#1 == flag[43]) && (#0 == flag[44]))
+df07	goto	df08	((#1 == flag[44]) && (#0 == flag[45]))
+df08	goto	df09	!((#50 <= assignedEval) && (#0 == flag[82]))
+df09	goto	df10	((#1 == flag[46]) && (#0 == flag[47]))
+df10	goto	df11	((#1 == flag[47]) && (#0 == flag[48]))
+df11	goto	df12	((#1 == flag[48]) && (#0 == flag[49]))
+df12	goto	df13	((#1 == flag[49]) && (#0 == flag[50]))
+df13	goto	df14	
+df14	goto	df15	((#1 == flag[51]) && (#0 == flag[52]))
+df15	goto	df16	
+df16	goto	FAend	!(#0 == flag[82]) && (#0 == assignedEval)
+df16	call	SCR0183::Func_GrandEnd	!(#0 == assignedEval)
+df16	call	SCR0183::Func_GrandEnd	!(#50 <= assignedEval)
+df16	call	SCR0183::Func_GrandEnd	((#1 == flag[53]) && (#0 == flag[54])) && (#1 == flag[84])
+dl01	goto	dl02	
+dl02	goto	dl03	
+dl03	goto	dl04	
+dl04	goto	dl05	
+dl05	goto	dl06	
+dl06	goto	dl07	
+dl07	goto	dl08	
+dl08	goto	dl09	
+dl09	goto	dl10	
+dl10	goto	dl11	
+dl11	call	SCR0183::Func_GrandEnd	
+dl11	call	SCR0183::Func_GrandEnd	!((#1 == flagalt[56]) && (#1 == flagalt[58]))
+dt01	goto	dt02	
+dt02	goto	dt03	
+dt03	goto	dt04	
+dt04	goto	dt05	
+dt05	goto	dt06	
+dt06	goto	dt07	
+dt07	goto	dt08	
+dt08	goto	dt09	!(#4 >= var64[5])
+dt08	goto	dx06	
+dt09	goto	dt10	
+dt10	goto	dt11	
+dt11	goto	dt12	
+dt12	goto	dt13	
+dt13	goto	dt14	
+dt14	goto	dt15	
+dt15	goto	dt16	
+dt16	goto	dt17	
+dt17	goto	Tbend	!(#1 == flagalt[60])
+dt17	goto	Ttaend	(#1 == flagalt[60]) && (#6 <= var64[5]) && (#0 == assignedEval)
+dx01	goto	dx02	!((#1 == flag[35]) || (#1 == flag[24]))
+dx02	goto	dx03	((#1 == flag[55]) && (#0 == flag[56]))
+dx03	goto	dx04	((#1 == flag[56]) && (#0 == flag[57]))
+dx04	goto	dx05	((#1 == flag[57]) && (#0 == flag[58]))
+dx05	goto	dx07	((#1 == flag[58]) && (#0 == flag[59]))
+dx06	goto	dx07	(#0 == flag[60])
+dx07	call	SCR0183::Func_GrandEnd	
+t01	goto	t02	
+t02	goto	t03	
+t03	goto	t04	
+t04	goto	t05	
+t05	goto	t06	
+t06	goto	t07	
+t07	goto	t08	
+t08	goto	t09	
+t09	goto	t10	
+t10	goto	t11	
+t11	goto	t12	
+t12	goto	t13	
+t13	goto	t14	
+t14	goto	t15	
+t15	goto	t16	
+t16	goto	t17	
+t17	goto	t18	
+t18	goto	t19	
+t19	goto	t20	
+t20	goto	t21	
+t21	goto	t22	
+t22	goto	t24	
+t24	goto	t25	
+t25	goto	t26	
+t26	goto	t27	
+t27	goto	t28	
+t28	goto	t29	
+t29	goto	t30	
+t30	goto	Ttaend	
+t30	goto	t31	
+t30	goto	t31	!(#1 == assignedEval)
+t31	goto	Ttbend	
+# edges 539

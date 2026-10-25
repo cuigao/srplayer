@@ -270,6 +270,9 @@ void disasmCommand(std::ostream& out, const Loaded& loaded, long onlyFunction, l
             if (!entry.note.empty()) {
                 out << "\t; " << entry.note;
             }
+            if (!entry.branchTrue.empty()) {
+                out << "\t; fallthrough if " << entry.branchTrue;
+            }
             out << '\n';
             ++shown;
         }
@@ -459,6 +462,7 @@ int graphCommand(std::ostream& out, const std::filesystem::path& pakPath, const 
         std::string from;
         std::string to;
         std::string kind;
+        std::string guard;
     };
     std::vector<Edge> edges;
     std::map<std::string, std::string> sceneOwner; // scene -> function
@@ -524,6 +528,66 @@ int graphCommand(std::ostream& out, const std::filesystem::path& pakPath, const 
 
             const sr::KgoAnalysis analysis =
                 sr::analyseKgoFunction(script, fn, bytes.data() + fn.codeOffset);
+
+            auto guardFor = [&analysis](std::uint32_t offset) {
+                std::uint32_t blockStart = 0;
+                for (std::uint32_t label : analysis.labels) {
+                    if (label <= offset) {
+                        blockStart = label;
+                    } else {
+                        break;
+                    }
+                }
+
+                std::vector<std::string> entryTerms; // alternatives: block entered by a jump
+                std::vector<std::string> innerTerms; // must hold inside the block
+
+                auto text = [](const std::string& condition, bool negate) {
+                    if (condition.empty()) {
+                        return std::string("?");
+                    }
+                    return negate ? "!" + condition : condition;
+                };
+
+                for (const sr::KgoAnalysedInstruction& other : analysis.instructions) {
+                    const std::uint16_t op = other.inst.opcode;
+                    if (op != 0x04 && op != 0x05) {
+                        continue;
+                    }
+                    if (blockStart != 0 && other.inst.target == blockStart) {
+                        // Entered by taking the jump: the fall-through condition
+                        // does not hold on this path.
+                        entryTerms.push_back(text(other.branchTrue, true));
+                    } else if (other.inst.offset < offset && other.inst.offset >= blockStart &&
+                               other.inst.target > offset) {
+                        // A forward jump skipping over this instruction: it only
+                        // runs when the fall-through branch is taken.
+                        innerTerms.push_back(text(other.branchTrue, false));
+                    }
+                }
+
+                std::string guard;
+                if (entryTerms.size() == 1) {
+                    guard = entryTerms.front();
+                } else if (entryTerms.size() > 1) {
+                    guard = "(";
+                    for (std::size_t i = 0; i < entryTerms.size(); ++i) {
+                        if (i != 0) {
+                            guard += " || ";
+                        }
+                        guard += entryTerms[i];
+                    }
+                    guard += ")";
+                }
+                for (const std::string& term : innerTerms) {
+                    if (!guard.empty()) {
+                        guard += " && ";
+                    }
+                    guard += term;
+                }
+                return guard;
+            };
+
             for (const sr::KgoAnalysedInstruction& ins : analysis.instructions) {
                 if (ins.symbol.empty()) {
                     continue;
@@ -536,8 +600,9 @@ int graphCommand(std::ostream& out, const std::filesystem::path& pakPath, const 
                 } else {
                     continue;
                 }
+                const std::string guard = guardFor(ins.inst.offset);
                 for (const std::string& source : sources) {
-                    edges.push_back(Edge{source, ins.symbol, kind});
+                    edges.push_back(Edge{source, ins.symbol, kind, guard});
                 }
             }
         }
@@ -566,19 +631,30 @@ int graphCommand(std::ostream& out, const std::filesystem::path& pakPath, const 
     std::sort(edges.begin(), edges.end(), [](const Edge& a, const Edge& b) {
         if (a.from != b.from) return a.from < b.from;
         if (a.to != b.to) return a.to < b.to;
-        return a.kind < b.kind;
+        if (a.kind != b.kind) return a.kind < b.kind;
+        return a.guard < b.guard;
     });
-    edges.erase(std::unique(edges.begin(), edges.end(), [](const Edge& a, const Edge& b) {
-                    return a.from == b.from && a.to == b.to && a.kind == b.kind;
-                }),
+    edges.erase(std::unique(edges.begin(), edges.end(),
+                            [](const Edge& a, const Edge& b) {
+                                return a.from == b.from && a.to == b.to && a.kind == b.kind &&
+                                       a.guard == b.guard;
+                            }),
                 edges.end());
 
     if (dotFormat) {
         out << "digraph kgo {\n  rankdir=LR;\n  node [shape=box, fontname=\"Consolas\"];\n";
         for (const Edge& edge : edges) {
             out << "  \"" << edge.from << "\" -> \"" << edge.to << "\"";
-            if (edge.kind != "goto") {
-                out << " [style=dashed, label=\"" << edge.kind << "\"]";
+            std::string label = edge.kind;
+            if (!edge.guard.empty()) {
+                label += ": " + edge.guard;
+            }
+            if (edge.kind != "goto" || !edge.guard.empty()) {
+                out << " [label=\"" << label << "\"";
+                if (edge.kind != "goto") {
+                    out << ", style=dashed";
+                }
+                out << "]";
             }
             out << ";\n";
         }
@@ -586,9 +662,9 @@ int graphCommand(std::ostream& out, const std::filesystem::path& pakPath, const 
         return 0;
     }
 
-    out << "# from\tkind\tto\n";
+    out << "# from\tkind\tto\tguard\n";
     for (const Edge& edge : edges) {
-        out << edge.from << '\t' << edge.kind << '\t' << edge.to << '\n';
+        out << edge.from << '\t' << edge.kind << '\t' << edge.to << '\t' << edge.guard << '\n';
     }
     out << "# edges " << edges.size() << '\n';
     return 0;
