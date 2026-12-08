@@ -106,6 +106,7 @@ using PFN_NtSetContextThread = LONG(NTAPI*)(HANDLE, PCONTEXT);
 PFN_NtSetContextThread g_ntSetContextThread = nullptr;
 bool g_watchArmed = false;
 bool g_f10WasDown = false;
+bool g_f9WasDown = false;
 int g_watchFramesLeft = 0;
 int g_watchHits = 0;
 std::set<DWORD> g_watchEips;
@@ -984,6 +985,14 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
                         kPanelRow);
         }
     }
+    const bool f9 = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+    if (f9 && !g_f9WasDown) {
+        if (g_guardArmed) {
+            DisarmWatch();
+        }
+        ArmTextGuard();
+    }
+    g_f9WasDown = f9;
     const bool f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
     const bool f10Pressed = f10 && !g_f10WasDown;
     g_f10WasDown = f10;
