@@ -7,7 +7,19 @@ _local/
 # Build outputs
 build/
 build-cmake/
+build-win32/
 out/
+
+# Analysis artifacts (derived from copyrighted game data / fonts; keep local)
+traces/
+refs/
+captures/
+fontprofiles/
+out/game-run/
+docs/evidence/refs/
+docs/evidence/traces/
+*.trace.jsonl
+*.srhook.log
 
 # Local ImGui layout state
 imgui.ini

@@ -1,0 +1,145 @@
+# 17 · 原版机理分析（渲染 / 判定 / 播放）
+
+- 状态：P0/P1 完成，P2 进行中
+- 关联：`adr/0008-analysis-runtime-separation.md`、`adr/0009-text-rendering-tiers.md`
+- 目标：把原版的关键机理变成可复现的事实，再决定"精确复刻 / 导入期烘焙 / 接受差异"。
+
+## 1. 方法
+
+```text
+静态    PE 导入表/字符串、Ghidra 反汇编、RTTI/虚表
+动态    注入 DLL：IAT/vtable hook + 逐 draw/clock/input trace
+对照    无损录屏、资产探针、配置 A/B
+验证    trace 重放 / 判定回放 / 时钟回放
+```
+
+分析工具仅在 `tools/win32/`，不进入运行时（ADR-0008）。
+
+## 2. 已有静态证据
+
+| ID | 证据 | 结论 | 等级 |
+|---|---|---|---|
+| REN-001 | 仅导入 `Direct3DCreate9` / `Direct3DCreate9Ex` | 最终呈现走 D3D9 | 静态 |
+| REN-002 | `CreateDIBSection` `BitBlt` `StretchBlt` + `AlphaBlend` `TransparentBlt` | 存在 GDI 2D 合成 | 静态 |
+| REN-003 | `CreateFontIndirectW` `ExtTextOutW`；`0x86` charset；`Microsoft YaHei`、`NSimSun`（VA `0x681998` / `0x6819A8`） | 字体用 GDI 创建，但逐帧无 `ExtTextOutW`；文本是引擎自定义字形栅格化 | 静态+动态 |
+| REN-004 | 字符串 `Direct3D - BackBufferTexture Fail` / `BackBufferImage Fail`；`tex1` lock 一次后保留指针 | 软件 framebuffer → D3D9 纹理 | **动态确认** |
+| REN-005 | 无 `d3dx9`、无 `vs_/ps_` 字符串；每帧只有 1 个 `DrawPrimitiveUP` | 固定管线 + 单 quad，无着色器 | **动态确认** |
+| REN-006 | `quartz.dll` 创建 `tex4/5/6` 并每帧 `StretchRect` | 菜单/开场走 DirectShow 视频，独立于曲目画面 | **动态确认** |
+| REN-007 | `tex1` 1280x720 A8R8G8B8 usage=512 pool=0；lock pitch=5120；alpha=0 | 软件合成 framebuffer 按 RGB 使用 | **动态确认** |
+| AUD-001 | `DSOUND #11` = `DirectSoundCreate8` | 播放走 DirectSound8 | 静态 |
+| AUD-002 | DSound buffer 192000 B / 48 kHz / stereo / 16-bit；`ResampleDmo` 加载 | 1 秒流式 buffer，重采样到 48k | 动态 |
+| TIM-001 | `timeSetEvent` / `timeGetTime` / `QueryPerformanceCounter` | 30Hz 更新可能由多媒体定时器驱动 | 静态/推测 |
+| TIM-002 | `timeSetEvent delay=5ms resolution=5ms` | 定时器周期 5ms；逻辑 tick 待断点确认 | 动态 |
+| CFG-001 | 配置键 `MusicTimingMode` = `WAVE` / `TIMER` | 原版有两种时钟模式 | 静态 |
+| CFG-002 | `MusicWordMode` = `HIGHQUALITY` / `NOTHING`、`MusicAnime` | 文本/角色动画有开关，可做 A/B | 静态 |
+| SYS-001 | `KsImage` / `KsAlpha` / `KsAnime`、`Water*.bin`、`Halo*.bmp` | 引擎有图像/alpha/动画与雨/水波/光晕资源 | 静态 |
+
+地址基于 `SR.exe 1.0.0.3`（SHA-256 `AF6884E8...F92B01B`），其它版本无效。
+
+## 3. 待回答的问题
+
+### 渲染
+
+已确认：
+
+1. 曲目画面是 **软件合成**：`tex1` 1280x720 A8R8G8B8（dynamic）只 `LockRect`
+   一次，引擎保留 `pBits`（pitch 5120）并每帧直接写入；每帧只 `SetTexture(tex1)`
+   + `DrawPrimitiveUP(TRIANGLESTRIP, 2, stride 28)`，无逐帧 GDI/D3D 精灵。
+2. `tex1` 的 alpha 通道为 0，最终 quad 按 RGB 呈现；参考帧必须按 RGB 解码。
+3. 文本不是 `ExtTextOutW`：仅用 GDI 创建字体（`Microsoft YaHei` 72 /
+   GB2312 / ANTIALIASED），字形由引擎自定义栅格化 + 软件合成。
+4. 菜单/开场是 `quartz.dll` 的 DirectShow 视频（`tex4/5/6` + 每帧
+   `StretchRect`），与曲目画面解耦。
+5. D3D9 设备：1280x720 窗口化，backbuffer `X8R8G8B8`（fmt 22）。
+
+仍待确认：
+
+1. 软件合成器的**混合公式**（straight/premultiplied、key color、源常量 alpha）；
+2. 素材缩放是引擎自己采样还是 GDI+ 预缩放（`GdipSetInterpolationMode` 的模式）；
+3. 字形栅格化细节（`GetGlyphOutlineW` 的 flags、抗锯齿、描边）；
+4. 雨/水波/光晕/眨眼是否进入曲目画面；
+5. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
+
+### 判定
+
+1. 30Hz tick 的驱动（`timeSetEvent` 周期？哪个线程？）。
+2. `MusicTimingMode` 默认值；WAVE 与 TIMER 的差异。
+3. DInput8 轮询/缓冲、键位映射、同 tick 多键/和弦。
+4. 判定窗口的精确比较（`<` / `<=`）、早/晚、Miss tick。
+5. 分数/气槽/连击/FAILED/Continue/Auto 计分。
+6. 暂停、重试、A-B、跳转对判定状态的影响。
+
+### 播放
+
+1. DSound buffer 大小/数量/更新周期。
+2. 时钟是播放光标还是 `timeGetTime`；与 30Hz tick 的关系。
+3. 采样率/位深/重采样/音量/变速。
+4. Key.pak 样本混音的声道数、优先级、音量。
+5. 歌曲开始/停止/淡出与幕布、判定的同步点。
+6. 设备初始化延迟与漂移。
+
+## 4. 工具
+
+### 注入器
+
+```text
+tools/win32/srhook_launcher.exe   32 位
+  CreateProcess(SR.exe, SUSPENDED)
+  inject srhook.dll
+  ResumeThread
+  --seconds N 可选，到时结束
+  SRHOOK_LOG=<path> 指定日志
+```
+
+### hook DLL
+
+- IAT hook：`d3d9`、`gdi32`、`msimg32`、`gdiplus`、`dsound`、`dinput8`、`winmm`；
+- vtable hook：`IDirect3D9(Ex)::CreateDevice`、`IDirect3DDevice9` 的
+  `Present/CreateTexture/UpdateSurface/UpdateTexture/SetTexture/SetSamplerState/SetRenderState/SetScissorRect/DrawPrimitive*`；
+- `IDirectSound8::CreateSoundBuffer` 与 buffer 的 `Play/Stop/SetFrequency/GetCurrentPosition`；
+- 记录调用方 module+RVA、时间戳、参数，`Present` 作为帧边界；
+- `IDirect3DTexture9` 的 `LockRect/UnlockRect`；`SRHOOK_FB_DUMP` 可按帧把
+  软件 framebuffer 写成 raw（本地，不入库）。
+
+### trace schema（草案）
+
+```json
+{"frame":1234,"t":12.300,"caller":"SR.exe+0x55CA","op":"d3d9.texture_lock",
+ "tex":"tex1","level":0,"pitch":5120,"bits":"0x04D90000"}
+{"frame":1234,"t":12.316,"op":"frame",
+ "d3d":{"draw":1,"tex":1,"update":0,"clear":0,
+        "texLock":0,"texUnlock":0,"texHash":"C45B9B7F"}}
+{"frame":1234,"t":12.316,"caller":"SR.exe+0x5759","op":"d3d9.set_texture",
+ "stage":0,"tex":"tex1(1280x720,fmt21)"}
+{"frame":1234,"t":12.316,"caller":"SR.exe+0x5770","op":"d3d9.draw_up",
+ "type":5,"count":2,"stride":28,"tex":"tex1"}
+```
+
+提交到仓库的样例必须把文本、路径、位图内容换成占位符；真实 trace 只留本地。
+
+## 5. 验收（"机理清楚"的定义）
+
+1. **渲染**：用可移植合成器离线重放原版 draw trace，与同帧原版截图比较；
+2. **判定**：把原版输入/时钟 trace 喂给我们的 judge，逐 note grade/offset、
+   score/gauge/final 一致；
+3. **播放**：用同一公式从 trace 预测歌曲位置，误差 ≤ 1 tick / 1 buffer。
+
+## 6. 阶段
+
+| 阶段 | 内容 | 出口 |
+|---|---|---|
+| P0 | 注入器 + hook + 账本 | 一帧 trace（完成） |
+| P1 | 渲染管线确认 | 软件合成（完成） |
+| P2 | 混合/过滤/字体 LOGFONT | 取舍矩阵（进行中） |
+| P3 | 判定 tick/窗口/气槽 | 判定回放一致 |
+| P4 | DSound/时钟/混音 | 时钟回放达标 |
+| P5 | ADR + 实现清单 | 可开工 |
+
+## 7. 未决
+
+- 软件合成器的精确混合公式与素材缩放路径；
+- GDI+ 插值模式；
+- `MusicTimingMode` 默认值；
+- 雨/水波/光晕是否出现在曲目画面；
+- 字体授权与 Tier A 图集的本机生成流程；
+- 曲目画面的 alpha=0 framebuffer 与最终 blend 的对应关系。
