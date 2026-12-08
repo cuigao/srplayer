@@ -12,6 +12,7 @@ set(SR_DEPS_DIR "${CMAKE_SOURCE_DIR}/local/deps" CACHE PATH
 
 add_library(sr_core
     src/app/config.cpp
+    src/core/bmp.cpp
     src/core/cocotte.cpp
     src/core/dfm.cpp
     src/core/layout.cpp
@@ -48,6 +49,7 @@ add_library(sr_game
     src/game/clef_animation.cpp
     src/game/rhythm_judge.cpp
     src/game/water_ripple.cpp
+    src/game/effect_assets.cpp
 )
 target_link_libraries(sr_game PUBLIC sr_core)
 
@@ -182,6 +184,9 @@ target_link_libraries(srjudge_test PRIVATE sr_game)
 
 add_executable(srwater_test tests/water_ripple_test.cpp)
 target_link_libraries(srwater_test PRIVATE sr_game)
+
+add_executable(sreffect_test tests/effect_assets_test.cpp)
+target_link_libraries(sreffect_test PRIVATE sr_game)
 
 add_executable(srreplay src/cli/replay_main.cpp)
 target_link_libraries(srreplay PRIVATE sr_format sr_game)

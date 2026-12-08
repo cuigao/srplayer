@@ -90,6 +90,11 @@ Halo 是 6 张大小/颜色不同的径向光斑（200/180/101/72/41/24），
   与边缘 clamp；`srwater_test` 已加入测试集。
 - 仓库不含任何 Water/Halo/BMP/OGG 资源；本地解包只在 `out/game-assets/`
   （`.gitignore` 已覆盖 `out/`）。
+- `src/core/bmp.{h,cpp}`：最小 24/32bpp BI_RGB BMP 解码（top-down RGBA）。
+- `src/game/effect_assets.{h,cpp}`：`loadEffectAssets(reader, assets)` 用回调
+  按名字取 `WaterDist/Sin/MultiTbl.bin` 与 `Halo*/Snow.bmp`；Game.pak 的
+  回调由调用方用 `HyPack` 实现。
+- `tests/effect_assets_test.cpp`：合成 BMP + 合成表验证解码/尺寸校验。
 
 ## 仍未定
 
