@@ -36,6 +36,7 @@ FILE* g_log = nullptr;
 CRITICAL_SECTION g_lock;
 bool g_lockReady = false;
 bool g_verbose = false;
+bool g_maskWatch = false;
 int g_frame = 0;
 ULONGLONG g_start = 0;
 uintptr_t g_moduleBase = 0;
@@ -106,11 +107,14 @@ using PFN_NtSetContextThread = LONG(NTAPI*)(HANDLE, PCONTEXT);
 PFN_NtSetContextThread g_ntSetContextThread = nullptr;
 bool g_watchArmed = false;
 bool g_watchReadMode = false;
+void* g_watchSceneBits = nullptr;
+int g_watchScenePitch = 0;
 bool g_f10WasDown = false;
 bool g_f9WasDown = false;
 int g_watchFramesLeft = 0;
 int g_watchHits = 0;
 std::set<DWORD> g_watchEips;
+std::map<DWORD, int> g_watchEipCounts;
 uintptr_t g_guardPages[4]{};
 DWORD g_guardOld[4]{};
 bool g_guardArmed = false;
@@ -244,6 +248,50 @@ void FormatStackFrames(char* out, size_t size) {
     }
 }
 
+bool g_blendDumpDone = false;
+
+bool RangeCommitted(const void* p, size_t bytes) {
+    const uintptr_t start = reinterpret_cast<uintptr_t>(p);
+    const uintptr_t end = start + bytes;
+    uintptr_t cursor = start;
+    while (cursor < end) {
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (VirtualQuery(reinterpret_cast<void*>(cursor), &mbi, sizeof(mbi)) == 0) {
+            return false;
+        }
+        if (mbi.State != MEM_COMMIT) {
+            return false;
+        }
+        const uintptr_t regionEnd =
+            reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+        if (regionEnd <= cursor) {
+            return false;
+        }
+        cursor = regionEnd;
+    }
+    return true;
+}
+
+void DumpBlendSurface(const void* p, int rows, int pitch, const char* tag, int slot) {
+    if (g_blendDumpDone || p == nullptr || rows <= 0 || pitch <= 0) {
+        return;
+    }
+    const size_t bytes = static_cast<size_t>(rows) * static_cast<size_t>(pitch);
+    if (!RangeCommitted(p, bytes)) {
+        return;
+    }
+    FILE* file = std::fopen("blend_dst.raw", "wb");
+    if (file == nullptr) {
+        return;
+    }
+    std::fwrite(p, 1, bytes, file);
+    std::fclose(file);
+    g_blendDumpDone = true;
+    LogRaw("{\"frame\":%d,\"op\":\"blend.dump\",\"tag\":\"%s\",\"slot\":%d,"
+           "\"base\":\"%p\",\"rows\":%d,\"pitch\":%d}",
+           g_frame, tag, slot, p, rows, pitch);
+}
+
 LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
     if (info == nullptr || info->ExceptionRecord == nullptr) {
         return EXCEPTION_CONTINUE_SEARCH;
@@ -288,7 +336,20 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
         if (info->ContextRecord != nullptr && (info->ContextRecord->Dr6 & 0xF) != 0 &&
             g_watchArmed) {
             const DWORD eip = info->ContextRecord->Eip;
-            if (g_watchHits < 400 && g_watchEips.insert(eip).second) {
+            const DWORD rva = eip - static_cast<DWORD>(g_moduleBase);
+            const bool blend = (rva >= 0x9C510 && rva < 0x9C590) ||
+                               (rva >= 0x9C890 && rva < 0x9C910);
+            bool shouldLog = false;
+            if (blend) {
+                const int n = g_watchEipCounts[eip];
+                if (n < 40) {
+                    g_watchEipCounts[eip] = n + 1;
+                    shouldLog = true;
+                }
+            } else if (g_watchEips.insert(eip).second) {
+                shouldLog = true;
+            }
+            if (g_watchHits < 400 && shouldLog) {
                 ++g_watchHits;
                 char stack[768]{};
                 FormatStackFrames(stack, sizeof(stack));
@@ -306,12 +367,36 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                 const unsigned long a2 = frame != nullptr ? frame[3] : 0;
                 const unsigned long a3 = frame != nullptr ? frame[4] : 0;
                 const unsigned long a4 = frame != nullptr ? frame[5] : 0;
+                if (rva >= 0x9C890 && rva < 0x9C910) {
+                    const uintptr_t dst = static_cast<uintptr_t>(a1);
+                    const uintptr_t top = dst > 24u * 5120u ? dst - 24u * 5120u : 0;
+                    if (top != 0) {
+                        DumpBlendSurface(reinterpret_cast<const void*>(top), 48, 5120,
+                                         "sub", slot);
+                    }
+                }
+                const uintptr_t sceneBase =
+                    reinterpret_cast<uintptr_t>(g_watchSceneBits);
+                const uintptr_t dstp = static_cast<uintptr_t>(a1);
+                int inScene = 0;
+                if (g_watchSceneBits != nullptr && g_watchScenePitch > 0 &&
+                    dstp >= sceneBase &&
+                    dstp < sceneBase + static_cast<size_t>(g_watchScenePitch) * 720) {
+                    inScene = 1;
+                }
+                MEMORY_BASIC_INFORMATION mbi{};
+                const SIZE_T q =
+                    VirtualQuery(reinterpret_cast<void*>(dstp), &mbi, sizeof(mbi));
                 LogRaw("{\"frame\":%d,\"tms\":%llu,\"op\":\"watch.hit\","
-                       "\"eip\":\"0x%lX\",\"dr6\":\"0x%lX\",\"slot\":%d,"
+                       "\"eip\":\"0x%lX\",\"rva\":\"0x%lX\",\"blend\":%d,"
+                       "\"dr6\":\"0x%lX\",\"slot\":%d,\"inScene\":%d,"
+                       "\"qbase\":\"%p\",\"qtype\":\"0x%lX\","
                        "\"ebp\":\"0x%lX\",\"a1\":\"0x%lX\",\"a2\":\"0x%lX\","
                        "\"a3\":\"0x%lX\",\"a4\":\"0x%lX\",\"stack\":\"%s\"}",
                        g_frame, static_cast<unsigned long long>(GetTickCount64()),
-                       eip, dr6, slot,
+                       eip, rva, blend ? 1 : 0, dr6, slot, inScene,
+                       q != 0 ? mbi.AllocationBase : nullptr,
+                       q != 0 ? static_cast<unsigned long>(mbi.Type) : 0ul,
                        static_cast<unsigned long>(info->ContextRecord->Ebp),
                        a1, a2, a3, a4, stack);
             }
@@ -768,6 +853,7 @@ void ArmWatch() {
     g_watchFramesLeft = 4;
     g_watchHits = 0;
     g_watchEips.clear();
+    g_watchEipCounts.clear();
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm\",\"p0\":\"%p\","
            "\"p1\":\"%p\",\"p2\":\"%p\",\"p3\":\"%p\"}",
            g_frame, NowSeconds(), g_guardPages[0], g_guardPages[1], g_guardPages[2],
@@ -828,6 +914,7 @@ void RearmGuards() {
     g_watchFramesLeft = 1800;
     g_watchHits = 0;
     g_watchEips.clear();
+    g_watchEipCounts.clear();
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm.text\",\"page\":\"%p\"}",
            g_frame, NowSeconds(), page);
 }
@@ -859,7 +946,40 @@ void ArmColorGuard() {
     g_watchFramesLeft = 1800;
     g_watchHits = 0;
     g_watchEips.clear();
+    g_watchEipCounts.clear();
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm.color\","
+           "\"base\":\"%p\",\"a0\":\"%p\",\"a1\":\"%p\",\"a2\":\"%p\",\"a3\":\"%p\"}",
+           g_frame, NowSeconds(), reinterpret_cast<void*>(base),
+           reinterpret_cast<void*>(addresses[0]), reinterpret_cast<void*>(addresses[1]),
+           reinterpret_cast<void*>(addresses[2]), reinterpret_cast<void*>(addresses[3]));
+}
+
+void ArmMaskGuard() {
+    if (g_guardArmed || g_lyricMaskBits == nullptr) {
+        return;
+    }
+    const uintptr_t base = reinterpret_cast<uintptr_t>(g_lyricMaskBits);
+    // 2304x76 8bpp mask. x=1152 is the horizontal center; rows 24/36/48/60 sit
+    // inside the 2x ink band (2x of 1x rows 6..33).
+    const uintptr_t addresses[4] = {
+        base + 24 * 2304 + 1152,
+        base + 36 * 2304 + 1152,
+        base + 48 * 2304 + 1152,
+        base + 60 * 2304 + 1152,
+    };
+    for (int i = 0; i < 4; ++i) {
+        g_guardPages[i] = 0;
+        g_guardOld[i] = 0;
+    }
+    g_watchReadMode = true;
+    SetWatchRegisters(true, addresses[0], addresses[1], addresses[2], addresses[3]);
+    g_guardArmed = true;
+    g_watchArmed = true;
+    g_watchFramesLeft = 1800;
+    g_watchHits = 0;
+    g_watchEips.clear();
+    g_watchEipCounts.clear();
+    LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm.mask\","
            "\"base\":\"%p\",\"a0\":\"%p\",\"a1\":\"%p\",\"a2\":\"%p\",\"a3\":\"%p\"}",
            g_frame, NowSeconds(), reinterpret_cast<void*>(base),
            reinterpret_cast<void*>(addresses[0]), reinterpret_cast<void*>(addresses[1]),
@@ -884,6 +1004,8 @@ HRESULT STDMETHODCALLTYPE HookedTextureLockRect(IDirect3DTexture9* self, UINT le
             g_scene.pitch = locked->Pitch;
             g_scene.height = height;
             g_scene.locked = true;
+            g_watchSceneBits = g_scene.bits;
+            g_watchScenePitch = g_scene.pitch;
         }
         if (g_verbose || g_counts.texLock <= 4) {
             LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"d3d9.texture_lock\","
@@ -1529,6 +1651,12 @@ HBITMAP WINAPI HookedCreateDIBSection(HDC hdc, const BITMAPINFO* info, UINT usag
             LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"lyric.mask.created\","
                    "\"bits\":\"%p\",\"w\":2304,\"h\":76}",
                    g_frame, NowSeconds(), g_lyricMaskBits);
+            if (g_maskWatch) {
+                if (g_guardArmed) {
+                    DisarmWatch();
+                }
+                ArmMaskGuard();
+            }
         }
         if (bits != nullptr && *bits != nullptr && header.biWidth == 1152 &&
             header.biHeight == 38 && header.biBitCount == 32) {
@@ -1538,10 +1666,12 @@ HBITMAP WINAPI HookedCreateDIBSection(HDC hdc, const BITMAPINFO* info, UINT usag
                    g_frame, NowSeconds(), g_lyricColorBits);
             // The strip DIB is short-lived; arm the read/watch here while the
             // pointer is guaranteed valid.
-            if (g_guardArmed) {
-                DisarmWatch();
+            if (!g_maskWatch) {
+                if (g_guardArmed) {
+                    DisarmWatch();
+                }
+                ArmColorGuard();
             }
-            ArmColorGuard();
         }
     }
     return result;
@@ -2538,6 +2668,10 @@ void InstallHooks() {
     char verbose[8]{};
     GetEnvironmentVariableA("SRHOOK_VERBOSE", verbose, sizeof(verbose));
     g_verbose = verbose[0] == '1';
+
+    char maskWatch[8]{};
+    GetEnvironmentVariableA("SRHOOK_MASK_WATCH", maskWatch, sizeof(maskWatch));
+    g_maskWatch = maskWatch[0] == '1';
 
     GetEnvironmentVariableA("SRHOOK_FB_DUMP", g_fbDumpDir, MAX_PATH);
     char dumpEvery[16]{};

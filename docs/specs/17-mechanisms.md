@@ -43,8 +43,10 @@
 已确认：
 
 1. 曲目画面是 **软件合成**：`tex1` 1280x720 A8R8G8B8（dynamic）只 `LockRect`
-   一次，引擎保留 `pBits`（pitch 5120）并每帧直接写入；每帧只 `SetTexture(tex1)`
+   一次，引擎保留 `pBits`（pitch 5120）并每帧写入；每帧只 `SetTexture(tex1)`
    + `DrawPrimitiveUP(TRIANGLESTRIP, 2, stride 28)`，无逐帧 GDI/D3D 精灵。
+   大多数图层直接写 tex1；**歌词 band 例外**：先在私有 1280 宽 layer 合成，
+   再把 layer 第 408 行起的 1280x48 拷到 tex1（见 D-2026-12-09-07）。
 2. `tex1` 的 alpha 通道为 0，最终 quad 按 RGB 呈现；参考帧必须按 RGB 解码。
 3. 文本不是 `ExtTextOutW`：仅用 GDI 创建字体（`Microsoft YaHei` 72 /
    GB2312 / ANTIALIASED），字形由引擎自定义栅格化 + 软件合成。
@@ -75,7 +77,9 @@
     歌词**逐帧**重绘 `TextOutW`；最终白字 + 描边不是单个 alpha/key 公式，而是
     `0x49C510`(`paddusb` 饱和加) / `0x49C890`(`psubusb` 饱和减) 等 MMX 原语
     对颜色条做多次 **±1 行平移**后叠加（`0x4936C0` 分派，`0x450Dxx`/`0x451xxx`
-    歌词更新函数）。见 D-2026-12-09-07。
+    歌词更新函数）。合成目标是**私有 1280 宽 layer**（约 `+0x09E04020`），
+    不是 tex1；随后把 layer 第 408 行起的 1280x48 拷到 tex1（kind4 blit）。
+    见 D-2026-12-09-07。
 13. clef 是**分段绘制**：顶部段 `(261,412,126,38)`，不是整张 126×348 缩放。
 14. HitLamp `(392,450,39,45)`，与布局一致；idx=4。
 
@@ -86,8 +90,9 @@
 3. 字形栅格化细节（`GetGlyphOutlineW` 的 flags、抗锯齿、描边）；
 4. 1920x1080 scratch 的创建 API（CreateBitmap/CreateDC/GetDC）与 2x 二值 mask
    的下采样/描边算法；
-5. 歌词描边/过渡 pass 的完整顺序：饱和减的 dst `0x0A80xxxx` 是哪块 surface，
-   黑描边由几次平移加/减叠成；`0x49C5D0` 变体语义；
+5. 歌词描边/过渡 pass 的完整顺序：饱和减已确认写进私有 1280 宽 layer，
+   但白色 add 的来源未定（mask / 另一白色 surface / core blit 某个 idx）；
+   `0x49C5D0` 变体语义；
 6. clef 分段数量与缩放；
 7. 雨/水波/光晕是缓存层还是逐帧 blit；
 8. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。

@@ -76,12 +76,15 @@ $env:SRHOOK_VERBOSE = "0"
 
 在游戏内按 `F9` 对歌词颜色条（`CreateDIBSection` 的 1152x38 32bpp）设
 **硬件数据断点**（DR0..DR3，read/write，4 字节），命中时记录
-`EIP/dr6/slot/ebp/a1..a4` 和栈。为什么不用 `PAGE_GUARD`：
+`rva/dr6/slot/ebp/a1..a4`、`inScene`、`qbase/qtype` 和栈。为什么不用
+`PAGE_GUARD`：
 
 ```text
 CreateDIBSection 内存是 MEM_MAPPED + PAGE_READWRITE，
 VirtualProtect(..., PAGE_GUARD) 返回 ERROR_INVALID_PARAMETER (87)
 ```
+
+`SRHOOK_MASK_WATCH=1` 改为监视 2304x76 8bpp mask（4 个中心 dword）。
 
 歌词换行时会命中 `SR.exe` 的 MMX 饱和混合原语：
 
@@ -91,6 +94,14 @@ VirtualProtect(..., PAGE_GUARD) 返回 ERROR_INVALID_PARAMETER (87)
 
 `0x4936C0` 分派，`0x450Dxx/0x451xxx` 是歌词更新函数。合成不是单一
 alpha/key/additive，而是对颜色条做多次 **±1 行平移**后饱和加/减。
+
+饱和减写进的是**私有 1280 宽 layer**（不是 tex1），首次命中时 dump
+`blend_dump.raw`（48 行 x pitch 5120）；画面里是背景 + 黑色字形。
+随后把 layer 第 408 行起的 1280x48 拷到 tex1（kind4 blit）。
+
+mask 侧：`0x4959F0` 每帧清零 mask（caller `0x450B81`），
+`0x450CC0` 的 2x2 循环读 mask 写颜色条。
+
 VEH 在 MMX 函数内触发时 x87 栈被占用，所以 `watch.hit` 用整数 `tms`
 （`GetTickCount64`）而不是浮点 `t`。
 
