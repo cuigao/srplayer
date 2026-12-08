@@ -91,8 +91,10 @@ HitLamp  [392,450,39,45]
 音符     22/47 x 99
 ```
 
-歌词面板 dirty rect 是 `(64,375,1152,38)`；抓到的 1152x38 源是背景 restore，
-不含文字。文字由另一条路径绘制，尚未定位；在确认前不要改 reader 的 `lyricY`。
+歌词文字是 GDI `TextOutW`（不是 ExtTextOutW）：`Microsoft YaHei`、lfHeight=72、
+charset 134、quality 4、白色、bk 透明，画进 1920x1080 scratch，再缩放到
+1280x720；有效屏幕字号约 30px。reader 已改为 YaHei 30 + `lyricY=30`。
+之前抓到的 1152x38 条带是歌词面板的背景 restore，不含文字。
 
 ## 记录内容
 
@@ -101,7 +103,7 @@ HitLamp  [392,450,39,45]
   `DrawPrimitive*`、`UpdateSurface/Texture`、`StretchRect`、
   `IDirect3DTexture9::LockRect/UnlockRect`；
 - GDI/GDI+：`CreateDIBSection`、`BitBlt/StretchBlt`、`AlphaBlend/TransparentBlt`、
-  `ExtTextOutW`、`CreateFontIndirectW/A`、`GdipCreateBitmap*`、
+  `ExtTextOutW`、`TextOutW/A`、`GetGlyphOutlineW`、`CreateFontIndirectW/A`、`GdipCreateBitmap*`、
   `GdipDrawImageRectI`、`GdipSetInterpolationMode`；
 - DirectSound：`DirectSoundCreate8`、`CreateSoundBuffer`、`Play/Stop/Seek/Frequency`；
 - WinMM：`timeSetEvent`、`timeBeginPeriod`；

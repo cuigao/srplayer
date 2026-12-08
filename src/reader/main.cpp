@@ -61,7 +61,7 @@ struct Options {
     int score = 0;
     int gauge = 20;
     float lyricSize = 30.0f;
-    float lyricY = 15.0f;
+    float lyricY = 30.0f;
     bool play = false;
     bool noAudio = false;
     bool calibrate = false;
@@ -85,7 +85,7 @@ void printUsage() {
         << "  --language <code>  lyric/title language (default: en)\n"
         << "  --font <file>      CJK font for lyrics (default: system font)\n"
         << "  --lyric-size <px>  lyric font size (default: 30)\n"
-        << "  --lyric-y <px>     lyric top offset from word_panel (default: 15)\n"
+        << "  --lyric-y <px>     lyric top offset from word_panel (default: 30)\n"
         << "  --mouth-unit-ms <ms>  one S266 mouth unit (default: 233.333)\n"
         << "  --bganim-frame-ms <ms> BGANIM frame interval (0 = static first frame)\n"
         << "  --bganim-fade-ms <ms>  BGANIM group crossfade (0 = instant)\n"
@@ -327,11 +327,13 @@ std::filesystem::path findLyricFont(const std::filesystem::path& requested) {
         return requested;
     }
 #ifdef _WIN32
-    // The original Chinese build renders lyrics with a gothic (sans) face; a
-    // serif like SimSun is visibly different. SimHei is the closest system match.
+    // Trace (SR.exe 0x48217B) shows the lyrics are GDI TextOutW with
+    // "Microsoft YaHei", lfHeight=72, charset=134, quality=4 (ANTIALIASED),
+    // drawn into a 1920x1080 scratch and scaled down. Prefer YaHei; SimHei is
+    // only a fallback and its glyphs differ.
     const std::filesystem::path candidates[] = {
-        "C:/Windows/Fonts/simhei.ttf",
         "C:/Windows/Fonts/msyh.ttc",
+        "C:/Windows/Fonts/simhei.ttf",
         "C:/Windows/Fonts/simsun.ttc",
     };
 #else

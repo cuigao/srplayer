@@ -1317,6 +1317,10 @@ using PFN_ExtTextOutW = BOOL(WINAPI*)(HDC, int, int, UINT, const RECT*, LPCWSTR,
                                       const INT*);
 using PFN_CreateFontIndirectW = HFONT(WINAPI*)(const LOGFONTW*);
 using PFN_CreateFontIndirectA = HFONT(WINAPI*)(const LOGFONTA*);
+using PFN_GetGlyphOutlineW = DWORD(WINAPI*)(HDC, UINT, UINT, LPGLYPHMETRICS, DWORD,
+                                            LPVOID, const MAT2*);
+using PFN_TextOutW = BOOL(WINAPI*)(HDC, int, int, LPCWSTR, int);
+using PFN_TextOutA = BOOL(WINAPI*)(HDC, int, int, LPCSTR, int);
 
 PFN_CreateDIBSection g_realCreateDIBSection = nullptr;
 PFN_BitBlt g_realBitBlt = nullptr;
@@ -1326,6 +1330,11 @@ PFN_TransparentBlt g_realTransparentBlt = nullptr;
 PFN_ExtTextOutW g_realExtTextOutW = nullptr;
 PFN_CreateFontIndirectW g_realCreateFontIndirectW = nullptr;
 PFN_CreateFontIndirectA g_realCreateFontIndirectA = nullptr;
+PFN_GetGlyphOutlineW g_realGetGlyphOutlineW = nullptr;
+PFN_TextOutW g_realTextOutW = nullptr;
+PFN_TextOutA g_realTextOutA = nullptr;
+int g_glyphLogs = 0;
+int g_textOutLogs = 0;
 
 HBITMAP WINAPI HookedCreateDIBSection(HDC hdc, const BITMAPINFO* info, UINT usage,
                                       void** bits, HANDLE section, DWORD offset) {
@@ -1456,6 +1465,91 @@ HFONT WINAPI HookedCreateFontIndirectA(const LOGFONTA* font) {
     }
     return g_realCreateFontIndirectA != nullptr ? g_realCreateFontIndirectA(font)
                                                 : nullptr;
+}
+
+DWORD WINAPI HookedGetGlyphOutlineW(HDC hdc, UINT character, UINT format,
+                                     LPGLYPHMETRICS metrics, DWORD bufferSize,
+                                     LPVOID buffer, const MAT2* transform) {
+    const DWORD result =
+        g_realGetGlyphOutlineW != nullptr
+            ? g_realGetGlyphOutlineW(hdc, character, format, metrics, bufferSize, buffer,
+                                     transform)
+            : GDI_ERROR;
+    if (g_glyphLogs < 300) {
+        ++g_glyphLogs;
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\",\"op\":\"gdi.glyph\","
+               "\"ch\":\"U+%04X\",\"format\":%u,\"buf\":%lu,\"ret\":%lu,"
+               "\"bb\":\"%ux%u\",\"origin\":\"%d,%d\",\"inc\":\"%d,%d\"}",
+               g_frame, NowSeconds(), SR_CALLER, character, format, bufferSize,
+               static_cast<unsigned long>(result),
+               metrics != nullptr ? metrics->gmBlackBoxX : 0,
+               metrics != nullptr ? metrics->gmBlackBoxY : 0,
+               metrics != nullptr ? metrics->gmptGlyphOrigin.x : 0,
+               metrics != nullptr ? metrics->gmptGlyphOrigin.y : 0,
+               metrics != nullptr ? metrics->gmCellIncX : 0,
+               metrics != nullptr ? metrics->gmCellIncY : 0);
+    }
+    return result;
+}
+
+BOOL WINAPI HookedTextOutW(HDC hdc, int x, int y, LPCWSTR text, int count) {
+    const BOOL result =
+        g_realTextOutW != nullptr ? g_realTextOutW(hdc, x, y, text, count) : FALSE;
+    if (g_textOutLogs < 300) {
+        ++g_textOutLogs;
+        LOGFONTW font{};
+        HFONT handle = static_cast<HFONT>(GetCurrentObject(hdc, OBJ_FONT));
+        if (handle != nullptr) {
+            GetObjectW(handle, sizeof(font), &font);
+        }
+        char face[64]{};
+        JsonEscape(Utf8(font.lfFaceName, -1), face, sizeof(face));
+        char escaped[512]{};
+        JsonEscape(Utf8(text, count < 0 ? -1 : count), escaped, sizeof(escaped));
+        SIZE windowExtent{};
+        SIZE viewportExtent{};
+        GetWindowExtEx(hdc, &windowExtent);
+        GetViewportExtEx(hdc, &viewportExtent);
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\",\"op\":\"gdi.textout\","
+               "\"font\":\"%s\",\"height\":%ld,\"weight\":%ld,\"charset\":%u,"
+               "\"quality\":%u,\"color\":\"%s\",\"x\":%d,\"y\":%d,\"text\":\"%s\","
+               "\"dc\":\"%dx%d\",\"map\":%d,\"win\":\"%ldx%ld\",\"view\":\"%ldx%ld\","
+               "\"bk\":%d,\"align\":%u}",
+               g_frame, NowSeconds(), SR_CALLER, face, font.lfHeight, font.lfWeight,
+               font.lfCharSet, font.lfQuality, HexColor(GetTextColor(hdc)), x, y,
+               escaped, GetDeviceCaps(hdc, HORZRES), GetDeviceCaps(hdc, VERTRES),
+               GetMapMode(hdc), windowExtent.cx, windowExtent.cy, viewportExtent.cx,
+               viewportExtent.cy, GetBkMode(hdc), GetTextAlign(hdc));
+    }
+    return result;
+}
+
+BOOL WINAPI HookedTextOutA(HDC hdc, int x, int y, LPCSTR text, int count) {
+    const BOOL result =
+        g_realTextOutA != nullptr ? g_realTextOutA(hdc, x, y, text, count) : FALSE;
+    if (g_textOutLogs < 300) {
+        ++g_textOutLogs;
+        LOGFONTA font{};
+        HFONT handle = static_cast<HFONT>(GetCurrentObject(hdc, OBJ_FONT));
+        if (handle != nullptr) {
+            GetObjectA(handle, sizeof(font), &font);
+        }
+        char face[64]{};
+        JsonEscape(font.lfFaceName, face, sizeof(face));
+        char escaped[512]{};
+        const std::string raw =
+            text != nullptr ? std::string(text, count < 0 ? std::strlen(text)
+                                                          : static_cast<size_t>(count))
+                            : std::string();
+        JsonEscape(raw, escaped, sizeof(escaped));
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\",\"op\":\"gdi.textout_a\","
+               "\"font\":\"%s\",\"height\":%ld,\"weight\":%ld,\"charset\":%u,"
+               "\"quality\":%u,\"color\":\"%s\",\"x\":%d,\"y\":%d,\"text\":\"%s\"}",
+               g_frame, NowSeconds(), SR_CALLER, face, font.lfHeight, font.lfWeight,
+               font.lfCharSet, font.lfQuality, HexColor(GetTextColor(hdc)), x, y,
+               escaped);
+    }
+    return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -1780,6 +1874,13 @@ IatHook g_hooks[] = {
     {"gdi32.dll", "CreateFontIndirectA", 0,
      reinterpret_cast<void*>(&HookedCreateFontIndirectA),
      reinterpret_cast<void**>(&g_realCreateFontIndirectA), false},
+    {"gdi32.dll", "GetGlyphOutlineW", 0,
+     reinterpret_cast<void*>(&HookedGetGlyphOutlineW),
+     reinterpret_cast<void**>(&g_realGetGlyphOutlineW), false},
+    {"gdi32.dll", "TextOutW", 0, reinterpret_cast<void*>(&HookedTextOutW),
+     reinterpret_cast<void**>(&g_realTextOutW), false},
+    {"gdi32.dll", "TextOutA", 0, reinterpret_cast<void*>(&HookedTextOutA),
+     reinterpret_cast<void**>(&g_realTextOutA), false},
     {"msimg32.dll", "AlphaBlend", 0, reinterpret_cast<void*>(&HookedAlphaBlend),
      reinterpret_cast<void**>(&g_realAlphaBlend), false},
     {"msimg32.dll", "TransparentBlt", 0,
@@ -1960,6 +2061,75 @@ void InstallBlitDetour() {
            original, trampoline);
 }
 
+PFN_Blit g_realBlit2 = nullptr;
+int g_alphaDirectLogs = 0;
+
+void __fastcall HookedAlphaBlit(void* self, void* /*edx*/, int a1, int a2, int a3,
+                                int a4, int a5, int a6, int a7, int a8) {
+    const auto caller = reinterpret_cast<uintptr_t>(_ReturnAddress());
+    if (caller != g_moduleBase + 0x90A49 && g_alphaDirectLogs < 400) {
+        ++g_alphaDirectLogs;
+        const auto* words = static_cast<const uint32_t*>(self);
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\",\"op\":\"ablit.direct\","
+               "\"self\":\"%p\",\"a\":[%d,%d,%d,%d,%d,%d,%d,%d],\"idx\":%u,"
+               "\"special\":%u,\"dest\":\"%p\",\"pitch\":%u}",
+               g_frame, NowSeconds(), ModuleTag(reinterpret_cast<void*>(caller)).c_str(),
+               self, a1, a2, a3, a4, a5, a6, a7, a8,
+               words != nullptr ? words[8] : 0, words != nullptr ? words[10] : 0,
+               words != nullptr ? reinterpret_cast<void*>(words[12]) : nullptr,
+               words != nullptr ? words[13] : 0);
+    }
+    if (g_realBlit2 != nullptr) {
+        g_realBlit2(self, nullptr, a1, a2, a3, a4, a5, a6, a7, a8);
+    }
+}
+
+void InstallAlphaDetour() {
+    const uintptr_t original = g_moduleBase + 0x90C60;
+    const auto* bytes = reinterpret_cast<const uint8_t*>(original);
+    if (bytes[0] != 0x55 || bytes[1] != 0x8B || bytes[2] != 0xEC || bytes[3] != 0x6A ||
+        bytes[4] != 0xFF) {
+        LogRaw("{\"frame\":0,\"t\":0,\"op\":\"ablit.detour_missing\","
+               "\"addr\":\"%p\",\"bytes\":\"%02X %02X %02X %02X %02X\"}",
+               original, bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]);
+        return;
+    }
+    auto* trampoline = static_cast<uint8_t*>(
+        VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (trampoline == nullptr) {
+        LogRaw("{\"frame\":0,\"t\":0,\"op\":\"ablit.detour_alloc_fail\"}");
+        return;
+    }
+    trampoline[0] = 0x55;
+    trampoline[1] = 0x8B;
+    trampoline[2] = 0xEC;
+    trampoline[3] = 0x6A;
+    trampoline[4] = 0xFF;
+    trampoline[5] = 0xE9;
+    const auto back = static_cast<int32_t>(original + 5 -
+                                           (reinterpret_cast<uintptr_t>(trampoline) + 10));
+    std::memcpy(trampoline + 6, &back, sizeof(back));
+
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(original), 5, PAGE_EXECUTE_READWRITE,
+                        &oldProtect)) {
+        LogRaw("{\"frame\":0,\"t\":0,\"op\":\"ablit.detour_protect_fail\"}");
+        return;
+    }
+    uint8_t patch[5]{};
+    patch[0] = 0xE9;
+    const auto rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(&HookedAlphaBlit) -
+                                          (original + 5));
+    std::memcpy(patch + 1, &rel, sizeof(rel));
+    std::memcpy(reinterpret_cast<void*>(original), patch, sizeof(patch));
+    VirtualProtect(reinterpret_cast<void*>(original), 5, oldProtect, &oldProtect);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(original), 5);
+    g_realBlit2 = reinterpret_cast<PFN_Blit>(trampoline);
+    LogRaw("{\"frame\":0,\"t\":0,\"op\":\"ablit.detour\",\"original\":\"%p\","
+           "\"trampoline\":\"%p\"}",
+           original, trampoline);
+}
+
 void InstallHooks() {
     HMODULE main = GetModuleHandleW(nullptr);
     g_moduleBase = reinterpret_cast<uintptr_t>(main);
@@ -2025,6 +2195,7 @@ void InstallHooks() {
         }
     }
     InstallBlitDetour();
+    InstallAlphaDetour();
     LogRaw("{\"frame\":0,\"t\":0,\"op\":\"hooks.ready\",\"app\":\"%s\"}", g_appName);
 }
 

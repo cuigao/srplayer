@@ -63,9 +63,10 @@
 10. 曲目画面是**脏矩形合成**：一帧只有动态层（音符/光标）blit；背景、人物、
     歌词在变化时画一次并缓存。音符先画进 sheet buffer，再复制到 framebuffer。
 11. 音符高度 99；宽度出现 22 与 47 两种（reader 当前统一 41×99，待核对）。
-12. 歌词面板的 dirty rect 是 `(64,375,1152,38)`；抓到的 `1152x38` 源是
-    **背景 restore**，不含文字。文字由另一条路径绘制（`0x490A00` 未捕获，
-    可能是 `0x490C60` / `GetGlyphOutlineW`）；reader 的 `lyricY` 暂不改。
+12. 歌词文字是 **GDI `TextOutW`**：`Microsoft YaHei`，`lfHeight=72`，
+    charset 134，quality 4，白色，bk 透明，画进 **1920x1080** scratch
+    （x=761/734, y=2），再缩放合成到 1280x720；有效屏幕字号约 30px。
+    reader 已改为 YaHei 30 + `lyricY=30`（文字顶约 405）。
 13. clef 是**分段绘制**：顶部段 `(261,412,126,38)`，不是整张 126×348 缩放。
 14. HitLamp `(392,450,39,45)`，与布局一致；idx=4。
 
@@ -74,7 +75,7 @@
 1. 8 个 blitter 的像素公式（straight/premultiplied、key color、源常量 alpha）；
 2. 素材缩放是引擎自己采样还是 GDI+ 预缩放（`GdipSetInterpolationMode` 的模式）；
 3. 字形栅格化细节（`GetGlyphOutlineW` 的 flags、抗锯齿、描边）；
-4. 文字绘制路径与歌词 bbox（`0x490C60` / `GetGlyphOutlineW`）；
+4. 1920x1080 文字 scratch 到 1280x720 的缩放/采样与描边细节；
 5. clef 分段数量与缩放；
 6. 雨/水波/光晕是缓存层还是逐帧 blit；
 7. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
@@ -124,7 +125,9 @@ tools/win32/srhook_launcher.exe   32 位
 - `F11` 开关 `0x490A00` 的 blit 记录，只抓一帧（`Present` 后自动关闭），
   参数为 `[dstX,dstY,w,h,srcBits,srcPitch,0,0]`；
 - 始终把 blit 压入内存环形缓冲（14000 条）；`kind==3/4`（背景/歌词条）自动
-  dump 最近 4 帧，30 帧冷却，最多 40 次。
+  dump 最近 4 帧，30 帧冷却，最多 40 次；
+- IAT hook 额外覆盖 `TextOutW/A`（歌词文字实际路径）、`GetGlyphOutlineW`；
+  另有 `0x490C60` special alpha detour（本曲未命中）。
 
 ### trace schema（草案）
 
