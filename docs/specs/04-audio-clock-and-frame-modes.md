@@ -1,7 +1,7 @@
 ---
-status: draft
-confidence: high (静态) / medium (延迟)
-evidence: [D-2026-10-18-05]
+status: verified (clock) / draft (latency)
+confidence: high (静态/主时钟) / medium (输入/延迟)
+evidence: [D-2026-10-18-05, D-2026-12-09-15]
 ---
 
 # 04 音频、时钟与帧率
@@ -76,14 +76,16 @@ Push 依赖：local/deps/signalsmith-stretch + local/deps/signalsmith-linear
 | `15FPS` | 15FPS 限帧 |
 | `FIXED60` | 固定 60Hz 输入/逻辑更新，训练器用 |
 
-当前 `srreader` 初版使用 miniaudio + stb_vorbis 解码音频，以播放光标作为
-谱面时间源；输入/判定尚未接入。
+当前 `srreader` 已接入 miniaudio + stb_vorbis，以音频播放光标作为谱面时间源；
+key-down 判定用当前音频 tick（可叠加 `--input-offset-ms`）；Auto/Miss/谱号/
+灯按 30Hz 更新，渲染跟随显示器。
 
 ## 帧率对行为的影响
 
 - 音符位置、判定窗口：**不受影响**（音频时钟）。
 - 输入采样：每帧一次，60Hz 约 16.7ms，144Hz 约 6.9ms。
-- 逐帧动画：HitLamp、气槽颜色等按帧计数，FPS 越高实际时长越短。
+- 反馈动画：谱号/HitLamp 已确认按 **30Hz update tick** 计数；
+  是否还有按渲染帧计数的动画，待 30/60/144Hz 实测。
 
 ## 复刻要求
 
@@ -95,9 +97,50 @@ Push 依赖：local/deps/signalsmith-stretch + local/deps/signalsmith-linear
   - 输入采样间隔；
   - `t_now` 与最近一次判定的差值。
 
-## 待实测
+## 原版时钟链（已确定）`[静态+实测]`
 
-- DirectSound 缓冲大小。
-- 输入事件与音频位置的对应关系。
-- 是否存在固定音频延迟补偿。
-- `FULL` 在 60/120/144Hz 下的实际表现。
+静态（D-2026-10-18-05，`0x451870` / `0x4518A7`）：
+
+```asm
+mov ecx, [esi + 0x1B2C]      ; TMusicUnit 的音频流对象
+mov eax, [ecx]
+call dword ptr [eax + 0x18]  ; 取流位置（字节）
+mov ebx, eax
+shr ebx, 1                   ; bytes -> 16-bit words
+```
+
+- 有流对象：`now = 流位置 / 2`（words）；
+- 无流对象：退回 `TMusicUnit+0x1B30` 的计时值；
+- 单位 88,200 words/s；立体声 44.1kHz 16-bit；
+- 判定窗口、音符滚动、自动演奏都用它，**不是墙钟**。
+
+实测（D-2026-12-09-15，`judge.hit` / `judge.trace`）：
+
+```text
+d(now)/d(ms) = 88.225 (hit) / 88.185 (trace)   -> 与 88,200 words/s 一致
+最小量子     = 882 words = 10.00 ms
+```
+
+- `now` 以 **882 words（10 ms）** 为步进，说明缓存值按 10ms 窗口更新；
+- `timeGetTime` 只被 `SR.exe+0x41B81B` 每帧读一次（中位 17ms），用于帧时间/限帧，不是判定时钟。
+
+## 音频缓冲（已确定）
+
+```text
+id 2/3   192000 B  48000 Hz  stereo 16-bit   1.0 s   菜单/BGM 流
+id 4     705600 B  44100 Hz  stereo 16-bit   4.0 s   曲目流
+```
+
+- 曲目流是 4 秒环形缓冲；
+- 从 hook 线程调用 `GetCurrentPosition` 会返回
+  `DSERR_PRIOLEVELNEEDED (0x88780046)`，所以运行时时钟采样改为读
+  `[TMusicUnit+0x1B2C]` 的流对象（vtable +0x18），而不是直接问 DSound。
+
+## 仍未确定
+
+- 原版 `now` 与流对象位置的逐帧对齐（需要先让一次键按下把 `TMusicUnit`
+  指针暴露给 hook；工具已就绪）。
+- 输入事件是否真的每帧轮询（静态 `0x451570/0x451D05` 倾向每帧；
+  DInput8 hook 已加，待一次有效按键 trace）。
+- 输出延迟中属于声卡/驱动的部分（不可复现，复刻应测本机）。
+- `FULL` 在 60/120/144Hz 下的表现（需改刷新率实测）。

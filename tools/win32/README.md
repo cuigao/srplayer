@@ -163,9 +163,35 @@ charset 134、quality 4、白色、bk 透明。真实目标是 **1152x38 颜色�
   `ExtTextOutW`、`TextOutW/A`、`GetGlyphOutlineW`、`CreateFontIndirectW/A`、`GdipCreateBitmap*`、
   `GdipDrawImageRectI`、`GdipSetInterpolationMode`；
 - DirectSound：`DirectSoundCreate8`、`CreateSoundBuffer`、`Play/Stop/Seek/Frequency`；
-- WinMM：`timeSetEvent`、`timeBeginPeriod`；
+- WinMM：`timeSetEvent`、`timeBeginPeriod`、`timeGetTime`；
 - 调用方 `module+RVA`（可识别 `quartz.dll` 等动态模块）；
 - 模块列表（启动时）。
+
+## 时钟 / 输入 trace（`SRHOOK_CLOCK_WATCH=1`）
+
+```powershell
+$env:SRHOOK_CLOCK_WATCH = '1'
+$env:SRHOOK_JUDGE_WATCH = '1'
+```
+
+新增 op：
+
+```text
+clock.sample   每 Present：now/lo、流对象位置、DSound play/write
+dsound.pos     游戏调用 IDirectSoundBuffer::GetCurrentPosition 时
+winmm.timegettime  timeGetTime 的 value + caller
+dinput.event   GetDeviceData 的 ofs/value/stamp/seq
+dinput.state   GetDeviceState 的新按下键
+judge.unit     首次键按下时捕获的 TMusicUnit 指针
+```
+
+注意：
+
+- 从 hook 线程直接对游戏缓冲调用 `GetCurrentPosition` 会返回
+  `DSERR_PRIOLEVELNEEDED (0x88780046)`；`clock.sample` 改为读
+  `[TMusicUnit+0x1B2C]` 的流对象（vtable +0x18）。
+- `dinput.event/state` 需要先由一次有效按键触发；没有按键时不会产生日志。
+- 分析脚本：`python tools/analysis/clock_chain.py <trace.log>`。
 
 ## 关键注意
 

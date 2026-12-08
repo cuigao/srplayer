@@ -107,21 +107,36 @@
 
 ### 判定
 
-1. 30Hz tick 的驱动（`timeSetEvent` 周期？哪个线程？）。
-2. `MusicTimingMode` 默认值；WAVE 与 TIMER 的差异。
-3. DInput8 轮询/缓冲、键位映射、同 tick 多键/和弦。
-4. 判定窗口的精确比较（`<` / `<=`）、早/晚、Miss tick。
-5. 分数/气槽/连击/FAILED/Continue/Auto 计分。
-6. 暂停、重试、A-B、跳转对判定状态的影响。
+已确定：
+
+- 判定时钟 = 音频流位置（`TMusicUnit+0x1B2C` 的 vtable +0x18，`shr 1`
+  转 words），不是 `timeGetTime`（D-2026-10-18-05 / D-2026-12-09-15）；
+- 动态 `now` 斜率 88.2 words/ms，量子 882 words = 10ms；
+- 反馈/自动 Miss/谱号/灯按 30Hz tick；key-down 用当前 tick；
+- 窗口/分级/分数/气槽/Auto 已由 `rhythm_judge` 复刻并测试。
+
+仍未确定：
+
+1. `MusicTimingMode` 默认值；WAVE 与 TIMER 的差异。
+2. DInput8 轮询/缓冲；键位映射、同 tick 多键/和弦（静态倾向每帧轮询）。
+3. 判定窗口比较的 `<` / `<=` 边界。
+4. 暂停、重试、A-B、跳转对判定状态的精确影响。
 
 ### 播放
 
-1. DSound buffer 大小/数量/更新周期。
-2. 时钟是播放光标还是 `timeGetTime`；与 30Hz tick 的关系。
-3. 采样率/位深/重采样/音量/变速。
-4. Key.pak 样本混音的声道数、优先级、音量。
-5. 歌曲开始/停止/淡出与幕布、判定的同步点。
-6. 设备初始化延迟与漂移。
+已确定：
+
+- DSound：菜单/BGM `192000 B @ 48k stereo`（1.0s），曲目
+  `705600 B @ 44.1k stereo`（4.0s），D-2026-12-09-15；
+- `timeGetTime` 由 `SR.exe+0x41B81B` 每帧读取（中位 17ms），用于帧时间；
+- 歌曲开始/停止与幕布同步点已由 intro/curtain 逻辑复刻。
+
+仍未确定：
+
+1. 原版流对象位置与缓存的 `+0x1B30` 的逐帧偏差。
+2. 采样率/位深/重采样/音量/变速的精确路径。
+3. `Key.pak` 样本混音的声道数、优先级、音量。
+4. 设备初始化延迟与漂移。
 
 ## 4. 工具
 

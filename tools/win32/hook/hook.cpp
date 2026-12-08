@@ -7,15 +7,18 @@
 // Enabled by srhook_launcher.exe, which sets SRHOOK_LOG and SRHOOK_VERBOSE.
 
 #define DIRECTSOUND_VERSION 0x0800
+#define DIRECTINPUT_VERSION 0x0800
 #include <windows.h>
 #include <mmsystem.h>
 #include <d3d9.h>
 #include <dsound.h>
+#include <dinput.h>
 #include <intrin.h>
 #include <psapi.h>
 #include <tlhelp32.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -39,7 +42,9 @@ bool g_verbose = false;
 bool g_maskWatch = false;
 bool g_layerWatch = false;
 bool g_judgeWatch = false;
+bool g_clockWatch = false;
 int g_frame = 0;
+void SampleClockAtPresent();
 ULONGLONG g_start = 0;
 uintptr_t g_moduleBase = 0;
 char g_appName[64] = "app";
@@ -430,7 +435,9 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                         SafeDword(np + 0xC, noteLane);
                         SafeDword(np + 0x14, noteAuto);
                     }
-                    if (g_musicUnit == 0 && grade < 4 && noteIdx != 0xFFFFFFFFu) {
+                    DWORD probe = 0;
+                    if (g_musicUnit == 0 && self != 0 &&
+                        SafeDword(static_cast<uintptr_t>(self) + 0x1B30, probe)) {
                         g_musicUnit = self;
                         LogRaw("{\"frame\":%d,\"op\":\"judge.unit\",\"self\":\"%p\","
                                "\"lane\":%lu,\"grade\":%ld,\"noteIdx\":%ld}",
@@ -1430,6 +1437,7 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
             }
         }
     }
+    SampleClockAtPresent();
     const HRESULT hr =
         g_realPresent != nullptr ? g_realPresent(self, src, dst, window, dirty) : E_FAIL;
     // Arm/disarm after Present so the D3D9 driver's own access to the locked
@@ -2325,6 +2333,30 @@ struct BufferInfo {
 
 std::vector<BufferInfo> g_buffers;
 int g_nextBufferId = 1;
+int g_dsoundPosLogs = 0;
+
+HRESULT STDMETHODCALLTYPE HookedBufferGetCurrentPosition(IDirectSoundBuffer* self,
+                                                         DWORD* play, DWORD* write) {
+    const HRESULT hr = g_realBufferGetCurrentPosition != nullptr
+                           ? g_realBufferGetCurrentPosition(self, play, write)
+                           : E_FAIL;
+    if (SUCCEEDED(hr) && g_clockWatch && g_dsoundPosLogs < 4000) {
+        ++g_dsoundPosLogs;
+        int id = -1;
+        for (const auto& info : g_buffers) {
+            if (info.buffer == self) {
+                id = info.id;
+                break;
+            }
+        }
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,\"caller\":\"%s\","
+               "\"op\":\"dsound.pos\",\"id\":%d,\"play\":%lu,\"write\":%lu}",
+               g_frame, NowSeconds(),
+               static_cast<unsigned long long>(GetTickCount64()), SR_CALLER, id,
+               play != nullptr ? *play : 0, write != nullptr ? *write : 0);
+    }
+    return hr;
+}
 
 ULONG STDMETHODCALLTYPE HookedBufferRelease(IDirectSoundBuffer* self) {
     for (auto it = g_buffers.begin(); it != g_buffers.end(); ++it) {
@@ -2389,6 +2421,7 @@ void PatchBuffer(IDirectSoundBuffer* buffer, int id) {
     g_realBufferStop = reinterpret_cast<PFN_BufferStop>(copy[18]);
 
     copy[2] = reinterpret_cast<void*>(&HookedBufferRelease);
+    copy[4] = reinterpret_cast<void*>(&HookedBufferGetCurrentPosition);
     copy[12] = reinterpret_cast<void*>(&HookedBufferPlay);
     copy[13] = reinterpret_cast<void*>(&HookedBufferSetCurrentPosition);
     copy[17] = reinterpret_cast<void*>(&HookedBufferSetFrequency);
@@ -2454,6 +2487,63 @@ HRESULT WINAPI HookedDirectSoundCreate8(const GUID* device, IDirectSound8** out,
     return hr;
 }
 
+void SampleClockAtPresent() {
+    if (!g_clockWatch) {
+        return;
+    }
+    static int clockLogs = 0;
+    if (clockLogs >= 40000) {
+        return;
+    }
+
+    DWORD now = 0;
+    DWORD lo = 0;
+    DWORD stream = 0;
+    DWORD streamPos = 0xFFFFFFFFu;
+    if (g_musicUnit != 0) {
+        SafeDword(g_musicUnit + 0x1B30, now);
+        SafeDword(g_musicUnit + 0x1B38, lo);
+        // SR.exe 0x4518A7: [TMusicUnit+0x1B2C] is the audio stream object and
+        // vtable slot 6 (byte offset 0x18) returns its position in bytes.
+        if (SafeDword(g_musicUnit + 0x1B2C, stream) && stream != 0) {
+            DWORD vtbl = 0;
+            if (SafeDword(stream, vtbl) && vtbl != 0) {
+                DWORD fn = 0;
+                if (SafeDword(vtbl + 0x18, fn) && fn != 0) {
+                    streamPos = reinterpret_cast<DWORD(__thiscall*)(void*)>(fn)(
+                        reinterpret_cast<void*>(stream));
+                }
+            }
+        }
+    }
+
+    DWORD play = 0;
+    DWORD write = 0;
+    int playId = -1;
+    for (const auto& info : g_buffers) {
+        if (info.primary || info.bytes < 100000) {
+            continue;
+        }
+        const bool candidate = info.bytes == 192000 || info.bytes >= 600000;
+        if (!candidate || g_realBufferGetCurrentPosition == nullptr) {
+            continue;
+        }
+        if (SUCCEEDED(g_realBufferGetCurrentPosition(info.buffer, &play, &write))) {
+            playId = info.id;
+            break;
+        }
+    }
+
+    ++clockLogs;
+    LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,\"op\":\"clock.sample\","
+           "\"mu\":%lu,\"now\":%ld,\"lo\":%ld,\"stream\":%lu,\"streamPos\":%ld,"
+           "\"id\":%d,\"play\":%lu,\"write\":%lu}",
+           g_frame, NowSeconds(), static_cast<unsigned long long>(GetTickCount64()),
+           static_cast<unsigned long>(g_musicUnit), static_cast<long>(now),
+           static_cast<long>(lo), static_cast<unsigned long>(stream),
+           static_cast<long>(streamPos), playId, play, write);
+}
+
 // ---------------------------------------------------------------------------
 // WinMM
 // ---------------------------------------------------------------------------
@@ -2478,6 +2568,153 @@ UINT WINAPI HookedTimeBeginPeriod(UINT period) {
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"winmm.period\",\"ms\":%u}", g_frame,
            NowSeconds(), period);
     return g_realTimeBeginPeriod != nullptr ? g_realTimeBeginPeriod(period) : 0;
+}
+
+using PFN_TimeGetTime = DWORD(WINAPI*)();
+PFN_TimeGetTime g_realTimeGetTime = nullptr;
+int g_timeGetTimeLogs = 0;
+
+DWORD WINAPI HookedTimeGetTime() {
+    const DWORD value = g_realTimeGetTime != nullptr ? g_realTimeGetTime() : 0;
+    if (g_clockWatch && g_timeGetTimeLogs < 4000) {
+        ++g_timeGetTimeLogs;
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\","
+               "\"op\":\"winmm.timegettime\",\"value\":%lu}",
+               g_frame, NowSeconds(), SR_CALLER, value);
+    }
+    return value;
+}
+
+// ---------------------------------------------------------------------------
+// DirectInput8 (input event timing)
+// ---------------------------------------------------------------------------
+
+using PFN_DirectInput8Create = HRESULT(WINAPI*)(HINSTANCE, DWORD, const GUID&, void**,
+                                               IUnknown*);
+using PFN_DICreateDevice = HRESULT(STDMETHODCALLTYPE*)(void*, const GUID&, void**,
+                                                      IUnknown*);
+using PFN_DIGetDeviceState = HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, void*);
+using PFN_DIGetDeviceData = HRESULT(STDMETHODCALLTYPE*)(void*, DWORD, DIDEVICEOBJECTDATA*,
+                                                       DWORD*, DWORD);
+using PFN_DIPoll = HRESULT(STDMETHODCALLTYPE*)(void*);
+
+PFN_DirectInput8Create g_realDirectInput8Create = nullptr;
+PFN_DICreateDevice g_realDICreateDevice = nullptr;
+
+std::map<void*, PFN_DIGetDeviceState> g_diStateFns;
+std::map<void*, PFN_DIGetDeviceData> g_diDataFns;
+std::map<void*, PFN_DIPoll> g_diPollFns;
+std::map<void*, std::array<unsigned char, 256>> g_lastKeyState;
+std::set<void*> g_patchedDInputDevices;
+int g_dinputEventLogs = 0;
+
+HRESULT STDMETHODCALLTYPE HookedDIGetDeviceState(void* self, DWORD size, void* data) {
+    const auto it = g_diStateFns.find(self);
+    const HRESULT hr =
+        it != g_diStateFns.end() ? it->second(self, size, data) : E_FAIL;
+    if (SUCCEEDED(hr) && g_clockWatch && data != nullptr && size >= 256 &&
+        g_dinputEventLogs < 20000) {
+        auto& last = g_lastKeyState[self];
+        const auto* keys = static_cast<const unsigned char*>(data);
+        int first = -1;
+        int count = 0;
+        for (int i = 0; i < 256; ++i) {
+            if ((keys[i] & 0x80) != 0 && (last[i] & 0x80) == 0) {
+                if (first < 0) {
+                    first = i;
+                }
+                ++count;
+            }
+        }
+        std::memcpy(last.data(), keys, 256);
+        if (count > 0) {
+            ++g_dinputEventLogs;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,"
+                   "\"op\":\"dinput.state\",\"code\":%d,\"count\":%d}",
+                   g_frame, NowSeconds(),
+                   static_cast<unsigned long long>(GetTickCount64()), first, count);
+        }
+    }
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE HookedDIGetDeviceData(void* self, DWORD size,
+                                                DIDEVICEOBJECTDATA* data, DWORD* count,
+                                                DWORD flags) {
+    const auto it = g_diDataFns.find(self);
+    const HRESULT hr =
+        it != g_diDataFns.end() ? it->second(self, size, data, count, flags) : E_FAIL;
+    if (SUCCEEDED(hr) && g_clockWatch && data != nullptr && count != nullptr) {
+        const DWORD n = (std::min)(*count, static_cast<DWORD>(64));
+        for (DWORD i = 0; i < n && g_dinputEventLogs < 20000; ++i) {
+            ++g_dinputEventLogs;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,"
+                   "\"op\":\"dinput.event\",\"ofs\":%lu,\"value\":%lu,"
+                   "\"stamp\":%lu,\"seq\":%lu}",
+                   g_frame, NowSeconds(),
+                   static_cast<unsigned long long>(GetTickCount64()), data[i].dwOfs,
+                   data[i].dwData, data[i].dwTimeStamp, data[i].dwSequence);
+        }
+    }
+    return hr;
+}
+
+HRESULT STDMETHODCALLTYPE HookedDIPoll(void* self) {
+    const auto it = g_diPollFns.find(self);
+    return it != g_diPollFns.end() ? it->second(self) : E_FAIL;
+}
+
+void PatchDInputDevice(void* device) {
+    if (device == nullptr || g_patchedDInputDevices.count(device) != 0) {
+        return;
+    }
+    g_patchedDInputDevices.insert(device);
+    void** original = *reinterpret_cast<void***>(device);
+    constexpr int kSlots = 32;
+    auto* copy = new void*[kSlots];
+    std::memcpy(copy, original, sizeof(void*) * kSlots);
+    g_diStateFns[device] = reinterpret_cast<PFN_DIGetDeviceState>(copy[9]);
+    g_diDataFns[device] = reinterpret_cast<PFN_DIGetDeviceData>(copy[10]);
+    g_diPollFns[device] = reinterpret_cast<PFN_DIPoll>(copy[25]);
+    copy[9] = reinterpret_cast<void*>(&HookedDIGetDeviceState);
+    copy[10] = reinterpret_cast<void*>(&HookedDIGetDeviceData);
+    copy[25] = reinterpret_cast<void*>(&HookedDIPoll);
+    *reinterpret_cast<void***>(device) = copy;
+}
+
+HRESULT STDMETHODCALLTYPE HookedDICreateDevice(void* self, const GUID& rguid,
+                                               void** out, IUnknown* outer) {
+    const HRESULT hr = g_realDICreateDevice != nullptr
+                           ? g_realDICreateDevice(self, rguid, out, outer)
+                           : E_FAIL;
+    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr) {
+        PatchDInputDevice(*out);
+    }
+    return hr;
+}
+
+void PatchDInput(void* dinput) {
+    if (dinput == nullptr) {
+        return;
+    }
+    void** original = *reinterpret_cast<void***>(dinput);
+    constexpr int kSlots = 16;
+    auto* copy = new void*[kSlots];
+    std::memcpy(copy, original, sizeof(void*) * kSlots);
+    g_realDICreateDevice = reinterpret_cast<PFN_DICreateDevice>(copy[3]);
+    copy[3] = reinterpret_cast<void*>(&HookedDICreateDevice);
+    *reinterpret_cast<void***>(dinput) = copy;
+}
+
+HRESULT WINAPI HookedDirectInput8Create(HINSTANCE hinst, DWORD version, const GUID& iid,
+                                        void** out, IUnknown* outer) {
+    const HRESULT hr = g_realDirectInput8Create != nullptr
+                           ? g_realDirectInput8Create(hinst, version, iid, out, outer)
+                           : E_FAIL;
+    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr) {
+        PatchDInput(*out);
+    }
+    return hr;
 }
 
 // ---------------------------------------------------------------------------
@@ -2555,6 +2792,11 @@ IatHook g_hooks[] = {
     {"winmm.dll", "timeBeginPeriod", 0,
      reinterpret_cast<void*>(&HookedTimeBeginPeriod),
      reinterpret_cast<void**>(&g_realTimeBeginPeriod), false},
+    {"winmm.dll", "timeGetTime", 0, reinterpret_cast<void*>(&HookedTimeGetTime),
+     reinterpret_cast<void**>(&g_realTimeGetTime), false},
+    {"dinput8.dll", "DirectInput8Create", 0,
+     reinterpret_cast<void*>(&HookedDirectInput8Create),
+     reinterpret_cast<void**>(&g_realDirectInput8Create), false},
 };
 
 using PFN_Blit = void(__fastcall*)(void*, void*, int, int, int, int, int, int, int, int);
@@ -2948,6 +3190,10 @@ void InstallHooks() {
     char judgeWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_JUDGE_WATCH", judgeWatch, sizeof(judgeWatch));
     g_judgeWatch = judgeWatch[0] == '1';
+
+    char clockWatch[8]{};
+    GetEnvironmentVariableA("SRHOOK_CLOCK_WATCH", clockWatch, sizeof(clockWatch));
+    g_clockWatch = clockWatch[0] == '1';
 
     for (int i = 0; i < 32; ++i) {
         g_traceGrade[i] = -1;
