@@ -38,6 +38,19 @@ $env:SRHOOK_VERBOSE = "0"
   锁定中的 1280x720 软件 framebuffer 写成 `fb_<frame>.raw`（BGRA，alpha 为 0，
   按 RGB 使用）。最多 32 帧。
 
+## 软件合成器写点（F10）
+
+在游戏内按 `F10` 开/关 framebuffer 的 `PAGE_GUARD`（4 个页面，每帧每页一次）。
+命中记录为 `watch.hit`，含 `EIP`、fault 地址和栈；`Present` 后自动重新武装，
+4 帧后关闭。
+
+- 第一次命中可能来自 `igd9trinity32.dll` / `d3d9.dll`（Present 读纹理），
+  不是合成器；过滤含这些模块的栈。
+- 曲目画面的合成器命中示例：`SR.exe+0x90BB6`（8-bit 拷贝），
+  调用链 `SR+0x92C11 → 0x21D1C → 0x1EB93 → 0x32AE2 → …`。
+- 核心 blit：`SR.exe` file VA `0x490A00`，thiscall，8 个栈参数，
+  `this+0x20` 索引 `0x6716F4` 的 blitter 表（`0x482430..0x4827A0`）。
+
 ## 记录内容
 
 - D3D9：`Direct3DCreate9/Ex`、`CreateDevice/Ex`、`Present`、`CreateTexture`、

@@ -51,13 +51,20 @@
 4. 菜单/开场是 `quartz.dll` 的 DirectShow 视频（`tex4/5/6` + 每帧
    `StretchRect`），与曲目画面解耦。
 5. D3D9 设备：1280x720 窗口化，backbuffer `X8R8G8B8`（fmt 22）。
+6. 软件合成器的核心 blit：`SR.exe` 文件 VA `0x490A00`（thiscall，8 个栈参数，
+   `ret 0x20`），按 `this+0x20` 索引 `0x6716F4` 的 8 个 blitter
+   （`0x482430..0x4827A0`）；`0x490BB6` 是 8-bit 字节拷贝路径。
+7. 曲目画面包含**雨/水波/光晕**（截图可见），属于同一软件合成层。
+8. 用 `PAGE_GUARD` 在 framebuffer 上抓到了合成器写点：page 2（谱面区）
+   `EIP SR+0x90BB6`，调用链 `SR+0x92C11 → 0x21D1C → 0x1EB93 → 0x32AE2 → …`；
+   page 0 的命中来自 `igd9trinity32.dll`/`d3d9.dll`，是 Present 读纹理，忽略。
 
 仍待确认：
 
-1. 软件合成器的**混合公式**（straight/premultiplied、key color、源常量 alpha）；
+1. 8 个 blitter 的像素公式（straight/premultiplied、key color、源常量 alpha）；
 2. 素材缩放是引擎自己采样还是 GDI+ 预缩放（`GdipSetInterpolationMode` 的模式）；
 3. 字形栅格化细节（`GetGlyphOutlineW` 的 flags、抗锯齿、描边）；
-4. 雨/水波/光晕/眨眼是否进入曲目画面；
+4. 雨/水波/光晕的算法与更新频率；
 5. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
 
 ### 判定
@@ -99,7 +106,9 @@ tools/win32/srhook_launcher.exe   32 位
 - `IDirectSound8::CreateSoundBuffer` 与 buffer 的 `Play/Stop/SetFrequency/GetCurrentPosition`；
 - 记录调用方 module+RVA、时间戳、参数，`Present` 作为帧边界；
 - `IDirect3DTexture9` 的 `LockRect/UnlockRect`；`SRHOOK_FB_DUMP` 可按帧把
-  软件 framebuffer 写成 raw（本地，不入库）。
+  软件 framebuffer 写成 raw（本地，不入库）；
+- `F10` 在 framebuffer 的 4 个页面开关 `PAGE_GUARD`，VEH 记录 `watch.hit`
+  （EIP + 栈）；`Present` 后重新武装，一帧一页一次。
 
 ### trace schema（草案）
 

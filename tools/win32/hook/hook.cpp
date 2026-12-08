@@ -13,6 +13,7 @@
 #include <dsound.h>
 #include <intrin.h>
 #include <psapi.h>
+#include <tlhelp32.h>
 
 #include <algorithm>
 #include <cstdarg>
@@ -20,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -99,11 +101,159 @@ void FlushLog() {
     LeaveCriticalSection(&g_lock);
 }
 
+using PFN_NtSetContextThread = LONG(NTAPI*)(HANDLE, PCONTEXT);
+PFN_NtSetContextThread g_ntSetContextThread = nullptr;
+bool g_watchArmed = false;
+bool g_f10WasDown = false;
+int g_watchFramesLeft = 0;
+int g_watchHits = 0;
+std::set<DWORD> g_watchEips;
+uintptr_t g_guardPages[4]{};
+DWORD g_guardOld[4]{};
+bool g_guardArmed = false;
+
+void FillWatchContext(CONTEXT& context, bool enable, uintptr_t a0, uintptr_t a1,
+                      uintptr_t a2, uintptr_t a3) {
+    context.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+    if (enable) {
+        context.Dr0 = a0;
+        context.Dr1 = a1;
+        context.Dr2 = a2;
+        context.Dr3 = a3;
+        context.Dr6 = 0;
+        // L0..L3 enabled, each RW=write(01), LEN=4(11) -> 0xD per field.
+        context.Dr7 = 0xDDDD000F;
+    } else {
+        context.Dr0 = 0;
+        context.Dr1 = 0;
+        context.Dr2 = 0;
+        context.Dr3 = 0;
+        context.Dr6 = 0;
+        context.Dr7 = 0;
+    }
+}
+
+void SetWatchRegisters(bool enable, uintptr_t a0 = 0, uintptr_t a1 = 0,
+                       uintptr_t a2 = 0, uintptr_t a3 = 0) {
+    if (g_ntSetContextThread == nullptr) {
+        return;
+    }
+    CONTEXT current{};
+    FillWatchContext(current, enable, a0, a1, a2, a3);
+    g_ntSetContextThread(GetCurrentThread(), &current);
+
+    // Hardware breakpoints are per-thread. Cover every thread in the process so
+    // the software compositor is watched even if Present runs elsewhere.
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    THREADENTRY32 entry{};
+    entry.dwSize = sizeof(entry);
+    const DWORD pid = GetCurrentProcessId();
+    const DWORD self = GetCurrentThreadId();
+    if (Thread32First(snapshot, &entry)) {
+        do {
+            if (entry.th32OwnerProcessID != pid || entry.th32ThreadID == self) {
+                continue;
+            }
+            HANDLE thread = OpenThread(
+                THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE,
+                entry.th32ThreadID);
+            if (thread == nullptr) {
+                continue;
+            }
+            if (SuspendThread(thread) != static_cast<DWORD>(-1)) {
+                CONTEXT context{};
+                context.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+                if (GetThreadContext(thread, &context)) {
+                    FillWatchContext(context, enable, a0, a1, a2, a3);
+                    SetThreadContext(thread, &context);
+                }
+                ResumeThread(thread);
+            }
+            CloseHandle(thread);
+        } while (Thread32Next(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+}
+
+void FormatStackFrames(char* out, size_t size) {
+    void* frames[16]{};
+    const USHORT count = CaptureStackBackTrace(1, 16, frames, nullptr);
+    size_t used = 0;
+    for (USHORT i = 0; i < count && used + 40 < size; ++i) {
+        HMODULE module = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(frames[i]), &module);
+        wchar_t path[MAX_PATH]{};
+        if (module != nullptr) {
+            GetModuleFileNameW(module, path, MAX_PATH);
+        }
+        const wchar_t* base = wcsrchr(path, L'\\');
+        base = base != nullptr ? base + 1 : path;
+        const unsigned long long rva =
+            module != nullptr
+                ? static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frames[i]) -
+                                                  reinterpret_cast<uintptr_t>(module))
+                : static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frames[i]));
+        const int written = std::snprintf(out + used, size - used, "%s+0x%llX ",
+                                          Utf8(base, -1).c_str(), rva);
+        if (written > 0) {
+            used += static_cast<size_t>(written);
+        }
+    }
+}
+
 LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
     if (info == nullptr || info->ExceptionRecord == nullptr) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
     const DWORD code = info->ExceptionRecord->ExceptionCode;
+    if (code == EXCEPTION_GUARD_PAGE) {
+        if (g_guardArmed && info->ContextRecord != nullptr) {
+            const uintptr_t fault = static_cast<uintptr_t>(
+                info->ExceptionRecord->ExceptionInformation[1]);
+            for (int i = 0; i < 4; ++i) {
+                if (g_guardPages[i] != 0 && (fault & ~static_cast<uintptr_t>(0xFFF)) ==
+                                                  g_guardPages[i]) {
+                    const DWORD eip = info->ContextRecord->Eip;
+                    if (g_watchHits < 400 && g_watchEips.insert(eip).second) {
+                        ++g_watchHits;
+                        char stack[768]{};
+                        FormatStackFrames(stack, sizeof(stack));
+                        LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.hit\","
+                               "\"page\":%d,\"eip\":\"0x%lX\",\"fault\":\"0x%lX\","
+                               "\"stack\":\"%s\"}",
+                               g_frame, NowSeconds(), i, eip,
+                               static_cast<unsigned long>(fault), stack);
+                    }
+                    DWORD oldProtect = 0;
+                    (void)oldProtect;
+                    return EXCEPTION_CONTINUE_EXECUTION;
+                }
+            }
+        }
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    if (code == EXCEPTION_SINGLE_STEP) {
+        if (info->ContextRecord != nullptr && (info->ContextRecord->Dr6 & 0xF) != 0 &&
+            g_watchArmed) {
+            const DWORD eip = info->ContextRecord->Eip;
+            if (g_watchHits < 400 && g_watchEips.insert(eip).second) {
+                ++g_watchHits;
+                char stack[768]{};
+                FormatStackFrames(stack, sizeof(stack));
+                LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.hit\","
+                       "\"eip\":\"0x%lX\",\"dr6\":\"0x%lX\",\"stack\":\"%s\"}",
+                       g_frame, NowSeconds(), eip, info->ContextRecord->Dr6, stack);
+            }
+            info->ContextRecord->Dr6 = 0;
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_STACK_OVERFLOW &&
         code != EXCEPTION_ILLEGAL_INSTRUCTION) {
         return EXCEPTION_CONTINUE_SEARCH;
@@ -494,6 +644,67 @@ void DumpSceneFrame() {
            g_frame, NowSeconds(), path, g_scene.height, g_scene.pitch);
 }
 
+void ArmWatch() {
+    if (g_watchArmed || !g_scene.locked || g_scene.bits == nullptr) {
+        return;
+    }
+    const uintptr_t base = reinterpret_cast<uintptr_t>(g_scene.bits);
+    const uintptr_t addrs[4] = {
+        base + 100 * 5120 + 400 * 4,
+        base + 300 * 5120 + 600 * 4,
+        base + 600 * 5120 + 800 * 4,
+        base + 700 * 5120 + 500 * 4,
+    };
+    for (int i = 0; i < 4; ++i) {
+        g_guardPages[i] = addrs[i] & ~static_cast<uintptr_t>(0xFFF);
+        DWORD oldProtect = 0;
+        if (VirtualProtect(reinterpret_cast<void*>(g_guardPages[i]), 0x1000,
+                           PAGE_READWRITE | PAGE_GUARD, &oldProtect)) {
+            g_guardOld[i] = oldProtect;
+        } else {
+            g_guardPages[i] = 0;
+        }
+    }
+    g_guardArmed = true;
+    g_watchArmed = true;
+    g_watchFramesLeft = 4;
+    g_watchHits = 0;
+    g_watchEips.clear();
+    LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm\",\"p0\":\"%p\","
+           "\"p1\":\"%p\",\"p2\":\"%p\",\"p3\":\"%p\"}",
+           g_frame, NowSeconds(), g_guardPages[0], g_guardPages[1], g_guardPages[2],
+           g_guardPages[3]);
+}
+
+void DisarmWatch() {
+    if (!g_watchArmed) {
+        return;
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (g_guardPages[i] != 0) {
+            DWORD oldProtect = 0;
+            VirtualProtect(reinterpret_cast<void*>(g_guardPages[i]), 0x1000, g_guardOld[i],
+                           &oldProtect);
+            g_guardPages[i] = 0;
+        }
+    }
+    g_guardArmed = false;
+    g_watchArmed = false;
+    LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.disarm\",\"hits\":%d,"
+           "\"unique\":%zu}",
+           g_frame, NowSeconds(), g_watchHits, g_watchEips.size());
+}
+
+void RearmGuards() {
+    for (int i = 0; i < 4; ++i) {
+        if (g_guardPages[i] != 0) {
+            DWORD oldProtect = 0;
+            VirtualProtect(reinterpret_cast<void*>(g_guardPages[i]), 0x1000,
+                           g_guardOld[i] | PAGE_GUARD, &oldProtect);
+        }
+    }
+}
+
 HRESULT STDMETHODCALLTYPE HookedTextureLockRect(IDirect3DTexture9* self, UINT level,
                                                  D3DLOCKED_RECT* locked, const RECT* rect,
                                                  DWORD flags) {
@@ -543,8 +754,8 @@ HRESULT STDMETHODCALLTYPE HookedTextureUnlockRect(IDirect3DTexture9* self, UINT 
                            : E_FAIL;
     ++g_counts.texUnlock;
     if (self == g_scene.texture) {
-        g_scene.locked = false;
-        g_scene.bits = nullptr;
+        // Keep bits/pitch for the write watch. The engine unlocks once and then
+        // keeps writing through the pointer; the texture memory stays alive.
     }
     return hr;
 }
@@ -593,6 +804,9 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
         g_textureHash = HashBytes(g_scene.bits, size);
         DumpSceneFrame();
     }
+    const bool f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
+    const bool f10Pressed = f10 && !g_f10WasDown;
+    g_f10WasDown = f10;
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"frame\","
            "\"gdi\":{\"dib\":%u,\"blit\":%u,\"stretch\":%u,\"alpha\":%u,"
            "\"transparent\":%u,\"text\":%u,\"font\":%u,\"gdipDraw\":%u},"
@@ -606,6 +820,22 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
     g_textureHash = 0;
     const HRESULT hr =
         g_realPresent != nullptr ? g_realPresent(self, src, dst, window, dirty) : E_FAIL;
+    // Arm/disarm after Present so the D3D9 driver's own access to the locked
+    // texture is not mistaken for the software compositor.
+    if (f10Pressed) {
+        if (g_watchArmed) {
+            DisarmWatch();
+        } else {
+            ArmWatch();
+        }
+    }
+    if (g_watchArmed) {
+        if (--g_watchFramesLeft <= 0) {
+            DisarmWatch();
+        } else {
+            RearmGuards();
+        }
+    }
     FlushLog();
     return hr;
 }
@@ -1520,6 +1750,11 @@ void InstallHooks() {
     if (gdiplus != nullptr) {
         g_gdipGetImageDimension = reinterpret_cast<PFN_GdipGetImageDimension>(
             GetProcAddress(gdiplus, "GdipGetImageDimension"));
+    }
+    g_ntSetContextThread = reinterpret_cast<PFN_NtSetContextThread>(
+        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSetContextThread"));
+    if (g_ntSetContextThread == nullptr) {
+        LogRaw("{\"frame\":0,\"t\":0,\"op\":\"watch.unavailable\"}");
     }
 
     HMODULE modules[256]{};
