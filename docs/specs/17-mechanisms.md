@@ -67,9 +67,9 @@
     charset 134，quality 4，白色，bk 透明。真实目标缓冲是
     **1152x38 32bpp 颜色条 + 2304x76 8bpp 二值 mask（2x）**；1920x1080 是
     window/compatible DC 的 `GetDeviceCaps`（显示器分辨率），不是缓冲区/资源/
-    backbuffer。2x mask 下采样到 1x，
-    1x 文字 bbox 约 391x26.5，屏幕 x=445..836（中心 640）。reader 使用
-    YaHei 30 + `lyricY=30`，宽度与之一致。
+    backbuffer。2x mask 下采样到 1x，1x 文字 bbox 约 391x26.5；颜色条
+    `lyric_color` 只有 0/63/127/191/255 五级，证明下采样是 **2x2 box average**，
+    白色文字 bbox 393x28，黑底为 key。
 13. clef 是**分段绘制**：顶部段 `(261,412,126,38)`，不是整张 126×348 缩放。
 14. HitLamp `(392,450,39,45)`，与布局一致；idx=4。
 

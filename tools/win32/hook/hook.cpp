@@ -119,6 +119,8 @@ int g_blitFramesLeft = 0;
 int g_lyricDumps = 0;
 void* g_lyricMaskBits = nullptr;
 int g_lyricMaskDumps = 0;
+void* g_lyricColorBits = nullptr;
+int g_lyricColorDumps = 0;
 bool g_lyricFbDumpRequest = false;
 int g_lyricFbDumps = 0;
 
@@ -1371,6 +1373,13 @@ HBITMAP WINAPI HookedCreateDIBSection(HDC hdc, const BITMAPINFO* info, UINT usag
                    "\"bits\":\"%p\",\"w\":2304,\"h\":76}",
                    g_frame, NowSeconds(), g_lyricMaskBits);
         }
+        if (bits != nullptr && *bits != nullptr && header.biWidth == 1152 &&
+            header.biHeight == 38 && header.biBitCount == 32) {
+            g_lyricColorBits = *bits;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"lyric.color.created\","
+                   "\"bits\":\"%p\",\"w\":1152,\"h\":38}",
+                   g_frame, NowSeconds(), g_lyricColorBits);
+        }
     }
     return result;
 }
@@ -2100,6 +2109,25 @@ void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, in
             std::fclose(file);
             ++g_lyricMaskDumps;
             LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"lyric.mask.dump\","
+                   "\"path\":\"%s\"}",
+                   g_frame, NowSeconds(), path);
+        }
+    }
+    if (kind == 4 && width >= 1000 && g_lyricColorBits != nullptr &&
+        g_lyricColorDumps < 8) {
+        char path[MAX_PATH]{};
+        if (g_fbDumpDir[0] != '\0') {
+            std::snprintf(path, sizeof(path), "%s\\lyric_color_%06d.raw", g_fbDumpDir,
+                          g_frame);
+        } else {
+            std::snprintf(path, sizeof(path), "lyric_color_%06d.raw", g_frame);
+        }
+        FILE* file = std::fopen(path, "wb");
+        if (file != nullptr) {
+            std::fwrite(g_lyricColorBits, 1, 1152u * 38u * 4u, file);
+            std::fclose(file);
+            ++g_lyricColorDumps;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"lyric.color.dump\","
                    "\"path\":\"%s\"}",
                    g_frame, NowSeconds(), path);
         }
