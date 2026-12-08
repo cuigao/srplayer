@@ -35,6 +35,10 @@ Image base: 0x400000
 | `0x452093` | Good/Miss：`TMusicUnit+0x218 = 0` | 高 |
 | `0x45210B` | Great：`TMusicUnit+0x218 = 4` | 高 |
 | `0x45217D` | Perfect：`TMusicUnit+0x218 = 6` | 高 |
+| `0x452000` | 判定入口（`ecx=TMusicUnit`, arg=lane；消费 `+lane*4+0x2bd0` 的 grade） | 高 |
+| `0x451BD4` | 分级阈值 `0x498/0x1260/0x24C0` → grade 3/2/1/0 | 高 |
+| `0x451570` | 8 键轮询（`[dev+0x222..0x233]`）→ lane 0..7 | 中 |
+| `0x406040` | 取 DirectInput 缓冲事件 | 高 |
 
 ## 数据表
 
@@ -43,7 +47,7 @@ Image base: 0x400000
 | `0x670AE8` | ASCII→轨道索引表 |
 | `0x670AE0` | 音符纵坐标表（10 项） |
 | `0x670A40` | 音符类型表（10 项） |
-| `0x670A10` | 键位排列/索引表 |
+| `0x670A10` | 扫描码列→lane 表 `[0,1,2,3,8,9,4,5,6,7]` |
 
 ## TMusicUnit 字段
 
