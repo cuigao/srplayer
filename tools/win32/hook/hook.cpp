@@ -105,6 +105,7 @@ void FlushLog() {
 using PFN_NtSetContextThread = LONG(NTAPI*)(HANDLE, PCONTEXT);
 PFN_NtSetContextThread g_ntSetContextThread = nullptr;
 bool g_watchArmed = false;
+bool g_watchReadMode = false;
 bool g_f10WasDown = false;
 bool g_f9WasDown = false;
 int g_watchFramesLeft = 0;
@@ -156,8 +157,10 @@ void FillWatchContext(CONTEXT& context, bool enable, uintptr_t a0, uintptr_t a1,
         context.Dr2 = a2;
         context.Dr3 = a3;
         context.Dr6 = 0;
-        // L0..L3 enabled, each RW=write(01), LEN=4(11) -> 0xD per field.
-        context.Dr7 = 0xDDDD000F;
+        // L0..L3 enabled. RW/LEN per slot:
+        //   write mode    RW=write(01), LEN=4(11) -> 0xD
+        //   read/write    RW=read|write(11), LEN=4(11) -> 0xF
+        context.Dr7 = g_watchReadMode ? 0xFFFF000F : 0xDDDD000F;
     } else {
         context.Dr0 = 0;
         context.Dr1 = 0;
@@ -264,11 +267,12 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                         const unsigned long dst = frame != nullptr ? frame[2] : 0;
                         const unsigned long src = frame != nullptr ? frame[3] : 0;
                         const unsigned long len = frame != nullptr ? frame[4] : 0;
-                        LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.hit\","
+                        LogRaw("{\"frame\":%d,\"tms\":%llu,\"op\":\"watch.hit\","
                                "\"page\":%d,\"eip\":\"0x%lX\",\"fault\":\"0x%lX\","
                                "\"ret\":\"0x%lX\",\"dst\":\"0x%lX\",\"src\":\"0x%lX\","
                                "\"len\":%lu,\"stack\":\"%s\"}",
-                               g_frame, NowSeconds(), i, eip,
+                               g_frame, static_cast<unsigned long long>(GetTickCount64()),
+                               i, eip,
                                static_cast<unsigned long>(fault), ret, dst, src, len,
                                stack);
                     }
@@ -288,9 +292,28 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                 ++g_watchHits;
                 char stack[768]{};
                 FormatStackFrames(stack, sizeof(stack));
-                LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.hit\","
-                       "\"eip\":\"0x%lX\",\"dr6\":\"0x%lX\",\"stack\":\"%s\"}",
-                       g_frame, NowSeconds(), eip, info->ContextRecord->Dr6, stack);
+                const DWORD dr6 = info->ContextRecord->Dr6;
+                int slot = -1;
+                for (int b = 0; b < 4; ++b) {
+                    if ((dr6 & (1u << b)) != 0) {
+                        slot = b;
+                        break;
+                    }
+                }
+                const auto* frame =
+                    reinterpret_cast<const uint32_t*>(info->ContextRecord->Ebp);
+                const unsigned long a1 = frame != nullptr ? frame[2] : 0;
+                const unsigned long a2 = frame != nullptr ? frame[3] : 0;
+                const unsigned long a3 = frame != nullptr ? frame[4] : 0;
+                const unsigned long a4 = frame != nullptr ? frame[5] : 0;
+                LogRaw("{\"frame\":%d,\"tms\":%llu,\"op\":\"watch.hit\","
+                       "\"eip\":\"0x%lX\",\"dr6\":\"0x%lX\",\"slot\":%d,"
+                       "\"ebp\":\"0x%lX\",\"a1\":\"0x%lX\",\"a2\":\"0x%lX\","
+                       "\"a3\":\"0x%lX\",\"a4\":\"0x%lX\",\"stack\":\"%s\"}",
+                       g_frame, static_cast<unsigned long long>(GetTickCount64()),
+                       eip, dr6, slot,
+                       static_cast<unsigned long>(info->ContextRecord->Ebp),
+                       a1, a2, a3, a4, stack);
             }
             info->ContextRecord->Dr6 = 0;
             return EXCEPTION_CONTINUE_EXECUTION;
@@ -755,6 +778,8 @@ void DisarmWatch() {
     if (!g_watchArmed) {
         return;
     }
+    SetWatchRegisters(false);
+    g_watchReadMode = false;
     for (int i = 0; i < 4; ++i) {
         if (g_guardPages[i] != 0) {
             DWORD oldProtect = 0;
@@ -780,7 +805,7 @@ void RearmGuards() {
     }
 }
 
-void ArmTextGuard() {
+[[maybe_unused]] void ArmTextGuard() {
     if (g_guardArmed || !g_scene.locked || g_scene.bits == nullptr) {
         return;
     }
@@ -805,6 +830,40 @@ void ArmTextGuard() {
     g_watchEips.clear();
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm.text\",\"page\":\"%p\"}",
            g_frame, NowSeconds(), page);
+}
+
+void ArmColorGuard() {
+    if (g_guardArmed || g_lyricColorBits == nullptr) {
+        return;
+    }
+    const uintptr_t base = reinterpret_cast<uintptr_t>(g_lyricColorBits);
+    // CreateDIBSection memory is MEM_MAPPED and rejects PAGE_GUARD
+    // (VirtualProtect -> ERROR_INVALID_PARAMETER), so watch four dwords of the
+    // strip with hardware read/write breakpoints instead. The 1152-wide strip is
+    // horizontally centered, so x=576 always lands on glyph ink; rows 12/18/24/30
+    // stay inside the 1x ink band (raw bottom-up rows 6..33).
+    const uintptr_t addresses[4] = {
+        base + 12 * 4608 + 576 * 4,
+        base + 18 * 4608 + 576 * 4,
+        base + 24 * 4608 + 576 * 4,
+        base + 30 * 4608 + 576 * 4,
+    };
+    for (int i = 0; i < 4; ++i) {
+        g_guardPages[i] = 0;
+        g_guardOld[i] = 0;
+    }
+    g_watchReadMode = true;
+    SetWatchRegisters(true, addresses[0], addresses[1], addresses[2], addresses[3]);
+    g_guardArmed = true;
+    g_watchArmed = true;
+    g_watchFramesLeft = 1800;
+    g_watchHits = 0;
+    g_watchEips.clear();
+    LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm.color\","
+           "\"base\":\"%p\",\"a0\":\"%p\",\"a1\":\"%p\",\"a2\":\"%p\",\"a3\":\"%p\"}",
+           g_frame, NowSeconds(), reinterpret_cast<void*>(base),
+           reinterpret_cast<void*>(addresses[0]), reinterpret_cast<void*>(addresses[1]),
+           reinterpret_cast<void*>(addresses[2]), reinterpret_cast<void*>(addresses[3]));
 }
 
 HRESULT STDMETHODCALLTYPE HookedTextureLockRect(IDirect3DTexture9* self, UINT level,
@@ -990,7 +1049,7 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
         if (g_guardArmed) {
             DisarmWatch();
         }
-        ArmTextGuard();
+        ArmColorGuard();
     }
     g_f9WasDown = f9;
     const bool f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
@@ -1477,6 +1536,12 @@ HBITMAP WINAPI HookedCreateDIBSection(HDC hdc, const BITMAPINFO* info, UINT usag
             LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"lyric.color.created\","
                    "\"bits\":\"%p\",\"w\":1152,\"h\":38}",
                    g_frame, NowSeconds(), g_lyricColorBits);
+            // The strip DIB is short-lived; arm the read/watch here while the
+            // pointer is guaranteed valid.
+            if (g_guardArmed) {
+                DisarmWatch();
+            }
+            ArmColorGuard();
         }
     }
     return result;
@@ -2214,7 +2279,7 @@ void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, in
     if (kind == 4 && width >= 1000 && g_lyricColorBits != nullptr) {
         g_panelDumpRequest = true;
         if (!g_guardArmed) {
-            ArmTextGuard();
+            ArmColorGuard();
         }
     }
     if (kind == 4 && width >= 1000 && g_lyricColorBits != nullptr &&

@@ -68,8 +68,31 @@ $env:SRHOOK_VERBOSE = "0"
 音符 5 条              -> framebuffer 054C0000
 ```
 
-这确认原版是**脏矩形合成**：静态背景/人物/歌词只在变化时画一次，每帧只重画
+这确认原版是**脏矩形合成**：静态背景/人物只在变化时画一次，每帧只重画
 动态层。`dest` 与 `blit.trace` 里的 `scene` 相同即为最终 framebuffer。
+歌词是例外：`TextOutW` **每帧**都会命中，歌词每帧重新栅格化。
+
+## 歌词颜色条读命中（F9）
+
+在游戏内按 `F9` 对歌词颜色条（`CreateDIBSection` 的 1152x38 32bpp）设
+**硬件数据断点**（DR0..DR3，read/write，4 字节），命中时记录
+`EIP/dr6/slot/ebp/a1..a4` 和栈。为什么不用 `PAGE_GUARD`：
+
+```text
+CreateDIBSection 内存是 MEM_MAPPED + PAGE_READWRITE，
+VirtualProtect(..., PAGE_GUARD) 返回 ERROR_INVALID_PARAMETER (87)
+```
+
+歌词换行时会命中 `SR.exe` 的 MMX 饱和混合原语：
+
+```text
+0x49C510  paddusb   dst = sat(dst + src)   0x49C890  psubusb  dst = sat(dst - src)
+```
+
+`0x4936C0` 分派，`0x450Dxx/0x451xxx` 是歌词更新函数。合成不是单一
+alpha/key/additive，而是对颜色条做多次 **±1 行平移**后饱和加/减。
+VEH 在 MMX 函数内触发时 x87 栈被占用，所以 `watch.hit` 用整数 `tms`
+（`GetTickCount64`）而不是浮点 `t`。
 
 ## 滚动缓冲与自动抓取
 
@@ -95,8 +118,11 @@ HitLamp  [392,450,39,45]
 charset 134、quality 4、白色、bk 透明。真实目标是 **1152x38 颜色条 +
 2304x76 8bpp 二值 mask（2x）**；1920x1080 只是 window/compatible DC 的
 `GetDeviceCaps`（显示器分辨率），不是缓冲区/资源。下采样是 **2x2 box**：
-1152x38 颜色条只有 0/63/127/191/255 五级，白字 bbox 393x28，黑底为 key。2x mask 下采样到 1x，文字 bbox 约 391x26.5。
-reader 使用 YaHei 30 + `lyricY=15`（ink top 约 393）。
+1152x38 颜色条只有 0/63/127/191/255 五级，白字 bbox 393x28，黑底为 key。
+32bpp 下采样循环在 file VA `0x450CC0`（24bpp 变体 `0x450D90`）。
+2x mask 下采样到 1x，文字 bbox 约 391x26.5。
+白字 + 描边由 `0x49C510`(`paddusb`) / `0x49C890`(`psubusb`) 多次平移叠加，
+不是单一 alpha 公式。reader 使用 YaHei 30 + `lyricY=15`（ink top 约 393）。
 
 ## 记录内容
 

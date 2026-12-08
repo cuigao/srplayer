@@ -68,9 +68,14 @@
     **1152x38 32bpp 颜色条 + 2304x76 8bpp 二值 mask（2x）**；1920x1080 是
     window/compatible DC 的 `GetDeviceCaps`（显示器分辨率），不是缓冲区/资源/
     backbuffer。2x mask 下采样到 1x，1x 文字 bbox 约 391x26.5；颜色条
-    `lyric_color` 只有 0/63/127/191/255 五级，证明下采样是 **2x2 box average**，
+    `lyric_color` 只有 0/63/127/191/255 五级，证明下采样是 **2x2 box average**
+    （32bpp 循环 `0x450CC0`，24bpp 变体 `0x450D90`），
     白色文字 bbox 393x28，黑底为 key；颜色条是 bottom-up，放置 dy=17，ink top
     约 393。reader 使用 YaHei 30 + `lyricY=15`。
+    歌词**逐帧**重绘 `TextOutW`；最终白字 + 描边不是单个 alpha/key 公式，而是
+    `0x49C510`(`paddusb` 饱和加) / `0x49C890`(`psubusb` 饱和减) 等 MMX 原语
+    对颜色条做多次 **±1 行平移**后叠加（`0x4936C0` 分派，`0x450Dxx`/`0x451xxx`
+    歌词更新函数）。见 D-2026-12-09-07。
 13. clef 是**分段绘制**：顶部段 `(261,412,126,38)`，不是整张 126×348 缩放。
 14. HitLamp `(392,450,39,45)`，与布局一致；idx=4。
 
@@ -81,9 +86,11 @@
 3. 字形栅格化细节（`GetGlyphOutlineW` 的 flags、抗锯齿、描边）；
 4. 1920x1080 scratch 的创建 API（CreateBitmap/CreateDC/GetDC）与 2x 二值 mask
    的下采样/描边算法；
-5. clef 分段数量与缩放；
-6. 雨/水波/光晕是缓存层还是逐帧 blit；
-7. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
+5. 歌词描边/过渡 pass 的完整顺序：饱和减的 dst `0x0A80xxxx` 是哪块 surface，
+   黑描边由几次平移加/减叠成；`0x49C5D0` 变体语义；
+6. clef 分段数量与缩放；
+7. 雨/水波/光晕是缓存层还是逐帧 blit；
+8. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
 
 ### 判定
 
