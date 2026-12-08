@@ -116,6 +116,9 @@ bool g_blitTrace = false;
 bool g_f11WasDown = false;
 int g_blitCount = 0;
 int g_blitFramesLeft = 0;
+int g_lyricDumps = 0;
+bool g_lyricFbDumpRequest = false;
+int g_lyricFbDumps = 0;
 
 struct BlitRecord {
     int frame = 0;
@@ -867,6 +870,26 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
             std::min<size_t>(static_cast<size_t>(g_scene.pitch) * g_scene.height, 8u << 20);
         g_textureHash = HashBytes(g_scene.bits, size);
         DumpSceneFrame();
+    }
+    if (g_lyricFbDumpRequest && g_lyricFbDumps < 8 && g_scene.locked &&
+        g_scene.bits != nullptr && g_scene.pitch > 0) {
+        char path[MAX_PATH]{};
+        if (g_fbDumpDir[0] != '\0') {
+            std::snprintf(path, sizeof(path), "%s\\fb_lyric_%06d.raw", g_fbDumpDir,
+                          g_frame);
+        } else {
+            std::snprintf(path, sizeof(path), "fb_lyric_%06d.raw", g_frame);
+        }
+        FILE* file = std::fopen(path, "wb");
+        if (file != nullptr) {
+            std::fwrite(g_scene.bits, 1,
+                        static_cast<size_t>(g_scene.pitch) * g_scene.height, file);
+            std::fclose(file);
+            ++g_lyricFbDumps;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"fb_lyric.dump\",\"path\":\"%s\"}",
+                   g_frame, NowSeconds(), path);
+        }
+        g_lyricFbDumpRequest = false;
     }
     const bool f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
     const bool f10Pressed = f10 && !g_f10WasDown;
@@ -1844,6 +1867,31 @@ void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, in
         g_blitDumpReason = kind == 3 ? "bg" : "text";
         ++g_blitAutoDumps;
         g_blitLastAutoFrame = g_frame;
+    }
+
+    if (kind == 4 && width >= 1000 && dstY >= 350 && dstY < 435) {
+        g_lyricFbDumpRequest = true;
+    }
+
+    if (kind == 4 && width >= 1000 && g_lyricDumps < 8 && a5 != 0 && a6 > 0 &&
+        a4 > 0 && dest != g_scene.bits) {
+        char path[MAX_PATH]{};
+        if (g_fbDumpDir[0] != '\0') {
+            std::snprintf(path, sizeof(path), "%s\\lyric_%06d.raw", g_fbDumpDir, g_frame);
+        } else {
+            std::snprintf(path, sizeof(path), "lyric_%06d.raw", g_frame);
+        }
+        FILE* file = std::fopen(path, "wb");
+        if (file != nullptr) {
+            std::fwrite(reinterpret_cast<const void*>(static_cast<uintptr_t>(a5)), 1,
+                        static_cast<size_t>(a6) * static_cast<size_t>(a4), file);
+            std::fclose(file);
+            ++g_lyricDumps;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"lyric.dump\",\"path\":\"%s\","
+                   "\"w\":%d,\"h\":%d,\"pitch\":%d,\"src\":\"%p\"}",
+                   g_frame, NowSeconds(), path, width, height, a6,
+                   reinterpret_cast<const void*>(static_cast<uintptr_t>(a5)));
+        }
     }
 
     if (g_blitTrace && g_blitCount < 4000) {

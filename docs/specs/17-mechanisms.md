@@ -63,8 +63,9 @@
 10. 曲目画面是**脏矩形合成**：一帧只有动态层（音符/光标）blit；背景、人物、
     歌词在变化时画一次并缓存。音符先画进 sheet buffer，再复制到 framebuffer。
 11. 音符高度 99；宽度出现 22 与 47 两种（reader 当前统一 41×99，待核对）。
-12. 歌词是整行 **1280×42 条带**，位置 `(0,408)`，先画进 layer buffer 再复制到
-    framebuffer；reader 目前文字顶部约 390，比原版高约 30px（建议 `--lyric-y 45`）。
+12. 歌词面板的 dirty rect 是 `(64,375,1152,38)`；抓到的 `1152x38` 源是
+    **背景 restore**，不含文字。文字由另一条路径绘制（`0x490A00` 未捕获，
+    可能是 `0x490C60` / `GetGlyphOutlineW`）；reader 的 `lyricY` 暂不改。
 13. clef 是**分段绘制**：顶部段 `(261,412,126,38)`，不是整张 126×348 缩放。
 14. HitLamp `(392,450,39,45)`，与布局一致；idx=4。
 
@@ -73,7 +74,7 @@
 1. 8 个 blitter 的像素公式（straight/premultiplied、key color、源常量 alpha）；
 2. 素材缩放是引擎自己采样还是 GDI+ 预缩放（`GdipSetInterpolationMode` 的模式）；
 3. 字形栅格化细节（`GetGlyphOutlineW` 的 flags、抗锯齿、描边）；
-4. 歌词条内的精确文字 bbox / 字体尺寸；
+4. 文字绘制路径与歌词 bbox（`0x490C60` / `GetGlyphOutlineW`）；
 5. clef 分段数量与缩放；
 6. 雨/水波/光晕是缓存层还是逐帧 blit；
 7. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。

@@ -70,3 +70,13 @@ F11      手动 dump 最近 4 帧
 2. 反汇编 clef 分段绘制，确认段数/缩放；
 3. 8-bit 路径与字形 rasterize；
 4. 雨/水波/光晕。
+
+## 更正（同日后续）
+
+- 1280x42 条带是 clef/背景的 dirty rect，不是歌词；1152x38 条带是歌词面板
+  (64,375,1152,38) 的**背景 restore**，源内容仍是人物/背景，不含文字。
+- 文字由另一条路径绘制，核心 0x490A00 的 detour 没抓到；可能是 0x490C60
+  (special/8-bit) 或 GetGlyphOutlineW 直接写。
+- framebuffer dump 有文字，但背景本身有大量高亮像素，单阈值 bbox 不可靠；
+  在未确认文字绘制路径前，**不要**改 reader 的 lyricY。
+- 下一步：detour 0x490C60 / hook GetGlyphOutlineW，或用两帧差分（有字/无字）定位。
