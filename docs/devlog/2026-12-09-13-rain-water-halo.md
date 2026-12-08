@@ -1,99 +1,89 @@
-# D-2026-12-09-13 雨/水波/光晕：资源与作用域
+# D-2026-12-09-13 雨/水波/光晕：资源、算法与实现边界
 
-- 状态：完成（定位/作用域）；实现被资源缺失阻塞
-- 关联：`specs/17-mechanisms.md`、`specs/12-kgo-vm.md`、D-2026-12-09-01
-- 结论标记：`[实测]` 为字符串/反汇编直接证据，`[推测]` 为解释
+- 状态：完成（资源定位 + 水波算法）
+- 关联：`specs/17-mechanisms.md`、`specs/12-kgo-vm.md`
+- 结论标记：`[实测]` 为字符串/反汇编/资源尺寸直接证据
 
-## 资源名 `[实测]`
+## 资源在 Game.pak 里 `[实测]`
 
-`SR.exe` 的 `.rdata` 里有：
-
-```text
-WaterDistTbl.bin     ; 0x68180C
-WaterSinTbl.bin      ; 0x681820
-WaterMultiTbl.bin    ; 0x681830
-HaloBack.bmp         ; 0x681844
-HaloBlueB.bmp / HaloBlueS.bmp
-HaloYellowB.bmp / HaloYellowS.bmp
-rain%02d.ogg / rain%02dL.ogg / rain%02dR.ogg
-SysSERain01..04
-```
-
-即：
-
-- **水波**：3 张查找表（距离/正弦/多重）；
-- **光晕**：蓝/黄、大/小 的 4 张 halo 图 + back；
-- **雨**：主要是 `rain*.ogg` 音频循环 + `SysSERain*` 音效。
-
-## 加载点 `[实测]`
-
-`0x412400` 起：
+之前说“资源缺失”是误判（`srchart list` 输出是 UTF-16，grep 没匹配到）。
+`Game.pak` 实际包含：
 
 ```text
-0x4123E7  push 0x100   ; WaterSinTbl 256 B
-0x4123FB  push 0x1FE0  ; WaterMultiTbl 8160 B
-0x412429  push "WaterDistTbl.bin"   ; 0x70800 = 460800 B
-0x41245A  push "WaterSinTbl.bin"
-0x41248B  push "WaterMultiTbl.bin"
-0x412A21  push "HaloBack.bmp"
+WaterDistTbl.bin   460800 B
+WaterSinTbl.bin       256 B
+WaterMultiTbl.bin    8160 B
+HaloBack.bmp        200x200
+HaloBlueB.bmp       180x180
+HaloBlueS.bmp        41x41
+HaloGreen.bmp        24x24
+HaloYellowB.bmp     101x101
+HaloYellowS.bmp      72x72
+MesRain.png         900x7
+Snow.bmp             44x14
+rain01..10.ogg / L / R
+SysSERain01..04.ogg
+SongCount.png       800x2724
+SongCountYN.png     816x426
 ```
 
-三个 water 表的缓冲大小分别是 **0x70800 / 0x100 / 0x1FE0**。
-`0x70800 = 1280*360`，`0x100 = 256`，`0x1FE0 = 8160`，`[推测]` 是
-按内部宽度/半高做的偏移/正弦/组合表。
+本地分析时解到 `out/game-assets/`（**不入库**，`out/` 已 gitignore）。
 
-## 模式 `[实测]`
+## 水波算法 `[实测]`
 
-`AVGBGEFFECT`（`0x76`，handler `0x42A040`）：
+`0x4125A0` 是水波渲染循环：
 
 ```text
-eax = Pop()
-[0x6D56C8] = clamp(eax, 0, 5)
+for y in 0..359:
+  for x in 0..1279:
+    mx = (x < 640) ? (639 - x) : (x - 640)      ; 以 x=640 镜像
+    dist = WaterDistTbl[mx][y]                  ; u16，640x360
+    s    = WaterSinTbl[(sinPhase + dist*4) & 0xFF]
+    off  = WaterMultiTbl[multiPhase*255 + s] - 127
+    sx   = clamp(x + off, 0, 1279)
+    sy   = clamp(y + off, 0, 719)
+    dst[y][x] = src[sy][sx]
 ```
 
-之后在场景对象里：
+三张表：
 
 ```text
-0x437719  eax = [0x6D56C8]; [edi+0x80] = eax
-0x437B56  ecx = [0x6D56C8]; [esi+0x80] = ecx
+WaterDistTbl  640x360 u16，到屏幕中心 (640,360) 的距离
+              （row0 = |x-640|，max 732 ≈ sqrt(640^2+360^2)）
+WaterSinTbl   256 u8，127 + 127*sin(2πi/256)
+WaterMultiTbl 32*255 u8，phase × sin 的组合，中心 127
 ```
 
-即 6 种 AVG 背景特效，模式存 `[0x6D56C8]`，复制到场景对象 `+0x80`。
+参数：
 
-## 作用域（重要）
+- `sinPhase` = `[ebp+0x28]`（时间）
+- `multiPhase` = `[ebp+0x2c]`，clamp 0..31
+- 源/目标 pitch、buffer 由调用方给
 
-- 这些是 **AVG/剧情背景特效**；
-- 曲目画面（音游）用的是 `songbg` + 人物动画，blit 环里**没有**独立的
-  Water/Halo 逐帧 blit；灯/窗的光是背景图里烘焙的；
-- KOGADO logo / 开场里的雨和水波是 **DirectShow 视频**（`quartz.dll`，
-  tex4/5/6 + StretchRect），不是实时 Water/Halo。
+所以水波是**以屏幕中心为圆心的径向位移**，只处理 360 行（半屏），
+不是逐像素物理模拟。
 
-所以“雨、水波、光晕”不是音游曲目画面的独立层，而是 **AVG 背景** 子系统。
+## 光晕
 
-## 阻塞
+Halo 是 6 张大小/颜色不同的径向光斑（200/180/101/72/41/24），
+`[推测]` 以加法叠到背景（需要再确认 blitter 的混合模式）。
+`HaloBack.bmp` 是带光束的太阳型光晕。
 
-当前安装副本（`Game.pak` / `EvBG.pak` / `EvSE.pak` / `EvCG.pak` /
-`Script_Cn.pak`）里都没有 `Water*.bin` / `Halo*.bmp`：
+## 雨/雪
 
-```text
-Game.pak    224 项，无 water/halo
-EvBG.pak    420 项，无 water/halo
-EvSE/EvCG/Script 也无
-```
+- 雨：`MesRain.png`（900x7 雨丝条）+ `rain*.ogg` 循环；
+- 雪：`Snow.bmp` 44x14（4 个尺寸的雪花点）。
 
-它们更可能是原安装目录里的 **loose files**（或被裁掉的 Data 目录）。
-没有这些资源就无法 1:1 复刻 Water/Halo 的具体像素。
+## 实现边界
 
-## 可选路径
-
-1. 从原版 Steam 安装目录恢复 `Water*.bin` / `Halo*.bmp`（或从运行中的游戏内存
-   里 dump 加载后的缓冲）；
-2. 用中立资源做**近似**（halo = 加法径向渐变；water = 正弦偏移 warp；
-   rain = 粒子 + 循环音频）——训练器可用，但不是 1:1；
-3. 归入 Phase 4（AVG/剧情）再做，当前先不碰。
+- 代码可以 1:1 复刻（水波公式、halo 加法、rain/snow 粒子）；
+- **资源不入库**：运行时从用户提供的 `<GAME_DIR>` / 本地 `Game.pak` 读取，
+  仓库只保留 schema/公式/常量；
+- 需要实现一个“从 Game.pak 读 Water/Halo/MesRain/Snow”的导入器或运行时加载器，
+  输出到 gitignored 的本地缓存。
 
 ## 仍未定
 
-- Water 三张表的具体索引/公式（需要资源 + 渲染代码）；
+- 水波 y 的绝对偏移（源/目标指针是否已加 360 行）需从调用方确认；
 - Halo 的混合模式（加法/alpha）与动画参数；
-- 6 个 AVGBGEFFECT 模式分别对应哪种效果。
+- rain/snow 的粒子数量/速度/生成规则。
