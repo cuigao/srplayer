@@ -96,7 +96,7 @@ charset 134、quality 4、白色、bk 透明。真实目标是 **1152x38 颜色�
 2304x76 8bpp 二值 mask（2x）**；1920x1080 只是 window/compatible DC 的
 `GetDeviceCaps`（显示器分辨率），不是缓冲区/资源。下采样是 **2x2 box**：
 1152x38 颜色条只有 0/63/127/191/255 五级，白字 bbox 393x28，黑底为 key。2x mask 下采样到 1x，文字 bbox 约 391x26.5。
-reader 使用 YaHei 30 + `lyricY=30`。
+reader 使用 YaHei 30 + `lyricY=15`（ink top 约 393）。
 
 ## 记录内容
 

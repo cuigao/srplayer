@@ -61,7 +61,7 @@ struct Options {
     int score = 0;
     int gauge = 20;
     float lyricSize = 30.0f;
-    float lyricY = 30.0f;
+    float lyricY = 15.0f;
     bool play = false;
     bool noAudio = false;
     bool calibrate = false;
@@ -85,7 +85,7 @@ void printUsage() {
         << "  --language <code>  lyric/title language (default: en)\n"
         << "  --font <file>      CJK font for lyrics (default: system font)\n"
         << "  --lyric-size <px>  lyric font size (default: 30)\n"
-        << "  --lyric-y <px>     lyric top offset from word_panel (default: 30)\n"
+        << "  --lyric-y <px>     lyric top offset from word_panel (default: 15)\n"
         << "  --mouth-unit-ms <ms>  one S266 mouth unit (default: 233.333)\n"
         << "  --bganim-frame-ms <ms> BGANIM frame interval (0 = static first frame)\n"
         << "  --bganim-fade-ms <ms>  BGANIM group crossfade (0 = instant)\n"

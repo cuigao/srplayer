@@ -121,6 +121,9 @@ void* g_lyricMaskBits = nullptr;
 int g_lyricMaskDumps = 0;
 void* g_lyricColorBits = nullptr;
 int g_lyricColorDumps = 0;
+std::vector<uint8_t> g_prevPanel;
+bool g_panelDumpRequest = false;
+int g_panelDumps = 0;
 bool g_lyricFbDumpRequest = false;
 int g_lyricFbDumps = 0;
 
@@ -894,6 +897,57 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
                    g_frame, NowSeconds(), path);
         }
         g_lyricFbDumpRequest = false;
+    }
+    constexpr int kPanelX = 64;
+    constexpr int kPanelY = 370;
+    constexpr int kPanelW = 1152;
+    constexpr int kPanelH = 70;
+    constexpr size_t kPanelRow = static_cast<size_t>(kPanelW) * 4;
+    constexpr size_t kPanelBytes = kPanelRow * kPanelH;
+    if (g_scene.locked && g_scene.bits != nullptr && g_scene.pitch > 0) {
+        const auto* sceneBytes = static_cast<const uint8_t*>(g_scene.bits);
+        if (g_prevPanel.size() != kPanelBytes) {
+            g_prevPanel.assign(kPanelBytes, 0);
+        }
+        if (g_panelDumpRequest && g_panelDumps < 8) {
+            char prevPath[MAX_PATH]{};
+            char curPath[MAX_PATH]{};
+            if (g_fbDumpDir[0] != '\0') {
+                std::snprintf(prevPath, sizeof(prevPath), "%s\\panel_prev_%06d.raw",
+                              g_fbDumpDir, g_frame);
+                std::snprintf(curPath, sizeof(curPath), "%s\\panel_cur_%06d.raw",
+                              g_fbDumpDir, g_frame);
+            } else {
+                std::snprintf(prevPath, sizeof(prevPath), "panel_prev_%06d.raw", g_frame);
+                std::snprintf(curPath, sizeof(curPath), "panel_cur_%06d.raw", g_frame);
+            }
+            FILE* prevFile = std::fopen(prevPath, "wb");
+            if (prevFile != nullptr) {
+                std::fwrite(g_prevPanel.data(), 1, kPanelBytes, prevFile);
+                std::fclose(prevFile);
+            }
+            FILE* curFile = std::fopen(curPath, "wb");
+            if (curFile != nullptr) {
+                for (int y = 0; y < kPanelH; ++y) {
+                    std::fwrite(sceneBytes + static_cast<size_t>(kPanelY + y) *
+                                                    g_scene.pitch +
+                                    static_cast<size_t>(kPanelX) * 4,
+                                1, kPanelRow, curFile);
+                }
+                std::fclose(curFile);
+            }
+            ++g_panelDumps;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"panel.dump\","
+                   "\"prev\":\"%s\",\"cur\":\"%s\"}",
+                   g_frame, NowSeconds(), prevPath, curPath);
+            g_panelDumpRequest = false;
+        }
+        for (int y = 0; y < kPanelH; ++y) {
+            std::memcpy(g_prevPanel.data() + static_cast<size_t>(y) * kPanelRow,
+                        sceneBytes + static_cast<size_t>(kPanelY + y) * g_scene.pitch +
+                            static_cast<size_t>(kPanelX) * 4,
+                        kPanelRow);
+        }
     }
     const bool f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
     const bool f10Pressed = f10 && !g_f10WasDown;
@@ -2112,6 +2166,9 @@ void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, in
                    "\"path\":\"%s\"}",
                    g_frame, NowSeconds(), path);
         }
+    }
+    if (kind == 4 && width >= 1000 && g_lyricColorBits != nullptr) {
+        g_panelDumpRequest = true;
     }
     if (kind == 4 && width >= 1000 && g_lyricColorBits != nullptr &&
         g_lyricColorDumps < 8) {

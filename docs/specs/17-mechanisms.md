@@ -69,7 +69,8 @@
     window/compatible DC 的 `GetDeviceCaps`（显示器分辨率），不是缓冲区/资源/
     backbuffer。2x mask 下采样到 1x，1x 文字 bbox 约 391x26.5；颜色条
     `lyric_color` 只有 0/63/127/191/255 五级，证明下采样是 **2x2 box average**，
-    白色文字 bbox 393x28，黑底为 key。
+    白色文字 bbox 393x28，黑底为 key；颜色条是 bottom-up，放置 dy=17，ink top
+    约 393。reader 使用 YaHei 30 + `lyricY=15`。
 13. clef 是**分段绘制**：顶部段 `(261,412,126,38)`，不是整张 126×348 缩放。
 14. HitLamp `(392,450,39,45)`，与布局一致；idx=4。
 
