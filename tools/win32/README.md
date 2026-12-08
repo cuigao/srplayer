@@ -85,18 +85,23 @@ VirtualProtect(..., PAGE_GUARD) 返回 ERROR_INVALID_PARAMETER (87)
 ```
 
 `SRHOOK_MASK_WATCH=1` 改为监视 2304x76 8bpp mask（4 个中心 dword）。
+`SRHOOK_LAYER_WATCH=1`：减命中后把断点改指私有 layer，并在 Present 抓
+`layer_present.raw`（应看到白字 + 黑描边）。
 
-歌词换行时会命中 `SR.exe` 的 MMX 饱和混合原语：
+歌词换行时会命中 `SR.exe` 的 MMX 混合原语：
 
 ```text
-0x49C510  paddusb   dst = sat(dst + src)   0x49C890  psubusb  dst = sat(dst - src)
+0x49C510  paddusb   dst = sat(dst + src)
+0x49C5D0  位运算     dst = (dst + src + 1) / 2   (50% 平均)
+0x49C890  psubusb   dst = sat(dst - src)
 ```
 
 `0x4936C0` 分派，`0x450Dxx/0x451xxx` 是歌词更新函数。合成不是单一
 alpha/key/additive，而是对颜色条做多次 **±1 行平移**后饱和加/减。
 
 饱和减写进的是**私有 1280 宽 layer**（不是 tex1），首次命中时 dump
-`blend_dump.raw`（48 行 x pitch 5120）；画面里是背景 + 黑色字形。
+`blend_dst.raw`（48 行 x pitch 5120）；画面里是背景 + 黑色字形。
+Present 时 layer 变为白字 + 黑描边，说明减后还有一次按 key 的白色 add。
 随后把 layer 第 408 行起的 1280x48 拷到 tex1（kind4 blit）。
 
 mask 侧：`0x4959F0` 每帧清零 mask（caller `0x450B81`），

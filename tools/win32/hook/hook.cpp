@@ -37,6 +37,7 @@ CRITICAL_SECTION g_lock;
 bool g_lockReady = false;
 bool g_verbose = false;
 bool g_maskWatch = false;
+bool g_layerWatch = false;
 int g_frame = 0;
 ULONGLONG g_start = 0;
 uintptr_t g_moduleBase = 0;
@@ -109,6 +110,9 @@ bool g_watchArmed = false;
 bool g_watchReadMode = false;
 void* g_watchSceneBits = nullptr;
 int g_watchScenePitch = 0;
+uintptr_t g_layerTop = 0;
+bool g_layerPresentDone = false;
+bool g_layerArmed = false;
 bool g_f10WasDown = false;
 bool g_f9WasDown = false;
 int g_watchFramesLeft = 0;
@@ -371,8 +375,29 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                     const uintptr_t dst = static_cast<uintptr_t>(a1);
                     const uintptr_t top = dst > 24u * 5120u ? dst - 24u * 5120u : 0;
                     if (top != 0) {
+                        if (g_layerTop == 0) {
+                            g_layerTop = top;
+                        }
                         DumpBlendSurface(reinterpret_cast<const void*>(top), 48, 5120,
                                          "sub", slot);
+                    }
+                    if (g_layerWatch && !g_layerArmed && dst != 0) {
+                        // Re-point the data breakpoints at the private layer so the
+                        // white add pass (which runs after the subtract) is caught.
+                        // Spread across the glyph window; a keyed pass only touches
+                        // ink pixels.
+                        info->ContextRecord->Dr0 = static_cast<DWORD>(dst);
+                        info->ContextRecord->Dr1 = static_cast<DWORD>(dst + 0x100);
+                        info->ContextRecord->Dr2 = static_cast<DWORD>(dst + 0x200);
+                        info->ContextRecord->Dr3 = static_cast<DWORD>(dst + 0x300);
+                        info->ContextRecord->Dr7 = 0xFFFF000F;
+                        g_layerArmed = true;
+                        LogRaw("{\"frame\":%d,\"op\":\"layer.arm\",\"d0\":\"0x%lX\","
+                               "\"d1\":\"0x%lX\",\"d2\":\"0x%lX\",\"d3\":\"0x%lX\"}",
+                               g_frame, static_cast<unsigned long>(dst),
+                               static_cast<unsigned long>(dst + 0x100),
+                               static_cast<unsigned long>(dst + 0x200),
+                               static_cast<unsigned long>(dst + 0x300));
                     }
                 }
                 const uintptr_t sceneBase =
@@ -1114,6 +1139,25 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
                    g_frame, NowSeconds(), path);
         }
         g_lyricFbDumpRequest = false;
+    }
+    if (g_layerWatch && g_layerTop != 0 && !g_layerPresentDone &&
+        RangeCommitted(reinterpret_cast<const void*>(g_layerTop), 48u * 5120u)) {
+        char path[MAX_PATH]{};
+        if (g_fbDumpDir[0] != '\0') {
+            std::snprintf(path, sizeof(path), "%s\\layer_present.raw", g_fbDumpDir);
+        } else {
+            std::snprintf(path, sizeof(path), "layer_present.raw");
+        }
+        FILE* file = std::fopen(path, "wb");
+        if (file != nullptr) {
+            std::fwrite(reinterpret_cast<const void*>(g_layerTop), 1, 48u * 5120u, file);
+            std::fclose(file);
+            g_layerPresentDone = true;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"layer.present.dump\","
+                   "\"path\":\"%s\",\"base\":\"%p\"}",
+                   g_frame, NowSeconds(), path,
+                   reinterpret_cast<void*>(g_layerTop));
+        }
     }
     constexpr int kPanelX = 64;
     constexpr int kPanelY = 370;
@@ -2672,6 +2716,10 @@ void InstallHooks() {
     char maskWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_MASK_WATCH", maskWatch, sizeof(maskWatch));
     g_maskWatch = maskWatch[0] == '1';
+
+    char layerWatch[8]{};
+    GetEnvironmentVariableA("SRHOOK_LAYER_WATCH", layerWatch, sizeof(layerWatch));
+    g_layerWatch = layerWatch[0] == '1';
 
     GetEnvironmentVariableA("SRHOOK_FB_DUMP", g_fbDumpDir, MAX_PATH);
     char dumpEvery[16]{};
