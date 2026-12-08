@@ -51,6 +51,26 @@ $env:SRHOOK_VERBOSE = "0"
 - 核心 blit：`SR.exe` file VA `0x490A00`，thiscall，8 个栈参数，
   `this+0x20` 索引 `0x6716F4` 的 blitter 表（`0x482430..0x4827A0`）。
 
+## 一层 blit（F11）
+
+在游戏内按 `F11`，对 `0x490A00` 开一帧记录（`Present` 后自动关闭）。
+参数：
+
+```text
+[dstX, dstY, width, height, srcBits, srcPitch, 0, 0]
+```
+
+示例（t=99.7）：
+
+```text
+音符 5 条 (22/47 x 99) -> sheet buffer 0A0E6020
+光标 32x32 (640,660)   -> framebuffer 054C0000
+音符 5 条              -> framebuffer 054C0000
+```
+
+这确认原版是**脏矩形合成**：静态背景/人物/歌词只在变化时画一次，每帧只重画
+动态层。`dest` 与 `blit.trace` 里的 `scene` 相同即为最终 framebuffer。
+
 ## 记录内容
 
 - D3D9：`Direct3DCreate9/Ex`、`CreateDevice/Ex`、`Present`、`CreateTexture`、

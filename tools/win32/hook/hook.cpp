@@ -111,6 +111,10 @@ std::set<DWORD> g_watchEips;
 uintptr_t g_guardPages[4]{};
 DWORD g_guardOld[4]{};
 bool g_guardArmed = false;
+bool g_blitTrace = false;
+bool g_f11WasDown = false;
+int g_blitCount = 0;
+int g_blitFramesLeft = 0;
 
 void FillWatchContext(CONTEXT& context, bool enable, uintptr_t a0, uintptr_t a1,
                       uintptr_t a2, uintptr_t a3) {
@@ -798,6 +802,14 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
                                         const RGNDATA* dirty) {
     ++g_frame;
     ++g_counts.present;
+    if (g_blitTrace) {
+        if (--g_blitFramesLeft <= 0) {
+            g_blitTrace = false;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"blit.trace\",\"on\":0,"
+                   "\"count\":%d}",
+                   g_frame, NowSeconds(), g_blitCount);
+        }
+    }
     if (g_scene.locked && g_scene.bits != nullptr && g_scene.pitch > 0) {
         const size_t size =
             std::min<size_t>(static_cast<size_t>(g_scene.pitch) * g_scene.height, 8u << 20);
@@ -807,6 +819,16 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
     const bool f10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
     const bool f10Pressed = f10 && !g_f10WasDown;
     g_f10WasDown = f10;
+    const bool f11 = (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
+    if (f11 && !g_f11WasDown) {
+        g_blitTrace = !g_blitTrace;
+        g_blitCount = 0;
+        g_blitFramesLeft = g_blitTrace ? 1 : 0;
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"blit.trace\",\"on\":%d,"
+               "\"scene\":\"%p\"}",
+               g_frame, NowSeconds(), g_blitTrace ? 1 : 0, g_scene.bits);
+    }
+    g_f11WasDown = f11;
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"frame\","
            "\"gdi\":{\"dib\":%u,\"blit\":%u,\"stretch\":%u,\"alpha\":%u,"
            "\"transparent\":%u,\"text\":%u,\"font\":%u,\"gdipDraw\":%u},"
@@ -1709,6 +1731,83 @@ IatHook g_hooks[] = {
      reinterpret_cast<void**>(&g_realTimeBeginPeriod), false},
 };
 
+using PFN_Blit = void(__fastcall*)(void*, void*, int, int, int, int, int, int, int, int);
+PFN_Blit g_realBlit = nullptr;
+
+void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, int a4,
+                           int a5, int a6, int a7, int a8) {
+    if (g_blitTrace && g_blitCount < 4000) {
+        ++g_blitCount;
+        const auto* words = static_cast<const uint32_t*>(self);
+        const uint32_t idx = words != nullptr ? words[8] : 0;       // +0x20
+        const uint32_t special = words != nullptr ? words[10] : 0;  // +0x28
+        const void* dest =
+            words != nullptr ? reinterpret_cast<const void*>(words[12]) : nullptr;  // +0x30
+        const uint32_t pitch = words != nullptr ? words[13] : 0;    // +0x34
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\",\"op\":\"blit\","
+               "\"self\":\"%p\",\"a\":[%d,%d,%d,%d,%d,%d,%d,%d],\"idx\":%u,"
+               "\"special\":%u,\"dest\":\"%p\",\"pitch\":%u,"
+               "\"w1\":%u,\"w2\":%u,\"w3\":%u,\"w4\":%u,\"w5\":%u,\"w6\":%u,"
+               "\"w7\":%u,\"w9\":%u,\"w11\":%u}",
+               g_frame, NowSeconds(), SR_CALLER, self, a1, a2, a3, a4, a5, a6, a7, a8,
+               idx, special, dest, pitch,
+               words != nullptr ? words[1] : 0, words != nullptr ? words[2] : 0,
+               words != nullptr ? words[3] : 0, words != nullptr ? words[4] : 0,
+               words != nullptr ? words[5] : 0, words != nullptr ? words[6] : 0,
+               words != nullptr ? words[7] : 0, words != nullptr ? words[9] : 0,
+               words != nullptr ? words[11] : 0);
+    }
+    if (g_realBlit != nullptr) {
+        g_realBlit(self, nullptr, a1, a2, a3, a4, a5, a6, a7, a8);
+    }
+}
+
+void InstallBlitDetour() {
+    const uintptr_t original = g_moduleBase + 0x90A00;
+    const auto* bytes = reinterpret_cast<const uint8_t*>(original);
+    if (bytes[0] != 0x55 || bytes[1] != 0x8B || bytes[2] != 0xEC || bytes[3] != 0x6A ||
+        bytes[4] != 0xFF) {
+        LogRaw("{\"frame\":0,\"t\":0,\"op\":\"blit.detour_missing\","
+               "\"addr\":\"%p\",\"bytes\":\"%02X %02X %02X %02X %02X\"}",
+               original, bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]);
+        return;
+    }
+    auto* trampoline = static_cast<uint8_t*>(
+        VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (trampoline == nullptr) {
+        LogRaw("{\"frame\":0,\"t\":0,\"op\":\"blit.detour_alloc_fail\"}");
+        return;
+    }
+    trampoline[0] = 0x55;  // push ebp
+    trampoline[1] = 0x8B;  // mov ebp, esp
+    trampoline[2] = 0xEC;
+    trampoline[3] = 0x6A;  // push -1
+    trampoline[4] = 0xFF;
+    trampoline[5] = 0xE9;  // jmp original+5
+    const auto back = static_cast<int32_t>(original + 5 -
+                                           (reinterpret_cast<uintptr_t>(trampoline) + 10));
+    std::memcpy(trampoline + 6, &back, sizeof(back));
+
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(original), 5, PAGE_EXECUTE_READWRITE,
+                        &oldProtect)) {
+        LogRaw("{\"frame\":0,\"t\":0,\"op\":\"blit.detour_protect_fail\"}");
+        return;
+    }
+    uint8_t patch[5]{};
+    patch[0] = 0xE9;
+    const auto rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(&HookedBlit) -
+                                          (original + 5));
+    std::memcpy(patch + 1, &rel, sizeof(rel));
+    std::memcpy(reinterpret_cast<void*>(original), patch, sizeof(patch));
+    VirtualProtect(reinterpret_cast<void*>(original), 5, oldProtect, &oldProtect);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(original), 5);
+    g_realBlit = reinterpret_cast<PFN_Blit>(trampoline);
+    LogRaw("{\"frame\":0,\"t\":0,\"op\":\"blit.detour\",\"original\":\"%p\","
+           "\"trampoline\":\"%p\"}",
+           original, trampoline);
+}
+
 void InstallHooks() {
     HMODULE main = GetModuleHandleW(nullptr);
     g_moduleBase = reinterpret_cast<uintptr_t>(main);
@@ -1773,6 +1872,7 @@ void InstallHooks() {
                    info.lpBaseOfDll, info.SizeOfImage, Utf8(moduleBase, -1).c_str());
         }
     }
+    InstallBlitDetour();
     LogRaw("{\"frame\":0,\"t\":0,\"op\":\"hooks.ready\",\"app\":\"%s\"}", g_appName);
 }
 

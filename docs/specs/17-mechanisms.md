@@ -58,14 +58,20 @@
 8. 用 `PAGE_GUARD` 在 framebuffer 上抓到了合成器写点：page 2（谱面区）
    `EIP SR+0x90BB6`，调用链 `SR+0x92C11 → 0x21D1C → 0x1EB93 → 0x32AE2 → …`；
    page 0 的命中来自 `igd9trinity32.dll`/`d3d9.dll`，是 Present 读纹理，忽略。
+9. `0x490A00` 已 detour；参数顺序
+   `[dstX, dstY, width, height, srcBits, srcPitch, 0, 0]`，`idx=4` 为 32-bit blitter。
+10. 曲目画面是**脏矩形合成**：一帧只有动态层（音符/光标）blit；背景、人物、
+    歌词在变化时画一次并缓存。音符先画进 sheet buffer，再复制到 framebuffer。
+11. 音符高度 99；宽度出现 22 与 47 两种（reader 当前统一 41×99，待核对）。
 
 仍待确认：
 
 1. 8 个 blitter 的像素公式（straight/premultiplied、key color、源常量 alpha）；
 2. 素材缩放是引擎自己采样还是 GDI+ 预缩放（`GdipSetInterpolationMode` 的模式）；
 3. 字形栅格化细节（`GetGlyphOutlineW` 的 flags、抗锯齿、描边）；
-4. 雨/水波/光晕的算法与更新频率；
-5. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
+4. 歌词换行/场景初始化时的 blit 序列；
+5. 雨/水波/光晕是缓存层还是逐帧 blit；
+6. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
 
 ### 判定
 
@@ -108,7 +114,9 @@ tools/win32/srhook_launcher.exe   32 位
 - `IDirect3DTexture9` 的 `LockRect/UnlockRect`；`SRHOOK_FB_DUMP` 可按帧把
   软件 framebuffer 写成 raw（本地，不入库）；
 - `F10` 在 framebuffer 的 4 个页面开关 `PAGE_GUARD`，VEH 记录 `watch.hit`
-  （EIP + 栈）；`Present` 后重新武装，一帧一页一次。
+  （EIP + 栈）；`Present` 后重新武装，一帧一页一次；
+- `F11` 开关 `0x490A00` 的 blit 记录，只抓一帧（`Present` 后自动关闭），
+  参数为 `[dstX,dstY,w,h,srcBits,srcPitch,0,0]`。
 
 ### trace schema（草案）
 
