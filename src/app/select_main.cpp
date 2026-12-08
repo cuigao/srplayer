@@ -58,6 +58,7 @@ struct UiTextures {
     Texture btnNext;
     Texture btnPlay;
     Texture btnExit;
+    Texture cursor;
     bool loaded = false;
 };
 
@@ -73,39 +74,39 @@ const char* kTitleNames[8] = {"TitleStart.png", "TitleLoad.png", "TitleAlbum.png
                               "TitleOption.png", "TitleQuit.png"};
 const char* kTitleLabels[8] = {"Game Start", "Data Load", "Album", "Music",
                                "Free Play", "Score", "Option", "Quit"};
-const int kTitleCenters[8] = {98, 143, 223, 268, 343, 420, 488, 552};
+const int kTitleTops[8] = {46, 93, 169, 216, 295, 371, 447, 523};
 
 struct Layout {
-    static constexpr int titleX = 140;
+    static constexpr int titleX = 105;
     static constexpr int titleFrameH = 47;
-    static constexpr int frameX = 369;
-    static constexpr int frameY = 100;
+    static constexpr int frameX = 368;
+    static constexpr int frameY = 80;
     static constexpr int frameW = 543;
     static constexpr int frameH = 229;
-    static constexpr int songX = 376;
-    static constexpr int songY = 106;
+    static constexpr int songX = 379;
+    static constexpr int songY = 89;
     static constexpr int songW = 528;
     static constexpr int songH = 216;
-    static constexpr int dataX = 440;
-    static constexpr int dataY = 360;
+    static constexpr int dataX = 439;
+    static constexpr int dataY = 334;
     static constexpr int dataW = 400;
     static constexpr int dataH = 294;
-    static constexpr int backX = 255;
-    static constexpr int backY = 620;
+    static constexpr int backX = 248;
+    static constexpr int backY = 588;
     static constexpr int backW = 168;
     static constexpr int backH = 46;
-    static constexpr int nextX = 865;
-    static constexpr int nextY = 620;
+    static constexpr int nextX = 863;
+    static constexpr int nextY = 588;
     static constexpr int nextW = 168;
     static constexpr int nextH = 46;
-    static constexpr int playX = 555;
-    static constexpr int playY = 670;
+    static constexpr int playX = 550;
+    static constexpr int playY = 647;
     static constexpr int playW = 180;
     static constexpr int playH = 50;
-    static constexpr int exitX = 1160;
-    static constexpr int exitY = 668;
+    static constexpr int exitX = 1067;
+    static constexpr int exitY = 680;
     static constexpr int exitW = 106;
-    static constexpr int exitH = 52;
+    static constexpr int exitH = 26;
 };
 
 Options parseOptions(int argc, char** argv) {
@@ -236,14 +237,17 @@ bool loadFromPak(SDL_Renderer* renderer, const sr::HyPack& pak, const std::strin
 }
 
 void draw(SDL_Renderer* renderer, const Texture& texture, int x, int y, int w, int h,
-          int srcY = 0, int srcH = 0, int mod = 255) {
+          int srcY = 0, int srcH = 0, int mod = 255, int srcX = 0, int srcW = 0) {
     if (!texture.valid()) {
         return;
     }
     if (srcH <= 0) {
         srcH = texture.h;
     }
-    SDL_Rect src{0, srcY, texture.w, srcH};
+    if (srcW <= 0) {
+        srcW = texture.w;
+    }
+    SDL_Rect src{srcX, srcY, srcW, srcH};
     SDL_Rect dst{x, y, w, h};
     SDL_SetTextureColorMod(texture.tex, static_cast<Uint8>(mod), static_cast<Uint8>(mod),
                            static_cast<Uint8>(mod));
@@ -269,6 +273,7 @@ bool loadUi(SDL_Renderer* renderer, const Options& options, UiTextures& ui) {
         ok = loadFromPak(renderer, pak, "SSelBtnNext.png", ui.btnNext) && ok;
         ok = loadFromPak(renderer, pak, "SSelBtnPlay.png", ui.btnPlay) && ok;
         ok = loadFromPak(renderer, pak, "SSelBtnExit.png", ui.btnExit) && ok;
+        loadFromPak(renderer, pak, "Cursor.png", ui.cursor);
         ui.loaded = ok;
         return ok;
     } catch (...) {
@@ -430,6 +435,9 @@ int main(int argc, char** argv) {
         if (!loadUi(renderer, options, ui)) {
             std::cerr << "warning: Game.pak UI textures not found; text fallback\n";
         }
+        if (ui.cursor.valid()) {
+            SDL_ShowCursor(SDL_DISABLE);
+        }
         SongArt art;
 
         enum class Mode { Title, Select };
@@ -520,7 +528,7 @@ int main(int argc, char** argv) {
                 }
                 if (clicked || doubleClicked) {
                     for (int i = 0; i < 8; ++i) {
-                        const int y = kTitleCenters[i] - Layout::titleFrameH / 2;
+                        const int y = kTitleTops[i];
                         const int w = ui.titleItems[i].valid() ? ui.titleItems[i].w : 260;
                         if (hover(Layout::titleX, y, w, Layout::titleFrameH)) {
                             titleIndex = i;
@@ -587,7 +595,7 @@ int main(int argc, char** argv) {
             if (mode == Mode::Title) {
                 draw(renderer, ui.titleBack, 0, 0, kCanvasW, kCanvasH);
                 for (int i = 0; i < 8; ++i) {
-                    const int y = kTitleCenters[i] - Layout::titleFrameH / 2;
+                    const int y = kTitleTops[i];
                     if (ui.titleItems[i].valid()) {
                         draw(renderer, ui.titleItems[i], Layout::titleX, y,
                              ui.titleItems[i].w, Layout::titleFrameH,
@@ -597,7 +605,7 @@ int main(int argc, char** argv) {
                         ImGui::GetBackgroundDrawList()->AddText(
                             io.FontDefault, 30.0f,
                             ImVec2(static_cast<float>(Layout::titleX),
-                                   static_cast<float>(kTitleCenters[i] - 18)),
+                                   static_cast<float>(kTitleTops[i] + 8)),
                             i == titleIndex ? IM_COL32(255, 255, 255, 255)
                                             : IM_COL32(130, 130, 130, 255),
                             kTitleLabels[i]);
@@ -612,6 +620,10 @@ int main(int argc, char** argv) {
                     ImGui::GetBackgroundDrawList()->AddText(
                         io.FontDefault, 34.0f, ImVec2(470.0f, 190.0f),
                         IM_COL32(255, 255, 255, 255), songs[songIndex].title.c_str());
+                }
+                if (ui.sselFrame.valid()) {
+                    draw(renderer, ui.sselFrame, Layout::frameX, Layout::frameY,
+                         Layout::frameW, Layout::frameH);
                 }
                 if (art.data.valid()) {
                     draw(renderer, art.data, Layout::dataX, Layout::dataY,
@@ -640,6 +652,22 @@ int main(int argc, char** argv) {
                 ImGui::GetBackgroundDrawList()->AddText(
                     io.FontDefault, 20.0f, ImVec2(60.0f, 660.0f),
                     IM_COL32(255, 210, 120, 255), status.c_str());
+            }
+
+            if (ui.cursor.valid() &&
+                (SDL_GetWindowFlags(window) & SDL_WINDOW_MOUSE_FOCUS) != 0) {
+                const int frame = static_cast<int>(SDL_GetTicks() / 250) % 2;
+                int mx = 0;
+                int my = 0;
+                SDL_GetMouseState(&mx, &my);
+                int ww = kCanvasW;
+                int wh = kCanvasH;
+                SDL_GetWindowSize(window, &ww, &wh);
+                const float sx = ww > 0 ? static_cast<float>(kCanvasW) / ww : 1.0f;
+                const float sy = wh > 0 ? static_cast<float>(kCanvasH) / wh : 1.0f;
+                const int cx = static_cast<int>(mx * sx);
+                const int cy = static_cast<int>(my * sy);
+                draw(renderer, ui.cursor, cx, cy, 32, 32, 0, 32, 255, frame * 32, 32);
             }
 
             ImGui::Render();

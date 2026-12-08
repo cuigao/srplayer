@@ -119,6 +119,47 @@ out/select_orig_title2.png   Title（原版 key art + 菜单）
 out/select_sr03_final.png    Free Play + SR03 卡（秘密 / credits）
 ```
 
+## 截图精校（第三轮）`[实测]`
+
+用 `PrintWindow` 抓原版客户区（`out/capclient.ps1`，offset 8,31），
+再用 `cv2.matchTemplate` 把每个原版贴图在客户端坐标里定位。
+最终写进 `Layout` 的像素坐标（1280x720 客户端，左上原点）：
+
+```text
+Title 菜单        x=105
+  每项 frame 顶部 y = 46, 93, 169, 216, 295, 371, 447, 523
+  （frame 47px；选中项画 frame1，文字相对 frame 顶部 0..45）
+  未选中 = frame0 + colorMod 110（只压暗 RGB，不改 alpha）
+
+Song Select
+  歌曲边框 SSelFrame     (368, 80)   543x229
+  歌曲画 songtitle       (379, 89)   528x216  ← 先画，边框后覆盖
+  曲目卡 songdata        (439, 334)  400x294
+  BEFORE                  (248, 588)  168x46
+  NEXT                    (863, 588)  168x46
+  PLAY                    (550, 647)  180x50
+  EXIT                    (1067, 680) 106x26
+```
+
+关键修正：
+
+- `SSelFrame.png` 是 **带透明中心的边框**；`SSelBG.png` 里已经烘焙了一份，
+  但歌曲画比边框内框大，必须 **先画画、再画一遍 SSelFrame 覆盖**，
+  否则画会盖住金边；
+- `SSelBtnExit.png` 实际是 **4 帧 x26**（金/蓝/金/灰），不是 2 帧 x52；
+  之前用 52 会一次画出两行 EXIT；
+- `SSelBG` 的 program 卡区域是 `(439,332,400,299)`，
+  `songdata` 顶对齐约 `y=334`；
+- 原版鼠标指针 = `Cursor.png`（64x32，2 帧 32x32 音符动画）；
+  `srselect` 已隐藏系统指针并在鼠标处画它。
+
+复核截图：
+
+```text
+out/final_title.png   Title（菜单 y 已对齐）
+out/final_sr03.png    Free Play + SR03（边框/按钮/卡片对齐）
+```
+
 ## 交互
 
 - Title：Up/Down + Enter；Free Play → Song Select；Quit 退出；
@@ -137,4 +178,5 @@ out/select_sr03_final.png    Free Play + SR03 卡（秘密 / credits）
 - 原版结果/Continue（`SongCount.png` / `SongCountYN.png`）——按需求**跳过**；
 - 本地最高分/Rank——按需求**跳过**；
 - 解锁/进度——按需求**不做**；
-- 原版 Title 菜单的精确像素 y 偏移（当前与截图差几像素，可再校）。
+- Title/SSel 的贴图坐标已按原版截图精校（见上），
+  但原版有淡入/雨声等运行时效果，未逐一复刻。
