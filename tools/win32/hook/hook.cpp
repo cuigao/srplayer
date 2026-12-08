@@ -38,6 +38,7 @@ bool g_lockReady = false;
 bool g_verbose = false;
 bool g_maskWatch = false;
 bool g_layerWatch = false;
+bool g_judgeWatch = false;
 int g_frame = 0;
 ULONGLONG g_start = 0;
 uintptr_t g_moduleBase = 0;
@@ -108,6 +109,8 @@ using PFN_NtSetContextThread = LONG(NTAPI*)(HANDLE, PCONTEXT);
 PFN_NtSetContextThread g_ntSetContextThread = nullptr;
 bool g_watchArmed = false;
 bool g_watchReadMode = false;
+bool g_watchExecMode = false;
+bool g_judgeArmed = false;
 void* g_watchSceneBits = nullptr;
 int g_watchScenePitch = 0;
 uintptr_t g_layerTop = 0;
@@ -142,6 +145,7 @@ bool g_lyricFbDumpRequest = false;
 int g_lyricFbDumps = 0;
 int g_hitLampDumps = 0;
 int g_clefLogs = 0;
+int g_judgeLogs = 0;
 
 struct BlitRecord {
     int frame = 0;
@@ -174,7 +178,12 @@ void FillWatchContext(CONTEXT& context, bool enable, uintptr_t a0, uintptr_t a1,
         // L0..L3 enabled. RW/LEN per slot:
         //   write mode    RW=write(01), LEN=4(11) -> 0xD
         //   read/write    RW=read|write(11), LEN=4(11) -> 0xF
-        context.Dr7 = g_watchReadMode ? 0xFFFF000F : 0xDDDD000F;
+        //   execute       Dr0 only, RW=00, LEN=00 -> Dr7 = 0x1
+        if (g_watchExecMode) {
+            context.Dr7 = 0x00000001;
+        } else {
+            context.Dr7 = g_watchReadMode ? 0xFFFF000F : 0xDDDD000F;
+        }
     } else {
         context.Dr0 = 0;
         context.Dr1 = 0;
@@ -302,6 +311,14 @@ void DumpBlendSurface(const void* p, int rows, int pitch, const char* tag, int s
            g_frame, tag, slot, p, rows, pitch);
 }
 
+bool SafeDword(uintptr_t address, DWORD& out) {
+    if (!RangeCommitted(reinterpret_cast<const void*>(address), sizeof(DWORD))) {
+        return false;
+    }
+    out = *reinterpret_cast<const DWORD*>(address);
+    return true;
+}
+
 bool WatchEipSeen(DWORD eip) {
     const int n = g_watchEipCount;
     for (int i = 0; i < n && i < kWatchEipCap; ++i) {
@@ -381,6 +398,71 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
     if (code == EXCEPTION_SINGLE_STEP) {
+        if (g_watchExecMode && g_watchArmed && info->ContextRecord != nullptr &&
+            (info->ContextRecord->Dr6 & 0xF) != 0) {
+            const DWORD eip = info->ContextRecord->Eip;
+            const DWORD judgeAddr = static_cast<DWORD>(g_moduleBase) + 0x52000;
+            if (eip == judgeAddr && g_judgeLogs < 600) {
+                const DWORD self = info->ContextRecord->Ecx;
+                DWORD lane = 0;
+                if (self != 0 &&
+                    SafeDword(info->ContextRecord->Esp + 4, lane) && lane < 32) {
+                    DWORD grade = 0xFFFFFFFFu;
+                    DWORD noteIdx = 0xFFFFFFFFu;
+                    DWORD now = 0;
+                    DWORD nowLo = 0;
+                    DWORD noteArray = 0;
+                    SafeDword(self + lane * 4 + 0x2BD0, grade);
+                    SafeDword(self + lane * 4 + 0x2B58, noteIdx);
+                    SafeDword(self + 0x1B30, now);
+                    SafeDword(self + 0x1B38, nowLo);
+                    SafeDword(self + 0x1B20, noteArray);
+                    DWORD noteTime = 0;
+                    DWORD noteLane = 0;
+                    DWORD noteAuto = 0;
+                    if (noteArray != 0 && noteIdx < 100000) {
+                        const uintptr_t np = noteArray + static_cast<uintptr_t>(noteIdx) * 0x1C;
+                        SafeDword(np, noteTime);
+                        SafeDword(np + 0xC, noteLane);
+                        SafeDword(np + 0x14, noteAuto);
+                    }
+                    static DWORD lastSelf = 0;
+                    static DWORD lastLane = 0xFFFFFFFFu;
+                    static DWORD lastGrade = 0xFFFFFFFFu;
+                    static DWORD lastNote = 0xFFFFFFFFu;
+                    static DWORD lastNow = 0xFFFFFFFFu;
+                    const bool same = self == lastSelf && lane == lastLane &&
+                                      grade == lastGrade && noteIdx == lastNote &&
+                                      now == lastNow;
+                    if (!same) {
+                        lastSelf = self;
+                        lastLane = lane;
+                        lastGrade = grade;
+                        lastNote = noteIdx;
+                        lastNow = now;
+                        ++g_judgeLogs;
+                        LogRaw("{\"frame\":%d,\"tms\":%llu,\"op\":\"judge.hit\","
+                               "\"self\":\"%p\",\"lane\":%lu,\"grade\":%ld,"
+                               "\"noteIdx\":%ld,\"now\":%ld,\"nowLo\":%ld,"
+                               "\"noteTime\":%ld,\"delta\":%lld,"
+                               "\"noteLane\":%lu,\"auto\":%lu}",
+                               g_frame, static_cast<unsigned long long>(GetTickCount64()),
+                               reinterpret_cast<void*>(static_cast<uintptr_t>(self)),
+                               static_cast<unsigned long>(lane),
+                               static_cast<long>(grade), static_cast<long>(noteIdx),
+                               static_cast<long>(now), static_cast<long>(nowLo),
+                               static_cast<long>(noteTime),
+                               static_cast<long long>(static_cast<long>(noteTime)) -
+                                   static_cast<long long>(static_cast<long>(now)),
+                               static_cast<unsigned long>(noteLane),
+                               static_cast<unsigned long>(noteAuto));
+                    }
+                }
+            }
+            info->ContextRecord->Dr6 = 0;
+            info->ContextRecord->EFlags |= 0x10000;  // RF: don't re-trigger exec bp
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
         if (info->ContextRecord != nullptr && (info->ContextRecord->Dr6 & 0xF) != 0 &&
             g_watchArmed) {
             const DWORD eip = info->ContextRecord->Eip;
@@ -917,6 +999,8 @@ void DisarmWatch() {
     }
     SetWatchRegisters(false);
     g_watchReadMode = false;
+    g_watchExecMode = false;
+    g_judgeArmed = false;
     for (int i = 0; i < 4; ++i) {
         if (g_guardPages[i] != 0) {
             DWORD oldProtect = 0;
@@ -989,6 +1073,7 @@ void ArmColorGuard() {
         g_guardPages[i] = 0;
         g_guardOld[i] = 0;
     }
+    g_watchExecMode = false;
     g_watchReadMode = true;
     SetWatchRegisters(true, addresses[0], addresses[1], addresses[2], addresses[3]);
     g_guardArmed = true;
@@ -1020,6 +1105,7 @@ void ArmMaskGuard() {
         g_guardPages[i] = 0;
         g_guardOld[i] = 0;
     }
+    g_watchExecMode = false;
     g_watchReadMode = true;
     SetWatchRegisters(true, addresses[0], addresses[1], addresses[2], addresses[3]);
     g_guardArmed = true;
@@ -1032,6 +1118,23 @@ void ArmMaskGuard() {
            g_frame, NowSeconds(), reinterpret_cast<void*>(base),
            reinterpret_cast<void*>(addresses[0]), reinterpret_cast<void*>(addresses[1]),
            reinterpret_cast<void*>(addresses[2]), reinterpret_cast<void*>(addresses[3]));
+}
+
+void ArmJudgeWatch() {
+    if (g_judgeArmed) {
+        return;
+    }
+    const uintptr_t address = g_moduleBase + 0x52000;
+    g_watchExecMode = true;
+    SetWatchRegisters(true, address, 0, 0, 0);
+    g_guardArmed = true;
+    g_watchArmed = true;
+    g_watchFramesLeft = 1000000;
+    g_watchHits = 0;
+    WatchReset();
+    g_judgeArmed = true;
+    LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"judge.arm\",\"addr\":\"%p\"}",
+           g_frame, NowSeconds(), reinterpret_cast<void*>(address));
 }
 
 HRESULT STDMETHODCALLTYPE HookedTextureLockRect(IDirect3DTexture9* self, UINT level,
@@ -2443,6 +2546,10 @@ void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, in
         g_blitRing.pop_front();
     }
 
+    if (g_judgeWatch && !g_judgeArmed && kind == 2) {
+        ArmJudgeWatch();
+    }
+
     if (!g_blitTrace && (kind == 3 || kind == 4) && g_blitAutoDumps < 40 &&
         g_frame - g_blitLastAutoFrame > 30) {
         g_blitDumpRequest = true;
@@ -2777,6 +2884,10 @@ void InstallHooks() {
     char layerWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_LAYER_WATCH", layerWatch, sizeof(layerWatch));
     g_layerWatch = layerWatch[0] == '1';
+
+    char judgeWatch[8]{};
+    GetEnvironmentVariableA("SRHOOK_JUDGE_WATCH", judgeWatch, sizeof(judgeWatch));
+    g_judgeWatch = judgeWatch[0] == '1';
 
     GetEnvironmentVariableA("SRHOOK_FB_DUMP", g_fbDumpDir, MAX_PATH);
     char dumpEvery[16]{};
