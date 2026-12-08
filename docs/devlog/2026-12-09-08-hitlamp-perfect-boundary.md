@@ -84,8 +84,30 @@ else if (lampCountdown > 0) --lampCountdown;
 
 与二进制一致（跳过无 sample 的 note 对应 `[edi+8] >= 0`）。
 
+## 样式：就是 SongHitLamp.bmp 原图 `[实测]`
+
+在灯亮帧抓 `[392,450,39,45]` 的 blit 源（pitch=156 的那一路），把 BGRA
+按 RGB 读出来，与 `assets/ui/original/textures/hit_lamp.bmp` 逐像素比较：
+
+```text
+mean abs diff = 0.0
+exact match   = 1.0
+```
+
+所以 HitLamp 的“样式”没有额外 tint / 缩放 / 多帧：
+
+```text
+素材   SongHitLamp.bmp 39x45（无 alpha，RGB）
+绘制   (392,450) 不透明整块拷贝；图的四角本来就是谱面背景色，所以无缝
+状态   countdown > 0 时画原图；<=0 显示 sheet 里烘焙的暗色灯座
+```
+
+`hit_lamp_frames=3` 是**计数器 3**，不是 3 帧。
+
+注意：`assets/ui/default/textures/hit_lamp.png` 是**占位图**（奶油色柔光），
+不是原版；reader 必须用 `--ui assets/ui/original`（里面有 `hit_lamp.bmp`，
+SDL_image 可直接读 BMP）才能得到正确样式。
+
 ## 仍未定
 
-- 高亮对象自身的**视觉样式**：颜色/alpha/缩放/是否多帧；
-- `hit_lamp` 是单张 39×45，`hit_lamp_frames=3` 目前只是计数器值，
-  不是已证实的帧数。
+- 无（HitLamp 的触发与样式都已确认）。

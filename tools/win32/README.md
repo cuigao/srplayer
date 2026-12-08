@@ -130,6 +130,10 @@ HitLamp  [392,450,39,45]
 音符     22/47 x 99
 ```
 
+`[392,450,39,45]` 会 dump 3 路源（`hitlamp_src_<frame>_<n>.raw`）；
+其中 pitch=156 的那路就是灯的原图，与 `ui/original/textures/hit_lamp.bmp`
+逐像素一致（无 tint/多帧）。
+
 歌词文字是 GDI `TextOutW`（不是 ExtTextOutW）：`Microsoft YaHei`、lfHeight=72、
 charset 134、quality 4、白色、bk 透明。真实目标是 **1152x38 颜色条 +
 2304x76 8bpp 二值 mask（2x）**；1920x1080 只是 window/compatible DC 的

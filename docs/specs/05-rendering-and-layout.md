@@ -136,6 +136,9 @@ chord 组，已验证 P/Q 这类同 tick 双音符会落在相同 x、不同 y�
   **1176 就是 Perfect 判定边界**（`ad <= 1176`，±13.33ms）；同一函数
   `0x451A27` 还用 `0x24c0`（9408 = Good 边界）做自动 Miss/可判定范围。
   所以灯亮表示“现在有音符落在 Perfect 窗口内”，不是“音符可判定”。
+  **样式**：就是 `SongHitLamp.bmp`（39×45，无 alpha）原图，不透明整块拷贝，
+  无 tint/缩放/多帧；`hit_lamp_frames=3` 是计数器，不是帧数。
+  `ui/default` 里的 `hit_lamp.png` 是占位图，需用 `ui/original`。
 
 ## 谱号动态动画
 

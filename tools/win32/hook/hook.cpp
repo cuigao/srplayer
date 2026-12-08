@@ -140,6 +140,7 @@ bool g_panelDumpRequest = false;
 int g_panelDumps = 0;
 bool g_lyricFbDumpRequest = false;
 int g_lyricFbDumps = 0;
+int g_hitLampDumps = 0;
 
 struct BlitRecord {
     int frame = 0;
@@ -2447,6 +2448,31 @@ void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, in
         g_blitDumpReason = kind == 3 ? "bg" : "text";
         ++g_blitAutoDumps;
         g_blitLastAutoFrame = g_frame;
+    }
+
+    if (width == 39 && height == 45 && a1 == 392 && dstY == 450 && a5 != 0 && a6 > 0 &&
+        g_hitLampDumps < 4) {
+        char path[MAX_PATH]{};
+        if (g_fbDumpDir[0] != '\0') {
+            std::snprintf(path, sizeof(path), "%s\\hitlamp_src_%06d_%d.raw",
+                          g_fbDumpDir, g_frame, g_hitLampDumps);
+        } else {
+            std::snprintf(path, sizeof(path), "hitlamp_src_%06d_%d.raw", g_frame,
+                          g_hitLampDumps);
+        }
+        FILE* file = std::fopen(path, "wb");
+        if (file != nullptr) {
+            std::fwrite(reinterpret_cast<const void*>(static_cast<uintptr_t>(a5)), 1,
+                        static_cast<size_t>(a6) * static_cast<size_t>(a4), file);
+            std::fclose(file);
+            ++g_hitLampDumps;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"hitlamp.dump\",\"path\":\"%s\","
+                   "\"w\":%d,\"h\":%d,\"pitch\":%d,\"src\":\"%p\",\"idx\":%u,"
+                   "\"special\":%u,\"caller\":\"%s\"}",
+                   g_frame, NowSeconds(), path, width, height, a6,
+                   reinterpret_cast<void*>(static_cast<uintptr_t>(a5)), idx, special,
+                   ModuleTag(reinterpret_cast<void*>(_ReturnAddress())).c_str());
+        }
     }
 
     if (kind == 4 && width >= 1000 && dstY >= 350 && dstY < 435) {
