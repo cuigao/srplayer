@@ -98,10 +98,43 @@ enum: Normal=0, Hard=1, Easy=2
   验证标题语言回退、artist 优先、charts、排序；
 - 现有 7 个测试仍全过。
 
+## 原版布局（第二轮）
+
+按 `Game.pak` 的原版资源复刻：
+
+- `TitleBack.png` 全屏 key art；
+- 菜单用 `Title*.png`（每个 3 帧：白/蓝/绿，帧高 47px）：
+  选中画 frame 1（蓝光），未选中画 frame 0 并调暗；
+- `SSelBG.png` 已经包含 **FREE PLAY 标题、歌曲边框、program 卡**，
+  所以只额外叠：
+  - `songtitle_<lang>.png`（528x216，放进边框）；
+  - `songdata_<lang>.png`（400x294，透明，叠在 program 卡上）；
+  - `SSelBtnBack/Next/Play/Exit.png`（6 帧竖排，取 frame 0）；
+- 歌曲贴图从本地 `Game.pak` / `Song/<id>/Song.pak` 读，**不入库**。
+
+实测截图：
+
+```text
+out/select_orig_title2.png   Title（原版 key art + 菜单）
+out/select_sr03_final.png    Free Play + SR03 卡（秘密 / credits）
+```
+
+## 交互
+
+- Title：Up/Down + Enter；Free Play → Song Select；Quit 退出；
+- Song Select：
+  - BEFORE/NEXT 或 Left/Right/Up/Down 换曲；
+  - **双击歌曲卡或 PLAY** 直接开始；
+  - H/N/E 选难度；
+  - Esc 回 Title；
+- 开始后 `srreader` 走默认 **2.7s 幕布开屏**；
+- `srreader --quit-on-end`：曲末直接退出，回到 Song Select；
+  **不显示结果/结算**（按需求跳过）；
+- 无解锁/进度：`data/songs` 里的可玩曲目全部可选。
+
 ## 未实现
 
-- 原版 Title / Song Select 贴图与布局；
-- 解锁/进度、哪些曲目可用；
-- Free Play 规则（无限重试/计分/气槽失败）；
-- 原版结果/Continue（`SongCount.png` / `SongCountYN.png`）；
-- 本地最高分/Rank。
+- 原版结果/Continue（`SongCount.png` / `SongCountYN.png`）——按需求**跳过**；
+- 本地最高分/Rank——按需求**跳过**；
+- 解锁/进度——按需求**不做**；
+- 原版 Title 菜单的精确像素 y 偏移（当前与截图差几像素，可再校）。

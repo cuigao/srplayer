@@ -115,11 +115,11 @@
 
 ### Phase 4：流程与结算
 
-- [x] 曲目选择（最小：`srselect` 扫描 `data/songs`）
-- [ ] 难度选择（原版 UI；`srselect` 已有 H/N/E 快捷键）
-- [x] Free Play（最小：Title → Song Select → `srreader`）
-- [ ] 结果/重试/Continue（reader 有基础 CLEAR/FAILED + `R`）
-- [ ] 本地最高分
+- [x] 曲目选择（原版 SSel 布局：`SSelBG`/`songtitle`/`songdata`/按钮）
+- [~] 难度选择（H/N/E 快捷键；原版难度 UI 未做）
+- [x] Free Play（Title → Song Select → 双击/PLAY → reader → 曲末回选曲）
+- [ ] 结果/重试/Continue（按需求跳过；reader 仍有调试用 CLEAR/FAILED）
+- [ ] 本地最高分（按需求跳过）
 
 ### Phase 5：训练器
 

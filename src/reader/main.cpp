@@ -69,6 +69,7 @@ struct Options {
     bool fixed60 = false;
     bool useOpenGl = false;
     bool noLayout = false;
+    bool quitOnEnd = false;
 };
 
 void printUsage() {
@@ -91,6 +92,7 @@ void printUsage() {
         << "  --bganim-fade-ms <ms>  BGANIM group crossfade (0 = instant)\n"
         << "  --renderer <sdl|gl>    rendering backend (default: sdl)\n"
         << "  --no-layout            ignore layout.json, use ui.json geometry\n"
+        << "  --quit-on-end          exit when the song ends (Free Play loop)\n"
         << "  --intro <seconds>      opening curtain pre-roll (default 2.7, 0 = off)\n"
         << "  --no-intro             same as --intro 0\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
@@ -179,6 +181,8 @@ Options parseOptions(int argc, char** argv) {
             options.introSeconds = 0.0;
         } else if (arg == "--no-layout") {
             options.noLayout = true;
+        } else if (arg == "--quit-on-end") {
+            options.quitOnEnd = true;
         } else if (arg == "--renderer") {
             const std::string mode = value("--renderer");
             if (mode == "gl" || mode == "opengl") {
@@ -982,6 +986,9 @@ int main(int argc, char** argv) {
                         playing = false;
                         if (audioReady) {
                             audio.pause();
+                        }
+                        if (options.quitOnEnd) {
+                            running = false;
                         }
                     }
                 }

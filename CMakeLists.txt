@@ -155,7 +155,7 @@ if (SR_READER_DEPS_READY)
     target_link_libraries(srtimestretch_test PRIVATE sr_audio)
 
     add_executable(srselect src/app/select_main.cpp)
-    target_link_libraries(srselect PRIVATE sr_core sr_imgui)
+    target_link_libraries(srselect PRIVATE sr_core sr_imgui SDL2::SDL2_image)
 
     add_custom_command(TARGET srreader POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
