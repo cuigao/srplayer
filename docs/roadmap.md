@@ -115,10 +115,10 @@
 
 ### Phase 4：流程与结算
 
-- [ ] 曲目选择
-- [ ] 难度选择
-- [ ] Free Play
-- [ ] 结果/重试/Continue
+- [x] 曲目选择（最小：`srselect` 扫描 `data/songs`）
+- [ ] 难度选择（原版 UI；`srselect` 已有 H/N/E 快捷键）
+- [x] Free Play（最小：Title → Song Select → `srreader`）
+- [ ] 结果/重试/Continue（reader 有基础 CLEAR/FAILED + `R`）
 - [ ] 本地最高分
 
 ### Phase 5：训练器

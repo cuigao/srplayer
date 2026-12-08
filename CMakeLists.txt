@@ -12,6 +12,7 @@ set(SR_DEPS_DIR "${CMAKE_SOURCE_DIR}/local/deps" CACHE PATH
 
 add_library(sr_core
     src/app/config.cpp
+    src/app/song_catalog.cpp
     src/core/bmp.cpp
     src/core/cocotte.cpp
     src/core/dfm.cpp
@@ -153,12 +154,21 @@ if (SR_READER_DEPS_READY)
     add_executable(srtimestretch_test tests/time_stretch_test.cpp)
     target_link_libraries(srtimestretch_test PRIVATE sr_audio)
 
+    add_executable(srselect src/app/select_main.cpp)
+    target_link_libraries(srselect PRIVATE sr_core sr_imgui)
+
     add_custom_command(TARGET srreader POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${SDL2_ROOT}/lib/x64/SDL2.dll"
             "${SDL2_IMAGE_ROOT}/lib/x64/SDL2_image.dll"
             "$<TARGET_FILE_DIR:srreader>"
         COMMENT "Copying SDL2 runtime DLLs"
+    )
+    add_custom_command(TARGET srselect POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${SDL2_ROOT}/lib/x64/SDL2.dll"
+            "$<TARGET_FILE_DIR:srselect>"
+        COMMENT "Copying SDL2 runtime DLL for srselect"
     )
 else()
     message(STATUS "srreader disabled: run tools/fetch_deps.ps1 to install SDL2/SDL2_image/ImGui")
@@ -191,6 +201,9 @@ target_link_libraries(sreffect_test PRIVATE sr_game)
 
 add_executable(srhalo_test tests/halo_blend_test.cpp)
 target_link_libraries(srhalo_test PRIVATE sr_game)
+
+add_executable(srsongs_test tests/song_catalog_test.cpp)
+target_link_libraries(srsongs_test PRIVATE sr_core)
 
 add_executable(srreplay src/cli/replay_main.cpp)
 target_link_libraries(srreplay PRIVATE sr_format sr_game)

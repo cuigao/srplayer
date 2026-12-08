@@ -1038,7 +1038,7 @@ int main(int argc, char** argv) {
                 ImGui::Begin("Reader");
                 ImGui::Text("Song: %s", song.id.c_str());
                 int difficultyIndex = static_cast<int>(options.difficulty);
-                const char* difficulties[] = {"Hard", "Normal", "Easy"};
+                const char* difficulties[] = {"Normal", "Hard", "Easy"};
                 if (ImGui::Combo("Difficulty", &difficultyIndex, difficulties, 3)) {
                     options.difficulty = static_cast<sr::Difficulty>(difficultyIndex);
                     view.difficulty = options.difficulty;
