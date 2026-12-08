@@ -2347,9 +2347,73 @@ void __fastcall HookedAlphaBlit(void* self, void* /*edx*/, int a1, int a2, int a
     }
 }
 
-void InstallAlphaDetour() {
-    const uintptr_t original = g_moduleBase + 0x90C60;
+using PFN_Memcpy = void*(__cdecl*)(void*, const void*, size_t);
+PFN_Memcpy g_realMemcpy = nullptr;
+int g_memcpyLogs = 0;
+
+void* __cdecl HookedMemcpy(void* dst, const void* src, size_t len) {
+    if (g_scene.locked && g_scene.bits != nullptr && g_memcpyLogs < 200) {
+        const auto base = reinterpret_cast<uintptr_t>(g_scene.bits);
+        const auto address = reinterpret_cast<uintptr_t>(dst);
+        if (address >= base + static_cast<uintptr_t>(370) * g_scene.pitch &&
+            address < base + static_cast<uintptr_t>(445) * g_scene.pitch) {
+            ++g_memcpyLogs;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"memcpy.text\","
+                   "\"caller\":\"%s\",\"dst\":\"%p\",\"src\":\"%p\",\"len\":%zu,"
+                   "\"colorSrc\":%d}",
+                   g_frame, NowSeconds(),
+                   ModuleTag(reinterpret_cast<void*>(_ReturnAddress())).c_str(), dst, src,
+                   len, src == g_lyricColorBits ? 1 : 0);
+        }
+    }
+    return g_realMemcpy != nullptr ? g_realMemcpy(dst, src, len) : dst;
+}
+
+void InstallMemcpyDetour() {
+    const uintptr_t original = g_moduleBase + 0x82310;
     const auto* bytes = reinterpret_cast<const uint8_t*>(original);
+    if (bytes[0] != 0x55 || bytes[1] != 0x8B || bytes[2] != 0xEC || bytes[3] != 0x51 ||
+        bytes[4] != 0x53) {
+        LogRaw("{\"frame\":0,\"t\":0,\"op\":\"memcpy.detour_missing\","
+               "\"addr\":\"%p\",\"bytes\":\"%02X %02X %02X %02X %02X\"}",
+               original, bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]);
+        return;
+    }
+    auto* trampoline = static_cast<uint8_t*>(
+        VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (trampoline == nullptr) {
+        return;
+    }
+    trampoline[0] = 0x55;
+    trampoline[1] = 0x8B;
+    trampoline[2] = 0xEC;
+    trampoline[3] = 0x51;
+    trampoline[4] = 0x53;
+    trampoline[5] = 0xE9;
+    const auto back = static_cast<int32_t>(original + 5 -
+                                           (reinterpret_cast<uintptr_t>(trampoline) + 10));
+    std::memcpy(trampoline + 6, &back, sizeof(back));
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(original), 5, PAGE_EXECUTE_READWRITE,
+                        &oldProtect)) {
+        return;
+    }
+    uint8_t patch[5]{};
+    patch[0] = 0xE9;
+    const auto rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(&HookedMemcpy) -
+                                          (original + 5));
+    std::memcpy(patch + 1, &rel, sizeof(rel));
+    std::memcpy(reinterpret_cast<void*>(original), patch, sizeof(patch));
+    VirtualProtect(reinterpret_cast<void*>(original), 5, oldProtect, &oldProtect);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(original), 5);
+    g_realMemcpy = reinterpret_cast<PFN_Memcpy>(trampoline);
+    LogRaw("{\"frame\":0,\"t\":0,\"op\":\"memcpy.detour\",\"original\":\"%p\","
+           "\"trampoline\":\"%p\"}",
+           original, trampoline);
+}
+
+void InstallAlphaDetour() {
+    const uintptr_t original = g_moduleBase + 0x90C60;    const auto* bytes = reinterpret_cast<const uint8_t*>(original);
     if (bytes[0] != 0x55 || bytes[1] != 0x8B || bytes[2] != 0xEC || bytes[3] != 0x6A ||
         bytes[4] != 0xFF) {
         LogRaw("{\"frame\":0,\"t\":0,\"op\":\"ablit.detour_missing\","
@@ -2459,6 +2523,7 @@ void InstallHooks() {
     }
     InstallBlitDetour();
     InstallAlphaDetour();
+    InstallMemcpyDetour();
     LogRaw("{\"frame\":0,\"t\":0,\"op\":\"hooks.ready\",\"app\":\"%s\"}", g_appName);
 }
 
