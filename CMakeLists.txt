@@ -47,6 +47,7 @@ target_link_libraries(sr_ui PUBLIC sr_core)
 add_library(sr_game
     src/game/clef_animation.cpp
     src/game/rhythm_judge.cpp
+    src/game/water_ripple.cpp
 )
 target_link_libraries(sr_game PUBLIC sr_core)
 
@@ -178,6 +179,9 @@ target_link_libraries(srvalidate PRIVATE sr_format sr_ui)
 
 add_executable(srjudge_test tests/rhythm_judge_test.cpp)
 target_link_libraries(srjudge_test PRIVATE sr_game)
+
+add_executable(srwater_test tests/water_ripple_test.cpp)
+target_link_libraries(srwater_test PRIVATE sr_game)
 
 add_executable(srreplay src/cli/replay_main.cpp)
 target_link_libraries(srreplay PRIVATE sr_format sr_game)

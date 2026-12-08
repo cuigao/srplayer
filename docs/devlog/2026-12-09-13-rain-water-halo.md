@@ -82,6 +82,15 @@ Halo 是 6 张大小/颜色不同的径向光斑（200/180/101/72/41/24），
 - 需要实现一个“从 Game.pak 读 Water/Halo/MesRain/Snow”的导入器或运行时加载器，
   输出到 gitignored 的本地缓存。
 
+## 实现（资源不入库）
+
+- `src/game/water_ripple.{h,cpp}`：`applyWaterRipple()` 按 `0x4125A0` 的公式
+  实现径向位移；表格由调用方提供（运行时从 `<GAME_DIR>/Game.pak` 读取）。
+- `tests/water_ripple_test.cpp`：用合成表验证 identity、+5 偏移、bottom-up
+  与边缘 clamp；`srwater_test` 已加入测试集。
+- 仓库不含任何 Water/Halo/BMP/OGG 资源；本地解包只在 `out/game-assets/`
+  （`.gitignore` 已覆盖 `out/`）。
+
 ## 仍未定
 
 - 水波 y 的绝对偏移（源/目标指针是否已加 360 行）需从调用方确认；
