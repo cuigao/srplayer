@@ -112,13 +112,17 @@ void* g_watchSceneBits = nullptr;
 int g_watchScenePitch = 0;
 uintptr_t g_layerTop = 0;
 bool g_layerPresentDone = false;
-bool g_layerArmed = false;
 bool g_f10WasDown = false;
 bool g_f9WasDown = false;
 int g_watchFramesLeft = 0;
 int g_watchHits = 0;
-std::set<DWORD> g_watchEips;
-std::map<DWORD, int> g_watchEipCounts;
+constexpr int kWatchEipCap = 512;
+DWORD g_watchEipList[kWatchEipCap]{};
+int g_watchEipCount = 0;
+constexpr int kBlendEipCap = 64;
+DWORD g_blendEipList[kBlendEipCap]{};
+int g_blendEipCounts[kBlendEipCap]{};
+int g_blendEipCount = 0;
 uintptr_t g_guardPages[4]{};
 DWORD g_guardOld[4]{};
 bool g_guardArmed = false;
@@ -296,6 +300,43 @@ void DumpBlendSurface(const void* p, int rows, int pitch, const char* tag, int s
            g_frame, tag, slot, p, rows, pitch);
 }
 
+bool WatchEipSeen(DWORD eip) {
+    const int n = g_watchEipCount;
+    for (int i = 0; i < n && i < kWatchEipCap; ++i) {
+        if (g_watchEipList[i] == eip) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void WatchEipAdd(DWORD eip) {
+    if (g_watchEipCount < kWatchEipCap) {
+        g_watchEipList[g_watchEipCount++] = eip;
+    }
+}
+
+int* WatchBlendCount(DWORD eip) {
+    const int n = g_blendEipCount;
+    for (int i = 0; i < n && i < kBlendEipCap; ++i) {
+        if (g_blendEipList[i] == eip) {
+            return &g_blendEipCounts[i];
+        }
+    }
+    if (g_blendEipCount < kBlendEipCap) {
+        const int i = g_blendEipCount++;
+        g_blendEipList[i] = eip;
+        g_blendEipCounts[i] = 0;
+        return &g_blendEipCounts[i];
+    }
+    return nullptr;
+}
+
+void WatchReset() {
+    g_watchEipCount = 0;
+    g_blendEipCount = 0;
+}
+
 LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
     if (info == nullptr || info->ExceptionRecord == nullptr) {
         return EXCEPTION_CONTINUE_SEARCH;
@@ -309,7 +350,8 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                 if (g_guardPages[i] != 0 && (fault & ~static_cast<uintptr_t>(0xFFF)) ==
                                                   g_guardPages[i]) {
                     const DWORD eip = info->ContextRecord->Eip;
-                    if (g_watchHits < 400 && g_watchEips.insert(eip).second) {
+                    if (g_watchHits < 400 && !WatchEipSeen(eip)) {
+                        WatchEipAdd(eip);
                         ++g_watchHits;
                         char stack[768]{};
                         FormatStackFrames(stack, sizeof(stack));
@@ -345,12 +387,13 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                                (rva >= 0x9C890 && rva < 0x9C910);
             bool shouldLog = false;
             if (blend) {
-                const int n = g_watchEipCounts[eip];
-                if (n < 40) {
-                    g_watchEipCounts[eip] = n + 1;
+                int* count = WatchBlendCount(eip);
+                if (count != nullptr && *count < 40) {
+                    ++*count;
                     shouldLog = true;
                 }
-            } else if (g_watchEips.insert(eip).second) {
+            } else if (!WatchEipSeen(eip)) {
+                WatchEipAdd(eip);
                 shouldLog = true;
             }
             if (g_watchHits < 400 && shouldLog) {
@@ -373,31 +416,13 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                 const unsigned long a4 = frame != nullptr ? frame[5] : 0;
                 if (rva >= 0x9C890 && rva < 0x9C910) {
                     const uintptr_t dst = static_cast<uintptr_t>(a1);
-                    const uintptr_t top = dst > 24u * 5120u ? dst - 24u * 5120u : 0;
+                    const uintptr_t top = dst;
                     if (top != 0) {
                         if (g_layerTop == 0) {
                             g_layerTop = top;
                         }
-                        DumpBlendSurface(reinterpret_cast<const void*>(top), 48, 5120,
+                        DumpBlendSurface(reinterpret_cast<const void*>(top), 24, 5120,
                                          "sub", slot);
-                    }
-                    if (g_layerWatch && !g_layerArmed && dst != 0) {
-                        // Re-point the data breakpoints at the private layer so the
-                        // white add pass (which runs after the subtract) is caught.
-                        // Spread across the glyph window; a keyed pass only touches
-                        // ink pixels.
-                        info->ContextRecord->Dr0 = static_cast<DWORD>(dst);
-                        info->ContextRecord->Dr1 = static_cast<DWORD>(dst + 0x100);
-                        info->ContextRecord->Dr2 = static_cast<DWORD>(dst + 0x200);
-                        info->ContextRecord->Dr3 = static_cast<DWORD>(dst + 0x300);
-                        info->ContextRecord->Dr7 = 0xFFFF000F;
-                        g_layerArmed = true;
-                        LogRaw("{\"frame\":%d,\"op\":\"layer.arm\",\"d0\":\"0x%lX\","
-                               "\"d1\":\"0x%lX\",\"d2\":\"0x%lX\",\"d3\":\"0x%lX\"}",
-                               g_frame, static_cast<unsigned long>(dst),
-                               static_cast<unsigned long>(dst + 0x100),
-                               static_cast<unsigned long>(dst + 0x200),
-                               static_cast<unsigned long>(dst + 0x300));
                     }
                 }
                 const uintptr_t sceneBase =
@@ -877,8 +902,7 @@ void ArmWatch() {
     g_watchArmed = true;
     g_watchFramesLeft = 4;
     g_watchHits = 0;
-    g_watchEips.clear();
-    g_watchEipCounts.clear();
+    WatchReset();
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm\",\"p0\":\"%p\","
            "\"p1\":\"%p\",\"p2\":\"%p\",\"p3\":\"%p\"}",
            g_frame, NowSeconds(), g_guardPages[0], g_guardPages[1], g_guardPages[2],
@@ -902,8 +926,8 @@ void DisarmWatch() {
     g_guardArmed = false;
     g_watchArmed = false;
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.disarm\",\"hits\":%d,"
-           "\"unique\":%zu}",
-           g_frame, NowSeconds(), g_watchHits, g_watchEips.size());
+           "\"unique\":%d}",
+           g_frame, NowSeconds(), g_watchHits, g_watchEipCount);
 }
 
 void RearmGuards() {
@@ -938,8 +962,7 @@ void RearmGuards() {
     // Keep the panel page guarded long enough to cover the next lyric line.
     g_watchFramesLeft = 1800;
     g_watchHits = 0;
-    g_watchEips.clear();
-    g_watchEipCounts.clear();
+    WatchReset();
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm.text\",\"page\":\"%p\"}",
            g_frame, NowSeconds(), page);
 }
@@ -970,8 +993,7 @@ void ArmColorGuard() {
     g_watchArmed = true;
     g_watchFramesLeft = 1800;
     g_watchHits = 0;
-    g_watchEips.clear();
-    g_watchEipCounts.clear();
+    WatchReset();
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm.color\","
            "\"base\":\"%p\",\"a0\":\"%p\",\"a1\":\"%p\",\"a2\":\"%p\",\"a3\":\"%p\"}",
            g_frame, NowSeconds(), reinterpret_cast<void*>(base),
@@ -1002,8 +1024,7 @@ void ArmMaskGuard() {
     g_watchArmed = true;
     g_watchFramesLeft = 1800;
     g_watchHits = 0;
-    g_watchEips.clear();
-    g_watchEipCounts.clear();
+    WatchReset();
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm.mask\","
            "\"base\":\"%p\",\"a0\":\"%p\",\"a1\":\"%p\",\"a2\":\"%p\",\"a3\":\"%p\"}",
            g_frame, NowSeconds(), reinterpret_cast<void*>(base),
@@ -1141,7 +1162,7 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
         g_lyricFbDumpRequest = false;
     }
     if (g_layerWatch && g_layerTop != 0 && !g_layerPresentDone &&
-        RangeCommitted(reinterpret_cast<const void*>(g_layerTop), 48u * 5120u)) {
+        RangeCommitted(reinterpret_cast<const void*>(g_layerTop), 24u * 5120u)) {
         char path[MAX_PATH]{};
         if (g_fbDumpDir[0] != '\0') {
             std::snprintf(path, sizeof(path), "%s\\layer_present.raw", g_fbDumpDir);
@@ -1150,7 +1171,7 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
         }
         FILE* file = std::fopen(path, "wb");
         if (file != nullptr) {
-            std::fwrite(reinterpret_cast<const void*>(g_layerTop), 1, 48u * 5120u, file);
+            std::fwrite(reinterpret_cast<const void*>(g_layerTop), 1, 24u * 5120u, file);
             std::fclose(file);
             g_layerPresentDone = true;
             LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"layer.present.dump\","

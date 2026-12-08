@@ -85,7 +85,7 @@ VirtualProtect(..., PAGE_GUARD) 返回 ERROR_INVALID_PARAMETER (87)
 ```
 
 `SRHOOK_MASK_WATCH=1` 改为监视 2304x76 8bpp mask（4 个中心 dword）。
-`SRHOOK_LAYER_WATCH=1`：减命中后把断点改指私有 layer，并在 Present 抓
+`SRHOOK_LAYER_WATCH=1`：减命中后记住 layer 指针，并在 Present 抓
 `layer_present.raw`（应看到白字 + 黑描边）。
 
 歌词换行时会命中 `SR.exe` 的 MMX 混合原语：
@@ -100,7 +100,7 @@ VirtualProtect(..., PAGE_GUARD) 返回 ERROR_INVALID_PARAMETER (87)
 alpha/key/additive，而是对颜色条做多次 **±1 行平移**后饱和加/减。
 
 饱和减写进的是**私有 1280 宽 layer**（不是 tex1），首次命中时 dump
-`blend_dst.raw`（48 行 x pitch 5120）；画面里是背景 + 黑色字形。
+`blend_dst.raw`（24 行 x pitch 5120）；画面里是背景 + 黑色字形。
 Present 时 layer 变为白字 + 黑描边，说明减后还有一次按 key 的白色 add。
 随后把 layer 第 408 行起的 1280x48 拷到 tex1（kind4 blit）。
 
