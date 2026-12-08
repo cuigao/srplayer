@@ -146,6 +146,10 @@ int g_lyricFbDumps = 0;
 int g_hitLampDumps = 0;
 int g_clefLogs = 0;
 int g_judgeLogs = 0;
+DWORD g_musicUnit = 0;
+int g_traceGrade[32];
+int g_traceNote[32];
+int g_traceLogs = 0;
 
 struct BlitRecord {
     int frame = 0;
@@ -425,6 +429,15 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                         SafeDword(np, noteTime);
                         SafeDword(np + 0xC, noteLane);
                         SafeDword(np + 0x14, noteAuto);
+                    }
+                    if (g_musicUnit == 0 && grade < 4 && noteIdx != 0xFFFFFFFFu) {
+                        g_musicUnit = self;
+                        LogRaw("{\"frame\":%d,\"op\":\"judge.unit\",\"self\":\"%p\","
+                               "\"lane\":%lu,\"grade\":%ld,\"noteIdx\":%ld}",
+                               g_frame,
+                               reinterpret_cast<void*>(static_cast<uintptr_t>(self)),
+                               static_cast<unsigned long>(lane),
+                               static_cast<long>(grade), static_cast<long>(noteIdx));
                     }
                     static DWORD lastSelf = 0;
                     static DWORD lastLane = 0xFFFFFFFFu;
@@ -1370,6 +1383,53 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
            g_counts.clear, g_counts.texLock, g_counts.texUnlock, g_textureHash);
     g_counts = Counters{};
     g_textureHash = 0;
+    if (g_judgeWatch && g_musicUnit != 0) {
+        for (int lane = 0; lane < 30; ++lane) {
+            DWORD grade = 0xFFFFFFFFu;
+            DWORD noteIdx = 0xFFFFFFFFu;
+            if (!SafeDword(g_musicUnit + lane * 4 + 0x2BD0, grade)) {
+                continue;
+            }
+            if (!SafeDword(g_musicUnit + lane * 4 + 0x2B58, noteIdx)) {
+                continue;
+            }
+            if (grade < 4 && noteIdx != 0xFFFFFFFFu) {
+                if (static_cast<int>(grade) != g_traceGrade[lane] ||
+                    static_cast<int>(noteIdx) != g_traceNote[lane]) {
+                    g_traceGrade[lane] = static_cast<int>(grade);
+                    g_traceNote[lane] = static_cast<int>(noteIdx);
+                    DWORD now = 0;
+                    DWORD lo = 0;
+                    DWORD noteArray = 0;
+                    DWORD noteTime = 0;
+                    SafeDword(g_musicUnit + 0x1B30, now);
+                    SafeDword(g_musicUnit + 0x1B38, lo);
+                    SafeDword(g_musicUnit + 0x1B20, noteArray);
+                    if (noteArray != 0) {
+                        SafeDword(noteArray + noteIdx * 0x1C, noteTime);
+                    }
+                    if (g_traceLogs < 3000) {
+                        ++g_traceLogs;
+                        LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"judge.trace\","
+                               "\"lane\":%d,\"grade\":%lu,\"noteIdx\":%ld,"
+                               "\"now\":%ld,\"lo\":%ld,\"noteTime\":%ld,"
+                               "\"distLo\":%lld,\"distHi\":%lld}",
+                               g_frame, NowSeconds(), lane,
+                               static_cast<unsigned long>(grade),
+                               static_cast<long>(noteIdx), static_cast<long>(now),
+                               static_cast<long>(lo), static_cast<long>(noteTime),
+                               static_cast<long long>(static_cast<long>(lo)) -
+                                   static_cast<long long>(static_cast<long>(noteTime)),
+                               static_cast<long long>(static_cast<long>(noteTime)) -
+                                   static_cast<long long>(static_cast<long>(now)));
+                    }
+                }
+            } else {
+                g_traceGrade[lane] = -1;
+                g_traceNote[lane] = -1;
+            }
+        }
+    }
     const HRESULT hr =
         g_realPresent != nullptr ? g_realPresent(self, src, dst, window, dirty) : E_FAIL;
     // Arm/disarm after Present so the D3D9 driver's own access to the locked
@@ -2888,6 +2948,11 @@ void InstallHooks() {
     char judgeWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_JUDGE_WATCH", judgeWatch, sizeof(judgeWatch));
     g_judgeWatch = judgeWatch[0] == '1';
+
+    for (int i = 0; i < 32; ++i) {
+        g_traceGrade[i] = -1;
+        g_traceNote[i] = -1;
+    }
 
     GetEnvironmentVariableA("SRHOOK_FB_DUMP", g_fbDumpDir, MAX_PATH);
     char dumpEvery[16]{};

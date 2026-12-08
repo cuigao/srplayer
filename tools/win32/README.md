@@ -88,7 +88,8 @@ VirtualProtect(..., PAGE_GUARD) 返回 ERROR_INVALID_PARAMETER (87)
 `SRHOOK_LAYER_WATCH=1`：减命中后记住 layer 指针，并在 Present 抓
 `layer_present.raw`（应看到白字 + 黑描边）。
 `SRHOOK_JUDGE_WATCH=1`：第一个 note blit 后对 `0x452000` 设执行断点，
-逐条记录 `judge.hit`（lane/grade/noteIdx/now/nowLo/noteTime/delta）。
+逐条记录 `judge.hit`（lane/grade/noteIdx/now/nowLo/noteTime/delta）；
+并在 Present 记录 `judge.trace`（每 lane 的 grade/noteIdx 变化 + 距离）。
 
 歌词换行时会命中 `SR.exe` 的 MMX 混合原语：
 

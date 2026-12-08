@@ -56,6 +56,44 @@ case3: note > hi  -> dist = note - hi    = 1130    <= 1176  -> Perfect ✓
 
 这与 D-2026-12-09-10 的静态结论一致。
 
+## 逐帧扫描 trace（更密的证据）
+
+`SRHOOK_JUDGE_WATCH=1` 还会在 `Present` 时读
+`[TMusicUnit+lane*4+0x2bd0]`（grade）和 `+0x2b58`（noteIdx），
+grade/noteIdx 变化时记 `judge.trace`。
+
+样例（lane 13, noteTime 850499）：
+
+```text
+grade 1  dist 8187  (early)     Good
+grade 1  dist 5541  (early)
+grade 2  dist 2895  (early)     Great   <- 4704 边界
+grade 3  dist  633  (early)     Perfect <- 1176 边界
+grade 3  dist 3279  (late)
+grade 2  dist 5925  (late)      Great
+grade 1  dist 9453  (late)      Good    <- 9408 边界
+```
+
+其它 lane 的序列同型：
+
+```text
+lane 14: 6801/4155/627/2019/4665/8193/10839
+lane 15: 8061/5415/1887/759/3405/6933/9579
+lane 12: 7934/4406/1760/886/4414/7060/9706
+```
+
+结论：
+
+- grade 顺序就是 Good → Great → Perfect → Great → Good；
+- 转折点落在 9408 / 4704 / 1176 附近（受 ~33ms 扫描步长限制，
+  不能精确到个位）；
+- Present 时 `[+0x1B38]` 已被更新为 `[+0x1B30]`（宽度 0），所以
+  `judge.trace` 的 dist 比扫描时的真实距离滞后约一步；判定本身仍用
+  扫描时的 `[lo,hi]`。
+
+这再次说明 **10ms 是时间切片，不是判定容差**；玩家实际的 Perfect
+半宽是 1176 words + 切片/扫描步长，远大于 10ms。
+
 ## 备注
 
 - 327 条 `judge.hit` 里 324 条是 `grade=0, noteIdx=-1`（按键时该 lane
