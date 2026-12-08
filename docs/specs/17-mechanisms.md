@@ -32,7 +32,7 @@
 | TIM-002 | `timeSetEvent delay=5ms resolution=5ms` | 定时器周期 5ms；逻辑 tick 待断点确认 | 动态 |
 | CFG-001 | 配置键 `MusicTimingMode` = `WAVE` / `TIMER` | 原版有两种时钟模式 | 静态 |
 | CFG-002 | `MusicWordMode` = `HIGHQUALITY` / `NOTHING`、`MusicAnime` | 文本/角色动画有开关，可做 A/B | 静态 |
-| SYS-001 | `KsImage` / `KsAlpha` / `KsAnime`、`Water*.bin`、`Halo*.bmp` | 引擎有图像/alpha/动画与雨/水波/光晕资源 | 静态 |
+| SYS-001 | `KsImage` / `KsAlpha` / `KsAnime`、`WaterDist/Sin/MultiTbl.bin`、`HaloBack/Blue/Yellow*.bmp` | 引擎的 AVG 背景特效（水波查找表 + halo 精灵） | 静态 |
 
 地址基于 `SR.exe 1.0.0.3`（SHA-256 `AF6884E8...F92B01B`），其它版本无效。
 
@@ -100,7 +100,9 @@
    但白色 add 的来源未定（mask / 另一白色 surface / core blit 某个 idx）；
    `0x49C5D0` 变体语义；
 6. clef 缩放后在 126×348 面板内的精确整数偏移；`0x6d0424`（8bpp/32bpp 选择）的含义；
-7. 雨/水波/光晕是缓存层还是逐帧 blit；
+7. 雨/水波/光晕：属于 **AVG 背景特效**（`Water*Tbl.bin` / `Halo*.bmp`，
+   `AVGBGEFFECT` 0..5，`0x6D56C8`）；曲目画面没有独立层。资源在当前安装副本
+   里缺失，见 D-2026-12-09-13。
 8. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
 
 ### 判定
