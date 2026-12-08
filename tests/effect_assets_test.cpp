@@ -1,11 +1,17 @@
 #include "core/bmp.h"
+#include "core/hypack.h"
 #include "game/effect_assets.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <exception>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -117,12 +123,86 @@ void testEffectAssets() {
     expect(!assets.haloBlueB.valid(), "missing halo stays invalid");
 }
 
+std::vector<std::uint8_t> buildPak(
+    const std::map<std::string, std::vector<std::uint8_t>>& files) {
+    struct Entry {
+        std::string base;
+        std::string ext;
+        std::uint32_t offset = 0;
+        std::uint32_t size = 0;
+    };
+    std::vector<std::uint8_t> data(16, 0);
+    std::memcpy(data.data(), "HyPack", 6);
+    const std::uint16_t version = 0x0300;
+    std::memcpy(data.data() + 6, &version, 2);
+
+    std::vector<Entry> entries;
+    for (const auto& [name, bytes] : files) {
+        Entry e;
+        const std::size_t dot = name.find_last_of('.');
+        e.base = dot == std::string::npos ? name : name.substr(0, dot);
+        e.ext = dot == std::string::npos ? std::string() : name.substr(dot + 1);
+        e.offset = static_cast<std::uint32_t>(data.size() - 0x10);
+        e.size = static_cast<std::uint32_t>(bytes.size());
+        data.insert(data.end(), bytes.begin(), bytes.end());
+        entries.push_back(std::move(e));
+    }
+
+    const std::uint32_t indexStart = static_cast<std::uint32_t>(data.size());
+    const std::uint32_t indexField = indexStart - 0x10;
+    const std::uint32_t count = static_cast<std::uint32_t>(entries.size());
+    std::memcpy(data.data() + 8, &indexField, 4);
+    std::memcpy(data.data() + 12, &count, 4);
+    data.resize(static_cast<std::size_t>(indexStart) + entries.size() * 48u, 0);
+
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        std::uint8_t* e = data.data() + indexStart + i * 48u;
+        const std::size_t baseLen = std::min<std::size_t>(entries[i].base.size(), 0x15);
+        std::memcpy(e, entries[i].base.data(), baseLen);
+        const std::size_t extLen = std::min<std::size_t>(entries[i].ext.size(), 3);
+        std::memcpy(e + 0x15, entries[i].ext.data(), extLen);
+        std::memcpy(e + 0x18, &entries[i].offset, 4);
+        std::memcpy(e + 0x1c, &entries[i].size, 4);
+        std::memcpy(e + 0x20, &entries[i].size, 4);
+        e[0x24] = 0;
+    }
+    return data;
+}
+
+void testPack() {
+    std::map<std::string, std::vector<std::uint8_t>> files;
+    files["WaterDistTbl.bin"].assign(640u * 360u * 2u, 0);
+    files["WaterSinTbl.bin"].assign(256, 0);
+    files["WaterMultiTbl.bin"].assign(32u * 255u, 127);
+    files["HaloBack.bmp"] = makeBmp24(2, 2);
+
+    const auto pakBytes = buildPak(files);
+    const auto path = std::filesystem::temp_directory_path() / "sreffect_test.pak";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(pakBytes.data()),
+                  static_cast<std::streamsize>(pakBytes.size()));
+    }
+    try {
+        const sr::HyPack pack = sr::HyPack::open(path);
+        sr::game::EffectAssets assets;
+        expect(sr::game::loadEffectAssetsFromPack(pack, assets), "load from pak");
+        expect(assets.water.ready(), "pak water ready");
+        expect(assets.haloBack.valid() && assets.haloBack.width == 2, "pak halo decoded");
+    } catch (const std::exception& e) {
+        expect(false, std::string("pak open failed: ") + e.what());
+    }
+    std::error_code ec;
+    std::filesystem::remove(path, ec);
+}
+
 } // namespace
 
 int main() {
     testBmp();
     testWaterTables();
     testEffectAssets();
+    testPack();
 
     if (failures == 0) {
         std::cout << "effect_assets_test: ok\n";

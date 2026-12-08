@@ -50,6 +50,7 @@ add_library(sr_game
     src/game/rhythm_judge.cpp
     src/game/water_ripple.cpp
     src/game/effect_assets.cpp
+    src/game/halo_blend.cpp
 )
 target_link_libraries(sr_game PUBLIC sr_core)
 
@@ -187,6 +188,9 @@ target_link_libraries(srwater_test PRIVATE sr_game)
 
 add_executable(sreffect_test tests/effect_assets_test.cpp)
 target_link_libraries(sreffect_test PRIVATE sr_game)
+
+add_executable(srhalo_test tests/halo_blend_test.cpp)
+target_link_libraries(srhalo_test PRIVATE sr_game)
 
 add_executable(srreplay src/cli/replay_main.cpp)
 target_link_libraries(srreplay PRIVATE sr_format sr_game)

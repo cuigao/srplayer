@@ -1,5 +1,7 @@
 #include "game/effect_assets.h"
 
+#include "core/hypack.h"
+
 #include <cstring>
 #include <utility>
 
@@ -61,6 +63,22 @@ bool loadEffectAssets(const EffectReader& read, EffectAssets& out) {
     const bool water = loadWaterTables(read, out.water);
     loadEffectImages(read, out);
     return water;
+}
+
+bool loadEffectAssetsFromPack(const sr::HyPack& pack, EffectAssets& out) {
+    const EffectReader reader = [&pack](const char* name, std::vector<std::uint8_t>& bytes) {
+        const sr::HyPackEntry* entry = pack.find(name);
+        if (entry == nullptr) {
+            return false;
+        }
+        try {
+            bytes = pack.read(*entry);
+        } catch (...) {
+            return false;
+        }
+        return true;
+    };
+    return loadEffectAssets(reader, out);
 }
 
 } // namespace sr::game

@@ -7,6 +7,10 @@
 #include <string>
 #include <vector>
 
+namespace sr {
+class HyPack;
+}
+
 namespace sr::game {
 
 // Raw tables extracted from the original Game.pak (never committed).
@@ -41,5 +45,8 @@ bool loadWaterTables(const EffectReader& read, WaterTableData& out);
 void loadEffectImages(const EffectReader& read, EffectAssets& out);
 
 bool loadEffectAssets(const EffectReader& read, EffectAssets& out);
+
+// Reads the effects from an opened Game.pak (HyPack).
+bool loadEffectAssetsFromPack(const sr::HyPack& pack, EffectAssets& out);
 
 } // namespace sr::game

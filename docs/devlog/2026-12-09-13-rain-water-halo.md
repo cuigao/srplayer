@@ -95,6 +95,10 @@ Halo 是 6 张大小/颜色不同的径向光斑（200/180/101/72/41/24），
   按名字取 `WaterDist/Sin/MultiTbl.bin` 与 `Halo*/Snow.bmp`；Game.pak 的
   回调由调用方用 `HyPack` 实现。
 - `tests/effect_assets_test.cpp`：合成 BMP + 合成表验证解码/尺寸校验。
+- `src/game/halo_blend.{h,cpp}`：`blendHaloAdditive()` 饱和加法叠层；
+  `tests/halo_blend_test.cpp` 验证加法/饱和/裁剪。
+- `loadEffectAssetsFromPack(const sr::HyPack&, ...)`：Game.pak 回调；
+  合成 HyPack 的端到端测试在 `effect_assets_test` 里。
 
 ## 仍未定
 
