@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <set>
 #include <string>
@@ -115,6 +116,25 @@ bool g_blitTrace = false;
 bool g_f11WasDown = false;
 int g_blitCount = 0;
 int g_blitFramesLeft = 0;
+
+struct BlitRecord {
+    int frame = 0;
+    double t = 0.0;
+    void* caller = nullptr;
+    void* self = nullptr;
+    int a[8]{};
+    unsigned idx = 0;
+    unsigned special = 0;
+    void* dest = nullptr;
+    unsigned pitch = 0;
+    unsigned kind = 0;  // 0 other, 1 cursor, 2 note, 3 background, 4 text
+};
+
+std::deque<BlitRecord> g_blitRing;
+bool g_blitDumpRequest = false;
+const char* g_blitDumpReason = "manual";
+int g_blitAutoDumps = 0;
+int g_blitLastAutoFrame = -1000;
 
 void FillWatchContext(CONTEXT& context, bool enable, uintptr_t a0, uintptr_t a1,
                       uintptr_t a2, uintptr_t a3) {
@@ -349,11 +369,11 @@ std::string Utf8(const char* text) {
     return text != nullptr ? std::string(text) : std::string();
 }
 
-std::string CallerTag(void* returnAddress) {
+std::string ModuleTag(void* address) {
     HMODULE module = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       reinterpret_cast<LPCWSTR>(returnAddress), &module);
+                       reinterpret_cast<LPCWSTR>(address), &module);
     wchar_t path[MAX_PATH]{};
     if (module != nullptr) {
         GetModuleFileNameW(module, path, MAX_PATH);
@@ -362,12 +382,44 @@ std::string CallerTag(void* returnAddress) {
     base = base != nullptr ? base + 1 : path;
     const unsigned long long rva =
         module != nullptr
-            ? static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(returnAddress) -
+            ? static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(address) -
                                               reinterpret_cast<uintptr_t>(module))
-            : static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(returnAddress));
+            : static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(address));
     char tag[192]{};
     std::snprintf(tag, sizeof(tag), "%s+0x%llX", Utf8(base, -1).c_str(), rva);
     return tag;
+}
+
+std::string CallerTag(void* returnAddress) {
+    return ModuleTag(returnAddress);
+}
+
+void DumpBlitRing(const char* reason) {
+    const int from = g_frame - 4;
+    int count = 0;
+    for (const auto& record : g_blitRing) {
+        if (record.frame < from) {
+            continue;
+        }
+        if (count >= 3000) {
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"blit.ring.truncated\","
+                   "\"reason\":\"%s\"}",
+                   g_frame, NowSeconds(), reason);
+            break;
+        }
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"blit.ring\",\"reason\":\"%s\","
+               "\"kind\":%u,\"caller\":\"%s\",\"self\":\"%p\","
+               "\"a\":[%d,%d,%d,%d,%d,%d,%d,%d],\"idx\":%u,\"special\":%u,"
+               "\"dest\":\"%p\",\"pitch\":%u}",
+               record.frame, record.t, reason, record.kind,
+               ModuleTag(record.caller).c_str(), record.self, record.a[0], record.a[1],
+               record.a[2], record.a[3], record.a[4], record.a[5], record.a[6],
+               record.a[7], record.idx, record.special, record.dest, record.pitch);
+        ++count;
+    }
+    LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"blit.ring.done\",\"reason\":\"%s\","
+           "\"count\":%d}",
+           g_frame, NowSeconds(), reason, count);
 }
 
 #define SR_CALLER CallerTag(_ReturnAddress()).c_str()
@@ -824,6 +876,8 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
         g_blitTrace = !g_blitTrace;
         g_blitCount = 0;
         g_blitFramesLeft = g_blitTrace ? 1 : 0;
+        g_blitDumpRequest = true;
+        g_blitDumpReason = "manual";
         LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"blit.trace\",\"on\":%d,"
                "\"scene\":\"%p\"}",
                g_frame, NowSeconds(), g_blitTrace ? 1 : 0, g_scene.bits);
@@ -857,6 +911,10 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
         } else {
             RearmGuards();
         }
+    }
+    if (g_blitDumpRequest) {
+        DumpBlitRing(g_blitDumpReason);
+        g_blitDumpRequest = false;
     }
     FlushLog();
     return hr;
@@ -1736,21 +1794,67 @@ PFN_Blit g_realBlit = nullptr;
 
 void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, int a4,
                            int a5, int a6, int a7, int a8) {
+    const auto* words = static_cast<const uint32_t*>(self);
+    const uint32_t idx = words != nullptr ? words[8] : 0;       // +0x20
+    const uint32_t special = words != nullptr ? words[10] : 0;  // +0x28
+    void* dest =
+        words != nullptr ? reinterpret_cast<void*>(words[12]) : nullptr;  // +0x30
+    const uint32_t pitch = words != nullptr ? words[13] : 0;    // +0x34
+
+    BlitRecord record;
+    record.frame = g_frame;
+    record.t = NowSeconds();
+    record.caller = _ReturnAddress();
+    record.self = self;
+    record.a[0] = a1;
+    record.a[1] = a2;
+    record.a[2] = a3;
+    record.a[3] = a4;
+    record.a[4] = a5;
+    record.a[5] = a6;
+    record.a[6] = a7;
+    record.a[7] = a8;
+    record.idx = idx;
+    record.special = special;
+    record.dest = dest;
+    record.pitch = pitch;
+
+    const int width = a3;
+    const int height = a4;
+    const int dstY = a2;
+    unsigned kind = 0;
+    if (width == 32 && height == 32 && dest == g_scene.bits) {
+        kind = 1;  // cursor
+    } else if (height == 99 && width >= 18 && width <= 50 && dstY >= 450) {
+        kind = 2;  // note
+    } else if (width >= 320 && height >= 240 && !(width == 1280 && height == 720)) {
+        kind = 3;  // background / character / scene setup (not the full-screen present)
+    } else if (width >= 1000 && dstY >= 350 && dstY < 435 && height <= 60) {
+        kind = 4;  // full-width lyrics strip (y=408, 1280x42)
+    }
+    record.kind = kind;
+    g_blitRing.push_back(record);
+    while (g_blitRing.size() > 14000) {
+        g_blitRing.pop_front();
+    }
+
+    if (!g_blitTrace && (kind == 3 || kind == 4) && g_blitAutoDumps < 40 &&
+        g_frame - g_blitLastAutoFrame > 30) {
+        g_blitDumpRequest = true;
+        g_blitDumpReason = kind == 3 ? "bg" : "text";
+        ++g_blitAutoDumps;
+        g_blitLastAutoFrame = g_frame;
+    }
+
     if (g_blitTrace && g_blitCount < 4000) {
         ++g_blitCount;
-        const auto* words = static_cast<const uint32_t*>(self);
-        const uint32_t idx = words != nullptr ? words[8] : 0;       // +0x20
-        const uint32_t special = words != nullptr ? words[10] : 0;  // +0x28
-        const void* dest =
-            words != nullptr ? reinterpret_cast<const void*>(words[12]) : nullptr;  // +0x30
-        const uint32_t pitch = words != nullptr ? words[13] : 0;    // +0x34
         LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\",\"op\":\"blit\","
                "\"self\":\"%p\",\"a\":[%d,%d,%d,%d,%d,%d,%d,%d],\"idx\":%u,"
-               "\"special\":%u,\"dest\":\"%p\",\"pitch\":%u,"
+               "\"special\":%u,\"dest\":\"%p\",\"pitch\":%u,\"kind\":%u,"
                "\"w1\":%u,\"w2\":%u,\"w3\":%u,\"w4\":%u,\"w5\":%u,\"w6\":%u,"
                "\"w7\":%u,\"w9\":%u,\"w11\":%u}",
                g_frame, NowSeconds(), SR_CALLER, self, a1, a2, a3, a4, a5, a6, a7, a8,
-               idx, special, dest, pitch,
+               idx, special, dest, pitch, kind,
                words != nullptr ? words[1] : 0, words != nullptr ? words[2] : 0,
                words != nullptr ? words[3] : 0, words != nullptr ? words[4] : 0,
                words != nullptr ? words[5] : 0, words != nullptr ? words[6] : 0,

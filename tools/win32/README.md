@@ -71,6 +71,29 @@ $env:SRHOOK_VERBOSE = "0"
 这确认原版是**脏矩形合成**：静态背景/人物/歌词只在变化时画一次，每帧只重画
 动态层。`dest` 与 `blit.trace` 里的 `scene` 相同即为最终 framebuffer。
 
+## 滚动缓冲与自动抓取
+
+`HookedBlit` 始终把 blit 压入内存环形缓冲（14000 条），F11 或自动条件触发时
+dump 最近 4 帧。自动触发：
+
+```text
+kind 3  bg    宽>=320 高>=240 且不是 1280x720 全屏 present
+kind 4  text  宽>=1000, y 350..435, 高<=60（歌词条）
+30 帧冷却，最多 40 次
+```
+
+实测：
+
+```text
+歌词条   [0,408,1280,42]  -> layer，再 [0,408,1280,48] -> framebuffer
+clef     [261,412,126,38]（分段，不是整张 126x348）
+HitLamp  [392,450,39,45]
+音符     22/47 x 99
+```
+
+歌词条顶部 y=408，文字大约在 420..447；reader 的
+`wordPanel.y 375 + lyricY 15 = 390` 比原版高约 30px，建议 `--lyric-y 45`。
+
 ## 记录内容
 
 - D3D9：`Direct3DCreate9/Ex`、`CreateDevice/Ex`、`Present`、`CreateTexture`、

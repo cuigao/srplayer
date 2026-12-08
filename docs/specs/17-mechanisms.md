@@ -63,15 +63,20 @@
 10. 曲目画面是**脏矩形合成**：一帧只有动态层（音符/光标）blit；背景、人物、
     歌词在变化时画一次并缓存。音符先画进 sheet buffer，再复制到 framebuffer。
 11. 音符高度 99；宽度出现 22 与 47 两种（reader 当前统一 41×99，待核对）。
+12. 歌词是整行 **1280×42 条带**，位置 `(0,408)`，先画进 layer buffer 再复制到
+    framebuffer；reader 目前文字顶部约 390，比原版高约 30px（建议 `--lyric-y 45`）。
+13. clef 是**分段绘制**：顶部段 `(261,412,126,38)`，不是整张 126×348 缩放。
+14. HitLamp `(392,450,39,45)`，与布局一致；idx=4。
 
 仍待确认：
 
 1. 8 个 blitter 的像素公式（straight/premultiplied、key color、源常量 alpha）；
 2. 素材缩放是引擎自己采样还是 GDI+ 预缩放（`GdipSetInterpolationMode` 的模式）；
 3. 字形栅格化细节（`GetGlyphOutlineW` 的 flags、抗锯齿、描边）；
-4. 歌词换行/场景初始化时的 blit 序列；
-5. 雨/水波/光晕是缓存层还是逐帧 blit；
-6. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
+4. 歌词条内的精确文字 bbox / 字体尺寸；
+5. clef 分段数量与缩放；
+6. 雨/水波/光晕是缓存层还是逐帧 blit；
+7. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
 
 ### 判定
 
@@ -116,7 +121,9 @@ tools/win32/srhook_launcher.exe   32 位
 - `F10` 在 framebuffer 的 4 个页面开关 `PAGE_GUARD`，VEH 记录 `watch.hit`
   （EIP + 栈）；`Present` 后重新武装，一帧一页一次；
 - `F11` 开关 `0x490A00` 的 blit 记录，只抓一帧（`Present` 后自动关闭），
-  参数为 `[dstX,dstY,w,h,srcBits,srcPitch,0,0]`。
+  参数为 `[dstX,dstY,w,h,srcBits,srcPitch,0,0]`；
+- 始终把 blit 压入内存环形缓冲（14000 条）；`kind==3/4`（背景/歌词条）自动
+  dump 最近 4 帧，30 帧冷却，最多 40 次。
 
 ### trace schema（草案）
 
