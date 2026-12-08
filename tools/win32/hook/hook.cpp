@@ -257,11 +257,19 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                         ++g_watchHits;
                         char stack[768]{};
                         FormatStackFrames(stack, sizeof(stack));
+                        const auto* frame =
+                            reinterpret_cast<const uint32_t*>(info->ContextRecord->Ebp);
+                        const unsigned long ret = frame != nullptr ? frame[1] : 0;
+                        const unsigned long dst = frame != nullptr ? frame[2] : 0;
+                        const unsigned long src = frame != nullptr ? frame[3] : 0;
+                        const unsigned long len = frame != nullptr ? frame[4] : 0;
                         LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.hit\","
                                "\"page\":%d,\"eip\":\"0x%lX\",\"fault\":\"0x%lX\","
-                               "\"stack\":\"%s\"}",
+                               "\"ret\":\"0x%lX\",\"dst\":\"0x%lX\",\"src\":\"0x%lX\","
+                               "\"len\":%lu,\"stack\":\"%s\"}",
                                g_frame, NowSeconds(), i, eip,
-                               static_cast<unsigned long>(fault), stack);
+                               static_cast<unsigned long>(fault), ret, dst, src, len,
+                               stack);
                     }
                     DWORD oldProtect = 0;
                     (void)oldProtect;
@@ -769,6 +777,33 @@ void RearmGuards() {
                            g_guardOld[i] | PAGE_GUARD, &oldProtect);
         }
     }
+}
+
+void ArmTextGuard() {
+    if (g_guardArmed || !g_scene.locked || g_scene.bits == nullptr) {
+        return;
+    }
+    const uintptr_t base = reinterpret_cast<uintptr_t>(g_scene.bits);
+    const uintptr_t address = base + 400 * 5120 + 640 * 4;
+    const uintptr_t page = address & ~static_cast<uintptr_t>(0xFFF);
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(page), 0x1000,
+                        PAGE_READWRITE | PAGE_GUARD, &oldProtect)) {
+        return;
+    }
+    g_guardPages[0] = page;
+    g_guardOld[0] = oldProtect;
+    g_guardPages[1] = 0;
+    g_guardPages[2] = 0;
+    g_guardPages[3] = 0;
+    g_guardArmed = true;
+    g_watchArmed = true;
+    // Keep the panel page guarded long enough to cover the next lyric line.
+    g_watchFramesLeft = 1800;
+    g_watchHits = 0;
+    g_watchEips.clear();
+    LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"watch.arm.text\",\"page\":\"%p\"}",
+           g_frame, NowSeconds(), page);
 }
 
 HRESULT STDMETHODCALLTYPE HookedTextureLockRect(IDirect3DTexture9* self, UINT level,
@@ -2169,6 +2204,9 @@ void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, in
     }
     if (kind == 4 && width >= 1000 && g_lyricColorBits != nullptr) {
         g_panelDumpRequest = true;
+        if (!g_guardArmed) {
+            ArmTextGuard();
+        }
     }
     if (kind == 4 && width >= 1000 && g_lyricColorBits != nullptr &&
         g_lyricColorDumps < 8) {
