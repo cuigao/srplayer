@@ -65,8 +65,9 @@
 11. 音符高度 99；宽度出现 22 与 47 两种（reader 当前统一 41×99，待核对）。
 12. 歌词文字是 **GDI `TextOutW`**：`Microsoft YaHei`，`lfHeight=72`，
     charset 134，quality 4，白色，bk 透明。真实目标缓冲是
-    **1152x38 32bpp 颜色条 + 2304x76 8bpp 二值 mask（2x）**；1920x1080 只是
-    GDI 宿主 scratch（桌面分辨率，不是资源/backbuffer）。2x mask 下采样到 1x，
+    **1152x38 32bpp 颜色条 + 2304x76 8bpp 二值 mask（2x）**；1920x1080 是
+    window/compatible DC 的 `GetDeviceCaps`（显示器分辨率），不是缓冲区/资源/
+    backbuffer。2x mask 下采样到 1x，
     1x 文字 bbox 约 391x26.5，屏幕 x=445..836（中心 640）。reader 使用
     YaHei 30 + `lyricY=30`，宽度与之一致。
 13. clef 是**分段绘制**：顶部段 `(261,412,126,38)`，不是整张 126×348 缩放。

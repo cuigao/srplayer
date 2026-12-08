@@ -1324,6 +1324,10 @@ using PFN_GetGlyphOutlineW = DWORD(WINAPI*)(HDC, UINT, UINT, LPGLYPHMETRICS, DWO
 using PFN_TextOutW = BOOL(WINAPI*)(HDC, int, int, LPCWSTR, int);
 using PFN_TextOutA = BOOL(WINAPI*)(HDC, int, int, LPCSTR, int);
 using PFN_CreateCompatibleBitmap = HBITMAP(WINAPI*)(HDC, int, int);
+using PFN_CreateBitmap = HBITMAP(WINAPI*)(int, int, UINT, UINT, const void*);
+using PFN_CreateCompatibleDC = HDC(WINAPI*)(HDC);
+using PFN_CreateDCW = HDC(WINAPI*)(LPCWSTR, LPCWSTR, LPCWSTR, const DEVMODEW*);
+using PFN_GetDC = HDC(WINAPI*)(HWND);
 
 PFN_CreateDIBSection g_realCreateDIBSection = nullptr;
 PFN_BitBlt g_realBitBlt = nullptr;
@@ -1338,6 +1342,11 @@ PFN_TextOutW g_realTextOutW = nullptr;
 PFN_TextOutA g_realTextOutA = nullptr;
 PFN_CreateCompatibleBitmap g_realCreateCompatibleBitmap = nullptr;
 int g_compatBitmapLogs = 0;
+PFN_CreateBitmap g_realCreateBitmap = nullptr;
+PFN_CreateCompatibleDC g_realCreateCompatibleDC = nullptr;
+PFN_CreateDCW g_realCreateDCW = nullptr;
+PFN_GetDC g_realGetDC = nullptr;
+int g_scratchLogs = 0;
 int g_glyphLogs = 0;
 int g_textOutLogs = 0;
 
@@ -1376,6 +1385,70 @@ HBITMAP WINAPI HookedCreateCompatibleBitmap(HDC hdc, int cx, int cy) {
         LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\","
                "\"op\":\"gdi.compat_bitmap\",\"w\":%d,\"h\":%d,\"ok\":%d}",
                g_frame, NowSeconds(), SR_CALLER, cx, cy, result != nullptr ? 1 : 0);
+    }
+    return result;
+}
+
+HBITMAP WINAPI HookedCreateBitmap(int width, int height, UINT planes, UINT bits,
+                                   const void* data) {
+    const HBITMAP result =
+        g_realCreateBitmap != nullptr
+            ? g_realCreateBitmap(width, height, planes, bits, data)
+            : nullptr;
+    if (g_scratchLogs < 60) {
+        ++g_scratchLogs;
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\","
+               "\"op\":\"gdi.create_bitmap\",\"w\":%d,\"h\":%d,\"planes\":%u,"
+               "\"bpp\":%u,\"ok\":%d}",
+               g_frame, NowSeconds(), SR_CALLER, width, height, planes, bits,
+               result != nullptr ? 1 : 0);
+    }
+    return result;
+}
+
+HDC WINAPI HookedCreateCompatibleDC(HDC source) {
+    const HDC result =
+        g_realCreateCompatibleDC != nullptr ? g_realCreateCompatibleDC(source) : nullptr;
+    if (g_scratchLogs < 60) {
+        ++g_scratchLogs;
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\","
+               "\"op\":\"gdi.compat_dc\",\"in\":\"%p\",\"out\":\"%p\","
+               "\"dc\":\"%dx%d\"}",
+               g_frame, NowSeconds(), SR_CALLER, source, result,
+               result != nullptr ? GetDeviceCaps(result, HORZRES) : 0,
+               result != nullptr ? GetDeviceCaps(result, VERTRES) : 0);
+    }
+    return result;
+}
+
+HDC WINAPI HookedCreateDCW(LPCWSTR driver, LPCWSTR device, LPCWSTR port,
+                            const DEVMODEW* mode) {
+    const HDC result =
+        g_realCreateDCW != nullptr ? g_realCreateDCW(driver, device, port, mode) : nullptr;
+    if (g_scratchLogs < 60) {
+        ++g_scratchLogs;
+        char deviceName[128]{};
+        JsonEscape(Utf8(device, -1), deviceName, sizeof(deviceName));
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\","
+               "\"op\":\"gdi.create_dc\",\"device\":\"%s\",\"out\":\"%p\","
+               "\"dc\":\"%dx%d\"}",
+               g_frame, NowSeconds(), SR_CALLER, deviceName, result,
+               result != nullptr ? GetDeviceCaps(result, HORZRES) : 0,
+               result != nullptr ? GetDeviceCaps(result, VERTRES) : 0);
+    }
+    return result;
+}
+
+HDC WINAPI HookedGetDC(HWND window) {
+    const HDC result = g_realGetDC != nullptr ? g_realGetDC(window) : nullptr;
+    if (g_scratchLogs < 60) {
+        ++g_scratchLogs;
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\","
+               "\"op\":\"gdi.get_dc\",\"hwnd\":\"%p\",\"out\":\"%p\","
+               "\"dc\":\"%dx%d\"}",
+               g_frame, NowSeconds(), SR_CALLER, window, result,
+               result != nullptr ? GetDeviceCaps(result, HORZRES) : 0,
+               result != nullptr ? GetDeviceCaps(result, VERTRES) : 0);
     }
     return result;
 }
@@ -1891,6 +1964,16 @@ IatHook g_hooks[] = {
     {"gdi32.dll", "CreateCompatibleBitmap", 0,
      reinterpret_cast<void*>(&HookedCreateCompatibleBitmap),
      reinterpret_cast<void**>(&g_realCreateCompatibleBitmap), false},
+    {"gdi32.dll", "CreateBitmap", 0,
+     reinterpret_cast<void*>(&HookedCreateBitmap),
+     reinterpret_cast<void**>(&g_realCreateBitmap), false},
+    {"gdi32.dll", "CreateCompatibleDC", 0,
+     reinterpret_cast<void*>(&HookedCreateCompatibleDC),
+     reinterpret_cast<void**>(&g_realCreateCompatibleDC), false},
+    {"gdi32.dll", "CreateDCW", 0, reinterpret_cast<void*>(&HookedCreateDCW),
+     reinterpret_cast<void**>(&g_realCreateDCW), false},
+    {"user32.dll", "GetDC", 0, reinterpret_cast<void*>(&HookedGetDC),
+     reinterpret_cast<void**>(&g_realGetDC), false},
     {"gdi32.dll", "BitBlt", 0, reinterpret_cast<void*>(&HookedBitBlt),
      reinterpret_cast<void**>(&g_realBitBlt), false},
     {"gdi32.dll", "StretchBlt", 0, reinterpret_cast<void*>(&HookedStretchBlt),
