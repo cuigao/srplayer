@@ -117,6 +117,8 @@ bool g_f11WasDown = false;
 int g_blitCount = 0;
 int g_blitFramesLeft = 0;
 int g_lyricDumps = 0;
+void* g_lyricMaskBits = nullptr;
+int g_lyricMaskDumps = 0;
 bool g_lyricFbDumpRequest = false;
 int g_lyricFbDumps = 0;
 
@@ -1321,6 +1323,7 @@ using PFN_GetGlyphOutlineW = DWORD(WINAPI*)(HDC, UINT, UINT, LPGLYPHMETRICS, DWO
                                             LPVOID, const MAT2*);
 using PFN_TextOutW = BOOL(WINAPI*)(HDC, int, int, LPCWSTR, int);
 using PFN_TextOutA = BOOL(WINAPI*)(HDC, int, int, LPCSTR, int);
+using PFN_CreateCompatibleBitmap = HBITMAP(WINAPI*)(HDC, int, int);
 
 PFN_CreateDIBSection g_realCreateDIBSection = nullptr;
 PFN_BitBlt g_realBitBlt = nullptr;
@@ -1333,6 +1336,8 @@ PFN_CreateFontIndirectA g_realCreateFontIndirectA = nullptr;
 PFN_GetGlyphOutlineW g_realGetGlyphOutlineW = nullptr;
 PFN_TextOutW g_realTextOutW = nullptr;
 PFN_TextOutA g_realTextOutA = nullptr;
+PFN_CreateCompatibleBitmap g_realCreateCompatibleBitmap = nullptr;
+int g_compatBitmapLogs = 0;
 int g_glyphLogs = 0;
 int g_textOutLogs = 0;
 
@@ -1350,6 +1355,27 @@ HBITMAP WINAPI HookedCreateDIBSection(HDC hdc, const BITMAPINFO* info, UINT usag
                "\"usage\":%u,\"bits\":\"%p\"}",
                g_frame, NowSeconds(), SR_CALLER, header.biWidth,
                header.biHeight, header.biBitCount, header.biCompression, usage, bits);
+        if (bits != nullptr && *bits != nullptr && header.biWidth == 2304 &&
+            header.biHeight == 76 && header.biBitCount == 8) {
+            g_lyricMaskBits = *bits;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"lyric.mask.created\","
+                   "\"bits\":\"%p\",\"w\":2304,\"h\":76}",
+                   g_frame, NowSeconds(), g_lyricMaskBits);
+        }
+    }
+    return result;
+}
+
+HBITMAP WINAPI HookedCreateCompatibleBitmap(HDC hdc, int cx, int cy) {
+    const HBITMAP result =
+        g_realCreateCompatibleBitmap != nullptr
+            ? g_realCreateCompatibleBitmap(hdc, cx, cy)
+            : nullptr;
+    if (g_compatBitmapLogs < 20) {
+        ++g_compatBitmapLogs;
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\","
+               "\"op\":\"gdi.compat_bitmap\",\"w\":%d,\"h\":%d,\"ok\":%d}",
+               g_frame, NowSeconds(), SR_CALLER, cx, cy, result != nullptr ? 1 : 0);
     }
     return result;
 }
@@ -1862,6 +1888,9 @@ IatHook g_hooks[] = {
     {"gdi32.dll", "CreateDIBSection", 0,
      reinterpret_cast<void*>(&HookedCreateDIBSection),
      reinterpret_cast<void**>(&g_realCreateDIBSection), false},
+    {"gdi32.dll", "CreateCompatibleBitmap", 0,
+     reinterpret_cast<void*>(&HookedCreateCompatibleBitmap),
+     reinterpret_cast<void**>(&g_realCreateCompatibleBitmap), false},
     {"gdi32.dll", "BitBlt", 0, reinterpret_cast<void*>(&HookedBitBlt),
      reinterpret_cast<void**>(&g_realBitBlt), false},
     {"gdi32.dll", "StretchBlt", 0, reinterpret_cast<void*>(&HookedStretchBlt),
@@ -1972,6 +2001,25 @@ void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, in
 
     if (kind == 4 && width >= 1000 && dstY >= 350 && dstY < 435) {
         g_lyricFbDumpRequest = true;
+    }
+    if (kind == 4 && width >= 1000 && g_lyricMaskBits != nullptr &&
+        g_lyricMaskDumps < 8) {
+        char path[MAX_PATH]{};
+        if (g_fbDumpDir[0] != '\0') {
+            std::snprintf(path, sizeof(path), "%s\\lyric_mask_%06d.raw", g_fbDumpDir,
+                          g_frame);
+        } else {
+            std::snprintf(path, sizeof(path), "lyric_mask_%06d.raw", g_frame);
+        }
+        FILE* file = std::fopen(path, "wb");
+        if (file != nullptr) {
+            std::fwrite(g_lyricMaskBits, 1, 2304u * 76u, file);
+            std::fclose(file);
+            ++g_lyricMaskDumps;
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"lyric.mask.dump\","
+                   "\"path\":\"%s\"}",
+                   g_frame, NowSeconds(), path);
+        }
     }
 
     if (kind == 4 && width >= 1000 && g_lyricDumps < 8 && a5 != 0 && a6 > 0 &&

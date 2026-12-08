@@ -92,9 +92,10 @@ HitLamp  [392,450,39,45]
 ```
 
 歌词文字是 GDI `TextOutW`（不是 ExtTextOutW）：`Microsoft YaHei`、lfHeight=72、
-charset 134、quality 4、白色、bk 透明，画进 1920x1080 scratch，再缩放到
-1280x720；有效屏幕字号约 30px。reader 已改为 YaHei 30 + `lyricY=30`。
-之前抓到的 1152x38 条带是歌词面板的背景 restore，不含文字。
+charset 134、quality 4、白色、bk 透明。真实目标是 **1152x38 颜色条 +
+2304x76 8bpp 二值 mask（2x）**；1920x1080 只是宿主 scratch（桌面分辨率），
+不是游戏资源。2x mask 下采样到 1x，文字 bbox 约 391x26.5。
+reader 使用 YaHei 30 + `lyricY=30`。
 
 ## 记录内容
 

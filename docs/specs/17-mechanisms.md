@@ -64,9 +64,11 @@
     歌词在变化时画一次并缓存。音符先画进 sheet buffer，再复制到 framebuffer。
 11. 音符高度 99；宽度出现 22 与 47 两种（reader 当前统一 41×99，待核对）。
 12. 歌词文字是 **GDI `TextOutW`**：`Microsoft YaHei`，`lfHeight=72`，
-    charset 134，quality 4，白色，bk 透明，画进 **1920x1080** scratch
-    （x=761/734, y=2），再缩放合成到 1280x720；有效屏幕字号约 30px。
-    reader 已改为 YaHei 30 + `lyricY=30`（文字顶约 405）。
+    charset 134，quality 4，白色，bk 透明。真实目标缓冲是
+    **1152x38 32bpp 颜色条 + 2304x76 8bpp 二值 mask（2x）**；1920x1080 只是
+    GDI 宿主 scratch（桌面分辨率，不是资源/backbuffer）。2x mask 下采样到 1x，
+    1x 文字 bbox 约 391x26.5，屏幕 x=445..836（中心 640）。reader 使用
+    YaHei 30 + `lyricY=30`，宽度与之一致。
 13. clef 是**分段绘制**：顶部段 `(261,412,126,38)`，不是整张 126×348 缩放。
 14. HitLamp `(392,450,39,45)`，与布局一致；idx=4。
 
@@ -75,7 +77,8 @@
 1. 8 个 blitter 的像素公式（straight/premultiplied、key color、源常量 alpha）；
 2. 素材缩放是引擎自己采样还是 GDI+ 预缩放（`GdipSetInterpolationMode` 的模式）；
 3. 字形栅格化细节（`GetGlyphOutlineW` 的 flags、抗锯齿、描边）；
-4. 1920x1080 文字 scratch 到 1280x720 的缩放/采样与描边细节；
+4. 1920x1080 scratch 的创建 API（CreateBitmap/CreateDC/GetDC）与 2x 二值 mask
+   的下采样/描边算法；
 5. clef 分段数量与缩放；
 6. 雨/水波/光晕是缓存层还是逐帧 blit；
 7. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
