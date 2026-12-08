@@ -125,7 +125,7 @@ kind 4  text  宽>=1000, y 350..435, 高<=60（歌词条）
 
 ```text
 歌词条   [0,408,1280,42]  -> layer，再 [0,408,1280,48] -> framebuffer
-clef     [261,412,126,38]（分段，不是整张 126x348）
+clef     [261,412,126,38]（dirty band；clef 本身是单张最近邻缩放）
 HitLamp  [392,450,39,45]
 音符     22/47 x 99
 ```
@@ -133,6 +133,12 @@ HitLamp  [392,450,39,45]
 `[392,450,39,45]` 会 dump 3 路源（`hitlamp_src_<frame>_<n>.raw`）；
 其中 pitch=156 的那路就是灯的原图，与 `ui/original/textures/hit_lamp.bmp`
 逐像素一致（无 tint/多帧）。
+
+clef 的每次 blit（`x==261 && w==126 && 412<=y<760`）都记 `clef.blit`，
+含 `a[]/idx/special/dest/pitch`，用来观察 dirty band 序列。
+
+clef 的每次 blit（`x==261 && w==126 && 412<=y<760`）都记 `clef.blit`，
+含 `a[]/idx/special/dest/pitch`，用来观察 dirty band 序列。
 
 歌词文字是 GDI `TextOutW`（不是 ExtTextOutW）：`Microsoft YaHei`、lfHeight=72、
 charset 134、quality 4、白色、bk 透明。真实目标是 **1152x38 颜色条 +

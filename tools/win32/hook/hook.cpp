@@ -141,6 +141,7 @@ int g_panelDumps = 0;
 bool g_lyricFbDumpRequest = false;
 int g_lyricFbDumps = 0;
 int g_hitLampDumps = 0;
+int g_clefLogs = 0;
 
 struct BlitRecord {
     int frame = 0;
@@ -2473,6 +2474,15 @@ void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, in
                    reinterpret_cast<void*>(static_cast<uintptr_t>(a5)), idx, special,
                    ModuleTag(reinterpret_cast<void*>(_ReturnAddress())).c_str());
         }
+    }
+
+    if (width == 126 && a1 == 261 && dstY >= 412 && dstY < 760 && g_clefLogs < 400) {
+        ++g_clefLogs;
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"clef.blit\","
+               "\"a\":[%d,%d,%d,%d,%d,%d,%d,%d],\"idx\":%u,\"special\":%u,"
+               "\"dest\":\"%p\",\"pitch\":%u,\"caller\":\"%s\"}",
+               g_frame, NowSeconds(), a1, a2, a3, a4, a5, a6, a7, a8, idx, special,
+               dest, pitch, ModuleTag(reinterpret_cast<void*>(_ReturnAddress())).c_str());
     }
 
     if (kind == 4 && width >= 1000 && dstY >= 350 && dstY < 435) {

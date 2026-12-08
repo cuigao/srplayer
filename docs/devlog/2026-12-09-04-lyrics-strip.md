@@ -80,3 +80,5 @@ F11      手动 dump 最近 4 帧
 - framebuffer dump 有文字，但背景本身有大量高亮像素，单阈值 bbox 不可靠；
   在未确认文字绘制路径前，**不要**改 reader 的 lyricY。
 - 下一步：detour 0x490C60 / hook GetGlyphOutlineW，或用两帧差分（有字/无字）定位。
+- **clef 分段说已更正**：`[261,412,126,38]` 是 dirty band，clef 实际是单个
+  84×232 最近邻缩放；见 **D-2026-12-09-09**。
