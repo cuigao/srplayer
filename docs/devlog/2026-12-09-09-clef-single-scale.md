@@ -75,6 +75,21 @@ reader 现在的“单张 clef.png(84x232) 按等级缩放、以 (324,586) 为�
 - 锚点 = 面板中心 (324,586)，即 `topLeft = center - size/2`（整数截断）；
 - 源图用 `ui/original/textures/clef.png`。
 
+## 判定 → 等级 `[实测]`
+
+`0x4521D8` 是判定结果到谱号等级的跳表：
+
+```text
+表项  [0x45208A, 0x45208A, 0x452102, 0x452174]
+Good     -> 0x452093  [TMusicUnit+0x218] = 0   （缩到最小）
+Miss     -> 0x452093  [TMusicUnit+0x218] = 0   （同 Good）
+Great    -> 0x45210B  [TMusicUnit+0x218] = 4
+Perfect  -> 0x45217D  [TMusicUnit+0x218] = 6   （最大）
+```
+
+所以“正确变大、错误缩小”是对的；Good 和 Miss 是同一档。
+之后按每 4 个 30Hz tick 向 2（空闲尺寸）衰减。
+
 ## 工具
 
 `HookedBlit` 新增 `clef.blit` 日志：凡 `x==261 && w==126 && 412<=y<760`

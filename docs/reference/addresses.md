@@ -31,6 +31,10 @@ Image base: 0x400000
 | `0x451A09` | HitLamp 距离判断（`<=0x498`=1176=Perfect 边界时置 3） | 高 |
 | `0x451A27` | 同一函数用 `<=0x24c0`=9408=Good 边界做自动 Miss/可判定 | 高 |
 | `0x451F64` | HitLamp 计数器递减/显隐 | 高 |
+| `0x4521D8` | 判定等级→谱号等级跳表 `[0x45208A,0x45208A,0x452102,0x452174]` | 高 |
+| `0x452093` | Good/Miss：`TMusicUnit+0x218 = 0` | 高 |
+| `0x45210B` | Great：`TMusicUnit+0x218 = 4` | 高 |
+| `0x45217D` | Perfect：`TMusicUnit+0x218 = 6` | 高 |
 
 ## 数据表
 
