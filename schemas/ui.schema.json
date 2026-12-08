@@ -58,6 +58,64 @@
         }
       }
     },
+    "screens": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "object",
+          "properties": {
+            "background": { "type": "string" },
+            "menu_x": { "type": "integer" },
+            "frame_height": { "type": "integer", "minimum": 1 },
+            "selected_frame": { "type": "integer", "minimum": 0 },
+            "unselected_mod": { "type": "integer", "minimum": 0, "maximum": 255 },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["sprite", "y"],
+                "properties": {
+                  "sprite": { "type": "string", "minLength": 1 },
+                  "y": { "type": "integer" }
+                }
+              }
+            }
+          }
+        },
+        "select": {
+          "type": "object",
+          "properties": {
+            "background": { "type": "string" },
+            "frame": {
+              "type": "object",
+              "required": ["sprite", "x", "y", "w", "h"],
+              "properties": {
+                "sprite": { "type": "string", "minLength": 1 },
+                "x": { "type": "integer" },
+                "y": { "type": "integer" },
+                "w": { "type": "integer", "minimum": 1 },
+                "h": { "type": "integer", "minimum": 1 }
+              }
+            },
+            "song_card": { "$ref": "#/$defs/rect" },
+            "song_data": { "$ref": "#/$defs/rect" },
+            "buttons": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": ["sprite", "x", "y"],
+                "properties": {
+                  "sprite": { "type": "string", "minLength": 1 },
+                  "x": { "type": "integer" },
+                  "y": { "type": "integer" },
+                  "frame_height": { "type": "integer", "minimum": 1 }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "note_geometry": {
       "type": "object",
       "required": ["y_by_column", "sprite_by_column"],

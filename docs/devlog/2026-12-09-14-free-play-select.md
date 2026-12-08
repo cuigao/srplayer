@@ -160,6 +160,56 @@ out/final_title.png   Title（菜单 y 已对齐）
 out/final_sr03.png    Free Play + SR03（边框/按钮/卡片对齐）
 ```
 
+## UI pack 化（第四轮）`[实测]`
+
+把 Title / Song Select 也纳入 `sr-ui/1`，`srselect` 不再硬编码 `Game.pak`：
+
+- `ui.json` 增加可选 `screens`（title/select），坐标与第三轮一致；
+- 新 sprite 名：`title_back`、`title_start..title_quit`、
+  `ssel_bg`、`ssel_frame`、`ssel_btn_back/next/play/exit`、`cursor`；
+- 帧高从 `screens.*.frame_height` 读，帧数由纹理高度决定；
+- `srselect --ui <pack>` 默认 `assets/ui/default`，`--ui` 同时转发给 reader；
+- `--game` 变为可选：只有给出时才读 `<GAME_DIR>/Song/<id>/Song.pak`
+  的 `songtitle/songdata`；否则文字回退。
+
+### 自绘 default（入库）
+
+`tools/generate_default_ui.py` 新增自绘素材，全部为项目自有：
+
+```text
+title_back/title_*      自绘背景 + 3 帧菜单文字（白/蓝/绿）
+ssel_bg/ssel_frame      自绘舞台 + program 卡 + 透明中心边框
+ssel_btn_*              自绘按钮
+cursor                  自绘 2 帧音符指针
+```
+
+### 原版 original（本地，不入库）
+
+```powershell
+srimport --ui --game <GAME_DIR> --out assets/ui/original
+```
+
+现在一次导出演奏 + 选曲 chrome，并写入同一份 `screens`。
+`assets/ui/original/` 仍在 `.gitignore`。
+
+### 切换方式
+
+```text
+srselect --songs data/songs                 # 自绘 default，无需 Game.pak
+srselect --songs data/songs --ui assets/ui/original --game "<GAME_DIR>"  # 原版
+```
+
+截图：
+
+```text
+out/default_title.png      自绘 Title
+out/default_sr03.png       自绘 Song Select（文字回退）
+out/orig_sr03_pack.png     原版 pack + SR03 卡
+```
+
+测试：新增 `srui_test`（解析 `screens` + 校验 default 无 error），
+共 9 个测试全过。
+
 ## 交互
 
 - Title：Up/Down + Enter；Free Play → Song Select；Quit 退出；

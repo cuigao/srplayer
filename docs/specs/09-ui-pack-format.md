@@ -125,6 +125,54 @@ assets/ui/<pack>/
 - 文本字体/颜色来自 `fonts`。
 - 自动/可弹音符的 tint 来自 `colors`。
 
+## Title / Song Select 屏幕（`screens`，可选）
+
+`ui.json` 可以带一个可选的 `screens` 段，让 `srselect` 也只消费 UI pack。
+没有 `screens` 的包 = 纯演奏包，行为不变。
+
+```jsonc
+"screens": {
+  "title": {
+    "background": "title_back",
+    "menu_x": 105,
+    "frame_height": 47,
+    "selected_frame": 1,
+    "unselected_mod": 110,
+    "items": [
+      { "sprite": "title_start", "y": 46 },
+      { "sprite": "title_load",  "y": 93 },
+      { "sprite": "title_album", "y": 169 },
+      { "sprite": "title_music", "y": 216 },
+      { "sprite": "title_free",  "y": 295 },
+      { "sprite": "title_score",  "y": 371 },
+      { "sprite": "title_option", "y": 447 },
+      { "sprite": "title_quit",   "y": 523 }
+    ]
+  },
+  "select": {
+    "background": "ssel_bg",
+    "frame":     { "sprite": "ssel_frame", "x": 368, "y": 80,  "w": 543, "h": 229 },
+    "song_card": { "x": 379, "y": 89,  "w": 528, "h": 216 },
+    "song_data": { "x": 439, "y": 334, "w": 400, "h": 294 },
+    "buttons": {
+      "back": { "sprite": "ssel_btn_back", "x": 248,  "y": 588, "frame_height": 46 },
+      "next": { "sprite": "ssel_btn_next", "x": 863,  "y": 588, "frame_height": 46 },
+      "play": { "sprite": "ssel_btn_play", "x": 550,  "y": 647, "frame_height": 50 },
+      "exit": { "sprite": "ssel_btn_exit", "x": 1067, "y": 680, "frame_height": 26 }
+    }
+  }
+}
+```
+
+规则：
+
+- 帧高由 `frame_height` 给出，帧数由纹理实际高度 / 帧高决定，代码不写死；
+- `title.selected_frame` 指定选中态帧号；未选中项用 `unselected_mod` 压暗 RGB；
+- `select.frame` 是带透明中心的边框，**先画歌曲画，再画边框覆盖**；
+- `screens.cursor` 用名为 `cursor` 的 sprite（可选），2 帧音符指针；
+- 每首歌的 `songtitle/songdata` 仍来自歌曲包；缺省时 `srselect` 用文字回退。
+- `default` 与 `original` 使用同一组坐标，只是纹理不同，换 `--ui` 即切换。
+
 ## 原版 UI 导入
 
 ```powershell
@@ -132,7 +180,7 @@ srimport --ui --game <GAME_DIR> --out <UI_DIR>
 ```
 
 - 从 `Game.pak` / `Game_Cn.pak` 提取纹理；
-- 生成 `ui.json`；
+- 生成 `ui.json`（含 `screens`：`TitleBack/Title*/SSelBG/SSelFrame/SSelBtn*/Cursor`）；
 - 原版 UI pack 只保存在本地，不提交；
 - `frame_bottom` 原版可能没有独立纹理，导入后允许缺失并给出 warning，等待视觉对比阶段确认。
 
@@ -157,6 +205,7 @@ srvalidate --ui assets/ui/default
 - note/score/gauge/curtain 的固定尺寸；
 - 分数数字 9 位、大圆 5 个、小圆 10 个；
 - layout 是否越界；
+- `screens` 引用的 sprite 是否存在（缺失为 warning）；
 - 可选 sprite 缺失 warning。
 
 ## 当前实现

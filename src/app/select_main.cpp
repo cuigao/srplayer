@@ -4,6 +4,9 @@
 #include <SDL_image.h>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
@@ -12,12 +15,14 @@
 #include "imgui.h"
 #include "imgui_impl_sdl2.h"
 #include "imgui_impl_sdlrenderer2.h"
+#include "ui/ui_pack.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -39,8 +44,8 @@ struct Texture {
 
 struct Options {
     fs::path songs = "data/songs";
-    fs::path ui;
-    fs::path game = "archive/Symphonic Rain";
+    fs::path ui = "assets/ui/default";
+    fs::path game; // optional; only needed for original per-song Song.pak art
     std::string reader;
     std::string language = "zh";
     std::string play;
@@ -49,15 +54,39 @@ struct Options {
     bool startSelect = false;
 };
 
+struct ButtonLayout {
+    sr::ui::Rect rect;
+    int frameHeight = 0;
+};
+
+// Defaults are the calibrated original coordinates. A UI pack with a
+// "screens" section overrides them.
+struct ScreenLayout {
+    int titleX = 105;
+    int titleFrameH = 47;
+    int selectedFrame = 1;
+    int unselectedMod = 110;
+    std::vector<int> titleTops = {46, 93, 169, 216, 295, 371, 447, 523};
+
+    sr::ui::Rect frame{368, 80, 543, 229};
+    sr::ui::Rect songCard{379, 89, 528, 216};
+    sr::ui::Rect songData{439, 334, 400, 294};
+    std::map<std::string, ButtonLayout> buttons;
+
+    ScreenLayout() {
+        buttons["back"] = {sr::ui::Rect{248, 588, 168, 46}, 46};
+        buttons["next"] = {sr::ui::Rect{863, 588, 168, 46}, 46};
+        buttons["play"] = {sr::ui::Rect{550, 647, 180, 50}, 50};
+        buttons["exit"] = {sr::ui::Rect{1067, 680, 106, 26}, 26};
+    }
+};
+
 struct UiTextures {
     Texture titleBack;
-    Texture titleItems[8];
+    std::vector<Texture> titleItems;
     Texture sselBg;
     Texture sselFrame;
-    Texture btnBack;
-    Texture btnNext;
-    Texture btnPlay;
-    Texture btnExit;
+    std::map<std::string, Texture> buttons;
     Texture cursor;
     bool loaded = false;
 };
@@ -69,45 +98,8 @@ struct SongArt {
     int index = -1;
 };
 
-const char* kTitleNames[8] = {"TitleStart.png", "TitleLoad.png", "TitleAlbum.png",
-                              "TitleMusic.png", "TitleFree.png", "TitleScore.png",
-                              "TitleOption.png", "TitleQuit.png"};
 const char* kTitleLabels[8] = {"Game Start", "Data Load", "Album", "Music",
                                "Free Play", "Score", "Option", "Quit"};
-const int kTitleTops[8] = {46, 93, 169, 216, 295, 371, 447, 523};
-
-struct Layout {
-    static constexpr int titleX = 105;
-    static constexpr int titleFrameH = 47;
-    static constexpr int frameX = 368;
-    static constexpr int frameY = 80;
-    static constexpr int frameW = 543;
-    static constexpr int frameH = 229;
-    static constexpr int songX = 379;
-    static constexpr int songY = 89;
-    static constexpr int songW = 528;
-    static constexpr int songH = 216;
-    static constexpr int dataX = 439;
-    static constexpr int dataY = 334;
-    static constexpr int dataW = 400;
-    static constexpr int dataH = 294;
-    static constexpr int backX = 248;
-    static constexpr int backY = 588;
-    static constexpr int backW = 168;
-    static constexpr int backH = 46;
-    static constexpr int nextX = 863;
-    static constexpr int nextY = 588;
-    static constexpr int nextW = 168;
-    static constexpr int nextH = 46;
-    static constexpr int playX = 550;
-    static constexpr int playY = 647;
-    static constexpr int playW = 180;
-    static constexpr int playH = 50;
-    static constexpr int exitX = 1067;
-    static constexpr int exitY = 680;
-    static constexpr int exitW = 106;
-    static constexpr int exitH = 26;
-};
 
 Options parseOptions(int argc, char** argv) {
     Options options;
@@ -138,9 +130,11 @@ Options parseOptions(int argc, char** argv) {
         } else if (arg == "--select") {
             options.startSelect = true;
         } else if (arg == "--help") {
-            std::cout << "srselect [-songs <dir>] [-game <dir>] [--ui <dir>] "
+            std::cout << "srselect [--songs <dir>] [--ui <dir>] [--game <dir>] "
                          "[--reader <exe>] [--language <code>] [--select] "
-                         "[--start-song <id>] [--play <id>] [--list]\n";
+                         "[--start-song <id>] [--play <id>] [--list]\n"
+                         "  --ui     UI pack (default: assets/ui/default)\n"
+                         "  --game   optional game dir for original Song.pak art\n";
             std::exit(0);
         } else {
             throw std::runtime_error("unknown option: " + arg);
@@ -161,6 +155,24 @@ fs::path findReader(const Options& options, const char* argv0) {
         }
     }
     return "srreader";
+}
+
+// Relative pack paths are resolved against the working directory first, then
+// against the executable's directory and its ancestors (so double-clicking
+// from build/Release still finds assets/ui/default).
+fs::path resolveUiDir(const fs::path& ui, const char* argv0) {
+    if (fs::exists(ui / "ui.json")) {
+        return ui;
+    }
+    const fs::path exe = fs::path(argv0).parent_path();
+    const fs::path bases[] = {exe, exe / "..", exe / "../..", exe / "../../.."};
+    for (const auto& base : bases) {
+        const fs::path candidate = base / ui;
+        if (fs::exists(candidate / "ui.json")) {
+            return candidate;
+        }
+    }
+    return ui;
 }
 
 std::string quote(const fs::path& path) {
@@ -222,6 +234,20 @@ bool loadPng(SDL_Renderer* renderer, const std::vector<std::uint8_t>& bytes, Tex
     return true;
 }
 
+bool loadPngFile(SDL_Renderer* renderer, const fs::path& path, Texture& out) {
+    SDL_Texture* texture = IMG_LoadTexture(renderer, path.string().c_str());
+    if (texture == nullptr) {
+        return false;
+    }
+    int w = 0;
+    int h = 0;
+    SDL_QueryTexture(texture, nullptr, nullptr, &w, &h);
+    out.tex = texture;
+    out.w = w;
+    out.h = h;
+    return true;
+}
+
 bool loadFromPak(SDL_Renderer* renderer, const sr::HyPack& pak, const std::string& name,
                  Texture& out) {
     try {
@@ -256,29 +282,93 @@ void draw(SDL_Renderer* renderer, const Texture& texture, int x, int y, int w, i
     SDL_RenderCopy(renderer, texture.tex, &src, &dst);
 }
 
-bool loadUi(SDL_Renderer* renderer, const Options& options, UiTextures& ui) {
-    const fs::path pakPath = options.game / "Game.pak";
-    if (!fs::exists(pakPath)) {
-        return false;
+void drawCenteredText(ImFont* font, float size, const sr::ui::Rect& rect, float top,
+                      ImU32 color, const std::string& text) {
+    if (text.empty()) {
+        return;
     }
+    const ImVec2 measured = font->CalcTextSizeA(size, 10000.0f, 0.0f, text.c_str());
+    const ImVec2 pos(static_cast<float>(rect.x) + (static_cast<float>(rect.w) - measured.x) * 0.5f,
+                     static_cast<float>(rect.y) + top);
+    ImGui::GetBackgroundDrawList()->AddText(font, size, pos, color, text.c_str());
+}
+
+bool loadUi(SDL_Renderer* renderer, const fs::path& uiDir, sr::ui::UiPack& pack,
+            UiTextures& ui, ScreenLayout& layout) {
     try {
-        const sr::HyPack pak = sr::HyPack::open(pakPath);
-        bool ok = loadFromPak(renderer, pak, "TitleBack.png", ui.titleBack);
-        for (int i = 0; i < 8; ++i) {
-            ok = loadFromPak(renderer, pak, kTitleNames[i], ui.titleItems[i]) && ok;
-        }
-        ok = loadFromPak(renderer, pak, "SSelBG.png", ui.sselBg) && ok;
-        ok = loadFromPak(renderer, pak, "SSelFrame.png", ui.sselFrame) && ok;
-        ok = loadFromPak(renderer, pak, "SSelBtnBack.png", ui.btnBack) && ok;
-        ok = loadFromPak(renderer, pak, "SSelBtnNext.png", ui.btnNext) && ok;
-        ok = loadFromPak(renderer, pak, "SSelBtnPlay.png", ui.btnPlay) && ok;
-        ok = loadFromPak(renderer, pak, "SSelBtnExit.png", ui.btnExit) && ok;
-        loadFromPak(renderer, pak, "Cursor.png", ui.cursor);
-        ui.loaded = ok;
-        return ok;
-    } catch (...) {
+        pack = sr::ui::loadUiPack(uiDir);
+    } catch (const std::exception& e) {
+        std::cerr << "srselect: ui pack: " << e.what() << "\n";
         return false;
     }
+
+    const auto loadSprite = [&](const std::string& name, Texture& out) -> bool {
+        const auto it = pack.sprites.find(name);
+        if (it == pack.sprites.end()) {
+            return false;
+        }
+        return loadPngFile(renderer, pack.root / it->second.file, out);
+    };
+
+    if (pack.screens.title.present) {
+        const auto& title = pack.screens.title;
+        if (title.menuX > 0) {
+            layout.titleX = title.menuX;
+        }
+        if (title.frameHeight > 0) {
+            layout.titleFrameH = title.frameHeight;
+        }
+        layout.selectedFrame = std::max(0, title.selectedFrame);
+        layout.unselectedMod = std::clamp(title.unselectedMod, 0, 255);
+        if (!title.items.empty()) {
+            layout.titleTops.clear();
+            ui.titleItems.assign(title.items.size(), Texture{});
+            for (std::size_t i = 0; i < title.items.size(); ++i) {
+                layout.titleTops.push_back(title.items[i].y);
+                loadSprite(title.items[i].sprite, ui.titleItems[i]);
+            }
+        }
+        if (!title.background.empty()) {
+            loadSprite(title.background, ui.titleBack);
+        }
+    }
+
+    if (pack.screens.select.present) {
+        const auto& select = pack.screens.select;
+        if (select.frame.w > 0 && select.frame.h > 0) {
+            layout.frame = select.frame;
+        }
+        if (select.songCard.w > 0 && select.songCard.h > 0) {
+            layout.songCard = select.songCard;
+        }
+        if (select.songData.w > 0 && select.songData.h > 0) {
+            layout.songData = select.songData;
+        }
+        if (!select.background.empty()) {
+            loadSprite(select.background, ui.sselBg);
+        }
+        if (!select.frameSprite.empty()) {
+            loadSprite(select.frameSprite, ui.sselFrame);
+        }
+        for (const auto& [name, button] : select.buttons) {
+            Texture texture;
+            loadSprite(button.sprite, texture);
+            if (texture.valid()) {
+                ButtonLayout info;
+                info.rect.x = button.x;
+                info.rect.y = button.y;
+                info.rect.w = texture.w;
+                info.frameHeight = button.frameHeight > 0 ? button.frameHeight : texture.h;
+                info.rect.h = info.frameHeight;
+                layout.buttons[name] = info;
+            }
+            ui.buttons[name] = texture;
+        }
+    }
+
+    loadSprite("cursor", ui.cursor);
+    ui.loaded = true;
+    return true;
 }
 
 void loadSongArt(SDL_Renderer* renderer, const Options& options,
@@ -296,7 +386,7 @@ void loadSongArt(SDL_Renderer* renderer, const Options& options,
         art.data = Texture{};
     }
     art.pak.reset();
-    if (index < 0 || index >= static_cast<int>(songs.size())) {
+    if (index < 0 || index >= static_cast<int>(songs.size()) || options.game.empty()) {
         return;
     }
     const auto& song = songs[index];
@@ -319,19 +409,6 @@ void loadSongArt(SDL_Renderer* renderer, const Options& options,
     } catch (...) {
         art.pak.reset();
     }
-}
-
-ImFont* loadSerifFont() {
-    ImGuiIO& io = ImGui::GetIO();
-    for (const char* path : {"C:/Windows/Fonts/georgia.ttf", "C:/Windows/Fonts/times.ttf",
-                             "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"}) {
-        if (fs::exists(path)) {
-            if (ImFont* font = io.Fonts->AddFontFromFileTTF(path, 44.0f)) {
-                return font;
-            }
-        }
-    }
-    return io.FontDefault;
 }
 
 ImFont* loadUiFont() {
@@ -375,6 +452,7 @@ int main(int argc, char** argv) {
         }
 
         const fs::path reader = findReader(options, argv[0]);
+        const fs::path uiDir = resolveUiDir(options.ui, argv[0]);
         const std::string baseCommand = quote(reader);
 
         if (!options.play.empty()) {
@@ -391,8 +469,8 @@ int main(int argc, char** argv) {
             std::string command = baseCommand + " --song " + quote(it->dir) +
                                   " --difficulty " + difficultyName(difficulty) +
                                   " --language " + options.language + " --quit-on-end";
-            if (!options.ui.empty()) {
-                command += " --ui " + quote(options.ui);
+            if (!uiDir.empty()) {
+                command += " --ui " + quote(uiDir);
             }
             std::cout << "launch: " << command << std::endl;
             return runCommand(command);
@@ -426,14 +504,15 @@ int main(int argc, char** argv) {
         ImGui::StyleColorsDark();
         ImGuiIO& io = ImGui::GetIO();
         io.FontDefault = loadUiFont();
-        ImFont* serif = loadSerifFont();
-        (void)serif;
         ImGui_ImplSDL2_InitForSDLRenderer(window, renderer);
         ImGui_ImplSDLRenderer2_Init(renderer);
 
+        sr::ui::UiPack pack;
         UiTextures ui;
-        if (!loadUi(renderer, options, ui)) {
-            std::cerr << "warning: Game.pak UI textures not found; text fallback\n";
+        ScreenLayout layout;
+        if (!loadUi(renderer, uiDir, pack, ui, layout)) {
+            std::cerr << "warning: UI pack not loaded (" << uiDir
+                      << "); text fallback with default layout\n";
         }
         if (ui.cursor.valid()) {
             SDL_ShowCursor(SDL_DISABLE);
@@ -442,7 +521,8 @@ int main(int argc, char** argv) {
 
         enum class Mode { Title, Select };
         Mode mode = options.startSelect ? Mode::Select : Mode::Title;
-        int titleIndex = 4;
+        const int menuCount = static_cast<int>(layout.titleTops.size());
+        int titleIndex = menuCount > 4 ? 4 : 0;
         int songIndex = 0;
         int difficulty = 0;
         if (!options.startSong.empty()) {
@@ -466,8 +546,8 @@ int main(int argc, char** argv) {
             std::string command = baseCommand + " --song " + quote(songs[songIndex].dir) +
                                   " --difficulty " + difficultyName(difficulty) +
                                   " --language " + options.language + " --quit-on-end";
-            if (!options.ui.empty()) {
-                command += " --ui " + quote(options.ui);
+            if (!uiDir.empty()) {
+                command += " --ui " + quote(uiDir);
             }
             std::cout << "launch: " << command << std::endl;
             const int rc = runCommand(command);
@@ -480,11 +560,11 @@ int main(int argc, char** argv) {
                 mode = Mode::Select;
                 art.index = -1;
                 status.clear();
-            } else if (titleIndex == 7) {
+            } else if (titleIndex == menuCount - 1 && titleIndex == 7) {
                 SDL_Event quit;
                 quit.type = SDL_QUIT;
                 SDL_PushEvent(&quit);
-            } else {
+            } else if (titleIndex >= 0 && titleIndex < 8) {
                 status = std::string(kTitleLabels[titleIndex]) + ": not implemented";
             }
         };
@@ -510,27 +590,35 @@ int main(int argc, char** argv) {
             const ImVec2 mouse = io.MousePos;
             const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
             const bool doubleClicked = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-            const auto hover = [&](int x, int y, int w, int h) {
-                return mouse.x >= x && mouse.x < x + w && mouse.y >= y &&
-                       mouse.y < y + h;
+            const auto hover = [&](const sr::ui::Rect& rect) {
+                return mouse.x >= rect.x && mouse.x < rect.x + rect.w &&
+                       mouse.y >= rect.y && mouse.y < rect.y + rect.h;
+            };
+            const auto buttonRect = [&](const char* name) -> const sr::ui::Rect* {
+                const auto it = layout.buttons.find(name);
+                return it == layout.buttons.end() ? nullptr : &it->second.rect;
             };
 
             if (mode == Mode::Title) {
                 if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
-                    titleIndex = (titleIndex + 7) % 8;
+                    titleIndex = (titleIndex + menuCount - 1) % menuCount;
                 }
                 if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
-                    titleIndex = (titleIndex + 1) % 8;
+                    titleIndex = (titleIndex + 1) % menuCount;
                 }
                 if (ImGui::IsKeyPressed(ImGuiKey_Enter) ||
                     ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) {
                     activateTitle();
                 }
                 if (clicked || doubleClicked) {
-                    for (int i = 0; i < 8; ++i) {
-                        const int y = kTitleTops[i];
-                        const int w = ui.titleItems[i].valid() ? ui.titleItems[i].w : 260;
-                        if (hover(Layout::titleX, y, w, Layout::titleFrameH)) {
+                    for (int i = 0; i < menuCount; ++i) {
+                        const int w = (i < static_cast<int>(ui.titleItems.size()) &&
+                                       ui.titleItems[i].valid())
+                                          ? ui.titleItems[i].w
+                                          : 260;
+                        const sr::ui::Rect item{layout.titleX, layout.titleTops[i], w,
+                                                layout.titleFrameH};
+                        if (hover(item)) {
                             titleIndex = i;
                             if (doubleClicked) {
                                 activateTitle();
@@ -567,23 +655,21 @@ int main(int argc, char** argv) {
                     difficulty = 2;
                 }
                 if (clicked || doubleClicked) {
-                    if (hover(Layout::backX, Layout::backY, Layout::backW, Layout::backH)) {
+                    const sr::ui::Rect* back = buttonRect("back");
+                    const sr::ui::Rect* next = buttonRect("next");
+                    const sr::ui::Rect* exit = buttonRect("exit");
+                    const sr::ui::Rect* play = buttonRect("play");
+                    if (back != nullptr && hover(*back)) {
                         songIndex = (songIndex + static_cast<int>(songs.size()) - 1) %
                                     static_cast<int>(songs.size());
-                    } else if (hover(Layout::nextX, Layout::nextY, Layout::nextW,
-                                     Layout::nextH)) {
-                        songIndex = (songIndex + 1) %
-                                    static_cast<int>(songs.size());
-                    } else if (hover(Layout::exitX, Layout::exitY, Layout::exitW,
-                                     Layout::exitH)) {
+                    } else if (next != nullptr && hover(*next)) {
+                        songIndex = (songIndex + 1) % static_cast<int>(songs.size());
+                    } else if (exit != nullptr && hover(*exit)) {
                         SDL_Event quit;
                         quit.type = SDL_QUIT;
                         SDL_PushEvent(&quit);
-                    } else if (hover(Layout::playX, Layout::playY, Layout::playW,
-                                     Layout::playH) ||
-                               (doubleClicked &&
-                                hover(Layout::frameX, Layout::frameY, Layout::frameW,
-                                      Layout::frameH))) {
+                    } else if ((play != nullptr && hover(*play)) ||
+                               (doubleClicked && hover(layout.frame))) {
                         launch();
                     }
                 }
@@ -594,53 +680,63 @@ int main(int argc, char** argv) {
 
             if (mode == Mode::Title) {
                 draw(renderer, ui.titleBack, 0, 0, kCanvasW, kCanvasH);
-                for (int i = 0; i < 8; ++i) {
-                    const int y = kTitleTops[i];
-                    if (ui.titleItems[i].valid()) {
-                        draw(renderer, ui.titleItems[i], Layout::titleX, y,
-                             ui.titleItems[i].w, Layout::titleFrameH,
-                             i == titleIndex ? Layout::titleFrameH : 0,
-                             Layout::titleFrameH, i == titleIndex ? 255 : 110);
-                    } else {
+                for (int i = 0; i < menuCount; ++i) {
+                    const int y = layout.titleTops[i];
+                    const bool selected = (i == titleIndex);
+                    if (i < static_cast<int>(ui.titleItems.size()) &&
+                        ui.titleItems[i].valid()) {
+                        const Texture& texture = ui.titleItems[i];
+                        int frameH = layout.titleFrameH;
+                        int srcY = selected ? layout.selectedFrame * frameH : 0;
+                        if (frameH <= 0 || srcY + frameH > texture.h) {
+                            frameH = texture.h;
+                            srcY = 0;
+                        }
+                        draw(renderer, texture, layout.titleX, y, texture.w, frameH,
+                             srcY, frameH, selected ? 255 : layout.unselectedMod);
+                    } else if (i < 8) {
                         ImGui::GetBackgroundDrawList()->AddText(
                             io.FontDefault, 30.0f,
-                            ImVec2(static_cast<float>(Layout::titleX),
-                                   static_cast<float>(kTitleTops[i] + 8)),
-                            i == titleIndex ? IM_COL32(255, 255, 255, 255)
-                                            : IM_COL32(130, 130, 130, 255),
+                            ImVec2(static_cast<float>(layout.titleX),
+                                   static_cast<float>(y + 8)),
+                            selected ? IM_COL32(255, 255, 255, 255)
+                                     : IM_COL32(176, 182, 196, 255),
                             kTitleLabels[i]);
                     }
                 }
             } else {
                 draw(renderer, ui.sselBg, 0, 0, kCanvasW, kCanvasH);
                 if (art.title.valid()) {
-                    draw(renderer, art.title, Layout::songX, Layout::songY,
-                         Layout::songW, Layout::songH);
+                    draw(renderer, art.title, layout.songCard.x, layout.songCard.y,
+                         layout.songCard.w, layout.songCard.h);
                 } else {
-                    ImGui::GetBackgroundDrawList()->AddText(
-                        io.FontDefault, 34.0f, ImVec2(470.0f, 190.0f),
-                        IM_COL32(255, 255, 255, 255), songs[songIndex].title.c_str());
+                    drawCenteredText(io.FontDefault, 34.0f, layout.songCard,
+                                     layout.songCard.h * 0.42f,
+                                     IM_COL32(40, 40, 48, 255),
+                                     songs[songIndex].title);
                 }
                 if (ui.sselFrame.valid()) {
-                    draw(renderer, ui.sselFrame, Layout::frameX, Layout::frameY,
-                         Layout::frameW, Layout::frameH);
+                    draw(renderer, ui.sselFrame, layout.frame.x, layout.frame.y,
+                         layout.frame.w, layout.frame.h);
                 }
                 if (art.data.valid()) {
-                    draw(renderer, art.data, Layout::dataX, Layout::dataY,
-                         Layout::dataW, Layout::dataH);
+                    draw(renderer, art.data, layout.songData.x, layout.songData.y,
+                         layout.songData.w, layout.songData.h);
                 } else {
-                    ImGui::GetBackgroundDrawList()->AddText(
-                        io.FontDefault, 24.0f, ImVec2(470.0f, 408.0f),
-                        IM_COL32(40, 40, 40, 255), songs[songIndex].title.c_str());
+                    drawCenteredText(io.FontDefault, 26.0f, layout.songData, 54.0f,
+                                     IM_COL32(40, 40, 48, 255), songs[songIndex].title);
+                    drawCenteredText(io.FontDefault, 20.0f, layout.songData, 96.0f,
+                                     IM_COL32(70, 72, 84, 255), songs[songIndex].artist);
                 }
-                draw(renderer, ui.btnBack, Layout::backX, Layout::backY, Layout::backW,
-                     Layout::backH, 0, Layout::backH);
-                draw(renderer, ui.btnNext, Layout::nextX, Layout::nextY, Layout::nextW,
-                     Layout::nextH, 0, Layout::nextH);
-                draw(renderer, ui.btnPlay, Layout::playX, Layout::playY, Layout::playW,
-                     Layout::playH, 0, Layout::playH);
-                draw(renderer, ui.btnExit, Layout::exitX, Layout::exitY, Layout::exitW,
-                     Layout::exitH, 0, Layout::exitH);
+                for (const auto& [name, info] : layout.buttons) {
+                    const auto texture = ui.buttons.find(name);
+                    if (texture == ui.buttons.end()) {
+                        continue;
+                    }
+                    const int frameH = info.frameHeight > 0 ? info.frameHeight : info.rect.h;
+                    draw(renderer, texture->second, info.rect.x, info.rect.y, info.rect.w,
+                         frameH, 0, frameH);
+                }
 
                 ImGui::GetBackgroundDrawList()->AddText(
                     io.FontDefault, 20.0f, ImVec2(60.0f, 690.0f),
@@ -656,6 +752,7 @@ int main(int argc, char** argv) {
 
             if (ui.cursor.valid() &&
                 (SDL_GetWindowFlags(window) & SDL_WINDOW_MOUSE_FOCUS) != 0) {
+                const int frameW = std::max(1, ui.cursor.w / 2);
                 const int frame = static_cast<int>(SDL_GetTicks() / 250) % 2;
                 int mx = 0;
                 int my = 0;
@@ -667,7 +764,8 @@ int main(int argc, char** argv) {
                 const float sy = wh > 0 ? static_cast<float>(kCanvasH) / wh : 1.0f;
                 const int cx = static_cast<int>(mx * sx);
                 const int cy = static_cast<int>(my * sy);
-                draw(renderer, ui.cursor, cx, cy, 32, 32, 0, 32, 255, frame * 32, 32);
+                draw(renderer, ui.cursor, cx, cy, frameW, ui.cursor.h, 0, ui.cursor.h, 255,
+                     frame * frameW, frameW);
             }
 
             ImGui::Render();

@@ -155,7 +155,7 @@ if (SR_READER_DEPS_READY)
     target_link_libraries(srtimestretch_test PRIVATE sr_audio)
 
     add_executable(srselect src/app/select_main.cpp)
-    target_link_libraries(srselect PRIVATE sr_core sr_imgui SDL2::SDL2_image)
+    target_link_libraries(srselect PRIVATE sr_core sr_ui sr_imgui SDL2::SDL2_image)
 
     add_custom_command(TARGET srreader POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -204,6 +204,9 @@ target_link_libraries(srhalo_test PRIVATE sr_game)
 
 add_executable(srsongs_test tests/song_catalog_test.cpp)
 target_link_libraries(srsongs_test PRIVATE sr_core)
+
+add_executable(srui_test tests/ui_pack_test.cpp)
+target_link_libraries(srui_test PRIVATE sr_ui)
 
 add_executable(srreplay src/cli/replay_main.cpp)
 target_link_libraries(srreplay PRIVATE sr_format sr_game)

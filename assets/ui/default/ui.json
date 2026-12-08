@@ -170,6 +170,145 @@
         10,
         3
       ]
+    },
+    "title_back": {
+      "file": "textures/title_back.png"
+    },
+    "title_start": {
+      "file": "textures/title_start.png"
+    },
+    "title_load": {
+      "file": "textures/title_load.png"
+    },
+    "title_album": {
+      "file": "textures/title_album.png"
+    },
+    "title_music": {
+      "file": "textures/title_music.png"
+    },
+    "title_free": {
+      "file": "textures/title_free.png"
+    },
+    "title_score": {
+      "file": "textures/title_score.png"
+    },
+    "title_option": {
+      "file": "textures/title_option.png"
+    },
+    "title_quit": {
+      "file": "textures/title_quit.png"
+    },
+    "ssel_bg": {
+      "file": "textures/ssel_bg.png"
+    },
+    "ssel_frame": {
+      "file": "textures/ssel_frame.png"
+    },
+    "ssel_btn_back": {
+      "file": "textures/ssel_btn_back.png"
+    },
+    "ssel_btn_next": {
+      "file": "textures/ssel_btn_next.png"
+    },
+    "ssel_btn_play": {
+      "file": "textures/ssel_btn_play.png"
+    },
+    "ssel_btn_exit": {
+      "file": "textures/ssel_btn_exit.png"
+    },
+    "cursor": {
+      "file": "textures/cursor.png"
+    }
+  },
+  "screens": {
+    "title": {
+      "background": "title_back",
+      "menu_x": 105,
+      "frame_height": 47,
+      "selected_frame": 1,
+      "unselected_mod": 110,
+      "items": [
+        {
+          "sprite": "title_start",
+          "y": 46
+        },
+        {
+          "sprite": "title_load",
+          "y": 93
+        },
+        {
+          "sprite": "title_album",
+          "y": 169
+        },
+        {
+          "sprite": "title_music",
+          "y": 216
+        },
+        {
+          "sprite": "title_free",
+          "y": 295
+        },
+        {
+          "sprite": "title_score",
+          "y": 371
+        },
+        {
+          "sprite": "title_option",
+          "y": 447
+        },
+        {
+          "sprite": "title_quit",
+          "y": 523
+        }
+      ]
+    },
+    "select": {
+      "background": "ssel_bg",
+      "frame": {
+        "sprite": "ssel_frame",
+        "x": 368,
+        "y": 80,
+        "w": 543,
+        "h": 229
+      },
+      "song_card": {
+        "x": 379,
+        "y": 89,
+        "w": 528,
+        "h": 216
+      },
+      "song_data": {
+        "x": 439,
+        "y": 334,
+        "w": 400,
+        "h": 294
+      },
+      "buttons": {
+        "back": {
+          "sprite": "ssel_btn_back",
+          "x": 248,
+          "y": 588,
+          "frame_height": 46
+        },
+        "next": {
+          "sprite": "ssel_btn_next",
+          "x": 863,
+          "y": 588,
+          "frame_height": 46
+        },
+        "play": {
+          "sprite": "ssel_btn_play",
+          "x": 550,
+          "y": 647,
+          "frame_height": 50
+        },
+        "exit": {
+          "sprite": "ssel_btn_exit",
+          "x": 1067,
+          "y": 680,
+          "frame_height": 26
+        }
+      }
     }
   },
   "note_geometry": {

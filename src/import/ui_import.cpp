@@ -40,6 +40,22 @@ constexpr TextureSpec kTextures[] = {
     {"caption_auto", "SongCapAuto.png", 0, 0, 0, 0, false, false},
     {"caption_demo", "SongCapDemo.png", 0, 0, 0, 0, false, false},
     {"alphabet", "SongAlphabet.png", 41, 35, 10, 3, true, true},
+    {"title_back", "TitleBack.png", 0, 0, 0, 0, false, true},
+    {"title_start", "TitleStart.png", 0, 0, 0, 0, false, true},
+    {"title_load", "TitleLoad.png", 0, 0, 0, 0, false, true},
+    {"title_album", "TitleAlbum.png", 0, 0, 0, 0, false, true},
+    {"title_music", "TitleMusic.png", 0, 0, 0, 0, false, true},
+    {"title_free", "TitleFree.png", 0, 0, 0, 0, false, true},
+    {"title_score", "TitleScore.png", 0, 0, 0, 0, false, true},
+    {"title_option", "TitleOption.png", 0, 0, 0, 0, false, true},
+    {"title_quit", "TitleQuit.png", 0, 0, 0, 0, false, true},
+    {"ssel_bg", "SSelBG.png", 0, 0, 0, 0, false, true},
+    {"ssel_frame", "SSelFrame.png", 0, 0, 0, 0, false, true},
+    {"ssel_btn_back", "SSelBtnBack.png", 0, 0, 0, 0, false, true},
+    {"ssel_btn_next", "SSelBtnNext.png", 0, 0, 0, 0, false, true},
+    {"ssel_btn_play", "SSelBtnPlay.png", 0, 0, 0, 0, false, true},
+    {"ssel_btn_exit", "SSelBtnExit.png", 0, 0, 0, 0, false, true},
+    {"cursor", "Cursor.png", 0, 0, 0, 0, false, true},
 };
 
 json::Value makeRect(int x, int y, int w, int h) {
@@ -104,6 +120,59 @@ json::Value buildSprites(const std::vector<std::pair<const TextureSpec*, std::st
         sprites[spec->logical] = std::move(sprite);
     }
     return sprites;
+}
+
+json::Value buildButton(const char* sprite, int x, int y, int frameHeight) {
+    json::Value button = json::Value::makeObject();
+    button["sprite"] = json::Value::makeString(sprite);
+    button["x"] = json::Value::makeNumber(x);
+    button["y"] = json::Value::makeNumber(y);
+    button["frame_height"] = json::Value::makeNumber(frameHeight);
+    return button;
+}
+
+json::Value buildScreens() {
+    json::Value screens = json::Value::makeObject();
+
+    json::Value title = json::Value::makeObject();
+    title["background"] = json::Value::makeString("title_back");
+    title["menu_x"] = json::Value::makeNumber(105);
+    title["frame_height"] = json::Value::makeNumber(47);
+    title["selected_frame"] = json::Value::makeNumber(1);
+    title["unselected_mod"] = json::Value::makeNumber(110);
+    json::Value items = json::Value::makeArray();
+    const char* names[8] = {"title_start", "title_load", "title_album", "title_music",
+                            "title_free", "title_score", "title_option", "title_quit"};
+    const int ys[8] = {46, 93, 169, 216, 295, 371, 447, 523};
+    for (int i = 0; i < 8; ++i) {
+        json::Value item = json::Value::makeObject();
+        item["sprite"] = json::Value::makeString(names[i]);
+        item["y"] = json::Value::makeNumber(ys[i]);
+        items.array.push_back(std::move(item));
+    }
+    title["items"] = std::move(items);
+    screens["title"] = std::move(title);
+
+    json::Value select = json::Value::makeObject();
+    select["background"] = json::Value::makeString("ssel_bg");
+    json::Value frame = json::Value::makeObject();
+    frame["sprite"] = json::Value::makeString("ssel_frame");
+    frame["x"] = json::Value::makeNumber(368);
+    frame["y"] = json::Value::makeNumber(80);
+    frame["w"] = json::Value::makeNumber(543);
+    frame["h"] = json::Value::makeNumber(229);
+    select["frame"] = std::move(frame);
+    select["song_card"] = makeRect(379, 89, 528, 216);
+    select["song_data"] = makeRect(439, 334, 400, 294);
+    json::Value buttons = json::Value::makeObject();
+    buttons["back"] = buildButton("ssel_btn_back", 248, 588, 46);
+    buttons["next"] = buildButton("ssel_btn_next", 863, 588, 46);
+    buttons["play"] = buildButton("ssel_btn_play", 550, 647, 50);
+    buttons["exit"] = buildButton("ssel_btn_exit", 1067, 680, 26);
+    select["buttons"] = std::move(buttons);
+    screens["select"] = std::move(select);
+
+    return screens;
 }
 
 } // namespace
@@ -174,6 +243,7 @@ UiImportResult importUi(const UiImportOptions& options) {
     manifest["layout"] = std::move(layout);
 
     manifest["sprites"] = buildSprites(found);
+    manifest["screens"] = buildScreens();
 
     json::Value noteGeometry = json::Value::makeObject();
     json::Value yByColumn = json::Value::makeArray();

@@ -214,6 +214,132 @@ def make_alphabet() -> None:
     save(image, "alphabet.png")
 
 
+TITLE_ITEMS = [
+    ("title_start", "Game Start"),
+    ("title_load", "Data Load"),
+    ("title_album", "Album"),
+    ("title_music", "Music"),
+    ("title_free", "Free Play"),
+    ("title_score", "Score"),
+    ("title_option", "Option"),
+    ("title_quit", "Quit"),
+]
+
+TITLE_YS = [46, 93, 169, 216, 295, 371, 447, 523]
+
+
+def make_title_back() -> None:
+    image = Image.new("RGBA", (1280, 720), (0, 0, 0, 255))
+    d = ImageDraw.Draw(image)
+    for y in range(720):
+        t = y / 719
+        d.line((0, y, 1279, y), fill=(int(8 + 16 * t), int(16 + 26 * t), int(36 + 62 * t), 255))
+    for x in range(-180, 1280, 9):
+        offset = (x * 53) % 900
+        d.line((x, offset - 120, x - 26, offset + 70), fill=(120, 150, 185, 26), width=1)
+    for k in range(5):
+        y = 556 + k * 13
+        d.line((70, y, 640, y), fill=(150, 172, 205, 30), width=1)
+    title = font(58, bold=True)
+    d.text((72, 578), "SYMPHONIC RAIN", font=title, fill=(238, 241, 247, 240))
+    sub = font(18)
+    d.text((74, 652), "PROJECT DEFAULT UI PACK", font=sub, fill=(150, 168, 196, 210))
+    save(image, "title_back.png")
+
+
+def make_title_items() -> None:
+    f = font(34)
+    frames = [
+        (WHITE, None),
+        ((96, 214, 244, 255), (36, 132, 180, 190)),
+        ((126, 236, 156, 255), (40, 140, 80, 190)),
+    ]
+    for name, label in TITLE_ITEMS:
+        bbox = f.getbbox(label)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        width = tw + 48
+        image = Image.new("RGBA", (width, 141), (0, 0, 0, 0))
+        d = ImageDraw.Draw(image)
+        for i, (color, stroke) in enumerate(frames):
+            y0 = i * 47
+            tx = (width - tw) / 2 - bbox[0]
+            ty = y0 + (47 - th) / 2 - bbox[1]
+            d.text((tx, ty), label, font=f, fill=color,
+                   stroke_width=2 if stroke else 0, stroke_fill=stroke)
+        save(image, name + ".png")
+
+
+def make_ssel_bg() -> None:
+    image = Image.new("RGBA", (1280, 720), (0, 0, 0, 255))
+    d = ImageDraw.Draw(image)
+    for y in range(720):
+        t = y / 719
+        d.line((0, y, 1279, y), fill=(int(14 + 16 * t), int(12 + 12 * t), int(20 + 16 * t), 255))
+    for x in range(0, 320, 32):
+        shade = 46 + (x // 32) % 4 * 10
+        d.rectangle((x, 0, x + 31, 720), fill=(shade, 22, 30, 255))
+    for x in range(960, 1280, 32):
+        shade = 46 + (x // 32) % 4 * 10
+        d.rectangle((x, 0, x + 31, 720), fill=(shade, 22, 30, 255))
+    for x in (360, 640, 920):
+        d.ellipse((x - 70, -70, x + 70, 10), fill=(60, 90, 120, 90))
+    d.rectangle((0, 650, 1279, 719), fill=(150, 112, 66, 255))
+    d.line((0, 650, 1279, 650), fill=(206, 168, 108, 255), width=3)
+    f = font(42, bold=True)
+    text = "FREE PLAY"
+    bb = d.textbbox((0, 0), text, font=f)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    d.text(((1280 - tw) / 2 - bb[0], 24 - bb[1]), text, font=f, fill=(226, 232, 244, 240))
+    d.rounded_rectangle((368, 80, 910, 308), radius=6, fill=(96, 70, 54, 255))
+    d.rectangle((392, 102, 894, 292), fill=(214, 214, 214, 255))
+    d.rounded_rectangle((439, 332, 838, 630), radius=8, fill=PAPER,
+                        outline=(120, 100, 70, 255), width=2)
+    pf = font(26)
+    ptext = "program"
+    bb = d.textbbox((0, 0), ptext, font=pf)
+    d.text((640 - (bb[2] - bb[0]) / 2 - bb[0], 340 - bb[1]), ptext, font=pf,
+           fill=(60, 60, 70, 255))
+    d.line((462, 410, 816, 410), fill=(96, 120, 170, 255), width=2)
+    d.line((462, 530, 816, 530), fill=(96, 120, 170, 255), width=2)
+    save(image, "ssel_bg.png")
+
+
+def make_ssel_frame() -> None:
+    image = Image.new("RGBA", (543, 229), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+    d.rounded_rectangle((0, 0, 542, 228), radius=10, outline=(112, 80, 52, 255), width=14)
+    d.rounded_rectangle((14, 14, 528, 214), radius=6, outline=(196, 158, 92, 255), width=3)
+    for cx, cy in ((22, 22), (521, 22), (22, 207), (521, 207)):
+        d.ellipse((cx - 7, cy - 7, cx + 7, cy + 7), outline=(214, 176, 104, 255), width=2)
+    save(image, "ssel_frame.png")
+
+
+def make_select_button(name: str, text: str, w: int, h: int, size: int = 22) -> None:
+    image = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+    d.rounded_rectangle((1, 1, w - 2, h - 2), radius=max(4, h // 3), fill=(122, 66, 44, 255),
+                        outline=(214, 176, 104, 255), width=2)
+    f = font(size, bold=True)
+    bb = d.textbbox((0, 0), text, font=f)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    d.text(((w - tw) / 2 - bb[0], (h - th) / 2 - bb[1]), text, font=f, fill=(248, 238, 210, 255))
+    save(image, name + ".png")
+
+
+def make_cursor() -> None:
+    image = Image.new("RGBA", (64, 32), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+    for frame in range(2):
+        ox = frame * 32
+        d.ellipse((ox + 5, 18, ox + 19, 30), fill=(245, 246, 248, 255), outline=(30, 30, 40, 255))
+        d.line((ox + 19, 6, ox + 19, 27), fill=(245, 246, 248, 255), width=3)
+        if frame == 0:
+            d.line((ox + 19, 6, ox + 27, 11), fill=(245, 246, 248, 255), width=3)
+        else:
+            d.line((ox + 19, 6, ox + 27, 14), fill=(245, 246, 248, 255), width=3)
+    save(image, "cursor.png")
+
+
 def make_manifest() -> None:
     manifest = {
         "format": "sr-ui/1",
@@ -250,6 +376,47 @@ def make_manifest() -> None:
             "caption_auto": {"file": "textures/caption_auto.png"},
             "caption_demo": {"file": "textures/caption_demo.png"},
             "alphabet": {"file": "textures/alphabet.png", "cell": [41, 35], "grid": [10, 3]},
+            "title_back": {"file": "textures/title_back.png"},
+            "title_start": {"file": "textures/title_start.png"},
+            "title_load": {"file": "textures/title_load.png"},
+            "title_album": {"file": "textures/title_album.png"},
+            "title_music": {"file": "textures/title_music.png"},
+            "title_free": {"file": "textures/title_free.png"},
+            "title_score": {"file": "textures/title_score.png"},
+            "title_option": {"file": "textures/title_option.png"},
+            "title_quit": {"file": "textures/title_quit.png"},
+            "ssel_bg": {"file": "textures/ssel_bg.png"},
+            "ssel_frame": {"file": "textures/ssel_frame.png"},
+            "ssel_btn_back": {"file": "textures/ssel_btn_back.png"},
+            "ssel_btn_next": {"file": "textures/ssel_btn_next.png"},
+            "ssel_btn_play": {"file": "textures/ssel_btn_play.png"},
+            "ssel_btn_exit": {"file": "textures/ssel_btn_exit.png"},
+            "cursor": {"file": "textures/cursor.png"},
+        },
+        "screens": {
+            "title": {
+                "background": "title_back",
+                "menu_x": 105,
+                "frame_height": 47,
+                "selected_frame": 1,
+                "unselected_mod": 110,
+                "items": [
+                    {"sprite": name, "y": y}
+                    for (name, _), y in zip(TITLE_ITEMS, TITLE_YS)
+                ],
+            },
+            "select": {
+                "background": "ssel_bg",
+                "frame": {"sprite": "ssel_frame", "x": 368, "y": 80, "w": 543, "h": 229},
+                "song_card": {"x": 379, "y": 89, "w": 528, "h": 216},
+                "song_data": {"x": 439, "y": 334, "w": 400, "h": 294},
+                "buttons": {
+                    "back": {"sprite": "ssel_btn_back", "x": 248, "y": 588, "frame_height": 46},
+                    "next": {"sprite": "ssel_btn_next", "x": 863, "y": 588, "frame_height": 46},
+                    "play": {"sprite": "ssel_btn_play", "x": 550, "y": 647, "frame_height": 50},
+                    "exit": {"sprite": "ssel_btn_exit", "x": 1067, "y": 680, "frame_height": 26},
+                },
+            },
         },
         "note_geometry": {
             "y_by_column": [130, 114, 98, 82, 96, 80, 64, 48, 82, 96],
@@ -304,6 +471,15 @@ def main() -> None:
     make_caption("AUTO", "caption_auto.png")
     make_caption("DEMO", "caption_demo.png")
     make_alphabet()
+    make_title_back()
+    make_title_items()
+    make_ssel_bg()
+    make_ssel_frame()
+    make_select_button("ssel_btn_back", "BEFORE", 168, 46)
+    make_select_button("ssel_btn_next", "NEXT", 168, 46)
+    make_select_button("ssel_btn_play", "PLAY", 180, 50, size=26)
+    make_select_button("ssel_btn_exit", "EXIT", 106, 26, size=15)
+    make_cursor()
     make_manifest()
     print(f"default UI written to {OUT}")
 

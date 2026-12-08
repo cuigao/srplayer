@@ -127,6 +127,85 @@ Sprite parseSprite(const std::string& name, const json::Value& value) {
     return sprite;
 }
 
+Rect optionalRect(const json::Value& object, const std::string& key) {
+    Rect rect;
+    const auto* value = object.find(key);
+    if (value == nullptr || !value->isObject()) {
+        return rect;
+    }
+    rect.x = optionalInt(*value, "x", 0);
+    rect.y = optionalInt(*value, "y", 0);
+    rect.w = optionalInt(*value, "w", 0);
+    rect.h = optionalInt(*value, "h", 0);
+    return rect;
+}
+
+void parseScreens(const json::Value& manifest, Screens& screens) {
+    const auto* section = manifest.find("screens");
+    if (section == nullptr || !section->isObject()) {
+        return;
+    }
+    screens.present = true;
+
+    if (const auto* title = section->find("title");
+        title != nullptr && title->isObject()) {
+        auto& out = screens.title;
+        out.present = true;
+        out.background = optionalString(*title, "background", "");
+        out.menuX = optionalInt(*title, "menu_x", 0);
+        out.frameHeight = optionalInt(*title, "frame_height", 0);
+        out.selectedFrame = optionalInt(*title, "selected_frame", 1);
+        out.unselectedMod = optionalInt(*title, "unselected_mod", 110);
+        if (const auto* items = title->find("items");
+            items != nullptr && items->isArray()) {
+            for (const auto& item : items->array) {
+                if (!item.isObject()) {
+                    continue;
+                }
+                TitleMenuItem menuItem;
+                menuItem.sprite = optionalString(item, "sprite", "");
+                menuItem.y = optionalInt(item, "y", 0);
+                if (!menuItem.sprite.empty()) {
+                    out.items.push_back(std::move(menuItem));
+                }
+            }
+        }
+    }
+
+    if (const auto* select = section->find("select");
+        select != nullptr && select->isObject()) {
+        auto& out = screens.select;
+        out.present = true;
+        out.background = optionalString(*select, "background", "");
+        if (const auto* frame = select->find("frame");
+            frame != nullptr && frame->isObject()) {
+            out.frameSprite = optionalString(*frame, "sprite", "");
+            out.frame.x = optionalInt(*frame, "x", 0);
+            out.frame.y = optionalInt(*frame, "y", 0);
+            out.frame.w = optionalInt(*frame, "w", 0);
+            out.frame.h = optionalInt(*frame, "h", 0);
+        }
+        out.songCard = optionalRect(*select, "song_card");
+        out.songData = optionalRect(*select, "song_data");
+        if (const auto* buttons = select->find("buttons");
+            buttons != nullptr && buttons->isObject()) {
+            for (const auto& [name, value] : buttons->object) {
+                if (!value.isObject()) {
+                    continue;
+                }
+                ScreenButton button;
+                button.sprite = optionalString(value, "sprite", "");
+                button.x = optionalInt(value, "x", 0);
+                button.y = optionalInt(value, "y", 0);
+                button.frameHeight = optionalInt(value, "frame_height", 0);
+                if (!button.sprite.empty()) {
+                    out.buttons[name] = std::move(button);
+                }
+            }
+        }
+    }
+}
+
 std::uint32_t readU32BE(const std::array<std::uint8_t, 64>& data, std::size_t off) {
     return (static_cast<std::uint32_t>(data[off]) << 24) |
            (static_cast<std::uint32_t>(data[off + 1]) << 16) |
@@ -231,6 +310,7 @@ UiPack loadUiPack(const std::filesystem::path& root) {
     for (const auto& [name, value] : sprites->object) {
         pack.sprites[name] = parseSprite(name, value);
     }
+    parseScreens(pack.manifest, pack.screens);
 
     const auto* noteGeometry = pack.manifest.find("note_geometry");
     if (noteGeometry == nullptr || !noteGeometry->isObject()) {
@@ -294,6 +374,27 @@ ValidationReport validateUiPack(const UiPack& pack) {
     }
     if (!hasSprite(pack, "alphabet")) {
         addIssue(report, false, "optional sprite 'alphabet' is missing");
+    }
+
+    if (pack.screens.present) {
+        const auto checkSprite = [&](const std::string& name, const std::string& context) {
+            if (name.empty()) {
+                return;
+            }
+            if (!hasSprite(pack, name)) {
+                addIssue(report, false,
+                         "screens." + context + " references missing sprite '" + name + "'");
+            }
+        };
+        checkSprite(pack.screens.title.background, "title.background");
+        for (const auto& item : pack.screens.title.items) {
+            checkSprite(item.sprite, "title.items");
+        }
+        checkSprite(pack.screens.select.background, "select.background");
+        checkSprite(pack.screens.select.frameSprite, "select.frame");
+        for (const auto& [name, button] : pack.screens.select.buttons) {
+            checkSprite(button.sprite, "select.buttons." + name);
+        }
     }
 
     for (const auto& [name, sprite] : pack.sprites) {

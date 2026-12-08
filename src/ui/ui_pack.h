@@ -36,6 +36,46 @@ struct Sprite {
     bool hasGrid = false;
 };
 
+// Optional "screens" section: Title / Song Select chrome shared by every pack.
+// A pack without this section is a gameplay-only pack (backward compatible).
+struct TitleMenuItem {
+    std::string sprite;
+    int y = 0;
+};
+
+struct TitleScreen {
+    bool present = false;
+    std::string background;
+    int menuX = 0;
+    int frameHeight = 0;
+    int selectedFrame = 1;
+    int unselectedMod = 110;
+    std::vector<TitleMenuItem> items;
+};
+
+struct ScreenButton {
+    std::string sprite;
+    int x = 0;
+    int y = 0;
+    int frameHeight = 0;
+};
+
+struct SelectScreen {
+    bool present = false;
+    std::string background;
+    std::string frameSprite;
+    Rect frame;
+    Rect songCard;
+    Rect songData;
+    std::map<std::string, ScreenButton> buttons;
+};
+
+struct Screens {
+    bool present = false;
+    TitleScreen title;
+    SelectScreen select;
+};
+
 struct UiPack {
     std::filesystem::path root;
     json::Value manifest;
@@ -70,6 +110,7 @@ struct UiPack {
     std::vector<Point> gaugeSmall;
 
     std::map<std::string, Sprite> sprites;
+    Screens screens;
 
     int hitLampFrames = 3;
     int gaugeBigFrames = 7;
