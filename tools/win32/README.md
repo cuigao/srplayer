@@ -201,6 +201,7 @@ $env:SRHOOK_TICK_SET = '1'   # update/clefcall/input/lamp
 # 2: automiss/scan/judge/clefdec
 # 3: event/judgeret/grade/panel
 # 4: mainloop/update/panel/clefdec（机制自检）
+# 5: heartbeat/mainloop/step/update（C2 链）
 ```
 
 - 在 `0x451870`、`0x44EAA1`、`0x451CEB`、`0x451F64` 等入口设执行断点；
@@ -208,12 +209,20 @@ $env:SRHOOK_TICK_SET = '1'   # update/clefcall/input/lamp
 - `tick.arm` 在首个 Present 装载，之后每 120 帧重装，覆盖后建线程；
 - 分析脚本：`python tools/analysis/clock_cadence.py <tick.log>`。
 
+**C2 实际链（静态，D-2026-12-09-16）**：
+
+```text
+timeSetEvent(5/10ms) -> 0x41E3D0 心跳（+A4/+318/PulseEvent）
+  -> 主循环 0x41E970（delta = +318 - +31C）
+  -> 0x41E550(delta) -> 0x423BC0 -> 0x4042B0 -> 0x44E730(delta, device)
+```
+
 注意：
 
 - x86 只有 4 个调试寄存器；每次只能测 4 个函数；
-- 多媒体定时器线程上的硬件断点可能不命中（定时器线程由系统创建/切走），
-  `clock.tick` 可能为空；C2 的最终确认以静态反汇编 `0x4856F4` /
-  `0x44E730` / `0x451870` 为准（见 `D-2026-12-09-16`）；
+- 5ms/10ms 定时器回调是 `0x41E3D0`（心跳），**不是** `0x44E730`；
+- 多媒体定时器/主循环线程上的硬件断点可能不命中，`clock.tick` 可能为空；
+  C2 的最终确认以静态反汇编为准（`D-2026-12-09-16`）；
 - 开 `SRHOOK_TICK_WATCH` 时会禁用歌词颜色/掩码的硬件断点，避免互相覆盖。
 
 ## 关键注意

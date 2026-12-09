@@ -20,12 +20,17 @@ Image base: 0x400000
 | `0x44AB00` | 开局初始化（气槽=20 等） | 高 |
 | `0x44BF70` | 谱面加载 | 高 |
 | `0x44C2E0` | 谱面解析循环 | 高 |
-| `0x451870` | 定时器 tick 更新/判定（5ms timer + delta；音频时间变化时扫描） | 高 |
-| `0x44E730` | 定时器 update 委托（`delta, device`） | 高 |
+| `0x451870` | 主循环 tick 更新/判定（`delta>0` 或音频时间变化时扫描） | 高 |
+| `0x41E3D0` | 心跳回调：`+A4` 子计数、`+318++`、`PulseEvent` | 高 |
+| `0x41E970` | 主循环：`delta = +318 - +31C` | 高 |
+| `0x41E550` | 主循环 step（`delta`） | 高 |
+| `0x423BC0` | `&[form+2E8]` 委托包装 | 高 |
+| `0x4035EC` | 创建 `0x44E730` 委托（vtable `0x6700FC`） | 高 |
+| `0x44E730` | 主循环 update 委托（`delta, device`） | 高 |
 | `0x44EAA1` | `delta>0` 调 `0x44F250`；随后 `0x44EAAA` 调 `0x451870` | 高 |
-| `0x4856F4` | `timeSetEvent(5ms,5ms,0x485660,obj,TIME_PERIODIC)` | 高 |
+| `0x4856F4` | `timeSetEvent(5/10ms,0x485660,obj,TIME_PERIODIC)` | 高 |
 | `0x485660` | 定时器回调 thunk → `0x4857C0` | 高 |
-| `0x4857C0` | 定时器/线程包装，调委托 vtable[1] | 高 |
+| `0x4857C0` | 定时器包装，调 `0x41E3D0` | 高 |
 | `0x4042B0` | 委托 thunk → `0x44E730` | 高 |
 | `0x41B815` | `timeGetTime` 调用点（帧时间） | 高 |
 | `0x451730` | 加分 | 高 |

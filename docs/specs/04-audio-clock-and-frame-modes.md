@@ -126,8 +126,8 @@ d(now)/d(ms) = 88.225 (hit) / 88.185 (trace)   -> 与 88,200 words/s 一致
 
 ## 逻辑更新驱动（已确定）`[静态]`
 
-C2 的更新循环不在渲染帧里，而由 **5ms 周期多媒体定时器**驱动
-（D-2026-12-09-16）：
+C2 的更新循环不在渲染帧里。它由 **5ms/10ms 心跳定时器 + 主循环 delta** 驱动
+（D-2026-12-09-16，已修正早先的直连链）：
 
 ```asm
 ; 0x4856F4
@@ -135,22 +135,39 @@ push 1                 ; TIME_PERIODIC
 push timerObj
 push 485660h           ; callback
 push [timerObj+4]      ; resolution
-push [timerObj]        ; delay
-call timeSetEvent      ; 5ms, 5ms
+push [timerObj]        ; delay (5/10ms)
+call timeSetEvent
 ```
 
-- 定时器回调 → `0x4857C0` → 委托 thunk `0x4042B0` → `0x44E730(delta, device)`；
-- `0x44E730` 每个回调排空 DirectInput 缓冲事件（`0x406040`）；
-- `delta > 0` 时才调 `0x44F250`（谱号衰减）；
-- 随后调 `0x451870(delta, device)`：
-  - `delta == 0` 且 `+0x1B30`（音频时间）没变 → 早退；
-  - 否则全量扫描/判定。
+心跳 `0x41E3D0`：
+
+```asm
+inc [form+0A4h]        ; 子计数器
+; 10ms: 3/6/10 回零；5ms: 6/13/20 回零
+inc [form+318h]        ; 逻辑帧计数
+call PulseEvent([form+8Ch])
+```
+
+主循环 `0x41E970`：
+
+```asm
+delta = [form+318h] - [form+31Ch]
+[form+31Ch] = [form+318h]
+0x41E550(delta)
+  -> 0x423BC0(&[form+2E8], delta, device)
+    -> 0x4042B0 thunk
+      -> 0x44E730(delta, device)
+        -> delta>0: 0x44F250（谱号）
+        -> 0x451870(delta, device)
+```
 
 因此：
 
-- **输入排空**：5ms；
+- **心跳**：5ms/10ms；
+- **逻辑 delta**：`+318 - +31C`，通常为 1，约 30Hz；
+- **输入排空**：`0x44E730` 每次调用；
 - **扫描/判定**：`delta>0` 或音频时间变化（10ms 量子）时；
-- **谱号/反馈**：`delta` tick（约 30Hz）；
+- **谱号/反馈**：`delta>0`；
 - **渲染**：独立 VSync。
 
 ## 音频缓冲（已确定）

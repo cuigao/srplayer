@@ -3358,8 +3358,12 @@ void InstallHooks() {
         static const TickTarget set4[4] = {
             {0x1E970, "mainloop"}, {0x51870, "update"},
             {0x51670, "panel"}, {0x4F250, "clefdec"}};
+        static const TickTarget set5[4] = {
+            {0x1E3D0, "heartbeat"}, {0x1E970, "mainloop"},
+            {0x1E550, "step"}, {0x4E730, "update"}};
         const TickTarget* chosen =
-            set == 2 ? set2 : set == 3 ? set3 : set == 4 ? set4 : set1;
+            set == 2 ? set2 : set == 3 ? set3 : set == 4 ? set4
+                     : set == 5 ? set5 : set1;
         for (int i = 0; i < 4; ++i) {
             g_tickTargets[i] = chosen[i];
         }
