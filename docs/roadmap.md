@@ -72,12 +72,13 @@
 - [ ] 实际延迟验证/音量曲线对比
 - [ ] Continue/原版结算画面
 - [x] headless replay 与测试向量（初版）
+- [ ] 时钟链闭环：audibleTime、输入事件时间、30/60/144Hz 审计（见 `docs/tasks/clock-chain.md`）
 
 ### Phase 2：动态验证原版
 
 - [ ] 运行原版并确认配置文件位置
 - [ ] 用 x32dbg/Cheat Engine 确认字段偏移
-- [ ] 测出音频缓冲/输入延迟
+- [ ] 测出音频缓冲/输入延迟（见 `docs/tasks/clock-chain.md`）
 - [ ] 确认气槽归零、Continue、Auto 计分
 - [ ] 对比判定边界与分数日志
 

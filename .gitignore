@@ -38,3 +38,7 @@ data/songs/*
 docs/evidence/recordings/
 docs/evidence/logs/*.csv
 docs/evidence/logs/*.log
+
+# Python caches from analysis tools
+__pycache__/
+*.pyc
