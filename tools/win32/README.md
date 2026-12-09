@@ -193,6 +193,29 @@ judge.unit     首次键按下时捕获的 TMusicUnit 指针
 - `dinput.event/state` 需要先由一次有效按键触发；没有按键时不会产生日志。
 - 分析脚本：`python tools/analysis/clock_chain.py <trace.log>`。
 
+## C2 更新循环 trace（`SRHOOK_TICK_WATCH=1`）
+
+```powershell
+$env:SRHOOK_TICK_WATCH = '1'
+$env:SRHOOK_TICK_SET = '1'   # update/clefcall/input/lamp
+# 2: automiss/scan/judge/clefdec
+# 3: event/judgeret/grade/panel
+# 4: mainloop/update/panel/clefdec（机制自检）
+```
+
+- 在 `0x451870`、`0x44EAA1`、`0x451CEB`、`0x451F64` 等入口设执行断点；
+- 每次命中记 `clock.tick`：`fn/rva/ret/self/now/lo/ecx/esi/edi`；
+- `tick.arm` 在首个 Present 装载，之后每 120 帧重装，覆盖后建线程；
+- 分析脚本：`python tools/analysis/clock_cadence.py <tick.log>`。
+
+注意：
+
+- x86 只有 4 个调试寄存器；每次只能测 4 个函数；
+- 多媒体定时器线程上的硬件断点可能不命中（定时器线程由系统创建/切走），
+  `clock.tick` 可能为空；C2 的最终确认以静态反汇编 `0x4856F4` /
+  `0x44E730` / `0x451870` 为准（见 `D-2026-12-09-16`）；
+- 开 `SRHOOK_TICK_WATCH` 时会禁用歌词颜色/掩码的硬件断点，避免互相覆盖。
+
 ## 关键注意
 
 - D3D9 设备 vtable 必须**原地**改 `VirtualProtect` 后的槽位；替换对象 vtable

@@ -43,8 +43,20 @@ bool g_maskWatch = false;
 bool g_layerWatch = false;
 bool g_judgeWatch = false;
 bool g_clockWatch = false;
+bool g_tickWatch = false;
 int g_frame = 0;
 void SampleClockAtPresent();
+
+struct TickTarget {
+    DWORD rva;
+    const char* tag;
+};
+TickTarget g_tickTargets[4]{};
+int g_tickTargetCount = 0;
+bool g_tickArmed = false;
+int g_tickLogs = 0;
+
+std::string CallerTag(void* returnAddress);
 ULONGLONG g_start = 0;
 uintptr_t g_moduleBase = 0;
 char g_appName[64] = "app";
@@ -189,7 +201,21 @@ void FillWatchContext(CONTEXT& context, bool enable, uintptr_t a0, uintptr_t a1,
         //   read/write    RW=read|write(11), LEN=4(11) -> 0xF
         //   execute       Dr0 only, RW=00, LEN=00 -> Dr7 = 0x1
         if (g_watchExecMode) {
-            context.Dr7 = 0x00000001;
+            // Execute breakpoints: enable only the slots that carry an address.
+            // L0..L3 enable bits are 0,2,4,6; RW/LEN stay 00.
+            context.Dr7 = 0;
+            if (a0 != 0) {
+                context.Dr7 |= 0x1;
+            }
+            if (a1 != 0) {
+                context.Dr7 |= 0x4;
+            }
+            if (a2 != 0) {
+                context.Dr7 |= 0x10;
+            }
+            if (a3 != 0) {
+                context.Dr7 |= 0x40;
+            }
         } else {
             context.Dr7 = g_watchReadMode ? 0xFFFF000F : 0xDDDD000F;
         }
@@ -246,6 +272,39 @@ void SetWatchRegisters(bool enable, uintptr_t a0 = 0, uintptr_t a1 = 0,
         } while (Thread32Next(snapshot, &entry));
     }
     CloseHandle(snapshot);
+}
+
+void RearmTickWatch() {
+    if (!g_tickWatch || g_tickTargetCount == 0) {
+        return;
+    }
+    const uintptr_t addresses[4] = {
+        g_moduleBase + g_tickTargets[0].rva,
+        g_tickTargetCount > 1 ? g_moduleBase + g_tickTargets[1].rva : 0,
+        g_tickTargetCount > 2 ? g_moduleBase + g_tickTargets[2].rva : 0,
+        g_tickTargetCount > 3 ? g_moduleBase + g_tickTargets[3].rva : 0,
+    };
+    g_watchExecMode = true;
+    SetWatchRegisters(true, addresses[0], addresses[1], addresses[2], addresses[3]);
+}
+
+void ArmTickWatch() {
+    if (!g_tickWatch || g_tickArmed || g_tickTargetCount == 0) {
+        return;
+    }
+    RearmTickWatch();
+    g_tickArmed = true;
+    const uintptr_t addresses[4] = {
+        g_moduleBase + g_tickTargets[0].rva,
+        g_tickTargetCount > 1 ? g_moduleBase + g_tickTargets[1].rva : 0,
+        g_tickTargetCount > 2 ? g_moduleBase + g_tickTargets[2].rva : 0,
+        g_tickTargetCount > 3 ? g_moduleBase + g_tickTargets[3].rva : 0,
+    };
+    LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"tick.arm\",\"n\":%d,"
+           "\"a0\":\"%p\",\"a1\":\"%p\",\"a2\":\"%p\",\"a3\":\"%p\"}",
+           g_frame, NowSeconds(), g_tickTargetCount,
+           reinterpret_cast<void*>(addresses[0]), reinterpret_cast<void*>(addresses[1]),
+           reinterpret_cast<void*>(addresses[2]), reinterpret_cast<void*>(addresses[3]));
 }
 
 void FormatStackFrames(char* out, size_t size) {
@@ -365,6 +424,65 @@ void WatchReset() {
     g_blendEipCount = 0;
 }
 
+void HandleTickHit(PEXCEPTION_POINTERS info) {
+    CONTEXT* ctx = info->ContextRecord;
+    if (ctx == nullptr) {
+        return;
+    }
+    const DWORD rva = ctx->Eip - static_cast<DWORD>(g_moduleBase);
+    const TickTarget* target = nullptr;
+    for (int i = 0; i < g_tickTargetCount; ++i) {
+        if (g_tickTargets[i].rva == rva) {
+            target = &g_tickTargets[i];
+            break;
+        }
+    }
+    if (target != nullptr && g_tickLogs < 60000) {
+        ++g_tickLogs;
+        DWORD ret = 0;
+        SafeDword(ctx->Esp, ret);
+        DWORD self = 0;
+        DWORD probe = 0;
+        const DWORD candidates[3] = {ctx->Esi, ctx->Ecx, ctx->Edi};
+        for (DWORD candidate : candidates) {
+            if (candidate != 0 &&
+                SafeDword(static_cast<uintptr_t>(candidate) + 0x1B30, probe)) {
+                self = candidate;
+                break;
+            }
+        }
+        DWORD now = 0;
+        DWORD lo = 0;
+        if (self != 0) {
+            SafeDword(static_cast<uintptr_t>(self) + 0x1B30, now);
+            SafeDword(static_cast<uintptr_t>(self) + 0x1B38, lo);
+            if (g_musicUnit == 0 && (rva == 0x51870 || rva == 0x4EAA1)) {
+                g_musicUnit = self;
+                LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"judge.unit\","
+                       "\"self\":\"%p\",\"src\":\"tick\"}",
+                       g_frame, NowSeconds(),
+                       reinterpret_cast<void*>(static_cast<uintptr_t>(self)));
+            }
+        }
+        const std::string retTag =
+            CallerTag(reinterpret_cast<void*>(static_cast<uintptr_t>(ret)));
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,\"op\":\"clock.tick\","
+               "\"fn\":\"%s\",\"rva\":\"0x%lX\",\"ret\":\"%s\",\"retRaw\":\"0x%lX\","
+               "\"self\":\"%p\",\"now\":%ld,\"lo\":%ld,"
+               "\"ecx\":\"0x%lX\",\"esi\":\"0x%lX\",\"edi\":\"0x%lX\"}",
+               g_frame, NowSeconds(), static_cast<unsigned long long>(GetTickCount64()),
+               target->tag, static_cast<unsigned long>(rva), retTag.c_str(),
+               static_cast<unsigned long>(ret),
+               reinterpret_cast<void*>(static_cast<uintptr_t>(self)),
+               static_cast<long>(now), static_cast<long>(lo),
+               static_cast<unsigned long>(ctx->Ecx),
+               static_cast<unsigned long>(ctx->Esi),
+               static_cast<unsigned long>(ctx->Edi));
+    }
+    ctx->Dr6 = 0;
+    ctx->EFlags |= 0x10000;  // RF: don't re-trigger the same exec breakpoint
+}
+
 LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
     if (info == nullptr || info->ExceptionRecord == nullptr) {
         return EXCEPTION_CONTINUE_SEARCH;
@@ -407,6 +525,11 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
     if (code == EXCEPTION_SINGLE_STEP) {
+        if (g_tickArmed && info->ContextRecord != nullptr &&
+            (info->ContextRecord->Dr6 & 0xF) != 0) {
+            HandleTickHit(info);
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
         if (g_watchExecMode && g_watchArmed && info->ContextRecord != nullptr &&
             (info->ContextRecord->Dr6 & 0xF) != 0) {
             const DWORD eip = info->ContextRecord->Eip;
@@ -1074,6 +1197,9 @@ void RearmGuards() {
 }
 
 void ArmColorGuard() {
+    if (g_tickWatch) {
+        return;
+    }
     if (g_guardArmed || g_lyricColorBits == nullptr) {
         return;
     }
@@ -1109,6 +1235,9 @@ void ArmColorGuard() {
 }
 
 void ArmMaskGuard() {
+    if (g_tickWatch) {
+        return;
+    }
     if (g_guardArmed || g_lyricMaskBits == nullptr) {
         return;
     }
@@ -1252,6 +1381,12 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
                                         const RGNDATA* dirty) {
     ++g_frame;
     ++g_counts.present;
+    if (g_tickWatch && !g_tickArmed) {
+        ArmTickWatch();
+    }
+    if (g_tickWatch && g_tickArmed && (g_frame % 120) == 0) {
+        RearmTickWatch();
+    }
     if (g_blitTrace) {
         if (--g_blitFramesLeft <= 0) {
             g_blitTrace = false;
@@ -2374,6 +2509,10 @@ HRESULT STDMETHODCALLTYPE HookedBufferPlay(IDirectSoundBuffer* self, DWORD prior
                                             DWORD flags, DWORD event) {
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"dsound.play\",\"flags\":%lu}", g_frame,
            NowSeconds(), flags);
+    if (g_tickWatch) {
+        g_tickArmed = true;
+        RearmTickWatch();
+    }
     return g_realBufferPlay != nullptr ? g_realBufferPlay(self, priority, flags, event)
                                        : E_FAIL;
 }
@@ -2557,8 +2696,13 @@ PFN_TimeBeginPeriod g_realTimeBeginPeriod = nullptr;
 UINT WINAPI HookedTimeSetEvent(UINT delay, UINT resolution, void* callback,
                                    DWORD_PTR user, UINT event) {
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\","
-           "\"op\":\"winmm.timer\",\"delay\":%u,\"resolution\":%u,\"event\":0x%X}",
-           g_frame, NowSeconds(), SR_CALLER, delay, resolution, event);
+           "\"op\":\"winmm.timer\",\"delay\":%u,\"resolution\":%u,\"event\":0x%X,"
+           "\"callback\":\"%p\",\"cbRva\":\"0x%lX\"}",
+           g_frame, NowSeconds(), SR_CALLER, delay, resolution, event, callback,
+           callback != nullptr && g_moduleBase != 0
+               ? static_cast<unsigned long>(
+                     reinterpret_cast<uintptr_t>(callback) - g_moduleBase)
+               : 0ul);
     return g_realTimeSetEvent != nullptr
                ? g_realTimeSetEvent(delay, resolution, callback, user, event)
                : 0;
@@ -3194,6 +3338,33 @@ void InstallHooks() {
     char clockWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_CLOCK_WATCH", clockWatch, sizeof(clockWatch));
     g_clockWatch = clockWatch[0] == '1';
+
+    char tickWatch[8]{};
+    GetEnvironmentVariableA("SRHOOK_TICK_WATCH", tickWatch, sizeof(tickWatch));
+    g_tickWatch = tickWatch[0] == '1';
+    if (g_tickWatch) {
+        char tickSet[8]{};
+        GetEnvironmentVariableA("SRHOOK_TICK_SET", tickSet, sizeof(tickSet));
+        const int set = tickSet[0] != '\0' ? std::atoi(tickSet) : 1;
+        static const TickTarget set1[4] = {
+            {0x51870, "update"}, {0x4EAA1, "clefcall"},
+            {0x51CEB, "input"}, {0x51F64, "lamp"}};
+        static const TickTarget set2[4] = {
+            {0x51A27, "automiss"}, {0x519E2, "scan"},
+            {0x52000, "judge"}, {0x4F250, "clefdec"}};
+        static const TickTarget set3[4] = {
+            {0x51D05, "event"}, {0x51D7F, "judgeret"},
+            {0x51BD4, "grade"}, {0x51670, "panel"}};
+        static const TickTarget set4[4] = {
+            {0x1E970, "mainloop"}, {0x51870, "update"},
+            {0x51670, "panel"}, {0x4F250, "clefdec"}};
+        const TickTarget* chosen =
+            set == 2 ? set2 : set == 3 ? set3 : set == 4 ? set4 : set1;
+        for (int i = 0; i < 4; ++i) {
+            g_tickTargets[i] = chosen[i];
+        }
+        g_tickTargetCount = 4;
+    }
 
     for (int i = 0; i < 32; ++i) {
         g_traceGrade[i] = -1;

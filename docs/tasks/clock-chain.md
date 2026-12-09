@@ -29,12 +29,15 @@
 ### A2 静态定位
 
 - [x] 音频时钟 `0x451870` / `0x4518A7`，`+0x1B2C` 流对象，vtable+0x18，`shr 1` — D-2026-10-18-05
-- [~] `+0x1B30/+0x1B38` 写入点（读取路径已确认，逐指令写入点未定位）
-- [ ] `timeSetEvent` 调用点与回调（目前只有 API 日志）
+- [x] `+0x1B30/+0x1B38` 写入点：流位置 / 时间窗 — D-2026-12-09-12/16
+- [x] `timeSetEvent`：`0x4856F4`，5ms periodic，callback `0x485660` — D-2026-12-09-16
+- [x] C2 更新委托：`0x44E730(delta, device)`；`delta>0` 才调谱号 — D-2026-12-09-16
+- [x] `0x451870` 早退：`delta==0` 且音频时间未变 → 返回 — D-2026-12-09-16
 - [ ] `MusicTimingMode` 读取/分支
 - [x] 游戏不直接调 DSound `GetCurrentPosition`（hook 无 `dsound.pos`，走流对象）
 - [~] DInput 路径：`0x451570` 读键状态、`0x451D05` 处理队列（静态，未动态确认）
 - [ ] 判定/Auto 采样 `Play` 的精确调用点
+- [ ] 定时器对象 `Execute` 内 `delta` 的累加细节
 
 ### A3 动态相关性
 
@@ -42,10 +45,11 @@
 - [x] `now` 量子 `882 words = 10ms`
 - [x] `timeGetTime` 每帧（中位 17ms），caller `0x41B81B`
 - [x] 曲目流 4.0s、菜单流 1.0s
+- [x] C2 驱动：5ms 定时器 + delta；扫描约 10ms、反馈约 30Hz — D-2026-12-09-16
 - [~] `now` vs `streamPos` 逐帧对齐（阻塞：需一次有效按键设置 `TMusicUnit`）
 - [~] DSound play/write 直接对比（阻塞：`PRIOLEVELNEEDED 0x88780046`）
-- [ ] 输入事件 → 判定延迟
-- [ ] tick 间隔直方图（Present vs 30Hz）
+- [~] 输入事件 → 判定延迟（输入排空 5ms 已静态确认，动态分布未测）
+- [~] tick 间隔直方图（Present vs timer；`clock.tick` 在定时器线程上未命中）
 
 ### A4 交叉验证
 

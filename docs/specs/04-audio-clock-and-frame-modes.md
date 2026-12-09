@@ -124,6 +124,35 @@ d(now)/d(ms) = 88.225 (hit) / 88.185 (trace)   -> 与 88,200 words/s 一致
 - `now` 以 **882 words（10 ms）** 为步进，说明缓存值按 10ms 窗口更新；
 - `timeGetTime` 只被 `SR.exe+0x41B81B` 每帧读一次（中位 17ms），用于帧时间/限帧，不是判定时钟。
 
+## 逻辑更新驱动（已确定）`[静态]`
+
+C2 的更新循环不在渲染帧里，而由 **5ms 周期多媒体定时器**驱动
+（D-2026-12-09-16）：
+
+```asm
+; 0x4856F4
+push 1                 ; TIME_PERIODIC
+push timerObj
+push 485660h           ; callback
+push [timerObj+4]      ; resolution
+push [timerObj]        ; delay
+call timeSetEvent      ; 5ms, 5ms
+```
+
+- 定时器回调 → `0x4857C0` → 委托 thunk `0x4042B0` → `0x44E730(delta, device)`；
+- `0x44E730` 每个回调排空 DirectInput 缓冲事件（`0x406040`）；
+- `delta > 0` 时才调 `0x44F250`（谱号衰减）；
+- 随后调 `0x451870(delta, device)`：
+  - `delta == 0` 且 `+0x1B30`（音频时间）没变 → 早退；
+  - 否则全量扫描/判定。
+
+因此：
+
+- **输入排空**：5ms；
+- **扫描/判定**：`delta>0` 或音频时间变化（10ms 量子）时；
+- **谱号/反馈**：`delta` tick（约 30Hz）；
+- **渲染**：独立 VSync。
+
 ## 音频缓冲（已确定）
 
 ```text
