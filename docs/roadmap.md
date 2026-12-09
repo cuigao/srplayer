@@ -72,7 +72,7 @@
 - [ ] 实际延迟验证/音量曲线对比
 - [ ] Continue/原版结算画面
 - [x] headless replay 与测试向量（初版）
-- [ ] 时钟链闭环：audibleTime、输入事件时间、30/60/144Hz 审计（见 `docs/tasks/clock-chain.md`）
+- [ ] 时钟链闭环：audibleTime、输入事件时间、30/60/144Hz 审计（见 `docs/tasks/clock-chain.md`、`docs/specs/18-clock-loops.md`）
 
 ### Phase 2：动态验证原版
 

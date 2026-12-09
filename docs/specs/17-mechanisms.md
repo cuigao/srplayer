@@ -2,6 +2,7 @@
 
 - 状态：P0/P1 完成，P2 进行中
 - 关联：`adr/0008-analysis-runtime-separation.md`、`adr/0009-text-rendering-tiers.md`
+- 时钟全景：`specs/18-clock-loops.md`
 - 目标：把原版的关键机理变成可复现的事实，再决定"精确复刻 / 导入期烘焙 / 接受差异"。
 
 ## 1. 方法

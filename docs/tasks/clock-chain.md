@@ -1,6 +1,6 @@
 # 时钟链待办与验收（Clock Chain Tasks）
 
-- 关联：`D-2026-12-09-15`、`specs/04`、`specs/17`
+- 关联：`D-2026-12-09-15`、`specs/04`、`specs/17`、`specs/18`
 - 状态：进行中
 - 图例：`[x]` 完成 / `[~]` 部分或阻塞 / `[ ]` 待办
 - 证据：`D-YYYY-MM-DD-NN`、`specs/xx`、`SR.exe+RVA`

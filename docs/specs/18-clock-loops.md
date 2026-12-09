@@ -1,0 +1,507 @@
+# 18 时钟循环与刷新对象
+
+> **文档原则：原版 only。**
+>
+> 本文只描述 `SR.exe` 原版的机制，不描述复刻实现，也不把复刻的
+> 设计/取舍混进来。所有“应该怎么做”都不属于本文；本文只回答
+> “原版是什么、证据是什么、哪些还没确定”。
+>
+> 复刻与本文的差异，应另开审计文档逐项对照，而不是修改本文。
+
+- 状态：草案（C1–C4 较实，C5–C8 部分/未决）
+- 关联：`specs/04`、`specs/05`、`specs/17`、`reference/addresses.md`
+- 关联任务：`docs/tasks/clock-chain.md`
+- 置信度标记：`[实测]` / `[静态]` / `[推导]` / `[未决]`
+
+## 1. 目的与范围
+
+目标是建立整个游戏的**时钟循环全景**：
+
+- 有几条时钟线；
+- 每条线负责刷新哪些对象；
+- 每个对象的时基、周期、职责和证据；
+- 哪些同步点是确定的，哪些仍未决。
+
+范围是**整个游戏**：演奏画面、菜单/选曲、开场/菜单视频、BGM/歌曲/SE、
+AVG 背景与特效。不同区域的证据密度不同，文档会逐项标注。
+
+## 2. 术语与置信度
+
+```text
+时间源 (time source)   提供“现在几点”
+调度器 (scheduler)     决定“什么时候处理”
+消费者 (consumer)      被刷新的对象
+```
+
+| 标记 | 含义 |
+|---|---|
+| `[实测]` | 动态 trace / 日志直接观测 |
+| `[静态]` | 反汇编、导入表、资源结构直接证据 |
+| `[推导]` | 由多条证据组合推出，未直接测量 |
+| `[未决]` | 目前没有足够证据 |
+
+**重要区分**：
+
+- **时间值粒度** ≠ **update 周期**。10ms 是音频时间切片，不一定是逻辑 tick。
+- **输入事件时间戳** ≠ **判定时间**。原版事件时间戳存而不用。
+- **渲染帧率** ≠ **逻辑频率**。画面可以每帧刷新，逻辑仍按固定 tick。
+
+## 3. 分层模型
+
+```text
+时间源
+  T1 音频流时钟      DirectSound / stream cursor
+  T2 墙钟            timeGetTime / timeSetEvent / QPC
+  T3 媒体时钟        DirectShow / quartz
+
+调度器
+  S1 逻辑更新        gameplay update（~30Hz，驱动未定）
+  S2 图形帧          Present / VSync / 限帧
+  S3 输入排空        DirectInput 缓冲事件
+  S4 菜单/UI 循环    Title / Song Select
+  S5 AVG 时间线      BGA / ECHAR / 特效
+
+消费者
+  → 第 5 节的对象清单
+```
+
+核心是 **C1–C3**；C4 是事件队列，不是独立时钟；C5 是墙钟/限帧；
+C6–C8 是辅助时间线。
+
+## 4. 时钟线总览
+
+| ID | 时钟线 | 时基/单位 | 周期/触发 | 负责什么 | 置信度 |
+|---|---|---|---|---|---|
+| **C1** | 音频流循环 | 16-bit words，88,200 words/s | 流位置；10ms 量化（882 words） | 歌曲/菜单 BGM 时间、判定窗口、滚动、歌词/BGA/口型时间轴 | `[实测]` |
+| **C2** | 逻辑更新循环 | 采样 C1 | 约 30Hz（驱动未定） | 音符扫描/判定、自动 Miss/Auto、分数/气槽、谱号、灯、幕布状态机 | `[推导]` |
+| **C3** | 图形帧循环 | 墙钟/VSync | 刷新率（FULL 默认） | 软件合成、脏矩形、文本栅格、D3D9 上传、Present | `[静态]` |
+| **C4** | 输入事件循环 | DirectInput 时间戳（不用于判定） | 事件缓冲，C2 排空 | 键事件→scan code→lane→判定入口 | `[实测-静态]` |
+| **C5** | 墙钟/限帧循环 | ms / QPC | 每帧 / `timeSetEvent 5ms` | 帧 delta、30/15FPS 限帧、定时器精度 | `[部分]` |
+| **C6** | 媒体/视频循环 | DirectShow 时间戳 | 媒体帧 | 开场/菜单视频、BGM/歌曲/SE 流 | `[静态]` |
+| **C7** | AVG/背景时间线 | 歌曲时间/相位 | 未定 | BGA/ECHAR、水波/Halo/雪/雨 | `[未决]` |
+| **C8** | 菜单/UI 循环 | 渲染帧/事件 | 未定 | Title/SSel、难度、指针、歌曲卡 | `[未决]` |
+
+## 5. 刷新对象清单
+
+### C1 音频流循环
+
+| 术语 | Overview |
+|---|---|
+| `SongTime` | 当前歌曲位置（words），演奏时间基准 |
+| `JudgeWindow` | `[lo,hi]`，10ms 宽的判定时间窗 |
+| `NoteScroll` | 音符横向位置：`x = 124 + (note - now)/294` |
+| `LyricLine` | 当前歌词行/进度，按 tick 选择 |
+| `BgaCue` | 背景图/动画事件（BGPIC/BGANIM）的当前 cue |
+| `MouthFrame` | 口型帧，233.3ms/单元 + 30ms 偏移 |
+| `CurtainPhase` | 开场幕布：负时间 pre-roll + 60/21 tick |
+| `BgmTime` | 菜单/BGM 流的播放位置 |
+
+### C2 逻辑更新循环
+
+| 术语 | Overview |
+|---|---|
+| `NoteGrade` | 每 lane 当前最佳 grade（0..3） |
+| `KeyConsume` | 键事件消费当前 grade，调判定入口 |
+| `AutoMiss` | 超过 Good 窗口自动 Miss |
+| `AutoPlay` | Auto 音符到点播放/加气槽 |
+| `ScoreLedger` | 分数、Perfect 连击、气槽 |
+| `ClefFeedback` | 谱号等级/衰减（4 次调用/档） |
+| `HitLamp` | 灯计数器（3 tick） |
+| `GaugeFeedback` | 气槽显示/爆闪（原版动画未定） |
+| `CurtainTick` | 幕布状态机（60 关闭 + 21 打开） |
+
+### C3 图形帧循环
+
+| 术语 | Overview |
+|---|---|
+| `Framebuffer` | 1280×720 软件合成缓冲 |
+| `DirtyRect` | 脏矩形 blit；静态层缓存，动态层重画 |
+| `DynamicLayer` | 音符、光标、灯、谱号、歌词条等 |
+| `TextRaster` | GDI `TextOutW`，歌词每帧重新栅格化 |
+| `D3D9Upload` | `tex1` 上传 + `DrawPrimitiveUP` |
+| `Present` | `Present`/VSync/限帧 |
+
+### C4 输入事件循环
+
+| 术语 | Overview |
+|---|---|
+| `BufferedKeyEvent` | `GetDeviceData` 取出的 scan code/pressed/timestamp |
+| `PolledKeyState` | `0x451570` 的 8 键轮询（疑似手柄/第二设备） |
+| `LaneMap` | `0x670A10` 表 + 难度折叠 |
+| `EventTimestamp` | `+0x1B18`，存而不用 |
+
+### C5 墙钟/限帧循环
+
+| 术语 | Overview |
+|---|---|
+| `FrameDelta` | `timeGetTime` 每帧读取，用于帧时间 |
+| `FpsLimiter` | FULL/30/15 的 Present/定时器限帧 |
+| `TimerResolution` | `timeBeginPeriod(5)` / `timeSetEvent` |
+
+### C6 媒体/视频循环
+
+| 术语 | Overview |
+|---|---|
+| `MovieFrame` | quartz DirectShow 视频帧 |
+| `BgmStream` | 192000 B @48k 菜单/BGM 流 |
+| `SongStream` | 705600 B @44.1k 曲目流 |
+| `SeVoice` | 命中样本/语音（DSound） |
+
+### C7 AVG/背景时间线
+
+| 术语 | Overview |
+|---|---|
+| `BgaAnim` | BGPIC/BGANIM 背景切换与帧循环 |
+| `EcharMouth` | ECHAR/Kuchi 口型帧 |
+| `WaterRipple` | 径向位移水波 |
+| `Halo` | 加法光晕 |
+| `Snow` | 雪粒子 |
+| `Rain` | 雨（可能是视频层） |
+
+### C8 菜单/UI 循环
+
+| 术语 | Overview |
+|---|---|
+| `TitleMenu` | Title 菜单项/高亮 |
+| `SongSelect` | Free Play 选曲 |
+| `DifficultyState` | 难度选择 |
+| `CursorAnim` | 音符鼠标指针（2 帧） |
+| `SongCard` | songtitle/songdata 卡面 |
+| `ProgramCard` | program 文本/装饰 |
+
+## 6. 证据明细
+
+### 6.1 C1 音频流循环
+
+**SongTime** `[实测]`
+- 时基/单位：16-bit words，88,200 words/s。
+- 周期/触发：音频流位置；缓存值以 **882 words（10ms）** 为步进。
+- 职责：演奏时间基准；判定窗口、滚动、歌词/BGA/口型都用它。
+- 证据：
+  - `0x451870` 读 `[TMusicUnit+0x1B2C]` 流对象，`call [eax+0x18]`，`shr 1` → words；无流对象退回 `+0x1B30`；
+  - `judge.hit`/`judge.trace`：`d(now)/d(ms) = 88.2`，最小量子 882 words；
+  - `D-2026-10-18-05`、`D-2026-12-09-15`。
+- 未决：流对象位置与缓存 `+0x1B30` 的逐帧偏差。
+
+**JudgeWindow** `[实测]`
+- 时基：words。
+- 周期：随 SongTime 更新；窗口宽 882 words。
+- 职责：判定用 `[lo,hi]`，距离取到最近边界。
+- 证据：`+0x1B38`=lo、`+0x1B30`=hi；`D-2026-12-09-12`。
+- 未决：窗口更新是否严格每 10ms。
+
+**NoteScroll** `[实测]`
+- 时基：words。
+- 周期：每帧按 SongTime 重算。
+- 职责：`x = 124 + (note - now)/294`，300px/s。
+- 证据：`specs/03`、`0x451870` 的时钟消费。
+
+**LyricLine** `[实测]`
+- 时基：song tick。
+- 周期：按当前 tick 选行；文本每帧重栅格化。
+- 职责：歌词行切换与进度。
+- 证据：`D-2026-12-09-04/05/06/07`、`specs/05`。
+
+**BgaCue** `[静态/推导]`
+- 时基：`timeSeconds`。
+- 周期：cue 时间比较。
+- 职责：BGPIC/BGANIM 选择与切换。
+- 证据：`Anime_xx.txt` 的 `[Load]/[Init]/[Before]/[Perform]/[After]`；`D-2026-10-19-05`、`D-2026-10-25-18`。
+- 未决：BGANIM 帧时长/过渡的精确时序。
+
+**MouthFrame** `[静态/推导]`
+- 时基：`video_time = song_time + 12.921s`。
+- 周期：233.333ms/单元，起始偏移 +30ms。
+- 职责：ECHAR/Kuchi 口型帧。
+- 证据：`D-2026-10-19-05`。
+- 未决：`S266` 单位与逐帧切换的精确对应。
+
+**CurtainPhase** `[实测]`
+- 时基：`timeSeconds`（pre-roll 为负）。
+- 周期：30Hz tick；60 关闭 + 21 打开。
+- 职责：开场幕布；开完 `seek(0)+play()`。
+- 证据：`D-2026-10-26-07/08`、`specs/05`。
+
+**BgmTime** `[实测]`
+- 时基：菜单/BGM 流位置。
+- 周期：流位置；10ms 级。
+- 职责：菜单 BGM 播放。
+- 证据：`192000 B @48k` 流；`D-2026-12-09-15`。
+
+### 6.2 C2 逻辑更新循环
+
+**NoteGrade** `[实测-静态]`
+- 时基：采样 C1 的 words。
+- 周期：约 30Hz（驱动未定）。
+- 职责：每 lane 算到 `[lo,hi]` 的距离并分级。
+- 证据：`0x4519E2`、`0x451BD4`；`D-2026-12-09-10/12`。
+- 未决：每帧还是 30Hz（文档冲突）。
+
+**KeyConsume** `[实测-静态]`
+- 时基：update tick。
+- 周期：C2。
+- 职责：键事件消费该 lane 的 grade，调 `0x452000`。
+- 证据：`0x451D7F`；`D-2026-12-09-10`。
+
+**AutoMiss / AutoPlay** `[静态]`
+- 时基：update tick。
+- 周期：C2。
+- 职责：超 9408 自动 Miss；Auto 到点播放/加气槽。
+- 证据：`0x451A27`；`D-2026-12-09-11`。
+
+**ScoreLedger** `[实测]`
+- 时基：事件驱动（判定）。
+- 周期：C2。
+- 职责：分数、Perfect 连击、气槽。
+- 证据：`specs/03`、`0x451730`、`0x4521D8`。
+
+**ClefFeedback** `[推导]`
+- 时基：30Hz call counter。
+- 周期：4 次调用/档。
+- 职责：谱号等级 6→5→4→3→2 / 4→3→2 / 0→1→2。
+- 证据：`0x44EAA1 → 0x44F250`；`D-2026-10-18-13/14`、`D-2026-12-09-09`。
+- 未决：真实调用频率未无开销直测。
+
+**HitLamp** `[静态]`
+- 时基：update tick。
+- 周期：3 tick。
+- 职责：`0x451A09` 距离 ≤1176 置 3；`0x451F64` 递减。
+- 证据：`D-2026-12-09-08`、`D-2026-10-19-02`。
+
+**GaugeFeedback** `[未决]`
+- 时基：判定/显示。
+- 周期：C2。
+- 职责：气槽显示；原版 7 帧爆闪的时序未确认。
+- 证据：`SongPopLarge/Small`；`specs/05`。
+
+**CurtainTick** `[实测]`
+- 时基：30Hz tick。
+- 周期：60+21。
+- 职责：幕布状态机。
+- 证据：`D-2026-10-26-07/08`。
+
+### 6.3 C3 图形帧循环
+
+**Framebuffer / DirtyRect** `[静态]`
+- 时基：渲染帧。
+- 周期：每帧。
+- 职责：软件合成；静态层缓存，动态层重画。
+- 证据：`D-2026-12-09-01/02/03`、`specs/17`。
+
+**TextRaster** `[静态]`
+- 时基：渲染帧。
+- 周期：每帧。
+- 职责：歌词 `TextOutW`、颜色条/mask 合成。
+- 证据：`D-2026-12-09-04..07`。
+
+**D3D9Upload / Present** `[静态]`
+- 时基：渲染帧。
+- 周期：每帧 / VSync。
+- 职责：`tex1` 上传、`DrawPrimitiveUP`、`Present`。
+- 证据：`D-2026-12-09-01`、`specs/17`。
+
+### 6.4 C4 输入事件循环
+
+**BufferedKeyEvent** `[实测-静态]`
+- 时基：DirectInput 缓冲事件。
+- 周期：由 C2 排空。
+- 职责：取 scan code/pressed/timestamp。
+- 证据：`0x451CEB → 0x406040`；`D-2026-12-09-10`。
+
+**EventTimestamp** `[实测-静态]`
+- 时基：DInput ms。
+- 周期：随事件。
+- 职责：存 `+0x1B18`；**不参与判定**。
+- 证据：`D-2026-12-09-10/12`。
+
+**LaneMap** `[实测]`
+- 时基：无。
+- 周期：事件处理。
+- 职责：scan code→lane；难度折叠。
+- 证据：`0x670A10 = [0,1,2,3,8,9,4,5,6,7]`；`D-2026-12-09-10`。
+
+**PolledKeyState** `[推测]`
+- 时基：每帧/轮询。
+- 周期：未定。
+- 职责：8 键轮询 → lane 0..7。
+- 证据：`0x451570`；`D-2026-12-09-10`。
+
+### 6.5 C5 墙钟/限帧循环
+
+**FrameDelta** `[实测]`
+- 时基：ms。
+- 周期：每帧。
+- 职责：帧时间/限帧基础。
+- 证据：`timeGetTime` caller `SR.exe+0x41B81B`，中位 17ms；`D-2026-12-09-15`。
+
+**FpsLimiter** `[静态]`
+- 时基：ms/Present interval。
+- 周期：FULL/30/15。
+- 职责：限帧。
+- 证据：`D-2026-10-18-05`、`ADR-0002`。
+
+**TimerResolution** `[实测]`
+- 时基：ms。
+- 周期：5ms。
+- 职责：`timeBeginPeriod(5)` / `timeSetEvent` 精度。
+- 证据：`D-2026-12-09-01`。
+
+### 6.6 C6 媒体/视频循环
+
+**MovieFrame** `[静态]`
+- 时基：DirectShow 时间戳。
+- 周期：媒体帧。
+- 职责：开场/菜单视频。
+- 证据：`quartz.dll`、`tex4/5/6`、`StretchRect`；`D-2026-12-09-01`、`specs/17`。
+
+**SongStream / BgmStream** `[实测]`
+- 时基：DSound 流位置。
+- 周期：流回调/播放。
+- 职责：歌曲/BGM 播放。
+- 证据：`705600 B @44.1k`、`192000 B @48k`；`D-2026-12-09-15`。
+
+**SeVoice** `[静态]`
+- 时基：事件触发。
+- 周期：判定/播放。
+- 职责：命中样本/语音。
+- 证据：`specs/04`、`specs/03`。
+
+### 6.7 C7 AVG/背景时间线
+
+**BgaAnim / EcharMouth** `[静态/推导]`
+- 时基：`Anime_xx.txt` 的 `timeSeconds`。
+- 周期：BGANIM 帧时长/ECHAR 233.3ms。
+- 职责：背景切换、口型。
+- 证据：`D-2026-10-19-05`、`D-2026-10-25-18`。
+
+**WaterRipple / Halo / Snow / Rain** `[未决]`
+- 时基：相位/粒子/视频（未定）。
+- 周期：未定。
+- 职责：AVG 背景特效。
+- 证据：`Water*Tbl`、`Halo*.bmp`、`Snow.bmp`、`AVGBGEFFECT 0..5`；`D-2026-12-09-13`、`specs/17`。
+- 说明：`MesRain.png` 是 UI 消息条，不是雨；雨可能是视频层。
+
+### 6.8 C8 菜单/UI 循环
+
+**TitleMenu / SongSelect / DifficultyState** `[未决]`
+- 时基：事件/渲染帧（未定）。
+- 周期：未定。
+- 职责：菜单状态、选曲、难度。
+- 证据：`TitleBack/Title*`、`SSelBG/SSelFrame/SSelBtn*`；原版输入/刷新频率未分析。
+
+**CursorAnim** `[未决]`
+- 时基：未定。
+- 周期：2 帧（32×32）。
+- 职责：音符鼠标指针。
+- 证据：`Cursor.png` 64×32；刷新频率未测。
+
+**SongCard / ProgramCard** `[静态]`
+- 时基：状态驱动。
+- 周期：切歌时。
+- 职责：songtitle/songdata 贴图与文字。
+- 证据：`Game.pak`/`Song.pak` 资源；`D-2026-12-09-14`。
+
+## 7. 跨线同步点
+
+| 同步点 | 涉及时钟线 | 说明 | 置信度 |
+|---|---|---|---|
+| 曲目开始 | C1+C2+C3 | 幕布 60+21 tick，开完 `seek(0)+play()` | `[实测]` |
+| 暂停/恢复 | C1+C2+C3 | 音频暂停、逻辑状态保持、首帧重画 | `[部分]` |
+| seek/A-B | C1+C2 | 流位置重置、判定状态重建 | `[部分]` |
+| 曲末 | C1+C2 | `gauge>=40`，停止/结算 | `[实测]` |
+| 菜单→选曲→演奏 | C8→C1/C2/C3 | UI 状态切换 | `[未决]` |
+| 视频→演奏 | C6→C1 | 媒体时间线切到音频时钟 | `[未决]` |
+| 背景切换 | C1+C7 | BGA cue 与歌曲时间对齐 | `[静态/推导]` |
+
+## 8. 未决项
+
+1. C2 的 30Hz 驱动：`timeSetEvent 5ms` 计数？主循环每 2 帧？独立定时器？
+2. 扫描/判定是每帧还是 30Hz（`0x451870` 标“每帧”，谱号/灯像 30Hz）。
+3. 输入排空频率：每帧还是 30Hz。
+4. 输出延迟中属于声卡/驱动的部分。
+5. 30/60/144Hz 下各对象的实际差异。
+6. C7 特效的时钟归属（歌曲时间/相位/视频）。
+7. C8 菜单/UI 的输入路径与动画刷新率。
+
+## 9. 审计不变量（只描述原版应满足的行为）
+
+这些是“原版行为不变量”，可用于对照实现差异；不包含实现建议。
+
+- 音符位置只由 SongTime 决定，不由渲染帧计数决定。
+- 判定距离只由 `[lo,hi]` 决定，不由输入事件时间戳决定。
+- 谱号/灯在 30Hz tick 上变化，不随渲染帧率线性变化。
+- 歌词每帧重新栅格化，不是静态贴图。
+- Present 跟随 FPSMode：FULL=VSync，30/15 限帧。
+- 曲目/菜单 BGM 使用 DSound 流，不是墙钟推进。
+- 开场幕布在 pre-roll 期间使用负 `timeSeconds`，音频在 0 点开始。
+- AVG 背景/特效属于背景层，不是节奏画面独立层（`[未决]` 部分）。
+
+## 附录 A：地址/字段索引
+
+| 地址/字段 | 含义 |
+|---|---|
+| `0x451870` | 每帧更新/判定入口（`[静态]`） |
+| `0x4518A7` | 读音频流位置 |
+| `0x4519E2` | 计算到 `[lo,hi]` 的距离 |
+| `0x451BD4` | 分级阈值 1176/4704/9408 |
+| `0x452000` | 判定入口（消费 lane grade） |
+| `0x4521D8` | 等级→谱号跳表 |
+| `0x451730` | 加分 |
+| `0x451570` | 8 键轮询 |
+| `0x451CEB` | GetDeviceData |
+| `0x451D05` | 输入事件处理 |
+| `0x451D7F` | 调判定入口 |
+| `0x44EAA1` | 调 `0x44F250` |
+| `0x44F250` | 谱号等级衰减 |
+| `0x44EF10` | 谱号缩放/重绘 |
+| `0x451A09` | 灯触发（≤1176） |
+| `0x451A27` | 自动 Miss 范围（≤9408） |
+| `0x451F64` | 灯递减 |
+| `0x44EB6C` | 曲末 `gauge>=40` |
+| `0x406040` | 取 DInput 缓冲事件 |
+| `0x670A10` | 扫描码列→lane 表 |
+| `0x670AE0` | 音符纵坐标表 |
+| `0x670A40` | 音符类型表 |
+| `+0x1B2C` | 音频流对象 |
+| `+0x1B30` | 时间窗上界 / fallback timer |
+| `+0x1B38` | 时间窗下界 |
+| `+0x1B18` | 输入事件时间戳（存而不用） |
+| `+0x2BD0` | 每 lane grade |
+| `+0x2B58` | 每 lane note index |
+| `+0x2D58` | 气槽 |
+| `+0x2D5C` | 分数 |
+| `+0x2D60` | Perfect 连击 |
+| `+0x218` | 谱号等级 |
+| `+0x21C` | 上次绘制等级 |
+| `+0x2B4C` | 谱号 4-tick 计数器 |
+| `+0x220` | 灯计数器 |
+
+## 附录 B：trace op 索引
+
+| op | 来源 | 用途 |
+|---|---|---|
+| `judge.hit` | `SRHOOK_JUDGE_WATCH=1` | 键按下判定：now/lo/noteTime/delta |
+| `judge.trace` | 同上 | Present 时每 lane grade/noteIdx |
+| `clock.sample` | `SRHOOK_CLOCK_WATCH=1` | now/lo、流对象位置、play/write |
+| `dsound.buffer` | srhook | 缓冲大小/采样率/声道 |
+| `winmm.timegettime` | srhook | 墙钟读取点 |
+| `dinput.event/state` | srhook | 输入事件/状态变化 |
+
+## 附录 C：证据文档
+
+- `D-2026-10-18-05`：主循环、音频时钟、输入路径、FPSMode
+- `D-2026-10-18-13/14`：谱号 30Hz
+- `D-2026-10-19-02`：灯与音符方向
+- `D-2026-10-19-05`：BGANIM/ECHAR、口型 233.3ms
+- `D-2026-10-25-18`：BGANIM 帧循环
+- `D-2026-10-26-07/08`：幕布/pre-roll
+- `D-2026-12-09-01/02/03`：渲染/软件合成/blit
+- `D-2026-12-09-04..07`：歌词/文本
+- `D-2026-12-09-08`：HitLamp
+- `D-2026-12-09-09`：谱号单次缩放
+- `D-2026-12-09-10/12`：输入/判定/时间窗
+- `D-2026-12-09-11`：气槽归零/Auto
+- `D-2026-12-09-13`：水波/光晕
+- `D-2026-12-09-15`：时钟链动态
+- `specs/03`、`specs/04`、`specs/05`、`specs/17`
+- `reference/addresses.md`
