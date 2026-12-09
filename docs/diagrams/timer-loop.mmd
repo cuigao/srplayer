@@ -1,0 +1,15 @@
+flowchart TD
+    A["timeGetDevCaps(8)"] --> B{"wPeriodMin <= 5 ?"}
+    B -- "yes" --> C["period = 5ms<br/>脉冲点 = 6 / 13 / 20<br/>回零 = 20"]
+    B -- "no"  --> D["period = 10ms<br/>脉冲点 = 3 / 6 / 10<br/>回零 = 10"]
+    C --> E["timeSetEvent(period, period, 0x485660, obj, TIME_PERIODIC)"]
+    D --> E
+    E --> F["心跳 0x41E3D0（每 period 触发）"]
+    F --> G["+A4++<br/>+320 += period<br/>+328 += period"]
+    G --> H{"+A4 ∈ 脉冲点 ?"}
+    H -- "yes" --> I["+318++<br/>PulseEvent([+8C])"]
+    H -- "no"  --> J{"+A4 == 回零值 ?"}
+    I --> J
+    J -- "yes" --> K["+A4 = 0"]
+    J -- "no"  --> L["返回，等待下一次 period"]
+    K --> L

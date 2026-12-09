@@ -234,6 +234,13 @@ C6–C8 是辅助时间线。
 200/s（5ms）；主循环 `0x41E970` / step `0x41E550` = 582/s（忙循环）；
 `update 0x44E730` 仅在演奏时挂载。逻辑 tick 由 `+318` 门控，不是每次主循环。
 
+![定时器循环](../diagrams/timer-loop.svg)
+
+![主循环](../diagrams/main-loop.svg)
+
+源：`docs/diagrams/timer-loop.mmd`、`docs/diagrams/main-loop.mmd`；
+重生成：`powershell -ExecutionPolicy Bypass -File tools/docs/render_diagrams.ps1`。
+
 **NoteGrade** `[静态]`
 - 时基：采样 C1 的 words。
 - 周期：主循环 `delta>0` 或音频时间变化（10ms 量子）时扫描。
