@@ -211,7 +211,9 @@ pos    = [slot+0xA5B8h/0xA5BCh]
 
 绘制时对每个 active 槽，按优先级选择 movie / imageB / imageA，
 从 `[music+0x4E18h]` / `[music+0x3214h]` 的背景矩形表取源，
-`0x492B20` 做 blit。事件 type 3/4/5 只改这些槽，不影响判定。
+`0x492B20` 做 blit。`0x492B20` 最终走 `0x490A00` + `0x4827A0`
+（key=0），所以 BGA 图也是 **零键色透明**。事件 type 3/4/5
+只改这些槽，不影响判定。
 
 ## 5. HitLamp `[静态+实测]`
 
