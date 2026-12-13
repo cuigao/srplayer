@@ -139,6 +139,9 @@ min=1764 max=132300  882-word multiples: True
   `SetCurrentPosition(0)` / `Play`；
 - 因此 882 words 是 **DSound play cursor 的 10ms 更新/通知粒度**，
   不是 decoder 块，也不是应用层 feeder；
+- DSound 次缓冲 705600 bytes、4 blocks，每块 176400 bytes = 1 秒；
+  `[esi+24h]` 的 4 个 event handle 按 1 秒块重填；
+  10ms 是 play cursor 更新粒度，不是通知间隔；
 - 之前“无 dsound.pos”不能证明没调用：hook 没 hook COM vtable
   的 `GetCurrentPosition`，所以日志为空；
 - `0x4089A0` 只做取位置/回绕修正，不做 10ms 取整；
