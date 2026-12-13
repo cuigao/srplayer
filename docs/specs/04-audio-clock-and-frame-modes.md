@@ -153,9 +153,9 @@ call PulseEvent([form+8Ch])
 ```asm
 delta = [form+318h] - [form+31Ch]
 [form+31Ch] = [form+318h]
-0x41E550(delta)
+0x41E550(delta, device)
   -> 0x423BC0(&[form+2E8], delta, device)
-    -> 0x4042B0 thunk
+    -> 0x4042B0 thunk -> 0x432E50
       -> 0x44E730(delta, device)
         -> delta>0: 0x44F250（谱号）
         -> 0x451870(delta, device)

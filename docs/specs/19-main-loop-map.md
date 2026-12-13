@@ -26,7 +26,7 @@
 ## 2. step `0x41E550` 全貌 `[静态]`
 
 ```text
-0x41E550(delta)
+0x41E550(delta, device)
   ├─ if [form+84h] != 9:
   │     0x41E0A0()                         ; 事件泵（内部只处理 mode 3/5/6）
   ├─ if [form+84h] ∈ {3,4,5} && [form+88h]==0 && delta>0:
@@ -35,10 +35,10 @@
   │     unlock
   ├─ if [form+84h] != 9 && [form+88h]==0:
   │     if [form+304h] != 0: 0x406450([form+304h], delta)      ; 输入设备
-  │     if [form+2E8h] != 0: 0x423BC0(&[form+2E8h], delta, dev)
-  │          └─ 0x4042B0 → 0x432E00 → [screen+24h] vtable+4    ; music update
+  │     if [form+2E8h] != 0: 0x423BC0(&[form+2E8h], delta, device)
+  │          └─ 0x4042B0 → 0x432E50 → [app+28h] vtable+4        ; music update（2 参）
   │     if [form+2E4h] != 0: 0x409C40(&[form+2E4h], delta)
-  │          └─ 0x4042B0 → 0x432E50 → [screen+28h] vtable+4    ; 场景/视图 update
+  │          └─ 0x4042B0 → 0x432E00 → [app+24h] vtable+4        ; 视图 update（1 参）
   ├─ if [form+84h]==9 && [form+88h]==0:
   │     … 加载进度 / 场景切换（[+288h]、[+290h]、[+294h]）
   └─ if delta>0:
@@ -52,9 +52,14 @@
 
 要点：
 
+- step 有 **两个参数**：`delta` 与 `device`（`ret 8`，调用点 `0x41EB49`）。
 - `0x41E0A0` 在 mode 4 下也会被调用，但函数入口只放行 **3/5/6**。
+- **Free Play 的视图委托是空的**：`0x4032F0` 先用 `0x432C60` 清 `[app+24h]`，
+  再把 music 委托装到 `[app+28h]`。因此 step 的 `0x409C40` 在 Free Play 是 no-op，
+  画面全部由 music unit 的 `0x44E730`/`0x451870` 更新。
 - 只有 mode **3/4/5** 且未暂停才推进场景图；step 的输入/music/视图更新
   则是 **mode != 9** 且未暂停。
+- **Free Play 的全局模式是 4**（`0x4032F0` → `0x422860`）。
 - `[form+88h]` 是暂停/冻结标志（不是“场景类型”）。
 - `0x41A3E0` / `0x41A8A0` 是带阻尼的数值追踪（`value += 2*delta` 逼近
   `target*param/100`），更新精灵位置/缩放，不是判定。
@@ -307,23 +312,87 @@ else: add = 0
 ## 7. 重绘链 `[静态]`
 
 ```text
-每帧 step:
-  0x409C40(&[form+2E4h], delta)
-    → [delegate+8] = 0x4042B0 → 0x432E50
-      → ecx = [screen+28h]
-      → [ecx vtable+4](delta)              ; 场景/视图 update（含绘制准备）
+每帧 step(delta, device):
   0x423BC0(&[form+2E8h], delta, device)
-    → [delegate+8] = 0x4042B0 → 0x432E00
-      → ecx = [screen+24h]
-      → [ecx vtable+4](delta, device)      ; music unit = 0x44E730
+    → [delegate+8] = 0x4042B0 → 0x432E50(2 参)
+      → ecx = [app+28h]
+      → [ecx vtable+4](delta, device)      ; Free Play = 0x44E730
+  0x409C40(&[form+2E4h], delta)
+    → [delegate+8] = 0x4042B0 → 0x432E00(1 参)
+      → ecx = [app+24h]
+      → [ecx vtable+4](delta)              ; Free Play = 0（no-op）
 ```
 
 - 两个委托都是 `{vtable, target, fn}`，vtable+4 = `0x4042B0`
   （`target = [delegate+4]`，`jmp [delegate+8]`）。
+- `0x41EFB0` 设置 `[form+2E4h]`（视图，1 参）；`0x41F050` 设置
+  `[form+2E8h]`（music，2 参）。
+- Free Play 入口 `0x4032F0`：
+  `0x432C60([app+24h] = 0)` 清视图，创建 `0x44E730` 委托后
+  `0x432D30([app+28h] = music 委托)`；随后 `0x422860` 置 **mode 4**。
+- 因此 Free Play 没有独立的视图/渲染委托；画面、音符、BGA、HUD
+  全部由 music unit 的 `0x44E730` → `0x451870` 更新。
 - 音符条：`0x451870` 每帧向 `[music+0A4h]` 精灵层追加矩形。
-- HUD/连击/分数：精灵对象 `vtable+0x58(帧号)`。
+- HUD/气槽/分数：精灵对象 `vtable+0x58(帧号)`。
 - 背景/人物：`0x49B190` 场景图 tick（与 ADV 共用）。
 - 谱号：`0x44F250`，仅在 `delta>0` 时衰减。
+
+### 7.1 两个精灵层 `[静态/推导]`
+
+| 层 | 归属 | 写入者 | 内容 |
+|---|---|---|---|
+| `[music+0x50h]` | 背景/立绘层 | `0x44FF80`、`0x44FA70`、`0x44FBC0` | BGA 图/影片、背景矩形 |
+| `[music+0xA4h]` | 音符层 | `0x451870` 视觉段 | 音符条（41×99 矩形） |
+
+`0x49A6A0` 的流程：
+
+```text
+0x49A6A0(layer, rect):
+  if layer+20h/21h 未激活: return
+  0x499640(layer, rect)                 ; 入列表
+  构造事件 {vtable 0x6855D4, id 0x34}
+  call [layer vtable+4](&event)         ; 交给节点处理
+  0x499520(layer, rect)                 ; 收尾/排序
+```
+
+所以“重绘”不是逐个 draw call，而是**每帧向层里追加矩形事件**，
+由层节点在自己的 tick/draw 中消费。
+
+### 7.2 精灵对象 API `[推导]`
+
+从调用点归纳（vtable slot）：
+
+| slot | 推测作用 | 证据 |
+|---:|---|---|
+| `+0x30` | 显示/激活 | `0x451F79`、`0x44EC3B` |
+| `+0x34` | 隐藏/停用 | `0x451F8E`、`0x44ECE2` |
+| `+0x38` | 设置位置 `(x, y)` | `0x440784`、`0x4407A2` |
+| `+0x3C` | 设置 alpha/缩放（float bits） | `0x41A444`、`0x41E7FD`；`0x418A60` 做 int→float |
+| `+0x58` | 设置帧号/状态 | `0x4516AA`、`0x4517D0` 内 |
+
+### 7.3 时间事件轨 `[静态/部分]`
+
+`0x451F91` 在每帧扫描 `[+2D70h]` 的事件表，到点后：
+
+```text
+0x4521F0() → 取事件
+0x452210(type) →
+    type 1/2 → 0x44FA70(index, arg)    ; ≤0x1F：影片/BGA
+             0x44FBC0(index, arg)    ; ≤7：图层/图片
+```
+
+`0x44FA70` 会创建媒体对象（`0x452CD0`）、设置目标 `0x500`、
+启动播放；`0x44FF80` 则把背景对象矩形每帧追加到 `[+50h]`。
+
+### 7.4 step 末尾的过渡 `[静态/推导]`
+
+`[form+204h/208h/20Ch]` 是三个过渡/背景对象，`[+218h]/[+21Ch]` 是
+平滑值，目标为 `[+210h]*[+17Ch]/100`；三者都归零且 `[+220h]!=0` 时
+调 `0x420B20`：
+
+```text
+0x420B20: 停用并释放 [+204h/208h/20Ch]，清 [+214h]=-1、[+218h]=[+21Ch]=0
+```
 
 ## 8. 交互元素与更新入口
 
@@ -337,9 +406,12 @@ else: add = 0
 | 分数数字 | `0x4517D0` |
 | 谱号 | `0x44F250` |
 | 歌词 | `0x451A8B`（`note+10h`） |
-| BGA/人物 | `0x49B190` |
+| BGA/影片 cue | `0x44FA70`（≤0x1F）/ `0x44FBC0`（≤7） |
+| BGA 矩形层 | `0x44FF80` → `[music+50h]` |
+| 场景/人物 | `0x49B190` |
 | 鼠标 UI | `0x41E0A0` → `0x49AAA0..0x49B0A0` |
-| 视图/场景 | `0x409C40` → `0x432E50` → `[screen+28h]` |
+| 视图/场景 | `0x409C40` → `0x432E00` → `[app+24h]`（Free Play 为空） |
+| music 更新 | `0x423BC0` → `0x432E50` → `[app+28h]` |
 
 ## 9. 字段表
 
@@ -359,10 +431,17 @@ else: add = 0
 | `[form+158h]` | 事件队列 |
 | `[form+308h]` | 场景根（`0x49B190`/`0x49B000`） |
 | `[form+304h]` | 输入设备对象 |
-| `[form+2E4h]` | 视图 update 委托（→ `0x432E50`） |
-| `[form+2E8h]` | music update 委托（→ `0x432E00`） |
+| `[form+2E4h]` | 视图 update 委托（→ `0x432E00`，1 参） |
+| `[form+2E8h]` | music update 委托（→ `0x432E50`，2 参） |
+| `[app+24h]` | 视图委托目标（Free Play 清 0） |
+| `[app+28h]` | music 委托目标（Free Play = `0x44E730`） |
 | `[form+28Ch]` | 歌曲/路径字符串 |
+| `[form+204h/208h/20Ch]` | 过渡/背景对象（`0x420B20` 释放） |
+| `[form+218h/21Ch]` | 过渡平滑值 |
+| `[form+220h]` | 过渡完成标志 |
 | `[music+138h]` | 状态 1..7 |
+| `[music+0A4h]` | 音符精灵层 |
+| `[music+050h]` | 背景/立绘精灵层 |
 | `[music+25Ch]` | 音频流缺失/回退标志 |
 | `[music+1B20h]` | 音符数组 |
 | `[music+1B24h]` | 音符数 |
@@ -383,10 +462,8 @@ else: add = 0
 
 ## 10. 未决
 
-- `[screen+28h]` 具体是哪个视图/场景对象（vtable 未定位）；
 - `0x41A3E0` / `0x41A8A0` 的目标对象字段语义；
-- `0x4521F0`/`0x452210` 事件记录的完整类型表；
+- `0x4521F0`/`0x452210`/`0x44FA70` 事件类型与参数全表；
 - `0x451310` 的 16 声道轮转细节；
 - `0x1025` 场景 tick 事件语义；
-- Free Play 启动时全局模式（3 或 5）；
-- `+A4` 在 5ms 下 `13` 的精确意图。
+- `+A4` 在 5ms 下触发点 `13` 的精确意图。

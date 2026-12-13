@@ -5,7 +5,7 @@ flowchart TD
     D -- "FULL" --> E["0x41E450 鼠标 enter/leave"]
     D -- "30：delta>0 / 15：delta>1" --> E
     D -- "不满足" --> A
-    E --> S["step 0x41E550(delta)"]
+    E --> S["step 0x41E550(delta, device)"]
 
     S --> P["0x41E0A0 事件泵"]
     P --> P0{"mode 3/5/6 ?"}
@@ -17,19 +17,21 @@ flowchart TD
 
     S --> R{"mode != 9<br/>且未暂停 ?"}
     R -- "yes" --> R1["0x406450 输入设备"]
-    R1 --> M["0x423BC0 -> 0x432E00<br/>[screen+24h] vtable+4"]
+    R1 --> M["0x423BC0 -> 0x432E50<br/>[app+28h] vtable+4<br/>music update"]
     M --> M1["0x44E730 music 状态机"]
     M1 --> M2{"state == 3 ?"}
     M2 -- "no" --> M3["state 1/2<br/>4/5/6/7"]
     M2 -- "yes" --> N["0x44F250 谱号衰减"]
     N --> N1["0x451870(delta, device)"]
 
-    R --> V["0x409C40 -> 0x432E50<br/>[screen+28h] vtable+4<br/>视图/场景 update"]
+    R --> V["0x409C40 -> 0x432E00<br/>[app+24h] vtable+4<br/>视图 update（Free Play 空）"]
 
     N1 --> J1["读音频流位置 &gt;&gt;1<br/>words；ms = words/88.2"]
     J1 --> J2["扫描 note（28 字节）<br/>1176/4704/9408 words<br/>→ lane 等级 3/2/1/0"]
     J2 --> J3["0x451A09 HitLamp<br/>0x451BC1 自动 Miss"]
     J3 --> J4["0x451A8B 歌词（note+10h）"]
+    J4 --> J6["时间事件轨 0x4521F0/0x452210<br/>0x44FA70 影片/BGA · 0x44FBC0 图层"]
+    J6 --> J7["0x44FF80 → [music+50h] 背景层"]
     J2 --> J5["视觉条：y = note/294 - now/294 + 0x7C<br/>0x49A6A0 → [music+0A4h]"]
 
     N1 --> K["输入两路"]
