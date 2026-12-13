@@ -207,19 +207,21 @@ C6–C8 是辅助时间线。
 - 职责：演奏时间基准；判定窗口、滚动、歌词/BGA/口型都用它。
 - 证据：
   - `0x451870` 读 `[TMusicUnit+0x1B2C]` 流对象，`call [eax+0x18]`，`shr 1` → words；无流对象退回 `+0x1B30`；
-  - 流对象 vtable `0x6811E8`，`+0x18` = `0x4089A0`；它调用
-    `[esi+1C]` 的 source/delegate 取位置并做循环修正，本身不取整；
+  - 流对象 vtable `0x6811E8`，`+0x18` = `0x4089A0`；
+    `[esi+1C]` 是 **IDirectSoundBuffer**，`[eax+0x10]` =
+    `GetCurrentPosition`；`0x408450` 的 `[ecx+0x34]/[ecx+0x30]` =
+    `SetCurrentPosition(0)` / `Play`；
   - `judge.hit`/`judge.trace`：`d(now)/d(ms) = 88.2`，最小量子 882 words；
   - 2026-12-14 动态复核（`clock_steps.py`）：`now` 差值全部是 882 的
     整数倍（2646/3528/1764 …），没有 1/2 words 步进；
-  - 全部 trace 无 `dsound.pos`：游戏不调用 GetCurrentPosition，
-    DSound 只负责输出；882 words 是软件流/混音器 feeder 的 10ms 块；
+  - 882 words 是 **DSound play cursor 的 10ms 更新/通知粒度**，
+    不是 decoder 块，也不是应用层 feeder；之前无 `dsound.pos`
+    是因为 hook 没 hook COM vtable；
   - 底层 DSound 游标 4 bytes/帧 → 2 words/帧；`0x451870` 看到的是
     882 words/步（10ms），不是 1/2 words；
   - 判定链没有输出延迟补偿；输出延迟只影响听感，不影响判定值。
   - `D-2026-10-18-05`、`D-2026-12-09-15`、`D-2026-12-14-06`。
-- 未决：feeder 由 DSound notification / 隐藏 COM/CRT 线程驱动，
-  不是应用层 `timeSetEvent`；精确触发源待 hook。
+- 未决：DSound 次缓冲的通知位置/块大小（10ms 是缓冲区块还是通知间隔）。
 
 **JudgeWindow** `[实测]`
 - 时基：words。
