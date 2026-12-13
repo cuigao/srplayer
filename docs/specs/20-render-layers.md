@@ -256,27 +256,38 @@ height = 2*(174 - k*116/8)
 - 以 `[music+0x2B48h]` 为水平偏移，按视口裁剪后绘制单词；
   具体字符图集 `[+224h]`/`[+228h]` 仍 `[未决]`。
 
-## 9. 绘制顺序 `[推导]`
+## 9. 绘制顺序 `[静态+实测]`
 
-从节点树和回调注册推断：
+从节点树和 blit 序列交叉确认：
 
 ```text
-BGPanel (0x450850)
-  → SongSheet (0x44F2B0)
-      → 音符条 SongNote.png
-      → 字母 SongAlphabet.png
-  → WordP (0x4511E0)
-  → HitLamp / GClef / 数字（各自节点）
+BGPanel（背景）
+  → 谱号 SongGclef（261,412 / 261,450）
+  → 音符 SongNote/SongAlphabet
+  → HitLamp（392,450，在音符之上）
+  → 光标（640,660，合成到 framebuffer 时）
+  → WordP/歌词（层序未确认）
 ```
 
-实际 z 序由节点树顺序决定；`[music+0x50]`、`[+0xA4]`、`[+0x124]`
-是同一层的兄弟节点，顺序需要动态确认（`[未决]`）。
+证据：
+
+- `clef.log` frame 2701：layer 内先 `126x38 @ (261,412)`、
+  `120x270 @ (267,450)`、`6x270 @ (261,450)`，再 7 个
+  `47x99` 音符；framebuffer 复合同序。
+- `hitlamp.log` frame 2426：音符/长条 `47x181` 之后才 `39x45 @ (392,450)`
+  的 HitLamp，说明灯在音符之上。
+- `blit.log` frame 2130：音符先画到 layer `09F71020`，再由
+  `SR.exe+0x92C11` 复制到 framebuffer `04FA0000`。
+- 长音符是 `47x181`；贴边音符会被裁成 `11x99` 等宽度。
+
+实际 z 序由节点树顺序决定；歌词与 BGA 的相对层序仍需一帧同时含
+`kind4` 与音符的 trace 才能确认。`[未决]`
 
 ## 10. 未决
 
-- `SongNote.png` / `SongAlphabet.png` / `SongGclef.png` 的实际像素尺寸、
+- `SongNote.png` / `SongAlphabet.png` / `SongGclef.png` 的整图尺寸、
   帧数和 alpha 通道；
-- 节点树的精确 z 序与裁剪方式；
+- 歌词/BGA 与音符的相对 z 序（已确认谱号 < 音符 < HitLamp）；
 - `0x493AA0` / `0x492B20` 的混合模式与 alpha 参数；
 - `WordP` 的字符图集与排版；
 - `SongHitLamp.bmp` 是否自身多帧。

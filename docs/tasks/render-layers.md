@@ -12,8 +12,10 @@
       `SongHitLamp.bmp`、`SongGclef.png`、`SongPopLarge.png`、
       `SongScoreFrame.png`、`WordP`、`Curtain00..10`
 - [x] 数字资源：`PopBig01..10`、`PopSmall01..10`、`Score00..09`
-- [ ] 图集实际像素尺寸/帧数（本地资源，不入库）
-- [ ] 节点树 z 序与裁剪范围
+- [~] 图集 cell 尺寸已知（Note 41×99、Alphabet 41×35、Clef 126×348），
+      整图帧数/尺寸未导出
+- [x] 节点树 z 序：谱号 < 音符 < HitLamp；光标最后合成（`clef.log`/`hitlamp.log`）
+- [~] 歌词与 BGA 的相对层序（缺同帧 kind4+note trace）
 
 ## B. 元素
 

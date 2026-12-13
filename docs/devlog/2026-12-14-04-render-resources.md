@@ -121,16 +121,35 @@ append rect to [+120h] layer
 `0x493AA0` 是带裁剪的精灵 blit：先与 clip 求交，按裁剪量同时调整
 dest 与 src，再调 texture `vtable+0x10`；`0x492B20` 是背景 blit。
 
+### 7. z 序（实测）
+
+用现有 blit trace 交叉确认：
+
+```text
+clef.log frame 2701
+  layer: 126x38 @ (261,412) → 120x270 @ (267,450) → 6x270 @ (261,450)
+         → 7 个 47x99 音符
+  fb:    32x32 光标 → 126x308 @ (261,412) → 7 个音符
+
+hitlamp.log frame 2426
+  layer: 音符/47x181 长条 → 39x45 @ (392,450) HitLamp
+```
+
+所以：**谱号在音符下，HitLamp 在音符上**；长音符是 `47x181`，
+贴边会被裁成 `11x99` 等宽度。`blit.log` frame 2130 还显示音符
+先写 layer `09F71020`，再由 `SR.exe+0x92C11` 复制到 framebuffer。
+
 ## 结论
 
 - 音符条、字母、谱号、HitLamp、气槽、分数、BGA 的**资源和帧公式**
   已经定位；
-- 还差像素级细节：图集实际尺寸/帧数、alpha/混合、节点 z 序、
-  `0x493AA0` 的完整参数。
+- z 序已确认：谱号 < 音符 < HitLamp，光标最后合成；
+- 还差像素级细节：整图尺寸/帧数、alpha/混合、歌词层序、
+  `0x493AA0` 参数。
 
 ## 仍未决
 
-- `SongNote.png` / `SongAlphabet.png` / `SongGclef.png` 的实际尺寸与帧数；
-- 节点树 z 序与裁剪；
+- `SongNote.png` / `SongAlphabet.png` / `SongGclef.png` 的整图尺寸与帧数；
+- 歌词/BGA 与音符的相对 z 序；
 - `0x493AA0` 参数表；
 - `WordP` 字符图集。

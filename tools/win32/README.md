@@ -225,6 +225,20 @@ timeSetEvent(5/10ms) -> 0x41E3D0 心跳（+A4/+318/PulseEvent）
   C2 的最终确认以静态反汇编为准（`D-2026-12-09-16`）；
 - 开 `SRHOOK_TICK_WATCH` 时会禁用歌词颜色/掩码的硬件断点，避免互相覆盖。
 
+## 渲染 blit 分析（`render_blits.py`）
+
+`blit.ring` / `blit` / `clef.blit` 记录可直接看层内顺序：
+
+```powershell
+python tools/analysis/render_blits.py out/game-run/clef.log --tag clef
+python tools/analysis/render_blits.py out/game-run/hitlamp.log --tag lamp
+python tools/analysis/render_blits.py out/game-run/blit.log --tag note
+python tools/analysis/render_blits.py out/game-run/clef.log --frame 2701
+```
+
+输出每帧的 `note/clef/lamp/bg` 序列、坐标、尺寸和 caller，
+用于确认 z 序和裁剪（例如谱号 < 音符 < HitLamp）。
+
 ## 关键注意
 
 - D3D9 设备 vtable 必须**原地**改 `VirtualProtect` 后的槽位；替换对象 vtable
