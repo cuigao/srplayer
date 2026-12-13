@@ -95,8 +95,8 @@ PopBig01..10, PopSmall01..10, Score00..09
 
 `[+11C]` = `SongHitLamp.bmp`，是高亮叠加层；灯座在 `SongSheet.png`。
 `[+220]` 在距离 `<=1176` 时置 3，每 tick 减 1；`0x451F64` 只做
-`vtable+0x30` 显示 / `+0x34` 隐藏。资产声明 `hit_lamp_frames=3`，
-3 个 tick 的显示窗口对应这 3 帧；帧推进不在 `0x451F64` 内。
+`vtable+0x30` 显示 / `+0x34` 隐藏。`hit_lamp.bmp` 只有一张 39×45 图，
+`hit_lamp_frames=3` 对应 3 个显示 tick，不是三张子图。
 
 ### 5. 气槽/分数
 
@@ -186,6 +186,5 @@ hitlamp.log frame 2426
 
 ## 仍未决
 
-- 歌词/BGA 与音符的相对 z 序；
-- `0x493AA0` 参数表 / alpha；
-- `SongHitLamp.bmp` 的 3 帧布局。
+- 歌词/BGA 与音符的相对 z 序（WordP 倾向在音符上，未实测）；
+- `0x493AA0` 参数表 / alpha（音符键色已确认 key=0）。
