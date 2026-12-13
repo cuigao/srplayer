@@ -15,7 +15,7 @@
 - [x] 图集尺寸：note 205×198、alphabet 410×105、clef 84×232、
       gauge_big 34×266、gauge_small 15×34、score_digits 18×290
 - [x] 节点树 z 序：谱号 < 音符 < HitLamp；光标最后合成（`clef.log`/`hitlamp.log`）
-- [~] 歌词与 BGA 的相对层序（缺同帧 kind4+note trace）
+- [x] 歌词与音符垂直不重叠（375..413 vs 450..720），无需相对 z 序
 - [x] 音符透明色：`0x490A00` idx 4 → `0x4827A0`，key=0（零键色拷贝）
 - [x] blitter 表无 alpha：idx 1/2/3/4 键色拷贝，6/7/8/9 反向拷贝
 
