@@ -34,10 +34,11 @@
 0x451F64  HitLamp 递减
 0x49A6A0  向精灵层追加矩形
 0x49A770  按节点偏移重加
-0x409C40  视图 update 包装
-0x423BC0  music update 包装
-0x432E00  → [screen+24h] vtable+4
-0x432E50  → [screen+28h] vtable+4
+0x409C40  视图 update 包装（1 参）
+0x423BC0  music update 包装（2 参）
+0x432E00  → [app+24h] vtable+4（视图）
+0x432E50  → [app+28h] vtable+4（music）
+0x4032F0  Free Play 入口（mode 4）
 ```
 
 ## 结论
@@ -45,15 +46,15 @@
 ### 1. step 的完整顺序
 
 ```text
-0x41E550(delta)
+0x41E550(delta, device)
   → mode != 9:           0x41E0A0           事件泵
   → mode ∈ {3,4,5} 且未暂停:
                           for i<delta: 0x49B190   场景图 tick
   → mode != 9 且未暂停:
                           0x406450          输入设备
-                          0x423BC0 → 0x44E730  music update
-                          0x409C40 → 0x432E50  视图 update
-  → delta>0:              0x41A3E0/0x41A8A0  精灵平滑 + 0x420B20
+                          0x423BC0 → 0x432E50 → 0x44E730  music update
+                          0x409C40 → 0x432E00 视图 update（Free Play 空）
+  → delta>0:              0x41A3E0/0x41A8A0  淡入淡出 + 0x420B20
 ```
 
 `0x41E0A0` 虽然对 `mode != 9` 调用，但函数入口只放行 3/5/6。
@@ -177,6 +178,4 @@ Free Play 入口 `0x4032F0`：
 
 ## 仍未决
 
-- `0x41A3E0` / `0x41A8A0` 的对象字段；
-- `0x4521F0`/`0x452210`/`0x44FA70` 的完整事件类型表；
-- `0x1025` 场景事件语义。
+- 时间事件 type 3/4/5 的精确语义。
