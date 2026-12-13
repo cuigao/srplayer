@@ -69,7 +69,7 @@
 心跳 +318 (30Hz)
   -> 主循环 delta
     -> step 0x41E550
-      -> 0x406450  8 键轮询 -> lane 位
+      -> 0x406450  8 键轮询 -> [+2D48h]/[+2D50h] 键位
       -> 0x423BC0 -> 0x44E730
            -> 排空 DInput 缓冲事件
            -> 0x451870:
@@ -82,6 +82,62 @@
       -> 0x49B190  场景图 tick（BGA/人物，不是判定）
       -> 0x409C40  场景/渲染
 ```
+
+### 4.1 输入两路 `[静态]`
+
+**A. DirectInput 缓冲事件**
+
+```asm
+00451CEB: push ecx
+00451CEC: mov ecx,[ebp+0Ch]      ; device
+00451CEF: lea edi,[esi+2C48h]    ; event buffer
+00451CF6: call 00406040          ; GetDeviceData
+00451CFB: mov ebx,eax            ; event count
+...
+00451D05: cmp byte [edi+4],0     ; pressed?
+00451D0F: cmp [esi+26Ch],0       ; difficulty
+00451D16: mov ecx,[edi]          ; scan code
+00451D1A: lea edx,[ecx-1Eh]      ; row 1
+00451D25: mov eax,[edx*4+670A10h]; lane table
+...
+00451D54: mov ecx,[esi+268h]     ; difficulty
+...
+00451D7F: call 00452000          ; judge(lane)
+```
+
+**B. 8 键轮询**
+
+```asm
+00451DB6: push eax
+00451DB7: mov ecx,esi
+00451DB9: call 00451570          ; 8 键轮询
+...
+00451DD0: cmp byte [esi+edi+2D48h],0
+00451DD8: je ...
+00451DDA: cmp byte [edi+esi+2D50h],0
+00451DE2: jne ...
+00451DE7: call 00452000          ; judge(lane)
+```
+
+`0x406450` 在 step 里更新 `[+2D48h]`/`[+2D50h]`；`0x451570` 做边沿检测。
+
+### 4.2 判定入口 `0x452000` `[实测]`
+
+- `0x451D7F` / `0x451DE7` 调 `0x452000`，参数 = lane；
+- `0x452000` 消费 `[TMusicUnit+lane*4+0x2BD0]` 的 grade；
+- 后果走 `0x4521D8` 跳表（6/4/0）与 `0x451730` 加分。
+
+### 4.3 HUD 刷新 `0x451670` `[静态]`
+
+调用点：
+
+```text
+0x451A7F  命中/灯之后
+0x451C6F  扫描之后
+0x4520D8  / 0x4521C1  判定后果之后
+```
+
+负责分数/气槽显示刷新。
 
 ## 5. 状态字段
 
