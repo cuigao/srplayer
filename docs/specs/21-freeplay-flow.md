@@ -1,6 +1,6 @@
 # 21 Free Play 完整流程
 
-- 状态：完成（静态）；暂停/中止仍 `[未决]`
+- 状态：完成（静态）
 - 关联：`specs/19`、`specs/20`、`reference/addresses.md`
 - 证据标记：`[静态]` / `[实测]` / `[推导]` / `[未决]`
 
@@ -126,14 +126,61 @@ else:
 
 气槽 `[+2D58]` 在演奏中 Perfect++ / Miss--，范围 0..59。
 
-## 6. 暂停/中止 `[未决]`
+## 6. 暂停/中止 `[静态]`
 
-- `[form+88h]` 是暂停/冻结标志；
-- `[music+2D64h]` 是跳过/中止标志；
-- `[music+138h]` 状态机；
-- 具体按键/路径未逐指令展开。
+- `[form+88h]`：暂停/冻结标志，step 看到它就跳过输入/更新；
+- `[music+2D64h]`：**输入/跳过标志**，不是独立暂停状态；
+- `[music+138h]`：状态机。
 
-## 7. 流程图
+`0x44E7B7`：
+
+```text
+if [+2D64] == 0 and 有键输入:
+    [+2D64] = 1
+    if state != 3: skip = true
+    else:          skip = false
+    0x44E6D0()              ; 停止音频/清状态
+    hide [+124]             ; 歌词
+    clef 回 2
+    if skip:
+        [0x6D0440+1C] = 2   ; abort 结果码
+        [form+88] = 1
+        [0x6D0440+20] = 1
+    else:
+        state = 5
+```
+
+`0x44EC94`（state 5）：
+
+```text
+if [+2D64] != 0: result = 2 (abort)
+else if [+2D58] >= 0x28: result = 0 (clear)
+else: result = 1 (fail)
+```
+
+所以：
+
+- 开场/启动阶段按键 → 跳过并 abort；
+- 演奏中按键 → `+2D64` 置 1，结束到 state 5，结果码 2；
+- `[form+88]` 是冻结，不是“暂停菜单”。
+
+## 7. 结果 UI `[静态]`
+
+失败/重试时：
+
+```text
+0x420D20(1)
+[+128] = SongCount.png
+[+12C] = SongCountYN.png
+显示 [+128] frame 0
+0x420D20(4)
+```
+
+- `[+128]`（SongCount）显示倒计时数字帧；
+- `[+12C]`（SongCountYN）显示 YES/NO 提示；
+- state 6 的倒计时由 `0x4524A0` 驱动。
+
+## 8. 流程图
 
 ```text
 菜单/选曲
