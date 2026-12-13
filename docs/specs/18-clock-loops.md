@@ -218,7 +218,8 @@ C6–C8 是辅助时间线。
     882 words/步（10ms），不是 1/2 words；
   - 判定链没有输出延迟补偿；输出延迟只影响听感，不影响判定值。
   - `D-2026-10-18-05`、`D-2026-12-09-15`、`D-2026-12-14-06`。
-- 未决：软件 feeder 的精确调度（哪个线程/定时器每 10ms 推进 882 words）。
+- 未决：feeder 由 DSound notification / 隐藏 COM/CRT 线程驱动，
+  不是应用层 `timeSetEvent`；精确触发源待 hook。
 
 **JudgeWindow** `[实测]`
 - 时基：words。
