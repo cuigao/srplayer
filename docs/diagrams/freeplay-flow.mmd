@@ -1,0 +1,12 @@
+flowchart TD
+    A["菜单/选曲"] --> B["0x4032F0<br/>装 music 委托、mode=4"]
+    B --> S1["state 1 开场<br/>21 tick"]
+    S1 --> S2["state 2<br/>0x452380 track 1"]
+    S2 -- "轨道结束" --> S3["state 3 演奏<br/>0x451870"]
+    S3 -- "流结束" --> S4["state 4<br/>0x452410 track 3"]
+    S4 -- "轨道结束" --> R{"气槽 >= 40 ?"}
+    R -- "是" --> S5["state 5<br/>淡出/交还菜单"]
+    R -- "否" --> S6["state 6<br/>0x4524A0 倒计时"]
+    S6 -- "重试 (Space/Enter)" --> S3
+    S6 -- "继续 (Esc/N)" --> S5
+    S5 --> Z["菜单/结算"]
