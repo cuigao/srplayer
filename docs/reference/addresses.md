@@ -52,6 +52,9 @@ Image base: 0x400000
 | `0x416D40` / `0x416C80` | 谱号两个对象的缩放 blit | 高 |
 | `0x493AA0` | 精灵 blit（裁剪 + 调 `0x491580`） | 高 |
 | `0x491580` | 核心 blit，`format 0..7` 选 blitter | 高 |
+| `0x490A00` | 核心 blit（hook 点），`[self+0x20]` 查 `0x6716F4` | 高 |
+| `0x4827A0` | 零键色拷贝（`src != key` 才写 dest） | 高 |
+| `0x6716F4` | blitter 表：idx 4 → `0x4827A0` | 高 |
 | `0x49DE70` / `0x49DC70` | blitter format 4/…：16bpp↔32bpp 像素扩展/压缩 | 高 |
 | `0x492B20` | 背景/大块 blit | 高 |
 | `0x44FF80` | 背景对象矩形 → `[music+50h]` 精灵层 | 高 |

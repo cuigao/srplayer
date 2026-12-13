@@ -138,11 +138,12 @@ append rect to [+120h] layer
 ```
 
 `0x493AA0` 是带裁剪的精灵 blit：先与 clip 求交，按裁剪量同时调整
-dest 与 src，再调 `0x491580`；`0x492B20` 是背景 blit。
+dest 与 src，再调 `0x491580`；`0x492B20` 是背景/大块 blit。
 
-`0x491580` 按 `format 0..7` 选 `0x6719B0`/`0x671788` 的 blitter；
-format 4 = `0x49DE70`（16bpp→32bpp 扩展）。hook 里音符
-`idx=4`、`special=0x630000`，后者很可能是透明键色，alpha 路径待确认。
+`0x490A00` 用 `[self+0x20]` 查 `0x6716F4`：idx 4 → `0x4827A0`。
+`0x4827A0` 是**零键色拷贝**：`src != 0` 才写 dest。`0x492B20`
+调用时把 key 参数压成 0，所以音符透明色是 `0x000000`。
+hook 的 `special=0x630000` 是 blitter 字段，不是键色。
 
 ### 7. z 序（实测）
 

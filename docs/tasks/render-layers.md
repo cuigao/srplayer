@@ -16,7 +16,8 @@
       gauge_big 34×266、gauge_small 15×34、score_digits 18×290
 - [x] 节点树 z 序：谱号 < 音符 < HitLamp；光标最后合成（`clef.log`/`hitlamp.log`）
 - [~] 歌词与 BGA 的相对层序（缺同帧 kind4+note trace）
-- [~] `0x491580` format 表已知（4=16bpp→32bpp），alpha/键色未确认
+- [x] 音符透明色：`0x490A00` idx 4 → `0x4827A0`，key=0（零键色拷贝）
+- [~] alpha 混合是否另有路径
 
 ## B. 元素
 

@@ -154,27 +154,30 @@ Hard：lane 0..29；几何列 = lane % 10，字母 cell = lane
 所以音符条即使部分移出视口，源坐标也会同步偏移，不会拉伸。
 `0x492B20` 是背景/大块 blit 的同类入口。
 
-### 3.6 blitter 与透明色 `[静态/推导]`
+### 3.6 blitter 与透明色 `[静态+实测]`
 
-`0x493AA0` 计算完裁剪后调用 `0x491580`：
+`0x493AA0` 计算完裁剪后调用 `0x491580`；而 trace 里的音符 blit
+返回地址是 `SR.exe+0x92C11`，位于 `0x492B20` 调用 `0x490A00` 之后。
+两条路径最终都走核心 blit。
 
-```text
-0x491580(surface, x, y, dest, srcX, srcY, w, h, format)
-  format 0..7 → 0x6719B0/0x671788 两张 blitter 表
-```
-
-从表值看，format 4 对应 `0x49DE70`（16bpp→32bpp 像素扩展），
-所以音符路径至少包含一次 **源格式转换**，不是纯 memcpy。
-
-hook 的 `blit` 记录里音符满足：
+`0x490A00` 用 `[self+0x20]` 查表 `0x6716F4`：
 
 ```text
-idx = 4          ; [blitter+0x20] 格式/表索引
-special = 6488320 = 0x630000
+idx 4 → 0x4827A0
 ```
 
-`special` 来自 `[texture+0x28]`，`0x630000` 很可能是透明色/键色，
-但尚未用单步断点确认；alpha 混合是否在此之后发生仍 `[未决]`。
+`0x4827A0` 是 **零键色拷贝**：
+
+```text
+for each pixel:
+    if src != key: dest = src
+    else:          dest 保持不变
+```
+
+`0x492B20` 调 `0x490A00` 时把第 8 个参数（key）压成 `0`，
+所以音符路径的透明色是 **0x000000**，不是 `special`。
+hook 里的 `special=0x630000` 是 blitter 对象字段，不是键色。
+
 
 ## 4. 背景/BGA `0x450850` `[静态]`
 
@@ -333,7 +336,7 @@ BGPanel（背景）
 
 ## 10. 未决
 
-- `0x493AA0` / `0x491580` 的透明键色与 alpha 混合；
+- alpha 混合（键色已确认是 0，alpha 混合是否另有路径仍 `[未决]`）；
 - 歌词/BGA 与音符的相对 z 序（已确认谱号 < 音符 < HitLamp）；
 - `WordP` 的字符图集与排版；
 - `SongHitLamp.bmp` 的 3 帧是同一张图的时间状态还是另有帧布局。
