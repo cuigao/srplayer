@@ -1,0 +1,21 @@
+gantt
+    title Free Play 失败倒计时（30 Hz tick，横向为秒）
+    dateFormat X
+    axisFormat %s
+    section 覆盖层
+    CONTINUE 帧0        :c0, 0, 2
+    9 帧1              :c1, 2, 3
+    8 帧2              :c2, 3, 4
+    7 帧3              :c3, 4, 5
+    6 帧4              :c4, 5, 6
+    5 帧5              :c5, 6, 7
+    4 帧6              :c6, 7, 8
+    3 帧7              :c7, 8, 9
+    2 帧8              :c8, 9, 10
+    1 帧9              :c9, 10, 11
+    0 帧10             :c10, 11, 12
+    GAME OVER 帧11     :c11, 12, 14
+    section 输入
+    Y Space Enter 重试  :a1, 0, 12
+    N Esc 继续          :a2, 0, 12
+    按键无效            :a3, 12, 14

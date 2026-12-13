@@ -119,7 +119,12 @@ Image base: 0x400000
 | `0x452000` | 判定入口（`ecx=TMusicUnit`, arg=lane；消费 `+lane*4+0x2bd0` 的 grade） | 高 |
 | `0x451BD4` | 分级阈值 `0x498/0x1260/0x24C0` → grade 3/2/1/0 | 高 |
 | `0x451570` | 8 键轮询（`[dev+0x222..0x233]`）→ lane 0..7 | 中 |
-| `0x406040` | 取 DirectInput 缓冲事件 | 高 |
+| `0x406040` | 取 DirectInput 缓冲事件（8 字节：键码 + pressed） | 高 |
+| `0x420D20` | 系统 SE 播放：表 `0x6704E0`，4 通道轮转 | 高 |
+| `0x420FB0` | 是否有 SE 正在播放（倒计时/结果等待用） | 高 |
+| `0x408770` | 音乐流从 0 重开（重试回 state 3） | 高 |
+| `0x44E6D0` | 停流 + 停 SE + `state=0` | 高 |
+| `0x450320` | 音符推进/自动命中（按 delta） | 中 |
 
 ## 数据表
 
@@ -130,6 +135,9 @@ Image base: 0x400000
 | `0x670AE0` | 音符纵坐标表（10 项） |
 | `0x670A40` | 音符类型表（10 项） |
 | `0x670A10` | 扫描码列→lane 表 `[0,1,2,3,8,9,4,5,6,7]` |
+| `0x6704E0` | 系统 SE 名表（14 项：OK/Page/Attention/Err/Click01-06/Rain01-04） |
+| `0x683A38` | `SongCapAuto.png` 字符串 |
+| `0x683A48` | `SongCapDemo.png` 字符串 |
 
 ## 渲染资源名
 
@@ -150,10 +158,11 @@ Image base: 0x400000
 | `PopSmall01..` | 气槽小段（10 个位置，2 帧 15×17，`[+1C4h]`） |
 | `Score00..09` | 分数 9 位（10 个 18×29，`[+1ECh]`） |
 | `WordP` | 歌词层 1152×38，GDI 文本（`[+124h]`） |
-| `SongCount.png` | 800×2724 = 12×800×227，位置 `240,60`，结果倒计时 |
-| `SongCountYN.png` | 816×426，位置 `232,240`，YES/NO 单图 |
-| `ContinueCount` / `ContinueInfo` | Continue 显示 |
-| `CaptionPanel` | 字幕/说明 |
+| `SongCount.png` | 800×2724 = 12×800×227，`240,60`；帧 0=CONTINUE，1..10=9..0，11=GAME OVER |
+| `SongCountYN.png` | 816×426，`232,240`，`(Y/N)` 单图 |
+| `ContinueCount` / `ContinueInfo` | 结果覆盖层面板（同上两张图） |
+| `CaptionPanel` | 说明牌容器（`[+130]`） |
+| `SongCapAuto.png` / `SongCapDemo.png` | Auto/Demo 说明牌，`caption` `512,60,256,72`，2 帧，0.5 s 闪 |
 
 ## TMusicUnit 字段
 
@@ -161,8 +170,11 @@ Image base: 0x400000
 |---:|---|---|
 | `+0x138` | i32 | 状态机 |
 | `+0x268` | i32 | 难度：0=Normal, 1=Hard, 2=Easy |
-| `+0x26C` | i32 | Auto 标志 |
-| `+0x274` | u8 | 自动播放/音效相关 |
+| `+0x26C` | i32 | 0=普通、1=Auto、2=Demo（任意键中止） |
+| `+0x270` | i32 | 歌词模式：0=关、1=36px/3 行、2=72px/4 行 |
+| `+0x274` | u8 | 取 `[0x6C3D08]`；非演奏状态也跑 `0x450320` |
+| `+0x275` | u8 | 取 `[0x6C3D08]`；非演奏状态也跑 `0x4505B0` |
+| `+0x130` | obj | `SongCapAuto.png` / `SongCapDemo.png` 说明牌（0.5 s 闪） |
 | `+0x1B20` | ptr | Note 数组 |
 | `+0x1B24` | i32 | Note 数量 |
 | `+0x1B2C` | ptr | 音频流对象 |
@@ -177,6 +189,8 @@ Image base: 0x400000
 | `+0x2D5C` | i32 | 分数（上限 999,999,999） |
 | `+0x2D60` | i32 | Perfect 连击（<=10） |
 | `+0x2D64` | u8 | 跳过/中止标志 |
+| `+0x2D68` | i32 | Esc 长按计数（>30 tick = abort） |
+| `+0x2D6C` | i32 | 分数位数变化掩码（初值 `0xFFFFFF`） |
 | `+0x2D70` | ptr | 时间事件数组 |
 | `+0x2D74` | i32 | 时间事件索引 |
 | `+0x1B0` | obj[5] | 气槽十位数字精灵 |
