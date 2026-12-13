@@ -17,7 +17,7 @@
 - [x] 节点树 z 序：谱号 < 音符 < HitLamp；光标最后合成（`clef.log`/`hitlamp.log`）
 - [~] 歌词与 BGA 的相对层序（缺同帧 kind4+note trace）
 - [x] 音符透明色：`0x490A00` idx 4 → `0x4827A0`，key=0（零键色拷贝）
-- [~] alpha 混合是否另有路径
+- [x] blitter 表无 alpha：idx 1/2/3/4 键色拷贝，6/7/8/9 反向拷贝
 
 ## B. 元素
 
