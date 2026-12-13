@@ -38,6 +38,8 @@ DSound 流位置（882 words = 10ms）
   **882 words/步**，不是 1/2 words；
 - 流对象 vtable `0x6811E8`，`+0x18` = `0x4089A0`；它从 `[esi+1C]`
   的 source/delegate 取位置并做循环修正，本身不取整到 10ms；
+- 全部 trace 无 `dsound.pos`：DSound 只负责输出，882 words 是软件
+  流/混音器 feeder 的 10ms 块，不是 DSound 播放块回读；
 - 判定链没有减去音频输出延迟；输出延迟只造成听感偏移，不影响判定值；
 - 音符窗口 1176 / 4704 / 9408 words ≈ 13.3 / 53.3 / 106.7ms；
 - 音频输出延迟（DSound 缓冲 + 驱动）仍是一个未测量常量；

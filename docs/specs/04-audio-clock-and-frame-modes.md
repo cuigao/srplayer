@@ -134,6 +134,10 @@ min=1764 max=132300  882-word multiples: True
 - 所有差值都是 **882 的整数倍**，没有 1/2 words 的步进；
 - `0x451870` 看到的 `now` 已经是 882 words 块量化值；
 - 量化在流对象的 source/decoder 块，不在 `0x451870`；
+- 全部 `out/game-run/*.log` 没有 `dsound.pos`：游戏不调用
+  `IDirectSoundBuffer::GetCurrentPosition`，DSound 只负责输出缓冲；
+- 因此 882 words 是**软件流/混音器 feeder 的 10ms 块**，
+  不是 DSound 播放块回读；
 - `0x4089A0` 只做取位置/回绕修正，不做 10ms 取整；
 - 绝对 `now` 可能带 2-word 相位（如 `824672 = 935×882 + 2`），
   块内仍有字节/采样偏移，但对外步进仍是 882 words；

@@ -212,12 +212,13 @@ C6–C8 是辅助时间线。
   - `judge.hit`/`judge.trace`：`d(now)/d(ms) = 88.2`，最小量子 882 words；
   - 2026-12-14 动态复核（`clock_steps.py`）：`now` 差值全部是 882 的
     整数倍（2646/3528/1764 …），没有 1/2 words 步进；
+  - 全部 trace 无 `dsound.pos`：游戏不调用 GetCurrentPosition，
+    DSound 只负责输出；882 words 是软件流/混音器 feeder 的 10ms 块；
   - 底层 DSound 游标 4 bytes/帧 → 2 words/帧；`0x451870` 看到的是
     882 words/步（10ms），不是 1/2 words；
   - 判定链没有输出延迟补偿；输出延迟只影响听感，不影响判定值。
   - `D-2026-10-18-05`、`D-2026-12-09-15`、`D-2026-12-14-06`。
-- 未决：882 块是 decoder 按 10ms 产出，还是 DSound 缓冲区块回读；
-  仍需 `0x4089A0`/`0x408D00` 的动态断点。
+- 未决：软件 feeder 的精确调度（哪个线程/定时器每 10ms 推进 882 words）。
 
 **JudgeWindow** `[实测]`
 - 时基：words。
