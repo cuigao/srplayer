@@ -150,6 +150,7 @@ Image base: 0x400000
 | `PopSmall01..` | 气槽小段（10 个位置，2 帧 15×17，`[+1C4h]`） |
 | `Score00..09` | 分数 9 位（10 个 18×29，`[+1ECh]`） |
 | `WordP` | 歌词层 1152×38，GDI 文本（`[+124h]`） |
+| `SongCount.png` / `SongCountYN.png` | Free Play 结果倒计时 / YES-NO（`[+128h]`/`[+12Ch]`） |
 | `ContinueCount` / `ContinueInfo` | Continue 显示 |
 | `CaptionPanel` | 字幕/说明 |
 

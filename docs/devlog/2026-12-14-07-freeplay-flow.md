@@ -39,9 +39,18 @@
 - 无输入约 10 秒倒计时；
 - 返回 `1/0/-1`。
 
+## 入口/返回
+
+- `0x4032F0` 7 参数：song/difficulty/auto/+284/outScore/out2D6C/outGauge；
+- 正常完成写 `+2D5C`、`+2D6C`、`+2D58`；
+- 加载失败 `[ebx+1Ch]=1`，输出清零；
+- 结果码 `[0x6D0440+1C]`：0=clear、1=fail、2=abort。
+
 ## 未决
 
-- 失败文本/结果 UI 的完整对象（已确认 SongCount/SongCountYN）。
+- `SongCount.png` / `SongCountYN.png` 的尺寸/帧数/锚点；
+- `+270` 的 0/1 语义、`+274/+275` 的 Auto 子类型；
+- 演奏中 Esc 是否单独 abort。
 
 ## 暂停/中止
 
