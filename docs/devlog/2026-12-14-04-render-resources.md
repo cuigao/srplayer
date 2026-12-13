@@ -14,6 +14,13 @@
 反汇编：`out/SR.disasm.txt`。资源名从 `SR.exe` 字符串表读取
 （地址 `0x683xxx`），只记录名字，不导出图片。
 
+动态对照：
+
+- `docs/evidence/logs/2026-10-19-lamp-note-layout.txt`：
+  HitLamp 高亮、`SongNote.png` 行方向、字母 y 偏移 59/0；
+- `docs/evidence/logs/2026-10-18-clef-animation.txt`：
+  等级 6/4/0/2、4 tick/级、尺寸表、中心 `(324,586)`。
+
 关键地址：
 
 ```text
@@ -70,14 +77,16 @@ PopBig01..10, PopSmall01..10, Score00..09
   `col = type%5`，`row = type/5`。
 - 字母：`SongAlphabet.png`，10 列 × 41px，行高 35px，
   `col = lane%10`，`row = lane/10`，仅 `type >= 5`。
+- 行 0..4 字母 y 偏移 59，行 5..9 偏移 0（跟随符头）。
 - 先与 `view+18h/1Ch` 视口相交，再画。
 - `0x493AA0` 是实际 blit。
 
 ### 4. HitLamp
 
-`[+11C]` = `SongHitLamp.bmp`；`[+220]` 在距离 `<=1176` 时置 3，
-每 tick 减 1；`0x451F64` 只做 `vtable+0x30` 显示 / `+0x34` 隐藏。
-所以是**显示 3 tick 后隐藏**，不是 3 帧切换。
+`[+11C]` = `SongHitLamp.bmp`，是高亮叠加层；灯座在 `SongSheet.png`。
+`[+220]` 在距离 `<=1176` 时置 3，每 tick 减 1；`0x451F64` 只做
+`vtable+0x30` 显示 / `+0x34` 隐藏。所以是**高亮显示 3 tick 后隐藏**，
+不是 3 帧切换。
 
 ### 5. 气槽/分数
 
@@ -89,20 +98,28 @@ PopBig01..10, PopSmall01..10, Score00..09
 ### 6. 谱号 `0x44EF10`
 
 ```text
-level = [+218h]（0..6，目标 2）
+level = [+218h]（0..6，目标 2；6=Perfect,4=Great,0=Miss）
 if [+21Ch] == level: skip
 k = 6 - level
-off = k*0x2A/8
-scale = k*0x74/8
-x = (0x3F - off)*2
-y = (0xAE - off)*2
+offX = k*0x2A/8       ; 42/8
+offY = k*0x74/8       ; 116/8
+width  = (0x3F - offX)*2
+height = (0xAE - offY)*2
 draw [+210h]/[+214h]（SongGclef.png）via 0x416D40/0x416C80
 append rect to [+120h] layer
 [+21C] = level
 ```
 
-- `0x493AA0` 是带裁剪的精灵 blit：先与 clip 求交，按裁剪量同时调整
-  dest 与 src，再调 texture `vtable+0x10`；`0x492B20` 是背景 blit。
+修正：高度系数是 `0x74`（116），不是宽度系数 `0x2A`（42）。
+尺寸表与动态证据（`2026-10-18-clef-animation.txt`）：
+
+```text
+0 64x174 / 1 74x204 / 2 84x232 / 3 96x262 /
+4 106x290 / 5 116x320 / 6 126x348，中心约 (324,586)
+```
+
+`0x493AA0` 是带裁剪的精灵 blit：先与 clip 求交，按裁剪量同时调整
+dest 与 src，再调 texture `vtable+0x10`；`0x492B20` 是背景 blit。
 
 ## 结论
 

@@ -109,7 +109,16 @@ draw 0x493AA0(texture=[+1A8]/[+1AC], ...)
 ```
 
 即 `SongAlphabet.png` 是 **10 列 × 41px、每行 35px** 的字母图集，
-`lane` 决定字母。
+`lane` 决定字母。动态证据（`2026-10-19-lamp-note-layout.txt`）：
+
+```text
+SongNote.png 行 0..4：头在下、杆向上
+SongNote.png 行 5..9：头在上、杆向下
+SongAlphabet 字母跟随头：
+  行 0..4 字母 y 偏移 59
+  行 5..9 字母 y 偏移 0
+Hard：lane 0..29；几何列 = lane % 10，字母 cell = lane
+```
 
 ### 3.4 命中/高亮
 
@@ -146,9 +155,10 @@ pos    = [slot+0xA5B8h/0xA5BCh]
 从 `[music+0x4E18h]` / `[music+0x3214h]` 的背景矩形表取源，
 `0x492B20` 做 blit。事件 type 3/4/5 只改这些槽，不影响判定。
 
-## 5. HitLamp `[静态]`
+## 5. HitLamp `[静态+实测]`
 
-- 对象：`[music+0x11Ch]` = `SongHitLamp.bmp`
+- 底图：`SongSheet.png` 已含灯座；独立对象 `[+11Ch]` = `SongHitLamp.bmp`
+  是高亮叠加层。
 - 计数：`[music+0x220h]`
 - `0x451A09`：音符距离 `<= 1176` words 且未演奏 → `[+220h] = 3`
 - `0x451F64`：
@@ -161,8 +171,9 @@ else:
     if [11Ch+21h] != 0: vtable+0x34()   ; 隐藏
 ```
 
-所以原版 HitLamp 是 **单帧显示 3 个逻辑 tick（约 100ms）后隐藏**，
-不是 3 帧不同图片。`SongHitLamp.bmp` 自身可有动画，但此处不切帧。
+所以原版 HitLamp 是 **高亮层显示 3 个逻辑 tick（约 100ms）后隐藏**，
+底图始终在 `SongSheet.png` 上。`2026-10-19-lamp-note-layout.txt`
+的实测与此一致：t=34.000 无高亮，t=35.358 音符进入窗口后出现高亮。
 
 ## 6. 气槽/分数数字 `[静态]`
 
@@ -197,25 +208,46 @@ for i in 0..9:
 - 对象：`[music+0x1ECh]` 起 9 个，来自 `Score00..09`。
 - `0x4517D0`：对第 i 位取 `(score / 10^i) % 10`，`vtable+0x58(digit)`。
 
-## 7. 谱号 `0x44EF10` `[静态]`
+## 7. 谱号 `0x44EF10` `[静态+实测]`
 
 - 等级：`[music+0x218h]`，0..6，目标 2。
+- 映射：6 = Perfect、4 = Great/Good、0 = Miss、2 = Idle。
 - `0x44F250`：每 4 个逻辑 tick 向 2 移动一级（`[+2B4Ch]` 计数）。
 - 绘制条件：`[music+0x21Ch] != [music+0x218h]`。
 - 缩放/偏移：
 
 ```text
 k = 6 - level
-off   = k*0x2A / 8
-scale = k*0x74 / 8
-x = (0x3F - off) * 2
-y = (0xAE - off) * 2
+offX = k*0x2A / 8        ; 42/8
+offY = k*0x74 / 8        ; 116/8
+width  = (0x3F - offX) * 2
+height = (0xAE - offY) * 2
 ```
 
-- 两个对象 `[music+0x210h]` / `[music+0x214h]`，均来自 `SongGclef.png`。
-- 分别用 `0x416D40` / `0x416C80` 绘制，再把矩形追加到
-  `[music+0x120h]`（`SongGclef.png` 层）。
-- 绘制后 `[+21Ch] = [+218h]`，所以只在等级变化时重画。
+即：
+
+```text
+width  = 2*(63  - k*42/8)
+height = 2*(174 - k*116/8)
+```
+
+| level | 尺寸 |
+|---:|---|
+| 0 | 64×174 |
+| 1 | 74×204 |
+| 2 | 84×232 |
+| 3 | 96×262 |
+| 4 | 106×290 |
+| 5 | 116×320 |
+| 6 | 126×348 |
+
+中心约 `(324, 586)`。两个对象 `[music+0x210h]` / `[music+0x214h]`，
+均来自 `SongGclef.png`，分别用 `0x416D40` / `0x416C80` 绘制，
+再把矩形追加到 `[music+0x120h]`（`SongGclef.png` 层）。
+绘制后 `[+21Ch] = [+218h]`，所以只在等级变化时重画。
+
+动态证据（`2026-10-18-clef-animation.txt`）：60fps 视频里每级 8 帧，
+代码是 4 个 update tick/级，说明 30Hz 逻辑在 60fps 下被重复显示。
 
 ## 8. 歌词层 `0x4511E0` `[静态/部分]`
 
