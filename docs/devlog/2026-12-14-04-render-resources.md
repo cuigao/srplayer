@@ -81,6 +81,16 @@ PopBig01..10, PopSmall01..10, Score00..09
 - 先与 `view+18h/1Ch` 视口相交，再画。
 - `0x493AA0` 是实际 blit。
 
+### 3.1 歌词 `WordP` 是 GDI 文本
+
+- `[+124h]` WordP 面板 1152×38，运行时 y=375。
+- `0x4511E0` 用 `[+2B48h]` 水平偏移，超出视口裁剪。
+- 歌词先画到 1152×38 颜色条 + 2304×76 1bpp mask，
+  再由 `0x4938B0`/`0x4936C0` 合成。
+- `0x4936C0` 用 MMX `paddusb`/`psubusb` 做 ±1 行饱和加/减，
+  不是单一 alpha；字体是系统 Microsoft YaHei（lfHeight=72）。
+- 所以没有字符图集，只有文本排版 + 合成序列。
+
 ### 4. HitLamp
 
 `[+11C]` = `SongHitLamp.bmp`，是高亮叠加层；灯座在 `SongSheet.png`。
@@ -178,4 +188,4 @@ hitlamp.log frame 2426
 
 - 歌词/BGA 与音符的相对 z 序；
 - `0x493AA0` 参数表 / alpha；
-- `WordP` 字符图集。
+- `SongHitLamp.bmp` 的 3 帧布局。

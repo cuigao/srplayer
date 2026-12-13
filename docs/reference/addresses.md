@@ -133,7 +133,7 @@ Image base: 0x400000
 | `PopBig01..` | 气槽大段（5 个位置，7 帧 34×38，`[+1B0h]`） |
 | `PopSmall01..` | 气槽小段（10 个位置，2 帧 15×17，`[+1C4h]`） |
 | `Score00..09` | 分数 9 位（10 个 18×29，`[+1ECh]`） |
-| `WordP` | 歌词层（`[+124h]`） |
+| `WordP` | 歌词层 1152×38，GDI 文本（`[+124h]`） |
 | `ContinueCount` / `ContinueInfo` | Continue 显示 |
 | `CaptionPanel` | 字幕/说明 |
 
