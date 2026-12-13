@@ -10,6 +10,7 @@
 
 - 状态：草案（C1–C4 较实，C5–C8 部分/未决）
 - 关联：`specs/04`、`specs/05`、`specs/17`、`reference/addresses.md`
+- 主循环函数地图：`specs/19-main-loop-map.md`
 - 关联任务：`docs/tasks/clock-chain.md`
 - 置信度标记：`[实测]` / `[静态]` / `[推导]` / `[未决]`
 
@@ -240,6 +241,9 @@ C6–C8 是辅助时间线。
 
 源：`docs/diagrams/timer-loop.mmd`、`docs/diagrams/main-loop.mmd`；
 重生成：`powershell -ExecutionPolicy Bypass -File tools/docs/render_diagrams.ps1`。
+
+逐地址的主循环函数地图见 `specs/19-main-loop-map.md`（事件泵、8 键轮询、
+`0x44E730`、`0x451870` 判定链）。
 
 **NoteGrade** `[静态]`
 - 时基：采样 C1 的 words。

@@ -5,25 +5,30 @@ flowchart TD
     C --> E["delta = +318 - +31C<br/>+31C = +318"]
     D --> E
     E --> F{"FPSMode"}
-    F -- "FULL"  --> G["step 0x41E550(delta)"]
+    F -- "FULL"  --> G["0x41E450 鼠标 enter/leave"]
     F -- "30FPS" --> H{"delta > 0 ?"}
     F -- "15FPS" --> I{"delta > 1 ?"}
     H -- "yes" --> G
     H -- "no"  --> A
     I -- "yes" --> G
     I -- "no"  --> A
-    G --> J["for i < delta: 0x49B190（场景逻辑）"]
-    G --> K["0x406450(delta)（输入）"]
-    G --> L["0x423BC0(delta, device)"]
-    L --> M["0x44E730(delta, device)"]
-    M --> N["排空 DInput（每次调用）"]
-    M --> O{"delta > 0 ?"}
-    O -- "yes" --> P["0x44F250（谱号衰减）"]
-    O -- "no"  --> Q["跳过谱号"]
-    M --> R["0x451870(delta, device)"]
-    R --> S{"delta == 0 且音频时间未变 ?"}
-    S -- "yes" --> T["返回（早退）"]
-    S -- "no"  --> U["扫描 / 判定 / AutoMiss / 灯 / 分数"]
-    G --> V["0x409C40(delta)（场景 / 渲染）"]
-    V --> W["Present"]
-    W --> A
+    G --> J["step 0x41E550(delta)"]
+    J --> K["0x41E0A0 事件泵（mode 3/5/6）"]
+    J --> L["for i < delta: 0x49B190 场景图 tick"]
+    J --> M["0x406450 8 键轮询"]
+    J --> N["0x423BC0 -> 0x44E730"]
+    J --> O["0x409C40 场景/渲染"]
+    N --> P["排空 DInput（每次调用）"]
+    N --> Q{"delta > 0 ?"}
+    Q -- "yes" --> R["0x44F250 谱号衰减"]
+    Q -- "no"  --> S["跳过谱号"]
+    N --> T["0x451870 扫描/判定"]
+    T --> U{"delta == 0 且音频时间未变 ?"}
+    U -- "yes" --> V["返回（早退）"]
+    U -- "no"  --> W["0x4519E2 距离 / 0x451BD4 分级"]
+    W --> X["0x451A09 灯 / 0x451A27 AutoMiss / 0x451F64"]
+    T --> Y["0x451CEB / 0x451D05 DInput 事件"]
+    Y --> Z["0x451D7F / 0x451DE7 -> 0x452000 判定"]
+    Z --> AA["0x451670 HUD 刷新"]
+    O --> AB["Present"]
+    AB --> A
