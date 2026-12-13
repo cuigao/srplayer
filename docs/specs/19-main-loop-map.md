@@ -1,6 +1,6 @@
 # 19 主循环函数地图（Free Play 交互与判定）
 
-- 状态：核心主循环完成；外层状态机/事件泵/music 非演奏态仍为部分
+- 状态：核心主循环/Free Play 判定完成；流程细节见 `specs/21`，C6–C8 见 `specs/18`
 - 关联：`specs/03`、`specs/04`、`specs/18`、`specs/20-render-layers.md`、`reference/addresses.md`
 - 证据标记：`[静态]` / `[实测]` / `[推导]` / `[未决]`
 - 地址只对 `SR.exe` 1.0.0.3（base `0x400000`）有效

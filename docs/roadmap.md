@@ -70,7 +70,7 @@
 - [x] 输入偏移配置持久化
 - [x] 用户配置目录、难度、UI pack、音量/限幅
 - [ ] 实际延迟验证/音量曲线对比
-- [ ] Continue/原版结算画面
+- [~] Continue/原版结算画面：规范完成（`specs/21`），运行时待接入
 - [x] headless replay 与测试向量（初版）
 - [ ] 时钟链闭环：audibleTime、输入事件时间、30/60/144Hz 审计（见 `docs/tasks/clock-chain.md`、`docs/specs/18-clock-loops.md`）
 
@@ -120,7 +120,8 @@
 - [x] Title / Song Select 纳入 UI pack：`screens` + 自绘 default，换 `--ui` 即切换
 - [~] 难度选择（H/N/E 快捷键；原版难度 UI 未做）
 - [x] Free Play（Title → Song Select → 双击/PLAY → reader → 曲末回选曲）
-- [ ] 结果/重试/Continue（按需求跳过；reader 仍有调试用 CLEAR/FAILED）
+- [~] 结果/重试/Continue：规范完成（`specs/21`），运行时待接入
+- [ ] Free Play 运行时状态机（`specs/21` + `tasks/freeplay-flow`）
 - [ ] 本地最高分（按需求跳过）
 
 ### Phase 5：训练器
@@ -149,11 +150,14 @@
 
 ## 当前未决
 
-- 原版音频缓冲大小与输入延迟补偿。
-- 气槽归零是否立即失败。
-- Continue 次数、倒计时、Free Play 是否无限。
-- Auto 音符是否完全不加分（静态显示不加，待实测）。
-- 结算是否有等级（S/A/B…）；目前看到的 `Rank*` 资源更像最高分排行榜。
+- 输入延迟补偿的绝对值；音频缓冲已确定（4×1 s / 705600 B）。
 - 背景转场类型 0~4 的具体视觉效果。
 - 歌词字体、颜色、淡入淡出。
 - 非 US 键盘布局下原版的物理键位行为。
+
+## 最近闭合
+
+- 气槽归零不立即失败（`D-2026-12-09-11`）。
+- Continue 倒计时 14 s、可无限重试、结果码 0/1/2（`specs/21`）。
+- Auto 音符不加分、不增加连击（`D-2026-12-09-11`）。
+- 结算无 S/A/B 等级；`Rank*` 是成绩/最高分菜单（`specs/21`）。

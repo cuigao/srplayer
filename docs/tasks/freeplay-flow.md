@@ -1,0 +1,246 @@
+# Free Play 运行时状态机（实现任务）
+
+- 状态：文档完成；实现待开始
+- 关联：`specs/21-freeplay-flow.md`、`specs/19-main-loop-map.md`、`diagrams/freeplay-flow.svg`
+- 图例：`[x]` 完成 / `[~]` 部分 / `[ ]` 待办
+- 原则：原版事实只写在 `specs/`；本文件只写“复刻怎么实现”
+
+## A. 原版契约摘要
+
+```text
+逻辑 tick     1/30 s
+开场          60 tick 关闭 + 21 tick 开幕 = 81 tick = 2.7 s
+结果淡出      21 tick = 0.7 s
+失败倒计时    60 + 10×30 + 60 = 420 tick = 14 s
+CLEAR 阈值    气槽 >= 40
+气槽上限      59
+分数上限      999,999,999
+结果码        0=clear / 1=fail / 2=abort
+```
+
+状态：
+
+| 原版 | 地址 | 运行时含义 |
+|---:|---|---|
+| 1 | `0x44E8A5` | 开场/幕布 |
+| 2 | `0x44E9F5` | track 1（v1 空实现） |
+| 3 | `0x44EA9A` | 演奏 |
+| 4 | `0x44EB5C` | track 3（v1 空实现） |
+| 5 | `0x44EBF4` | 淡出 + 结果码 |
+| 6 | `0x44ECF2` | 失败倒计时/重试 |
+| 7 | `0x44EDBD` | 预留；本版无写入 |
+
+输入：
+
+| 场景 | 键 | 行为 |
+|---|---|---|
+| 演奏 | 长按 Esc ≥30 tick | abort |
+| 演奏（Demo `+26C==2`） | 任意键 | abort |
+| 倒计时帧 0..10 | Y / Space / Enter | 重试 |
+| 倒计时帧 0..10 | N / Esc | 继续 |
+| 倒计时帧 11 | 任意键 | 无效 |
+
+## B. 范围
+
+做：
+
+- 开场 → 演奏 → 结果 → 重试/继续/返回；
+- 结果码 0/1/2；
+- Continue/GAME OVER 帧与 14 s 计时；
+- Esc 长按、Demo 任意键；
+- AutoFree/Anime/Word 选项的行为位；
+- 30 Hz 流程时钟。
+
+不做：
+
+- 输出延迟补偿；
+- 视频/AVG 时间线；
+- 最高分持久化（先只输出结果码）；
+- 像素级歌词字号校准。
+
+## C. 数据模型
+
+新增 `src/game/freeplay_flow.{h,cpp}`：
+
+```cpp
+enum class FreePlayPhase {
+    Idle,
+    Intro,       // 原版 1
+    Track1,      // 原版 2，v1 空
+    Play,        // 原版 3
+    Track3,      // 原版 4，v1 空
+    Fade,        // 原版 5
+    RetryWait,   // 原版 6
+    Done,
+};
+
+struct FreePlayConfig {
+    sr::Difficulty difficulty = sr::Difficulty::Hard;
+    int autoFree = 0;   // 0=off, 1=Auto, 2=Demo
+    bool anime = true;
+    int wordMode = 1;   // 0=off, 1=normal, 2=high
+};
+
+struct FreePlayInput {
+    bool retryPressed = false;    // Y / Space / Enter
+    bool continuePressed = false; // N / Esc
+    bool anyKeyPressed = false;
+    bool escHeld = false;
+};
+
+struct FreePlayResult {
+    int code = -1;        // -1=未结束；0/1/2
+    bool overlayVisible = false;
+    int overlayFrame = -1; // 0..11
+    bool clear = false;
+    bool failed = false;
+    bool aborted = false;
+};
+```
+
+## D. 状态机
+
+```text
+Idle
+  └─ start() → Intro
+Intro
+  ├─ 60 tick 关闭
+  ├─ 21 tick 开幕
+  └─ → Track1
+Track1
+  └─ v1 立即 → Play（音频 play）
+Play
+  ├─ 音符/判定/气槽/分数
+  ├─ 流结束 → Track3
+  └─ abort → Fade
+Track3
+  └─ v1 立即：
+       气槽 >= 40 → Fade
+       否则       → RetryWait(frame 0)
+Fade
+  └─ 21 tick → Done(result)
+RetryWait
+  ├─ 重试 → Play（重置 + seek 0）
+  ├─ 继续 → Fade
+  └─ 420 tick → Fade
+Done
+  └─ result.code = 0/1/2
+```
+
+规则：
+
+- 流程 tick 用独立的 30 Hz 累加器，不用渲染 `dt`，也不受音频暂停影响；
+- 音符/判定仍用音频 cursor；
+- `abort` 只置标志，统一在 `Fade` 结束时算结果码。
+
+## E. 与现有代码接线
+
+| 位置 | 改动 |
+|---|---|
+| `src/game/freeplay_flow.*` | 新增状态机 |
+| `src/reader/main.cpp` | 用 flow 替换 `ended/passed` 与 `R` 重试 |
+| `src/render/reader_scene.h` | 增加 overlay/caption/result 字段 |
+| `src/render/reader_scene.cpp` | 绘制 `continue_count` / `continue_info` / `caption` |
+| `src/ui/ui_pack.*` | 复用已有 `continue_count`/`continue_info`/`caption` |
+| `tests/freeplay_flow_test.cpp` | 纯状态机测试 |
+| `CMakeLists.txt` | `srfreeplay_test` |
+
+时钟：
+
+- 现有 `clefAccumulator` 已是 30 Hz；flow tick 单独一个累加器；
+- `--intro` 秒数换算成 tick，内部用 tick；
+- 开场结束调用 `audio.seekSeconds(0); audio.play()`；
+- 重试同样 `seek(0)+play`。
+
+输入：
+
+- SDL keydown：判断重试/继续/任意键；
+- `SDL_GetKeyboardState` 或自维护 keydown/keyup：Esc 长按计数；
+- 演奏中 lane keydown：`autoFree == 0` 才交给 `RhythmJudge::handleKey`；
+- `autoFree != 0` 时仍跑 `RhythmJudge::update`（自动音符/自动 Miss）。
+
+结果：
+
+```text
+abort            → 2
+gauge >= 40      → 0
+否则              → 1
+```
+
+外层：
+
+- `0` 更新最高分（本轮只打日志/回调，不落盘）；
+- `1/2` 不更新；
+- 三者都回选曲。
+
+## F. 实现步骤
+
+### F1 状态机核心
+
+- [ ] `FreePlayPhase` + `start/tick/onKey/result`
+- [ ] 81 tick 开场
+- [ ] 14 s 倒计时帧
+- [ ] Esc 长按 30 tick
+- [ ] 结果码
+- [ ] 单元测试
+
+### F2 接入 reader
+
+- [ ] 30 Hz flow tick
+- [ ] 删除旧 `ended/passed`
+- [ ] 重试 = 重置 + seek 0 + play
+- [ ] 继续 = Fade → Done
+
+### F3 结果 UI
+
+- [ ] `ReaderView.overlayFrame`
+- [ ] `continue_count` 帧 0..11
+- [ ] `continue_info`
+- [ ] 帧 11 后输入失效
+
+### F4 选项
+
+- [ ] `--auto-free 0|1|2`
+- [ ] `--anime on|off`
+- [ ] `--word off|normal|hq`
+- [ ] Auto/Demo caption 闪烁
+
+### F5 清理/文档
+
+- [ ] roadmap / specs 状态同步
+- [ ] devlog
+- [ ] 9 个既有测试保持通过
+
+## G. 测试矩阵
+
+| 用例 | 操作 | 期望 |
+|---|---|---|
+| 开场 | start | 81 tick 后进入 Play |
+| CLEAR | 气槽 40，流结束 | result 0，无覆盖层 |
+| FAIL | 气槽 <40，流结束 | 帧 0 → 60 → 9..0 → 11 → 420 tick → result 1 |
+| 重试 | 帧 0/5 按 Y | 回 Play，计数清零 |
+| 继续 | 帧 0/5 按 N | Fade 21 tick → result 1 |
+| GAME OVER 后按键 | 帧 11 按 Y | 无效，继续倒计时 |
+| Esc 长按 | 演奏中 30 tick | abort → result 2 |
+| Esc 短按 | 演奏中 29 tick 松开 | 不 abort |
+| Demo | `+26C==2` 任意键 | abort |
+| AutoFree | 演奏中按 lane | 不判定 |
+| 分数 | 加分 | 9 位直接切帧，无滚动 |
+| 最高分 | result 0/1/2 | 仅 0 回调 |
+
+## H. 验收
+
+- [ ] `srfreeplay_test` 全过；
+- [ ] 9 个既有测试全过；
+- [ ] `--song data/songs/demo --play` 能走完 Intro→Play→结果；
+- [ ] CLEAR/FAIL/ABORT 三条路径结果码正确；
+- [ ] 重试从 0 重开，分数/气槽/连击清零；
+- [ ] 14 s 倒计时与帧号一致；
+- [ ] 不修改 `specs/` 中的原版结论，只更新状态/链接。
+
+## I. 暂缓
+
+- 最高分落盘格式；
+- Track1/Track3 的 BGA/视频 cue；
+- Anime/Word 的像素级效果；
+- Continue 连续失败计数（原版无额外限制）。
