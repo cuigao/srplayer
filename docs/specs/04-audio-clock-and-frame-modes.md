@@ -203,10 +203,15 @@ id 2/3   192000 B  48000 Hz  stereo 16-bit   1.0 s   菜单/BGM 流
 id 4     705600 B  44100 Hz  stereo 16-bit   4.0 s   曲目流
 ```
 
-- 曲目流是 4 秒环形缓冲；
-- 从 hook 线程调用 `GetCurrentPosition` 会返回
+- 曲目流是 4 秒环形缓冲（4 blocks × 1s）；
+- 流对象 `[esi+1C]` 是 `IDirectSoundBuffer`，`0x4089A0` 调
+  `GetCurrentPosition`；`0x408450` 调 `SetCurrentPosition(0)`/`Play`；
+- 从 hook 线程直接调用 `GetCurrentPosition` 会返回
   `DSERR_PRIOLEVELNEEDED (0x88780046)`，所以运行时时钟采样改为读
-  `[TMusicUnit+0x1B2C]` 的流对象（vtable +0x18），而不是直接问 DSound。
+  `[TMusicUnit+0x1B2C]` 的流对象（vtable +0x18）；
+- play cursor 以 882 words（10ms）为步进；重填通知是 4×1s 块；
+- 本机 WDM-KS loopback 基线约 135ms，但包含 loopback 设备/流启动
+  偏移，不是原版 DSound 输出延迟，不能直接用于判定补偿。
 
 ## 仍未确定
 
@@ -214,5 +219,5 @@ id 4     705600 B  44100 Hz  stereo 16-bit   4.0 s   曲目流
   指针暴露给 hook；工具已就绪）。
 - 输入事件是否真的每帧轮询（静态 `0x451570/0x451D05` 倾向每帧；
   DInput8 hook 已加，待一次有效按键 trace）。
-- 输出延迟中属于声卡/驱动的部分（不可复现，复刻应测本机）。
+- 原版输出延迟的绝对值（需游戏脉冲 + 同一时钟的 loopback 对齐）。
 - `FULL` 在 60/120/144Hz 下的表现（需改刷新率实测）。
