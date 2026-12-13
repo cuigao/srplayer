@@ -1,7 +1,7 @@
 # 19 主循环函数地图（Free Play 交互与判定）
 
 - 状态：完成（静态/实测综合）；主循环与 Free Play 链已闭合
-- 关联：`specs/03`、`specs/04`、`specs/18`、`reference/addresses.md`
+- 关联：`specs/03`、`specs/04`、`specs/18`、`specs/20-render-layers.md`、`reference/addresses.md`
 - 证据标记：`[静态]` / `[实测]` / `[推导]` / `[未决]`
 - 地址只对 `SR.exe` 1.0.0.3（base `0x400000`）有效
 
@@ -356,6 +356,8 @@ else: add = 0
 - 分数 `[+2D5Ch]`：`0x4517D0` 取 9 位 → `[+1ECh]` 的 9 个对象。
 
 ## 7. 重绘链 `[静态]`
+
+> 资源名、帧公式与层回调见 `specs/20-render-layers.md`。
 
 ```text
 每帧 step(delta, device):

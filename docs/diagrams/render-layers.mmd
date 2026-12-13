@@ -1,0 +1,34 @@
+flowchart TD
+    A["场景节点树 0x49B190 tick"] --> B["节点 draw<br/>0x497B80"]
+    B --> C["[node+84h] 绘制委托<br/>0x497E00 设置"]
+
+    C --> D["BGPanel<br/>0x450850"]
+    C --> E["SongSheet.png<br/>0x44F2B0"]
+    C --> F["WordP<br/>0x4511E0"]
+
+    D --> D1["4 个 BGA 槽<br/>+A594 + i*44h"]
+    D1 --> D2["movie +A5B0 / imageB +A5A4<br/>imageA +A598"]
+    D2 --> D3["0x492B20 blit<br/>[music+50h]"]
+
+    E --> E1["视觉列表 +1B44<br/>count +2B44"]
+    E1 --> E2["音符条 SongNote.png<br/>5 列 × 41，行高 99"]
+    E2 --> E3["字母 SongAlphabet.png<br/>10 列 × 41，行高 35<br/>type >= 5"]
+    E3 --> E4["0x493AA0 blit<br/>[music+A4h]"]
+
+    F --> F1["[+270h]==2<br/>[+2B48h] 水平偏移"]
+    F1 --> F2["WordP 层"]
+
+    C --> G["HitLamp<br/>SongHitLamp.bmp"]
+    G --> G1["+220h 距离<=1176 置 3<br/>0x451F64 显示 3 tick 后隐藏"]
+
+    C --> H["气槽数字<br/>0x451670"]
+    H --> H1["十位 PopBig01..10<br/>+1B0h"]
+    H --> H2["个位 PopSmall01..10<br/>+1C4h"]
+
+    C --> I["分数数字<br/>0x4517D0"]
+    I --> I1["Score00..09<br/>+1ECh，9 位"]
+
+    C --> J["谱号 0x44EF10<br/>SongGclef.png"]
+    J --> J1["level +218h（0..6，目标 2）<br/>仅 +21Ch 变化时重画"]
+    J1 --> J2["k=6-level<br/>off=k*2A/8, scale=k*74/8"]
+    J2 --> J3["[+210h]/[+214h]<br/>0x416D40/0x416C80"]

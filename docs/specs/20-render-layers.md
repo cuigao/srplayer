@@ -1,0 +1,239 @@
+# 20 Free Play 渲染层与资源映射
+
+- 状态：阶段 B（资源级）第一版；核心层/资源已定位
+- 关联：`specs/19-main-loop-map.md`、`specs/18`、`reference/addresses.md`
+- 证据标记：`[静态]` / `[实测]` / `[推导]` / `[未决]`
+- 地址只对 `SR.exe` 1.0.0.3（base `0x400000`）有效
+
+## 1. 结论
+
+Free Play 的“绘制”不是每帧重新算整屏，而是：
+
+```text
+场景节点树 tick
+  → 节点 draw 委托 [node+0x84]
+    → 各层回调（music unit 注册）
+      → 追加矩形/精灵到层
+        → 层自己 blit
+```
+
+music unit 在构造时创建 UI/精灵对象并绑定资源名，在 `0x4469D8`
+把三个绘制回调挂到节点：
+
+| 节点 | 资源名 | 绘制回调 | 作用 |
+|---|---|---|---|
+| `[music+0x50]` | `BGPanel` | `0x450850` | 背景/BGA 层 |
+| `[music+0xA4]` | `SongSheet.png` | `0x44F2B0` | 音符区/谱面 |
+| `[music+0x124]` | `WordP` | `0x4511E0` | 歌词/单词层 |
+
+`0x497E00(node, delegate)` 把委托克隆到 `[node+0x84]`；
+`0x497B80` 在绘制时以 7 个 dword 的上下文调用 `[node+0x84]`。
+
+## 2. 资源名映射 `[静态]`
+
+从构造函数 `0x446090` 与加载函数 `0x447...` 的字符串常量提取：
+
+| 字段 | 资源名 | 用途 |
+|---|---|---|
+| `[music+0x04C]` | `MusicPanel` | 面板 |
+| `[music+0x050]` | `BGPanel` | 背景层 |
+| `[music+0x054]`… | `Curtain00`…`Curtain10` | 幕布/过渡 |
+| `[music+0x0A4]` | `SongSheet.png` | 音符区底图 |
+| `[music+0x0A8]` | `SongScoreFrame.png` | 分数框 |
+| `[music+0x0AC]` | `SongPopLarge.png` | 大数字/气槽 |
+| `[music+0x0B0]` | `PopBig01`…`PopBig10` | 气槽十位数字 |
+| `[music+0x0C4]` | `PopSmall01`…`PopSmall10` | 气槽个位数字 |
+| `[music+0x0E8]` | `Score00`…`Score09` | 分数数字 |
+| `[music+0x11C]` | `SongHitLamp.bmp` | HitLamp |
+| `[music+0x120]` | `SongGclef.png` | 谱号层 |
+| `[music+0x124]` | `WordP` | 歌词/单词 |
+| `[music+0x128]` | `ContinueCount` | Continue 数字 |
+| `[music+0x12C]` | `ContinueInfo` | Continue 信息 |
+| `[music+0x130]` | `CaptionPanel` | 字幕/说明 |
+| `[music+0x1A0]` / `[+1A4]` | `SongNote.png` | 音符条（两张） |
+| `[music+0x1A8]` / `[+1AC]` | `SongAlphabet.png` | 音符字母（两张） |
+| `[music+0x210]` / `[+214]` | `SongGclef.png` | 谱号主体（两张） |
+
+`PopBig*` / `PopSmall*` / `Score*` 是 `SongPopLarge.png` 内的区域名；
+`SongNote.png` / `SongAlphabet.png` 通过 `0x415E80` 一次加载两张。
+
+## 3. 音符区绘制 `0x44F2B0` `[静态]`
+
+仅当 `[music+138h] == 3`（演奏）时绘制。
+
+### 3.1 视口
+
+```text
+layer = [music+0A4h]          ; SongSheet.png
+view  = [layer+74h]
+w = [view+18h]                ; 视口宽
+h = [view+1Ch]                ; 视口高
+```
+
+所有音符矩形先与 `(0,0,w,h)` 相交，再绘制。
+
+### 3.2 音符条
+
+视觉列表在 `[music+1B44h]`，每条 16 字节：
+
+```text
++00 x
++04 y
++08 type
++0C lane
+```
+
+数量 `[music+2B44h]`（上限 0x100）。每条：
+
+```text
+dest = (x, y, x+0x29, y+0x63)       ; 41 × 99
+col  = type % 5
+row  = type / 5
+src  = (col*0x29, row*0x63, 41, 99)
+draw 0x493AA0(texture=[+1A0]/[+1A4], dest, src)
+```
+
+即 `SongNote.png` 是 **5 列 × 41px、每行 99px** 的图集。
+
+### 3.3 音符字母
+
+当 `type >= 5` 时，再画一层 `SongAlphabet.png`：
+
+```text
+lane = visual+0Ch
+col  = lane % 10
+row  = lane / 10
+src  = (col*0x29, row*0x23, 41, 35)
+dest = 音符条内缩后的区域
+draw 0x493AA0(texture=[+1A8]/[+1AC], ...)
+```
+
+即 `SongAlphabet.png` 是 **10 列 × 41px、每行 35px** 的字母图集，
+`lane` 决定字母。
+
+### 3.4 命中/高亮
+
+第二遍对 `type >= 5` 的条目使用 `[+1A8]/[+1AC]` 和 35px 行高，
+在音符条上叠加字母/高亮；`0x493AA0` 的参数支持 alpha/混合。
+
+## 4. 背景/BGA `0x450850` `[静态]`
+
+`BGPanel` 层有 4 个槽：
+
+```text
+slot = [music+0xA594h + i*0x44h]
+active = [slot+0]
+imageA = [slot+0xA598h]      ; type 3
+imageB = [slot+0xA5A4h]      ; type 4
+movie  = [slot+0xA5B0h]      ; type 1
+pos    = [slot+0xA5B8h/0xA5BCh]
+```
+
+绘制时对每个 active 槽，按优先级选择 movie / imageB / imageA，
+从 `[music+0x4E18h]` / `[music+0x3214h]` 的背景矩形表取源，
+`0x492B20` 做 blit。事件 type 3/4/5 只改这些槽，不影响判定。
+
+## 5. HitLamp `[静态]`
+
+- 对象：`[music+0x11Ch]` = `SongHitLamp.bmp`
+- 计数：`[music+0x220h]`
+- `0x451A09`：音符距离 `<= 1176` words 且未演奏 → `[+220h] = 3`
+- `0x451F64`：
+
+```text
+if [220h] > 0:
+    if [11Ch+21h] != 1: vtable+0x30()   ; 显示
+    [220h]--
+else:
+    if [11Ch+21h] != 0: vtable+0x34()   ; 隐藏
+```
+
+所以原版 HitLamp 是 **单帧显示 3 个逻辑 tick（约 100ms）后隐藏**，
+不是 3 帧不同图片。`SongHitLamp.bmp` 自身可有动画，但此处不切帧。
+
+## 6. 气槽/分数数字 `[静态]`
+
+### 6.1 气槽
+
+- 值：`[music+0x2D58h]`，0..59。
+- 十位：`[music+0x1B0h]` 起的 5 个对象，来自 `PopBig01..10`。
+- 个位：`[music+0x1C4h]` 起的 10 个对象，来自 `PopSmall01..10`。
+- `0x451670`：
+
+```text
+q = gauge / 10; r = gauge % 10
+for i in 0..4:
+    if i < q:
+        if gauge >= 0x28:
+            f = [music+2B50h]; if f == 3: f = 1
+            frame = (i >= 3 ? 1 : 0) + f*2 + 1
+        else:
+            frame = (i >= 3 ? 1 : 0) + 1
+        obj[i].vtable+0x58(frame)
+    else:
+        obj[i].vtable+0x58(0)
+for i in 0..9:
+    obj2[i].vtable+0x58(i == r ? 1 : 0)
+```
+
+`gauge >= 40` 时 `0x44EF10` 还驱动 `[+2B54h]`/`[+2B50h]` 的爆闪。
+
+### 6.2 分数
+
+- 值：`[music+0x2D5Ch]`，上限 999,999,999。
+- 对象：`[music+0x1ECh]` 起 9 个，来自 `Score00..09`。
+- `0x4517D0`：对第 i 位取 `(score / 10^i) % 10`，`vtable+0x58(digit)`。
+
+## 7. 谱号 `0x44EF10` `[静态]`
+
+- 等级：`[music+0x218h]`，0..6，目标 2。
+- `0x44F250`：每 4 个逻辑 tick 向 2 移动一级（`[+2B4Ch]` 计数）。
+- 绘制条件：`[music+0x21Ch] != [music+0x218h]`。
+- 缩放/偏移：
+
+```text
+k = 6 - level
+off   = k*0x2A / 8
+scale = k*0x74 / 8
+x = (0x3F - off) * 2
+y = (0xAE - off) * 2
+```
+
+- 两个对象 `[music+0x210h]` / `[music+0x214h]`，均来自 `SongGclef.png`。
+- 分别用 `0x416D40` / `0x416C80` 绘制，再把矩形追加到
+  `[music+0x120h]`（`SongGclef.png` 层）。
+- 绘制后 `[+21Ch] = [+218h]`，所以只在等级变化时重画。
+
+## 8. 歌词层 `0x4511E0` `[静态/部分]`
+
+- 仅当 `[music+0x270h] == 2`。
+- 对象 `[music+0x124h]` = `WordP`。
+- 以 `[music+0x2B48h]` 为水平偏移，按视口裁剪后绘制单词；
+  具体字符图集 `[+224h]`/`[+228h]` 仍 `[未决]`。
+
+## 9. 绘制顺序 `[推导]`
+
+从节点树和回调注册推断：
+
+```text
+BGPanel (0x450850)
+  → SongSheet (0x44F2B0)
+      → 音符条 SongNote.png
+      → 字母 SongAlphabet.png
+  → WordP (0x4511E0)
+  → HitLamp / GClef / 数字（各自节点）
+```
+
+实际 z 序由节点树顺序决定；`[music+0x50]`、`[+0xA4]`、`[+0x124]`
+是同一层的兄弟节点，顺序需要动态确认（`[未决]`）。
+
+## 10. 未决
+
+- `SongNote.png` / `SongAlphabet.png` / `SongGclef.png` 的实际像素尺寸、
+  帧数和 alpha 通道；
+- 节点树的精确 z 序与裁剪方式；
+- `0x493AA0` 的完整参数（混合/旋转/缩放）；
+- `WordP` 的字符图集与排版；
+- `SongHitLamp.bmp` 是否自身多帧。
+
+这些只影响像素级还原，不影响布局/时序/判定。

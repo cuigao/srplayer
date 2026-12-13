@@ -1,0 +1,116 @@
+# D-2026-12-14-04 Free Play 渲染资源映射
+
+- 状态：完成（静态，阶段 B 第一版）
+- 关联：`specs/20-render-layers.md`、`specs/19`、`reference/addresses.md`
+- 关联前序：`D-2026-12-14-03`
+
+## 目标
+
+把 Free Play 的绘制从“每帧追加矩形”推进到“哪个节点、哪个回调、
+哪张资源、哪一帧”。
+
+## 证据
+
+反汇编：`out/SR.disasm.txt`。资源名从 `SR.exe` 字符串表读取
+（地址 `0x683xxx`），只记录名字，不导出图片。
+
+关键地址：
+
+```text
+0x446090  TMusicUnit 构造：创建 UI/精灵对象
+0x4469D8  绑定三个绘制回调
+0x497E00  node+84h = 绘制委托（克隆）
+0x497B80  绘制时调用 node+84h
+0x44F2B0  音符区绘制（SongSheet.png）
+0x450850  背景/BGA 绘制（BGPanel）
+0x4511E0  歌词绘制（WordP）
+0x44EF10  谱号绘制（SongGclef.png）
+0x451670  气槽数字（PopBig/PopSmall）
+0x4517D0  分数数字（Score00..09）
+0x451F64  HitLamp 显隐
+```
+
+## 结果
+
+### 1. 绘制链
+
+```text
+0x49B190 场景节点 tick
+  → 节点 draw
+    → [node+84h] 委托    ; 0x497E00 设置，0x497B80 调用
+      → music 注册的回调
+        → 0x49A6A0 / 0x493AA0 追加或直接 blit
+```
+
+music unit 的注册：
+
+```text
+[+50h] BGPanel        → 0x450850
+[+A4h] SongSheet.png  → 0x44F2B0
+[+124h] WordP         → 0x4511E0
+```
+
+### 2. 资源名
+
+从构造函数/加载函数读出：
+
+```text
+MusicPanel, BGPanel, Curtain00..10,
+SongSheet.png, SongScoreFrame.png, SongPopLarge.png,
+SongNote.png, SongAlphabet.png, SongHitLamp.bmp, SongGclef.png,
+WordP, ContinueCount, ContinueInfo, CaptionPanel,
+PopBig01..10, PopSmall01..10, Score00..09
+```
+
+### 3. 音符区 `0x44F2B0`
+
+- 只在 state 3 绘制。
+- 视觉列表 `[+1B44h]`，每条 `{x,y,type,lane}`，数量 `[+2B44h]`。
+- 音符条：`SongNote.png`，5 列 × 41px，行高 99px，
+  `col = type%5`，`row = type/5`。
+- 字母：`SongAlphabet.png`，10 列 × 41px，行高 35px，
+  `col = lane%10`，`row = lane/10`，仅 `type >= 5`。
+- 先与 `view+18h/1Ch` 视口相交，再画。
+- `0x493AA0` 是实际 blit。
+
+### 4. HitLamp
+
+`[+11C]` = `SongHitLamp.bmp`；`[+220]` 在距离 `<=1176` 时置 3，
+每 tick 减 1；`0x451F64` 只做 `vtable+0x30` 显示 / `+0x34` 隐藏。
+所以是**显示 3 tick 后隐藏**，不是 3 帧切换。
+
+### 5. 气槽/分数
+
+- 气槽十位：`PopBig01..10`（`[+1B0h]`）
+- 气槽个位：`PopSmall01..10`（`[+1C4h]`）
+- 分数：`Score00..09`（`[+1ECh]`）
+- 都是 `vtable+0x58(帧号)`；气槽在 `>=40` 时有 `[+2B50h]` 爆闪帧。
+
+### 6. 谱号 `0x44EF10`
+
+```text
+level = [+218h]（0..6，目标 2）
+if [+21Ch] == level: skip
+k = 6 - level
+off = k*0x2A/8
+scale = k*0x74/8
+x = (0x3F - off)*2
+y = (0xAE - off)*2
+draw [+210h]/[+214h]（SongGclef.png）via 0x416D40/0x416C80
+append rect to [+120h] layer
+[+21C] = level
+```
+
+## 结论
+
+- 音符条、字母、谱号、HitLamp、气槽、分数、BGA 的**资源和帧公式**
+  已经定位；
+- 还差像素级细节：图集实际尺寸/帧数、alpha/混合、节点 z 序、
+  `0x493AA0` 的完整参数。
+
+## 仍未决
+
+- `SongNote.png` / `SongAlphabet.png` / `SongGclef.png` 的实际尺寸与帧数；
+- 节点树 z 序与裁剪；
+- `0x493AA0` 参数表；
+- `WordP` 字符图集。

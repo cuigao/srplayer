@@ -42,6 +42,16 @@ Image base: 0x400000
 | `0x41A3E0` | 双图交叉淡化（`form+188h`；alpha 追踪 + 旧图释放） | 高 |
 | `0x41A8A0` | 单图淡出（`form+1CCh`；alpha 追踪） | 高 |
 | `0x49A6A0` | 向精灵层追加矩形/事件（id `0x34`） | 高 |
+| `0x497E00` | 设置节点绘制委托 `[node+0x84h]` | 高 |
+| `0x497B80` | 节点绘制分发：调用 `[node+0x84h]` | 高 |
+| `0x452630` | 创建绘制委托 `{fn, target}` | 高 |
+| `0x44F2B0` | 音符区绘制（`SongSheet.png`） | 高 |
+| `0x450850` | 背景/BGA 绘制（`BGPanel`，4 槽） | 高 |
+| `0x4511E0` | 歌词绘制（`WordP`） | 高 |
+| `0x44EF10` | 谱号绘制（`SongGclef.png`，缩放/重画） | 高 |
+| `0x416D40` / `0x416C80` | 谱号两个对象的缩放 blit | 高 |
+| `0x493AA0` | 精灵 blit（dest/src/texture） | 高 |
+| `0x492B20` | 背景/大块 blit | 高 |
 | `0x44FF80` | 背景对象矩形 → `[music+50h]` 精灵层 | 高 |
 | `0x44FA70` | 时间事件：影片/BGA（index ≤0x1F） | 高 |
 | `0x44FBC0` | 时间事件：图层/图片（index ≤7） | 高 |
@@ -100,6 +110,28 @@ Image base: 0x400000
 | `0x670A40` | 音符类型表（10 项） |
 | `0x670A10` | 扫描码列→lane 表 `[0,1,2,3,8,9,4,5,6,7]` |
 
+## 渲染资源名
+
+从 `SR.exe` 字符串表读取（只记录名字，不导出图片）：
+
+| 资源名 | 用途 |
+|---|---|
+| `MusicPanel` / `BGPanel` | 主面板 / 背景层 |
+| `Curtain00..10` | 幕布/过渡 |
+| `SongSheet.png` | 音符区底图（`[+A4h]`） |
+| `SongNote.png` | 音符条图集（5 列 × 41，行高 99） |
+| `SongAlphabet.png` | 字母图集（10 列 × 41，行高 35） |
+| `SongHitLamp.bmp` | HitLamp（`[+11Ch]`） |
+| `SongGclef.png` | 谱号（`[+120h]`、`[+210h]/[+214h]`） |
+| `SongScoreFrame.png` | 分数框（`[+A8h]`） |
+| `SongPopLarge.png` | 大数字/气槽图集（`[+ACh]`） |
+| `PopBig01..10` | 气槽十位（`[+1B0h]`） |
+| `PopSmall01..10` | 气槽个位（`[+1C4h]`） |
+| `Score00..09` | 分数 9 位（`[+1ECh]`） |
+| `WordP` | 歌词层（`[+124h]`） |
+| `ContinueCount` / `ContinueInfo` | Continue 显示 |
+| `CaptionPanel` | 字幕/说明 |
+
 ## TMusicUnit 字段
 
 | 偏移 | 类型 | 含义 |
@@ -127,8 +159,16 @@ Image base: 0x400000
 | `+0x1B0` | obj[5] | 气槽十位数字精灵 |
 | `+0x1C4` | obj[10] | 气槽个位数字精灵 |
 | `+0x1EC` | obj[9] | 分数数字精灵 |
-| `+0x0A4` | obj | 音符精灵层（`0x49A6A0`/`0x49A770`） |
-| `+0x050` | obj | 背景/立绘精灵层（`0x44FF80`） |
+| `+0x0A4` | obj | 音符区层（`SongSheet.png`，`0x44F2B0`） |
+| `+0x050` | obj | 背景层（`BGPanel`，`0x450850`） |
+| `+0x1A0` / `+0x1A4` | obj | `SongNote.png` 两张 |
+| `+0x1A8` / `+0x1AC` | obj | `SongAlphabet.png` 两张 |
+| `+0x11C` | obj | `SongHitLamp.bmp` |
+| `+0x120` | obj | `SongGclef.png` 层 |
+| `+0x210` / `+0x214` | obj | 谱号主体两张 |
+| `+0x0B0` | obj[10] | `PopBig01..10` |
+| `+0x0C4` | obj[10] | `PopSmall01..10` |
+| `+0x0E8` | obj[10] | `Score00..09` |
 | `+0x0A594` | obj[4] | BGA 槽，每个 0x44 字节（`0x44FE70`/`0x44FF00`/`0x4500B0`） |
 | `+0x0A6B4` | obj[8] | 可停止通道（事件 type 6） |
 | `+0x04E18` | obj | BGA 矩形源（`0x44FF80` 迭代） |

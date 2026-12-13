@@ -23,7 +23,7 @@ foreach ($browser in $browsers) {
     }
 }
 
-foreach ($name in 'timer-loop', 'main-loop') {
+foreach ($name in 'timer-loop', 'main-loop', 'render-layers') {
     $inFile = Join-Path $diagrams ($name + '.mmd')
     $outFile = Join-Path $diagrams ($name + '.svg')
     Write-Output "render $inFile -> $outFile"
