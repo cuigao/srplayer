@@ -63,9 +63,12 @@
 ## 结果 UI
 
 ```text
-[+128] = SongCount.png      倒计时数字
-[+12C] = SongCountYN.png    YES/NO 提示
+[+128] = SongCount.png      240,60 800x227 12 frames
+[+12C] = SongCountYN.png    232,240 816x426 single
 ```
+
+- 帧 0 = 失败提示，1..10 = 倒计时；
+- 第 11 帧用途未确认。
 
 
 ## 产出
