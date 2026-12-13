@@ -68,7 +68,7 @@ Image base: 0x400000
 | `0x406320` | DInput acquire/GetDeviceData 辅助 | 高 |
 | `0x406450` | 8 键轮询/输入设备更新 | 高 |
 | `0x409C40` | 视图 update 包装（`[form+2E4h]`，1 参；Free Play 为空） | 高 |
-| `0x451670` | 气槽数字（十位 5 个 + 个位 10 个精灵） | 高 |
+| `0x451670` | 气槽分段条（5 大段 7 帧 + 10 小段 2 帧） | 高 |
 | `0x4517D0` | 分数数字（9 个精灵） | 高 |
 | `0x451310` | 音色播放（16 声道轮转） | 高 |
 | `0x44E730` | music unit 状态机（1..7；状态 3 才判定） | 高 |
@@ -119,15 +119,15 @@ Image base: 0x400000
 | `MusicPanel` / `BGPanel` | 主面板 / 背景层 |
 | `Curtain00..10` | 幕布/过渡 |
 | `SongSheet.png` | 音符区底图（`[+A4h]`） |
-| `SongNote.png` | 音符条图集（5 列 × 41，行高 99） |
-| `SongAlphabet.png` | 字母图集（10 列 × 41，行高 35） |
-| `SongHitLamp.bmp` | HitLamp（`[+11Ch]`） |
-| `SongGclef.png` | 谱号（`[+120h]`、`[+210h]/[+214h]`） |
-| `SongScoreFrame.png` | 分数框（`[+A8h]`） |
+| `SongNote.png` | 音符条图集 205×198 = 5×41, 2×99 |
+| `SongAlphabet.png` | 字母图集 410×105 = 10×41, 3×35 |
+| `SongHitLamp.bmp` | HitLamp 39×45，3 tick 显示窗口（`[+11Ch]`） |
+| `SongGclef.png` | 谱号 84×232（level 2 基准，`[+120h]`、`[+210h]/[+214h]`） |
+| `SongScoreFrame.png` | 分数框 267×270（`[+A8h]`） |
 | `SongPopLarge.png` | 大数字/气槽图集（`[+ACh]`） |
-| `PopBig01..10` | 气槽十位（`[+1B0h]`） |
-| `PopSmall01..10` | 气槽个位（`[+1C4h]`） |
-| `Score00..09` | 分数 9 位（`[+1ECh]`） |
+| `PopBig01..` | 气槽大段（5 个位置，7 帧 34×38，`[+1B0h]`） |
+| `PopSmall01..` | 气槽小段（10 个位置，2 帧 15×17，`[+1C4h]`） |
+| `Score00..09` | 分数 9 位（10 个 18×29，`[+1ECh]`） |
 | `WordP` | 歌词层（`[+124h]`） |
 | `ContinueCount` / `ContinueInfo` | Continue 显示 |
 | `CaptionPanel` | 字幕/说明 |

@@ -30,6 +30,10 @@ def is_lamp(w: int, h: int) -> bool:
     return 35 <= w <= 45 and 40 <= h <= 50
 
 
+def is_text(w: int, h: int) -> bool:
+    return w >= 1000 and h <= 60
+
+
 def parse(path: Path):
     frames: dict[int, list[dict]] = collections.defaultdict(list)
     with path.open("r", encoding="utf-8", errors="replace") as f:
@@ -50,7 +54,7 @@ def parse(path: Path):
 def describe(obj: dict) -> str:
     a = obj["a"]
     w, h = a[2], a[3]
-    tag = "note" if is_note(w, h) else "clef" if is_clef(w, h) else "lamp" if is_lamp(w, h) else "bg"
+    tag = "note" if is_note(w, h) else "clef" if is_clef(w, h) else "lamp" if is_lamp(w, h) else "text" if is_text(w, h) else "bg"
     return (
         f"{tag:4s} {w:4d}x{h:<4d} at ({a[0]:4d},{a[1]:4d}) "
         f"caller={obj.get('caller')} dest={obj.get('dest')}"
@@ -62,16 +66,22 @@ def main() -> int:
     ap.add_argument("log", type=Path)
     ap.add_argument("--frame", type=int, action="append", default=[])
     ap.add_argument("--limit", type=int, default=6)
-    ap.add_argument("--tag", choices=["note", "clef", "lamp"], default="note")
+    ap.add_argument("--tag", choices=["note", "clef", "lamp", "text"], default="note")
+    ap.add_argument("--also", choices=["note", "clef", "lamp", "text"], default=None)
     args = ap.parse_args()
-    match = {"note": is_note, "clef": is_clef, "lamp": is_lamp}[args.tag]
+    matchers = {"note": is_note, "clef": is_clef, "lamp": is_lamp, "text": is_text}
+    match = matchers[args.tag]
+    also = matchers[args.also] if args.also else None
 
     frames = parse(args.log)
     wanted = set(args.frame)
     if not wanted:
         for frame, items in frames.items():
-            if any(match(x["a"][2], x["a"][3]) for x in items):
-                wanted.add(frame)
+            if not any(match(x["a"][2], x["a"][3]) for x in items):
+                continue
+            if also and not any(also(x["a"][2], x["a"][3]) for x in items):
+                continue
+            wanted.add(frame)
             if len(wanted) >= args.limit:
                 break
 

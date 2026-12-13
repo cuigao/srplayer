@@ -41,8 +41,8 @@ music unit 在构造时创建 UI/精灵对象并绑定资源名，在 `0x4469D8`
 | `[music+0x0A4]` | `SongSheet.png` | 音符区底图 |
 | `[music+0x0A8]` | `SongScoreFrame.png` | 分数框 |
 | `[music+0x0AC]` | `SongPopLarge.png` | 大数字/气槽 |
-| `[music+0x0B0]` | `PopBig01`…`PopBig10` | 气槽十位数字 |
-| `[music+0x0C4]` | `PopSmall01`…`PopSmall10` | 气槽个位数字 |
+| `[music+0x0B0]` | `PopBig01`… | 气槽大段（5 个，7 帧） |
+| `[music+0x0C4]` | `PopSmall01`… | 气槽小段（10 个，2 帧） |
 | `[music+0x0E8]` | `Score00`…`Score09` | 分数数字 |
 | `[music+0x11C]` | `SongHitLamp.bmp` | HitLamp |
 | `[music+0x120]` | `SongGclef.png` | 谱号层 |
@@ -54,8 +54,24 @@ music unit 在构造时创建 UI/精灵对象并绑定资源名，在 `0x4469D8`
 | `[music+0x1A8]` / `[+1AC]` | `SongAlphabet.png` | 音符字母（两张） |
 | `[music+0x210]` / `[+214]` | `SongGclef.png` | 谱号主体（两张） |
 
-`PopBig*` / `PopSmall*` / `Score*` 是 `SongPopLarge.png` 内的区域名；
-`SongNote.png` / `SongAlphabet.png` 通过 `0x415E80` 一次加载两张。
+`PopBig*` / `PopSmall*` 是气槽分段，不是数字字形。
+
+### 2.1 本地纹理尺寸 `[实测]`
+
+从本地原版纹理读出的像素尺寸（只记数字，不导出图片）：
+
+| 文件 | 尺寸 | 切分 |
+|---|---|---|
+| `note.png` | 205×198 | 5 列 × 41，2 行 × 99 |
+| `alphabet.png` | 410×105 | 10 列 × 41，3 行 × 35 |
+| `clef.png` | 84×232 | 单个 2 级基准图 |
+| `hit_lamp.bmp` | 39×45 | 单帧贴图，3 tick 显示窗口 |
+| `gauge_big.png` | 34×266 | 7 帧 × 34×38 |
+| `gauge_small.png` | 15×34 | 2 帧 × 15×17 |
+| `score_digits.png` | 18×290 | 10 个 18×29 |
+| `sheet.png` | 1013×270 | 单个 |
+| `score_frame.png` | 267×270 | 单个 |
+| `cursor.png` | 64×32 | 2 帧 × 32×32 |
 
 ## 3. 音符区绘制 `0x44F2B0` `[静态]`
 
@@ -171,22 +187,29 @@ else:
     if [11Ch+21h] != 0: vtable+0x34()   ; 隐藏
 ```
 
-所以原版 HitLamp 是 **高亮层显示 3 个逻辑 tick（约 100ms）后隐藏**，
-底图始终在 `SongSheet.png` 上。`2026-10-19-lamp-note-layout.txt`
-的实测与此一致：t=34.000 无高亮，t=35.358 音符进入窗口后出现高亮。
+所以原版 HitLamp 是 **高亮层显示 3 个逻辑 tick（约 100ms）**，
+底图始终在 `SongSheet.png` 上。资产声明 `hit_lamp_frames=3`，
+3 个 tick 对应 3 帧；帧推进不在 `0x451F64` 内。
+`2026-10-19-lamp-note-layout.txt` 的实测与此一致：t=34.000 无高亮，
+t=35.358 音符进入窗口后出现高亮。
 
-## 6. 气槽/分数数字 `[静态]`
+## 6. 气槽条/分数 `[静态+实测]`
 
-### 6.1 气槽
+### 6.1 气槽是分段条，不是数字
 
 - 值：`[music+0x2D58h]`，0..59。
-- 十位：`[music+0x1B0h]` 起的 5 个对象，来自 `PopBig01..10`。
-- 个位：`[music+0x1C4h]` 起的 10 个对象，来自 `PopSmall01..10`。
+- 大段：`[music+0x1B0h]` 起 **5 个**对象，来自 `PopBig01..`；
+  每个是 7 帧动画（`gauge_big.png` 34×266 = 7×34×38）。
+- 小段：`[music+0x1C4h]` 起 **10 个**对象，来自 `PopSmall01..`；
+  每个是 2 帧（`gauge_small.png` 15×34 = 2×15×17）。
+- 位置（`ui.json`，本地）：
+  - 大段 `x = 40/78/116/154/192, y=165`
+  - 小段 `x = 39/58/.../210, y=216`
 - `0x451670`：
 
 ```text
 q = gauge / 10; r = gauge % 10
-for i in 0..4:
+for i in 0..4:                      ; 5 个大段
     if i < q:
         if gauge >= 0x28:
             f = [music+2B50h]; if f == 3: f = 1
@@ -196,16 +219,19 @@ for i in 0..4:
         obj[i].vtable+0x58(frame)
     else:
         obj[i].vtable+0x58(0)
-for i in 0..9:
+for i in 0..9:                      ; 10 个小段
     obj2[i].vtable+0x58(i == r ? 1 : 0)
 ```
 
+所以气槽显示为 **5 个大段 + 10 个小段的条形**，不是“十位/个位数字”。
 `gauge >= 40` 时 `0x44EF10` 还驱动 `[+2B54h]`/`[+2B50h]` 的爆闪。
 
 ### 6.2 分数
 
 - 值：`[music+0x2D5Ch]`，上限 999,999,999。
 - 对象：`[music+0x1ECh]` 起 9 个，来自 `Score00..09`。
+- `score_digits.png`：18×290 = 10 个 18×29 数字。
+- 位置（`ui.json`）：`x = 213,191,...,37, y=95`。
 - `0x4517D0`：对第 i 位取 `(score / 10^i) % 10`，`vtable+0x58(digit)`。
 
 ## 7. 谱号 `0x44EF10` `[静态+实测]`
@@ -285,11 +311,9 @@ BGPanel（背景）
 
 ## 10. 未决
 
-- `SongNote.png` / `SongAlphabet.png` / `SongGclef.png` 的整图尺寸、
-  帧数和 alpha 通道；
 - 歌词/BGA 与音符的相对 z 序（已确认谱号 < 音符 < HitLamp）；
 - `0x493AA0` / `0x492B20` 的混合模式与 alpha 参数；
 - `WordP` 的字符图集与排版；
-- `SongHitLamp.bmp` 是否自身多帧。
+- `SongHitLamp.bmp` 的 3 帧是同一张图的时间状态还是另有帧布局。
 
 这些只影响像素级还原，不影响布局/时序/判定。

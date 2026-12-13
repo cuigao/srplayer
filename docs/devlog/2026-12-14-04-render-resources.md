@@ -85,15 +85,34 @@ PopBig01..10, PopSmall01..10, Score00..09
 
 `[+11C]` = `SongHitLamp.bmp`，是高亮叠加层；灯座在 `SongSheet.png`。
 `[+220]` 在距离 `<=1176` 时置 3，每 tick 减 1；`0x451F64` 只做
-`vtable+0x30` 显示 / `+0x34` 隐藏。所以是**高亮显示 3 tick 后隐藏**，
-不是 3 帧切换。
+`vtable+0x30` 显示 / `+0x34` 隐藏。资产声明 `hit_lamp_frames=3`，
+3 个 tick 的显示窗口对应这 3 帧；帧推进不在 `0x451F64` 内。
 
 ### 5. 气槽/分数
 
-- 气槽十位：`PopBig01..10`（`[+1B0h]`）
-- 气槽个位：`PopSmall01..10`（`[+1C4h]`）
-- 分数：`Score00..09`（`[+1ECh]`）
-- 都是 `vtable+0x58(帧号)`；气槽在 `>=40` 时有 `[+2B50h]` 爆闪帧。
+气槽不是数字，是 **5 个大段 + 10 个小段**：
+
+- 大段：`[+1B0h]` 5 个，`gauge_big.png` 34×266 = 7 帧 × 34×38；
+- 小段：`[+1C4h]` 10 个，`gauge_small.png` 15×34 = 2 帧 × 15×17；
+- `0x451670` 用 `q=gauge/10` 点前 q 个大段，用 `r=gauge%10` 点第 r 个小段；
+- `gauge >= 40` 时 `[+2B50h]` 驱动大段爆闪帧。
+- 分数才是数字：`Score00..09`，`score_digits.png` 18×290 = 10 个 18×29，
+  9 位位置 `x=213..37, y=95`。
+
+### 5.1 本地纹理尺寸
+
+```text
+note.png         205x198 = 5x41, 2x99
+alphabet.png     410x105 = 10x41, 3x35
+clef.png         84x232  (level 2 基准)
+gauge_big.png    34x266  = 7x34x38
+gauge_small.png  15x34   = 2x15x17
+score_digits.png 18x290  = 10x18x29
+sheet.png        1013x270
+score_frame.png  267x270
+hit_lamp.bmp     39x45
+cursor.png       64x32   = 2x32x32
+```
 
 ### 6. 谱号 `0x44EF10`
 
@@ -144,12 +163,10 @@ hitlamp.log frame 2426
 - 音符条、字母、谱号、HitLamp、气槽、分数、BGA 的**资源和帧公式**
   已经定位；
 - z 序已确认：谱号 < 音符 < HitLamp，光标最后合成；
-- 还差像素级细节：整图尺寸/帧数、alpha/混合、歌词层序、
-  `0x493AA0` 参数。
+- 还差像素级细节：alpha/混合、歌词层序、`0x493AA0` 参数。
 
 ## 仍未决
 
-- `SongNote.png` / `SongAlphabet.png` / `SongGclef.png` 的整图尺寸与帧数；
 - 歌词/BGA 与音符的相对 z 序；
-- `0x493AA0` 参数表；
+- `0x493AA0` 参数表 / alpha；
 - `WordP` 字符图集。

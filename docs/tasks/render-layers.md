@@ -12,8 +12,8 @@
       `SongHitLamp.bmp`、`SongGclef.png`、`SongPopLarge.png`、
       `SongScoreFrame.png`、`WordP`、`Curtain00..10`
 - [x] 数字资源：`PopBig01..10`、`PopSmall01..10`、`Score00..09`
-- [~] 图集 cell 尺寸已知（Note 41×99、Alphabet 41×35、Clef 126×348），
-      整图帧数/尺寸未导出
+- [x] 图集尺寸：note 205×198、alphabet 410×105、clef 84×232、
+      gauge_big 34×266、gauge_small 15×34、score_digits 18×290
 - [x] 节点树 z 序：谱号 < 音符 < HitLamp；光标最后合成（`clef.log`/`hitlamp.log`）
 - [~] 歌词与 BGA 的相对层序（缺同帧 kind4+note trace）
 
@@ -22,8 +22,8 @@
 - [x] 音符条：`type%5` 列、`type/5` 行，41×99
 - [x] 字母：`lane%10` 列、`lane/10` 行，41×35；行 0..4 y=59，行 5..9 y=0
 - [x] HitLamp：`[+220h]=3`，高亮显示 3 tick 后隐藏（灯座在 SongSheet）
-- [x] 气槽：十位 `PopBig`、个位 `PopSmall`，`0x451670`
-- [x] 分数：`Score00..09`，9 位，`0x4517D0`
+- [x] 气槽：5 大段（7 帧）+ 10 小段（2 帧），`0x451670`
+- [x] 分数：`Score00..09`，10 个 18×29，9 位，`0x4517D0`
 - [x] 谱号：`0x44EF10`，宽 `2*(63-k*42/8)`，高 `2*(174-k*116/8)`
 - [~] 歌词：`WordP` 偏移已知，字符图集未拆
 - [~] BGA：4 槽/资源选择已知，blend/alpha 未拆
