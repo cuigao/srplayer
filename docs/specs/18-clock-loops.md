@@ -207,13 +207,15 @@ C6–C8 是辅助时间线。
 - 职责：演奏时间基准；判定窗口、滚动、歌词/BGA/口型都用它。
 - 证据：
   - `0x451870` 读 `[TMusicUnit+0x1B2C]` 流对象，`call [eax+0x18]`，`shr 1` → words；无流对象退回 `+0x1B30`；
+  - 流对象 vtable `0x6811E8`，`+0x18` = `0x4089A0`；它调用
+    `[esi+1C]` 的 source/delegate 取位置并做循环修正，本身不取整；
   - `judge.hit`/`judge.trace`：`d(now)/d(ms) = 88.2`，最小量子 882 words；
   - 底层 DSound 游标 4 bytes/帧 → 2 words/帧；`0x451870` 看到的是
     882 words/步（10ms），不是 1/2 words；
   - 判定链没有输出延迟补偿；输出延迟只影响听感，不影响判定值。
   - `D-2026-10-18-05`、`D-2026-12-09-15`。
-- 未决：流对象位置与缓存 `+0x1B30` 的逐帧偏差；882 words 量化在
-  DSound 缓冲区块还是流对象缓存，尚未拆到 `vtable+0x18` 的底层。
+- 未决：882 words 量化在 decoder block 还是 DSound 缓冲区块，
+  尚未拆到 `0x4089A0` 的 source/delegate 底层。
 
 **JudgeWindow** `[实测]`
 - 时基：words。
