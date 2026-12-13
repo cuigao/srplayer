@@ -57,6 +57,7 @@ Image base: 0x400000
 | `0x49C890` | `psubusb` 饱和减 | 高 |
 | `0x49B930` | 饱和加（LUT `0x6C3CB8`） | 高 |
 | `0x49C5D0` / `0x49C020` | 平均混合 | 高 |
+| `0x703994` | 全局能力位；bit23 = MMX 支持 | 高 |
 | `0x491580` | 核心 blit，`format 0..7` 选 blitter | 高 |
 | `0x490A00` | 核心 blit（hook 点），`[self+0x20]` 查 `0x6716F4` | 高 |
 | `0x4827A0` | 零键色拷贝（`src != key` 才写 dest） | 高 |
