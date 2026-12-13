@@ -34,10 +34,11 @@
 
 ## C. 动态校验
 
-- [ ] `0x497B80` 断点：记录节点指针、层顺序
-- [ ] `0x44F2B0` 断点：记录 rect/type/lane
-- [ ] `0x44EF10` 断点：记录 level、scale、目标对象
-- [ ] `0x451F64` 断点：记录 lamp 计数与显隐
+- [x] 现有 trace 复核：`clef.log`/`hitlamp.log`/`blit.log` 的 z 序与裁剪
+- [ ] `0x497B80` 新断点：记录节点指针、层顺序
+- [ ] `0x44F2B0` 新断点：记录 rect/type/lane
+- [ ] `0x44EF10` 新断点：记录 level、scale、目标对象
+- [ ] `0x451F64` 新断点：记录 lamp 计数与显隐
 - [ ] 参考帧对照（`refs/` 本地）
 
 ## D. 验收
