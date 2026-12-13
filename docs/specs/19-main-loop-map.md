@@ -1,8 +1,9 @@
 # 19 主循环函数地图（Free Play 交互与判定）
 
-- 状态：草案（静态为主，逐步补动态）
+- 状态：静态为主，核心链已闭合；渲染目标身份与事件表语义仍 `[未决]`
 - 关联：`specs/03`、`specs/04`、`specs/18`、`reference/addresses.md`
 - 证据标记：`[静态]` / `[实测]` / `[推导]` / `[未决]`
+- 地址只对 `SR.exe` 1.0.0.3（base `0x400000`）有效
 
 ## 1. 主循环骨架 `[静态]`
 
@@ -19,151 +20,373 @@
   └─ 0x41E550(delta)                 ; step
 ```
 
-## 2. step `0x41E550` `[静态]`
+`+318` 由 5/10ms 心跳 `0x41E3D0` 推进；`delta` 是“自上次主循环以来
+新增的逻辑帧数”，因此 step 是**固定步长追帧**，不是可变 dt。
+
+## 2. step `0x41E550` 全貌 `[静态]`
 
 ```text
 0x41E550(delta)
-  ├─ if mode != 9: 0x41E0A0          ; 事件泵（mode 3/5/6）
-  ├─ if mode ∈ {3,4,5} && !paused:
-  │     for i < delta: 0x49B190      ; 场景图 tick
-  ├─ if mode != 9 && !paused:
-  │     0x406450(delta)              ; 8 键轮询/输入设备
-  │     0x423BC0(&[form+2E8], delta, device)
-  │        └─ 0x4042B0 -> 0x44E730   ; music unit update
-  │     0x409C40(&[form+2E4], delta)  ; 场景/渲染
-  └─ return
+  ├─ if [form+84h] != 9:
+  │     0x41E0A0()                         ; 事件泵（内部只处理 mode 3/5/6）
+  ├─ if [form+84h] ∈ {3,4,5} && [form+88h]==0 && delta>0:
+  │     lock [form+30Ch]
+  │     for i in 0..delta-1: 0x49B190([form+308h])   ; 场景图 tick
+  │     unlock
+  ├─ if [form+84h] != 9 && [form+88h]==0:
+  │     if [form+304h] != 0: 0x406450([form+304h], delta)      ; 输入设备
+  │     if [form+2E8h] != 0: 0x423BC0(&[form+2E8h], delta, dev)
+  │          └─ 0x4042B0 → 0x432E00 → [screen+24h] vtable+4    ; music update
+  │     if [form+2E4h] != 0: 0x409C40(&[form+2E4h], delta)
+  │          └─ 0x4042B0 → 0x432E50 → [screen+28h] vtable+4    ; 场景/视图 update
+  ├─ if [form+84h]==9 && [form+88h]==0:
+  │     … 加载进度 / 场景切换（[+288h]、[+290h]、[+294h]）
+  └─ if delta>0:
+        lock [form+2DCh]
+        1× 0x41A3E0 (sprite 平滑 A)
+        1× 0x41A8A0 (sprite 平滑 B)
+        [form+204h/208h/20Ch] 插值 → 0x418A60 → 目标 vtable+3Ch
+        三者都归零且 [+220h]!=0 → 0x420B20
+        unlock
 ```
 
-## 3. 函数表
+要点：
 
-| 地址 | 角色 | 关键证据 | 置信度 |
-|---|---|---|---|
-| `0x41E970` | 主循环 | wait、`+318-+31C`、FPSMode 门控、step | `[静态]` |
-| `0x41E3D0` | 5/10ms 心跳 | `+A4++`、6/13/20 触发 `+318++`/`PulseEvent`、20 回零 | `[静态+实测]` |
-| `0x41E450` | 鼠标 enter/leave | `GetCursorPos`/`WindowFromPoint`/`ScreenToClient`；0..0x4FF/0..0x2D0；`0x41DFF0` 事件 4/5 | `[静态]` |
-| `0x41E0A0` | 事件泵 | Wait `[form+2E0]`；消息队列 `[form+158]`；跳表 `0x41E2F0`；`0x49AAA0` 场景鼠标 | `[静态]` |
-| `0x41E320` | 模态等待 | Wait `[form+2E0]`；`[form+168]` 计数 | `[静态]` |
-| `0x41E550` | step | 场景 tick、输入、music update、场景/渲染 | `[静态]` |
-| `0x49B190` | 场景图 tick | 子节点递归 + `vtable+24` → `0x4993B0` | `[静态]` |
-| `0x406450` | 8 键输入轮询 | `0x406130` GetDeviceState(0x100)、`0x406320` acquire/GetDeviceData；lane 位 | `[静态]` |
-| `0x423BC0` | music update 包装 | `[form+2E8]` vtable+4 → `0x44E730` | `[静态]` |
-| `0x44E730` | music unit update | 排空 DInput；`delta>0` 调 `0x44F250`；调 `0x451870` | `[静态]` |
-| `0x409C40` | 场景/渲染包装 | `[form+2E4]` vtable+4，参数 `delta` | `[静态]` |
-| `0x451870` | 扫描/判定 | `0x4519E2`、`0x451BD4`、`0x451CEB`、`0x451D05`、`0x451D7F` | `[静态+实测]` |
-| `0x4519E2` | 距离计算 | note 到 `[lo,hi]` 最近边界 | `[实测]` |
-| `0x451BD4` | 分级 | 1176/4704/9408 → grade | `[实测]` |
-| `0x451CEB` | GetDeviceData | DInput 缓冲事件 | `[实测-静态]` |
-| `0x451D05` | 事件处理 | scan code/pressed/timestamp → lane | `[实测-静态]` |
-| `0x451D7F` / `0x451DE7` | 调判定入口 | `0x452000` | `[静态]` |
-| `0x451A09` | 灯触发 | note 距离 ≤1176 置 3 | `[静态]` |
-| `0x451A27` | 自动 Miss | 9408 边界 | `[静态]` |
-| `0x451F64` | 灯递减 | 每 tick -1 | `[静态]` |
-| `0x451670` | 分数/气槽面板刷新 | 判定/事件后刷新 HUD | `[静态]` |
-| `0x452000` | 判定入口 | 消费 lane grade | `[实测]` |
-| `0x4521D8` | grade→谱号跳表 | 6/4/0 | `[实测]` |
-| `0x451730` | 加分 | Perfect/Great | `[实测]` |
+- `0x41E0A0` 在 mode 4 下也会被调用，但函数入口只放行 **3/5/6**。
+- 只有 mode **3/4/5** 且未暂停才推进场景图；step 的输入/music/视图更新
+  则是 **mode != 9** 且未暂停。
+- `[form+88h]` 是暂停/冻结标志（不是“场景类型”）。
+- `0x41A3E0` / `0x41A8A0` 是带阻尼的数值追踪（`value += 2*delta` 逼近
+  `target*param/100`），更新精灵位置/缩放，不是判定。
 
-## 4. Free Play 交互/判定链
+## 3. 事件泵 `0x41E0A0` `[静态]`
+
+事件结构（从 `[form+158h]` 队列取出，共 `0x1C` 字节）：
+
+| 偏移 | 用途（按 handler 参数推断） |
+|---:|---|
+| `+00` | 事件类型 `0..8` |
+| `+04` | 参数 A（多为 x） |
+| `+08` | 参数 B（多为 y） |
+| `+0C` | 参数 C（句柄/节点 id） |
+| `+10` | 参数 D（按键/按钮） |
+| `+14` | 参数 E |
+| `+18` | 参数 F（时间或状态） |
+
+分发跳表 `0x41E2F0`（9 项）：
+
+| type | handler | 调用参数 | 语义 |
+|---:|---|---|---|
+| 0 | `0x49AAA0` | C, A, B | 鼠标移动 |
+| 1 | `0x49ABB0` | D, C, A, B | 鼠标按下 |
+| 2 | `0x49ACC0` | D, C, A, B | 鼠标抬起 |
+| 3 | `0x49AF10` | C, E, A, B, &out | 点击/拖动（带结果） |
+| 4 | `0x49B000` | A, B | 点命中（坐标→节点） |
+| 5 | `0x49B060` | — | 鼠标离开 |
+| 6 | `0x49B0F0` | F, C | 键盘/焦点 |
+| 7 | `0x49B140` | F, C | 键盘/焦点 |
+| 8 | `0x49B0A0` | F | 键盘/焦点 |
+
+- type 0..5 先检查 `[form+E4h] >= -1`（鼠标捕获/命中 id 门控）。
+- 队列由 `0x41DFF0` 写入并 `PulseEvent([form+2E0h])`；
+  `0x41E450` 检测鼠标 enter/leave 后投递 type 4/5。
+- 每次分发后 `dec [queue+10h]` 并移动环形游标 `[queue+0Ch]`。
+
+## 4. music unit 状态机 `0x44E730` `[静态]`
+
+`[music+138h]` 是状态（1..7），跳表 `0x44EEF0`：
+
+| 状态 | 地址 | 作用 |
+|---:|---|---|
+| 1 | `0x44E8A5` | 开场：`[+140h]` 计数到 `0x15`，逐帧显示 `[+150h..]` 的文本/UI 对象，缩放 `[+0A0h]` |
+| 2 | `0x44E9F5` | 开始检查 `0x452380`；成功后置 3、音频 `play`、`0x451530` 清键、清 `+1B30/34/38/3C/40` 与气槽 |
+| 3 | `0x44EA9A` | **演奏中**：`delta>0` → `0x44F250`（谱号衰减）；→ `0x451870`；流结束 → 4 |
+| 4 | `0x44EB5C` | 结算判定 `0x452410`；气槽 ≥ `0x28` → 5，否则显示失败文本 → 6 |
+| 5 | `0x44EBF4` | 结算/歌词淡出（`[+150h]` 逐个隐藏）→ 交给菜单 |
+| 6 | `0x44ECF2` | 重试/继续 `0x4524A0`：1=重开（回 3），0=结束（到 5） |
+| 7 | `0x44EDBD` | 结束清理 `0x420FB0` |
+
+**只有状态 3 调用 `0x451870`**，所以音符判定严格发生在演奏态。
+
+## 5. `0x451870`：扫描 + 判定准备 + 视觉生成 `[静态]`
+
+### 5.1 时钟
 
 ```text
-心跳 +318 (30Hz)
-  -> 主循环 delta
-    -> step 0x41E550
-      -> 0x406450  8 键轮询 -> [+2D48h]/[+2D50h] 键位
-      -> 0x423BC0 -> 0x44E730
-           -> 排空 DInput 缓冲事件
-           -> 0x451870:
-                ├─ 读音频流 -> [lo,hi]
-                ├─ 0x4519E2 距离 / 0x451BD4 分级
-                ├─ 0x451A09 灯 / 0x451A27 自动 Miss / 0x451F64 灯递减
-                ├─ 0x451CEB/0x451D05 处理 DInput 事件
-                ├─ 0x451D7F/0x451DE7 -> 0x452000 判定
-                └─ 0x451670 HUD 刷新
-      -> 0x49B190  场景图 tick（BGA/人物，不是判定）
-      -> 0x409C40  场景/渲染
+if [music+25Ch] == 0:                  ; 无音频流时的墙钟回退
+    words = [form+328h] * 88.1
+else:
+    words = ([audio vtable+18h]()) >> 1 ; 流位置 words，88,200 words/s
+
+ms = words / 88.2
+if delta == 0 && words == [music+1B30h]: return
 ```
 
-### 4.1 输入两路 `[静态]`
+`[+1B34h]` 保存 ms，`[+1B30h]` 保存上一帧 words，`[+1B38h]` 保存
+“上一帧 words”（用于判断已过点），`[+1B3Ch]` 是下一个待生成视觉的音符索引。
 
-**A. DirectInput 缓冲事件**
-
-```asm
-00451CEB: push ecx
-00451CEC: mov ecx,[ebp+0Ch]      ; device
-00451CEF: lea edi,[esi+2C48h]    ; event buffer
-00451CF6: call 00406040          ; GetDeviceData
-00451CFB: mov ebx,eax            ; event count
-...
-00451D05: cmp byte [edi+4],0     ; pressed?
-00451D0F: cmp [esi+26Ch],0       ; difficulty
-00451D16: mov ecx,[edi]          ; scan code
-00451D1A: lea edx,[ecx-1Eh]      ; row 1
-00451D25: mov eax,[edx*4+670A10h]; lane table
-...
-00451D54: mov ecx,[esi+268h]     ; difficulty
-...
-00451D7F: call 00452000          ; judge(lane)
-```
-
-**B. 8 键轮询**
-
-```asm
-00451DB6: push eax
-00451DB7: mov ecx,esi
-00451DB9: call 00451570          ; 8 键轮询
-...
-00451DD0: cmp byte [esi+edi+2D48h],0
-00451DD8: je ...
-00451DDA: cmp byte [edi+esi+2D50h],0
-00451DE2: jne ...
-00451DE7: call 00452000          ; judge(lane)
-```
-
-`0x406450` 在 step 里更新 `[+2D48h]`/`[+2D50h]`；`0x451570` 做边沿检测。
-
-### 4.2 判定入口 `0x452000` `[实测]`
-
-- `0x451D7F` / `0x451DE7` 调 `0x452000`，参数 = lane；
-- `0x452000` 消费 `[TMusicUnit+lane*4+0x2BD0]` 的 grade；
-- 后果走 `0x4521D8` 跳表（6/4/0）与 `0x451730` 加分。
-
-### 4.3 HUD 刷新 `0x451670` `[静态]`
-
-调用点：
-
-```text
-0x451A7F  命中/灯之后
-0x451C6F  扫描之后
-0x4520D8  / 0x4521C1  判定后果之后
-```
-
-负责分数/气槽显示刷新。
-
-## 5. 状态字段
+### 5.2 音符数组
 
 | 字段 | 含义 |
 |---|---|
-| `[form+84h]` | 全局模式（3/4/5 场景播放；9/10 菜单/加载） |
-| `[form+88h]` | 暂停/激活标志 |
-| `[form+9Ch]` | FPSMode（0=15FPS，1=30FPS，2=FULL） |
+| `[+1B20h]` | 音符数组基址 |
+| `[+1B24h]` | 音符数 |
+| `+1B3Ch` / `+1B40h` | 扫描/生成游标 |
+| 记录 stride | `0x1C`（28 字节） |
+
+记录字段：
+
+| 偏移 | 含义 |
+|---:|---|
+| `+00` | 时间（words） |
+| `+04` | 第二时间/长度 |
+| `+08` | 音色 id（`>=0` 才是可演奏音符；`-1` 为事件/休止） |
+| `+0C` | lane（0..29；难度过滤后 0..7 或 2..5） |
+| `+10` | 歌词索引（`>=0` 时更新歌词） |
+| `+14` | 自动演奏标志（Auto） |
+| `+15` | 自动子类型 |
+| `+18` | 命中特效计时（5=命中，1=Miss，逐帧 -1） |
+
+### 5.3 距离与分级
+
+```text
+if noteTime > [1B38h]:  dist = noteTime - words
+else:                   dist = [1B38h] - noteTime + 1
+```
+
+| dist（words） | 等级 | 含义 |
+|---:|---:|---|
+| `<= 0x498`（1176） | 3 | Perfect（13.3ms） |
+| `<= 0x1260`（4704） | 2 | Good（53.3ms） |
+| `<= 0x24C0`（9408） | 1 | 过窗（按键仍判 Miss，106.7ms） |
+| 更晚 | 0 | Miss |
+
+- `0x451A09`：`dist <= 1176` 且音符未演奏 → `[+220h] = 3`（HitLamp）。
+- `0x451A27`：`dist > 9408` 且音符仍在未来 → 停止扫描（数组有序）。
+- `0x451BC1`：把当前可用等级写入 lane 表：
+  - `[+2BD0h + lane*4]` = 等级
+  - `[+2B58h + lane*4]` = 音符索引
+  - 仅在 `laneTable[lane] < grade` 时覆盖，保证取最好等级。
+- 已过点（grade 0）→ 自动 Miss：气槽清 0、气槽--、`[note+18h]=1`。
+
+### 5.4 Auto 演奏
+
+```text
+if dist == 0 && [note+08h] >= 0 && [note+14h] != 0:
+    0x451310(note+08h)     ; 播放音色
+    气槽++
+    [note+18h] = 5
+    0x451670()
+```
+
+### 5.5 歌词
+
+`[note+10h] >= 0` 时，用 `[+1B1Ch]` 的 UTF-16 表取文本，`0x47CBD0`
+更新歌词对象；`[+1B18h]` 记录最近音色 id。
+
+### 5.6 两路输入
+
+**A. DirectInput 缓冲事件**（`0x451CEB`）
+
+```text
+0x406040([device], [music+2C48h], count)   ; GetDeviceData
+for each event:
+    if event.pressed:
+        scan = event.scanCode
+        lane = 0x670A10[(scan-0x1E)]        ; 0x1E..0x27 → 0..9
+             / +0x0A if scan in 0x10..0x19
+             / +0x14 if scan in 0x2C..0x35
+        difficulty filter [music+268h]
+        if auto [music+26Ch] != 0: 跳过
+        0x452000(lane)
+```
+
+`0x670A10` = `[0,1,2,3,8,9,4,5,6,7]`，把三行键位映射成 30 个 lane。
+
+**B. 8 键轮询**
+
+```text
+0x406450 更新 [device+290h..] 的键位位图
+0x451570: [music+2D50h..2D57h] = 上次键位
+          [music+2D48h..2D4Fh] = ((keyState[0x222/0x224/0x226/0x227/
+                                     0x22D/0x22E/0x231/0x233]) >> 7)
+for lane 0..7:
+    if current[lane] && !previous[lane]: 0x452000(lane)
+```
+
+### 5.7 音符视觉生成
+
+- `[+2B44h]` = 当前视觉条数，上限 `0x100`；每条 16 字节：
+  `{x, y, type, lane}`。
+- 从 `[+1B3Ch]` 遍历音符：
+
+```text
+y = noteTime/294 - words/294 + 0x7C
+if y <= -0x1E:      [1B3Ch] = 下一个; 跳过
+if y >= 0x3F5:      跳过
+x    = 0x670AE0[lane % 10] (+4 if note+18h > 1)
+type = 0x670A40[lane % 10]
+0x49A6A0([music+0A4h], {x, y, x+0x29, y+0x63})
+[+2B44h]++
+```
+
+`0x49A6A0` 向 `[music+0A4h]` 精灵层追加一条事件（`vtable 0x6855D4,
+id 0x34`），即**音符条是每帧重建的精灵/矩形**，不是独立长寿命对象。
+
+### 5.8 HitLamp
+
+`[+220h]` 每 tick 递减；`[+11Ch]` 是灯对象：
+
+```text
+if [220h] > 0: 显示 (vtable+0x30); [220h]--
+else:          隐藏 (vtable+0x34)
+```
+
+### 5.9 时间事件轨
+
+`[+2D70h]` 为事件数组，`[+2D74h]` 为当前索引，`[+2D78h/7C/80/84h]`
+为 4 类事件的上界。到点后：
+
+```text
+0x4521F0() → 取 [base + idx*4 + 4]
+0x452210(type) → 执行（0x44FA70 等）
+```
+
+作用类似 BGA/SE/歌词 cue，细节 `[未决]`。
+
+## 6. `0x452000`：按键消费与判定 `[静态]`
+
+```text
+grade = [music + lane*4 + 0x2BD0h]
+if grade < 0: return
+noteIdx = [music + lane*4 + 0x2B58h]
+if noteIdx >= 0:
+    note = notes + noteIdx*0x1C
+    if note+08h >= 0:
+        0x451310(note+08h)       ; 播放该音符音色
+        [music+1B18h] = note+08h
+    note+18h = 5
+else if [music+1B18h] >= 0:
+    0x451310([music+1B18h])
+
+switch grade:
+  0,1 → 0x45208A
+  2   → 0x452102
+  3   → 0x452174
+[music + lane*4 + 0x2BD0h] = -1
+```
+
+跳表 `0x4521D8 = [0x45208A, 0x45208A, 0x452102, 0x452174]`：
+
+| grade | 后果 |
+|---:|---|
+| 0/1 | 反馈 `[+218h]=0`；气槽--；Perfect 连击 `[+2D60h]=0`；HUD；`0x44FF80` |
+| 2 | 反馈 `[+218h]=4`；分数 +8；`[+2D60h]=0`；分数重绘；气槽不低于 0 |
+| 3 | 反馈 `[+218h]=6`；`0x451730(3)` 加分；气槽++；HUD |
+
+### 6.1 计分 `0x451730`
+
+```text
+grade == 3:
+    streak = min([+2D60h] + 1, 10); [+2D60h] = streak
+    add = streak*20 + 15
+    if 气槽 == 59: add += 0x60
+grade == 2:
+    [+2D60h] = 0; add = 8
+else: add = 0
+[+2D5Ch] = min([+2D5Ch] + add, 999999999)
+0x4517D0()    ; 9 位分数精灵
+```
+
+### 6.2 HUD 精灵
+
+- 气槽 `[+2D58h]`：`0x451670` 取十位 → `[+1B0h]` 的 5 个对象；
+  个位 → `[+1C4h]` 的 10 个对象，用 `vtable+0x58(帧号)` 显示。
+- 分数 `[+2D5Ch]`：`0x4517D0` 取 9 位 → `[+1ECh]` 的 9 个对象。
+
+## 7. 重绘链 `[静态]`
+
+```text
+每帧 step:
+  0x409C40(&[form+2E4h], delta)
+    → [delegate+8] = 0x4042B0 → 0x432E50
+      → ecx = [screen+28h]
+      → [ecx vtable+4](delta)              ; 场景/视图 update（含绘制准备）
+  0x423BC0(&[form+2E8h], delta, device)
+    → [delegate+8] = 0x4042B0 → 0x432E00
+      → ecx = [screen+24h]
+      → [ecx vtable+4](delta, device)      ; music unit = 0x44E730
+```
+
+- 两个委托都是 `{vtable, target, fn}`，vtable+4 = `0x4042B0`
+  （`target = [delegate+4]`，`jmp [delegate+8]`）。
+- 音符条：`0x451870` 每帧向 `[music+0A4h]` 精灵层追加矩形。
+- HUD/连击/分数：精灵对象 `vtable+0x58(帧号)`。
+- 背景/人物：`0x49B190` 场景图 tick（与 ADV 共用）。
+- 谱号：`0x44F250`，仅在 `delta>0` 时衰减。
+
+## 8. 交互元素与更新入口
+
+| 元素 | 更新/重绘入口 |
+|---|---|
+| 音符位置/下落 | `0x451870` 视觉段 → `0x49A6A0` 精灵层 |
+| 音符判定 | `0x452000`（按键）/ `0x451BC1`（自动 Miss） |
+| 音色播放 | `0x451310`（16 声道轮转） |
+| HitLamp | `0x451A09` / `0x451F64` |
+| 气槽数字 | `0x451670` |
+| 分数数字 | `0x4517D0` |
+| 谱号 | `0x44F250` |
+| 歌词 | `0x451A8B`（`note+10h`） |
+| BGA/人物 | `0x49B190` |
+| 鼠标 UI | `0x41E0A0` → `0x49AAA0..0x49B0A0` |
+| 视图/场景 | `0x409C40` → `0x432E50` → `[screen+28h]` |
+
+## 9. 字段表
+
+| 字段 | 含义 |
+|---|---|
+| `[form+84h]` | 全局模式（3/4/5 场景播放；9 加载/菜单） |
+| `[form+88h]` | 暂停/冻结 |
+| `[form+9Ch]` | FPSMode（0=15，1=30，2=FULL） |
 | `[form+A0h]` | 心跳周期（5/10ms） |
 | `[form+A4h]` | 心跳子计数器 |
 | `[form+318h]` / `[form+31Ch]` | 逻辑帧计数 / 上次 |
 | `[form+320h]` / `[form+324h]` | 时间累加 / 上次 |
-| `[form+328h]` | 时间累加（另一份） |
+| `[form+328h]` | 墙钟 ms（无音频回退） |
 | `[form+8Ch]` | 帧/定时事件 |
 | `[form+314h]` | 主循环等待事件 |
 | `[form+2E0h]` | 事件泵等待事件 |
 | `[form+158h]` | 事件队列 |
 | `[form+308h]` | 场景根（`0x49B190`/`0x49B000`） |
-| `[form+2E4h]` | 场景/渲染对象（`0x409C40`） |
-| `[form+2E8h]` | music update 委托（`0x423BC0`） |
-| `[form+28Ch]` | 歌曲路径/ID 字符串 |
+| `[form+304h]` | 输入设备对象 |
+| `[form+2E4h]` | 视图 update 委托（→ `0x432E50`） |
+| `[form+2E8h]` | music update 委托（→ `0x432E00`） |
+| `[form+28Ch]` | 歌曲/路径字符串 |
+| `[music+138h]` | 状态 1..7 |
+| `[music+25Ch]` | 音频流缺失/回退标志 |
+| `[music+1B20h]` | 音符数组 |
+| `[music+1B24h]` | 音符数 |
+| `[music+1B30h]` | 上帧 words |
+| `[music+1B34h]` | 上帧 ms |
+| `[music+1B38h]` | 上帧 words（过点判定） |
+| `[music+1B3Ch]` | 视觉生成游标 |
+| `[music+1B40h]` | 判定扫描游标 |
+| `[music+2BD0h + lane*4]` | lane 当前最好等级 |
+| `[music+2B58h + lane*4]` | 对应音符索引 |
+| `[music+2D58h]` | 气槽（0..59） |
+| `[music+2D5Ch]` | 分数 |
+| `[music+2D60h]` | Perfect 连击 |
+| `[music+2B44h]` | 当前音符视觉数 |
+| `[music+220h]` | HitLamp 计时 |
+| `[music+2D70h/74h]` | 时间事件数组/索引 |
+| `[music+2D48h..2D57h]` | 8 键当前/上次 |
 
-## 6. 未决
+## 10. 未决
 
-- `0x409C40` 目标对象 vtable+4 的具体绘制内容；
-- `0x41E0A0` 跳表 `0x41E2F0` 各 handler 的语义；
-- `0x41E450` 的 `0x41DFF0` 事件 4/5（mouse enter/leave）后续动作；
+- `[screen+28h]` 具体是哪个视图/场景对象（vtable 未定位）；
+- `0x41A3E0` / `0x41A8A0` 的目标对象字段语义；
+- `0x4521F0`/`0x452210` 事件记录的完整类型表；
+- `0x451310` 的 16 声道轮转细节；
 - `0x1025` 场景 tick 事件语义；
-- Free Play 启动时全局模式（3 或 5）。
+- Free Play 启动时全局模式（3 或 5）；
+- `+A4` 在 5ms 下 `13` 的精确意图。

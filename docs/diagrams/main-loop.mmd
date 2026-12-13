@@ -1,34 +1,51 @@
 flowchart TD
-    A["主循环 0x41E970"] --> B{"FPSMode"}
-    B -- "FULL"        --> C["Wait [+314] INFINITE"]
-    B -- "30 / 15FPS"  --> D["Wait [+8C] 100ms"]
-    C --> E["delta = +318 - +31C<br/>+31C = +318"]
-    D --> E
-    E --> F{"FPSMode"}
-    F -- "FULL"  --> G["0x41E450 鼠标 enter/leave"]
-    F -- "30FPS" --> H{"delta > 0 ?"}
-    F -- "15FPS" --> I{"delta > 1 ?"}
-    H -- "yes" --> G
-    H -- "no"  --> A
-    I -- "yes" --> G
-    I -- "no"  --> A
-    G --> J["step 0x41E550(delta)"]
-    J --> K["0x41E0A0 事件泵（mode 3/5/6）"]
-    J --> L["for i < delta: 0x49B190 场景图 tick"]
-    J --> M["0x406450 8 键轮询"]
-    J --> N["0x423BC0 -> 0x44E730"]
-    J --> O["0x409C40 场景/渲染"]
-    N --> P["排空 DInput（每次调用）"]
-    N --> Q{"delta > 0 ?"}
-    Q -- "yes" --> R["0x44F250 谱号衰减"]
-    Q -- "no"  --> S["跳过谱号"]
-    N --> T["0x451870 扫描/判定"]
-    T --> U{"delta == 0 且音频时间未变 ?"}
-    U -- "yes" --> V["返回（早退）"]
-    U -- "no"  --> W["0x4519E2 距离 / 0x451BD4 分级"]
-    W --> X["0x451A09 灯 / 0x451A27 AutoMiss / 0x451F64"]
-    T --> Y["0x451CEB / 0x451D05 DInput 事件"]
-    Y --> Z["0x451D7F / 0x451DE7 -> 0x452000 判定"]
-    Z --> AA["0x451670 HUD 刷新"]
-    O --> AB["Present"]
-    AB --> A
+    A["主循环 0x41E970"] --> B{"Wait：FULL=[+314] INFINITE<br/>30/15=[+8C] 100ms"}
+    B --> C["delta = +318 - +31C<br/>+31C = +318"]
+    C --> D{"FPSMode 门控"}
+    D -- "FULL" --> E["0x41E450 鼠标 enter/leave"]
+    D -- "30：delta>0 / 15：delta>1" --> E
+    D -- "不满足" --> A
+    E --> S["step 0x41E550(delta)"]
+
+    S --> P["0x41E0A0 事件泵"]
+    P --> P0{"mode 3/5/6 ?"}
+    P0 -- "yes" --> P1["跳表 0x41E2F0<br/>0x49AAA0..0x49B0A0"]
+    P0 -- "no" --> P2["直接返回"]
+
+    S --> Q{"mode 3/4/5<br/>且未暂停 ?"}
+    Q -- "yes" --> Q1["for i &lt; delta<br/>0x49B190 场景图 tick"]
+
+    S --> R{"mode != 9<br/>且未暂停 ?"}
+    R -- "yes" --> R1["0x406450 输入设备"]
+    R1 --> M["0x423BC0 -> 0x432E00<br/>[screen+24h] vtable+4"]
+    M --> M1["0x44E730 music 状态机"]
+    M1 --> M2{"state == 3 ?"}
+    M2 -- "no" --> M3["state 1/2<br/>4/5/6/7"]
+    M2 -- "yes" --> N["0x44F250 谱号衰减"]
+    N --> N1["0x451870(delta, device)"]
+
+    R --> V["0x409C40 -> 0x432E50<br/>[screen+28h] vtable+4<br/>视图/场景 update"]
+
+    N1 --> J1["读音频流位置 &gt;&gt;1<br/>words；ms = words/88.2"]
+    J1 --> J2["扫描 note（28 字节）<br/>1176/4704/9408 words<br/>→ lane 等级 3/2/1/0"]
+    J2 --> J3["0x451A09 HitLamp<br/>0x451BC1 自动 Miss"]
+    J3 --> J4["0x451A8B 歌词（note+10h）"]
+    J2 --> J5["视觉条：y = note/294 - now/294 + 0x7C<br/>0x49A6A0 → [music+0A4h]"]
+
+    N1 --> K["输入两路"]
+    K --> K1["DInput 0x451CEB<br/>scan → 0x670A10 lane"]
+    K --> K2["8 键 0x451570<br/>[+2D48h]/[+2D50h] 边沿"]
+    K1 --> L["0x452000(lane)"]
+    K2 --> L
+    L --> L0{"消费 [+2BD0h+lane*4]"}
+    L0 -- "0/1" --> L1["Miss：气槽 0 / --<br/>0x45208A"]
+    L0 -- "2" --> L2["Good：+8 分<br/>0x452102"]
+    L0 -- "3" --> L3["Perfect：0x451730(3)<br/>0x452174"]
+    L1 --> H["0x451670 气槽数字"]
+    L2 --> H
+    L3 --> H
+    L3 --> SC["0x4517D0 分数数字"]
+
+    S --> X["delta &gt; 0<br/>0x41A3E0 / 0x41A8A0<br/>精灵平滑（1+1 实例）"]
+    X --> A
+    V --> A
