@@ -239,6 +239,15 @@ python tools/analysis/render_blits.py out/game-run/clef.log --frame 2701
 输出每帧的 `note/clef/lamp/bg` 序列、坐标、尺寸和 caller，
 用于确认 z 序和裁剪（例如谱号 < 音符 < HitLamp）。
 
+## 音频时钟步进（`clock_steps.py`）
+
+```powershell
+python tools/analysis/clock_steps.py out/game-run/trace.log --op judge.trace
+```
+
+统计 `now` 的唯一步进；当前结果是全部为 882 words（10ms）的整数倍，
+没有 1/2 words 步进。
+
 ## 关键注意
 
 - D3D9 设备 vtable 必须**原地**改 `VirtualProtect` 后的槽位；替换对象 vtable

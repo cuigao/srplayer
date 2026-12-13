@@ -121,13 +121,22 @@ d(now)/d(ms) = 88.225 (hit) / 88.185 (trace)   -> 与 88,200 words/s 一致
 最小量子     = 882 words = 10.00 ms
 ```
 
-- `now` 以 **882 words（10 ms）** 为步进，说明缓存值按 10ms 窗口更新；
-- 底层 DSound 游标本身是 4 bytes/立体声帧 → `shr 1` 后 **2 words/帧**；
-  但 `0x451870` 实际看到的 `now` 是 **882 words/步**，不是 1 或 2 words；
-- 静态定位：流对象 vtable `0x6811E8`，`+0x18` = `0x4089A0`；
-  它调用 `[esi+1C]` 的 source/delegate 取位置并做循环修正，
-  **本身不取整到 10ms**；882 words 步进来自更底层的 decoder block，
-  不是 `0x451870` 自己量化；
+2026-12-14 复核（`tools/analysis/clock_steps.py`，`trace.log`）：
+
+```text
+step_words  count  step_ms
+      2646    120   30.000
+      3528     61   40.000
+      1764      1   20.000
+min=1764 max=132300  882-word multiples: True
+```
+
+- 所有差值都是 **882 的整数倍**，没有 1/2 words 的步进；
+- `0x451870` 看到的 `now` 已经是 882 words 块量化值；
+- 量化在流对象的 source/decoder 块，不在 `0x451870`；
+- `0x4089A0` 只做取位置/回绕修正，不做 10ms 取整；
+- 绝对 `now` 可能带 2-word 相位（如 `824672 = 935×882 + 2`），
+  块内仍有字节/采样偏移，但对外步进仍是 882 words；
 - 判定链没有减去音频输出延迟；输出延迟是客观听感偏移，不影响判定值。
 - `timeGetTime` 只被 `SR.exe+0x41B81B` 每帧读一次（中位 17ms），用于帧时间/限帧，不是判定时钟。
 

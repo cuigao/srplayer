@@ -32,6 +32,8 @@ DSound 流位置（882 words = 10ms）
 ```
 
 - 主循环忙循环约 582/s，但判定/输入有效刷新受 10ms 量子限制；
+- 动态复核（`clock_steps.py`，`trace.log`）：`now` 差值全是 882 的
+  整数倍（2646/3528/1764），没有 1/2 words 步进；
 - 底层 DSound 游标 4 bytes/帧 → 2 words/帧；`0x451870` 看到的是
   **882 words/步**，不是 1/2 words；
 - 流对象 vtable `0x6811E8`，`+0x18` = `0x4089A0`；它从 `[esi+1C]`
