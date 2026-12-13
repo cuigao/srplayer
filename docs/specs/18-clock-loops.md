@@ -8,11 +8,38 @@
 >
 > 复刻与本文的差异，应另开审计文档逐项对照，而不是修改本文。
 
-- 状态：草案（C1–C4 较实，C5–C8 部分/未决）
+- 状态：C1–C5 较实，C6–C8 部分/未决；总览见 `timeline-overview`
 - 关联：`specs/04`、`specs/05`、`specs/17`、`reference/addresses.md`
 - 主循环函数地图：`specs/19-main-loop-map.md`
 - 关联任务：`docs/tasks/clock-chain.md`
 - 置信度标记：`[实测]` / `[静态]` / `[推导]` / `[未决]`
+
+## 0. C1–C8 总览
+
+| 线 | 时间源 | 周期/量化 | 状态 |
+|---|---|---|---|
+| C1 音频主时钟 | DSound 流位置 `vtable+0x18 >>1` | 88,200 words/s；882 words = 10ms | 高；输出延迟未测 |
+| C2 逻辑更新 | 5/10ms 心跳 → `+318`；主循环 `delta` | 30Hz 逻辑 tick；step 忙循环 | 核心闭；外围部分 |
+| C3 输入 | DInput 缓冲 + 8 键轮询 | 随 `0x451870`，约 10ms | 机制清楚；延迟分布未测 |
+| C4 命中反馈 | `delta` 逻辑 tick | 30Hz；谱号 4 tick/级、灯 3 tick | 清楚 |
+| C5 墙钟/限帧 | `timeGetTime` / Present | 中位 17ms；FULL/30/15 | 清楚 |
+| C6 媒体/视频 | DirectShow / 媒体对象 | 媒体帧 | 部分；视频→演奏未决 |
+| C7 AVG/背景 | `Anime_xx.txt` / 场景 tick | BGANIM/ECHAR；30Hz 场景 | BGA 清楚；水波等未决 |
+| C8 菜单/UI | 事件/渲染帧 | 未定 | 未决 |
+
+关键同步：
+
+```text
+音频流位置（10ms 量子）
+  → 0x451870 早退：delta==0 且 words 未变
+  → 扫描/输入/HUD
+心跳 30Hz → delta → 场景/谱号/灯
+Present → FPSMode，独立于 10ms 量子
+```
+
+![C1–C8 总览](../diagrams/timeline-overview.svg)
+
+源：`docs/diagrams/timeline-overview.mmd`；重生成脚本同其他图。
 
 ## 1. 目的与范围
 
@@ -415,7 +442,7 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
   `D-2026-12-14-01`。
 - 说明：**ADV 与 Free Play 共用**；Free Play 只用它的背景/人物层，
   音符判定仍在 `0x451870`。`0x49B000`/`0x499420` 是同一场景图的点命中。
-- 未决：Free Play 启动时的全局模式（3 或 5）。
+- Free Play 启动的全局模式已确认是 **4**（`0x4032F0` → `0x422860`）。
 
 **WaterRipple / Halo / Snow / Rain** `[未决]`
 - 时基：相位/粒子/视频（未定）。

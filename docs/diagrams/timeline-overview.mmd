@@ -1,0 +1,58 @@
+flowchart TD
+    subgraph C1["C1 音频主时钟"]
+        A1["DSound 流位置<br/>vtable+0x18 &gt;&gt; 1"]
+        A2["88,200 words/s<br/>882 words = 10ms 量子"]
+        A1 --> A2
+    end
+
+    subgraph C2["C2 逻辑/主循环"]
+        B1["5/10ms 心跳 0x41E3D0"]
+        B2["+318 逻辑帧计数"]
+        B3["主循环 0x41E970<br/>delta = +318 - +31C"]
+        B4["step 0x41E550(delta, device)"]
+        B1 --> B2 --> B3 --> B4
+    end
+
+    subgraph C5["C5 墙钟/限帧"]
+        E1["timeGetTime<br/>中位 17ms"]
+        E2["FPSMode FULL/30/15"]
+    end
+
+    subgraph C3["C3 输入"]
+        C1x["DInput 缓冲 0x451CEB"]
+        C2x["8 键轮询 0x451570"]
+    end
+
+    subgraph C4["C4 判定/反馈"]
+        D1["0x451870 扫描"]
+        D2["0x452000 判定"]
+        D3["谱号 4 tick/级<br/>HitLamp 3 tick"]
+    end
+
+    subgraph C6["C6 媒体/视频"]
+        F1["quartz/DirectShow<br/>开场/菜单"]
+        F2["Free Play 影片/BGA<br/>0x44FA70"]
+    end
+
+    subgraph C7["C7 AVG/背景"]
+        G1["BGANIM/ECHAR<br/>Anime_xx.txt"]
+        G2["场景图 30Hz<br/>0x49B190"]
+    end
+
+    subgraph C8["C8 菜单/UI"]
+        H1["Title/SongSelect/难度<br/>输入与刷新未定"]
+    end
+
+    A2 -- "words 变化" --> D1
+    B4 -- "delta &gt; 0" --> D3
+    B4 -- "delta &gt; 0" --> G2
+    C1x --> D1
+    C2x --> D1
+    D1 --> D2 --> D3
+    E2 --> B3
+    E1 --> E2
+    F1 --> F2
+    G1 --> G2
+    H1 -. "启动 Free Play<br/>0x4032F0 → mode 4" .-> B3
+    A2 -. "10ms 量子<br/>判定分辨率" .-> D2
+    E2 -. "Present 独立" .-> F1
