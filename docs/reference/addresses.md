@@ -100,6 +100,7 @@ Image base: 0x400000
 | `0x422860` | 置全局 mode 4 | 高 |
 | `0x422920` | 置全局 mode 5 | 高 |
 | `0x451730` | 计分：Perfect `streak*20+15`（气槽满 +0x60）；Good +8 | 高 |
+| `0x4517D0` | 分数 9 位精灵刷新：直接切帧，无滚动/缓动 | 高 |
 | `0x452000` | 按键判定入口（`ecx=TMusicUnit`，arg=lane） | 高 |
 | `0x4032F0` | Free Play 入口：设置难度/Auto、加载、mode 4、跑主循环 | 高 |
 | `0x452380` | state 2：track 1 事件轨（BGA/影片 cue） | 高 |
@@ -124,7 +125,8 @@ Image base: 0x400000
 | `0x420FB0` | 是否有 SE 正在播放（倒计时/结果等待用） | 高 |
 | `0x408770` | 音乐流从 0 重开（重试回 state 3） | 高 |
 | `0x44E6D0` | 停流 + 停 SE + `state=0` | 高 |
-| `0x450320` | 音符推进/自动命中（按 delta） | 中 |
+| `0x450320` | BGA/场景动画推进（按 delta，`0x49A6A0` 定位） | 中 |
+| `0x4505B0` | 角色动画推进（按 delta） | 中 |
 
 ## 数据表
 
@@ -138,6 +140,11 @@ Image base: 0x400000
 | `0x6704E0` | 系统 SE 名表（14 项：OK/Page/Attention/Err/Click01-06/Rain01-04） |
 | `0x683A38` | `SongCapAuto.png` 字符串 |
 | `0x683A48` | `SongCapDemo.png` 字符串 |
+| `0x6C3CD4` | AutoAdv ON/OFF（CONFIGMENU） |
+| `0x6C3D00` | AutoFree ON/OFF（Free Play auto 参数） |
+| `0x6C3CFC` | 难度：RankEasy=2 / RankNormal=0 / RankHard=1 |
+| `0x6C3D04` | Word：0=OFF / 1=Normal / 2=HiQuality |
+| `0x6C3D08` | Anime ON/OFF |
 
 ## 渲染资源名
 
@@ -156,7 +163,7 @@ Image base: 0x400000
 | `SongPopLarge.png` | 大数字/气槽图集（`[+ACh]`） |
 | `PopBig01..` | 气槽大段（5 个位置，7 帧 34×38，`[+1B0h]`） |
 | `PopSmall01..` | 气槽小段（10 个位置，2 帧 15×17，`[+1C4h]`） |
-| `Score00..09` | 分数 9 位（10 个 18×29，`[+1ECh]`） |
+| `Score00..08` | 分数 9 位（9 个 18×29，`[+1ECh]`） |
 | `WordP` | 歌词层 1152×38，GDI 文本（`[+124h]`） |
 | `SongCount.png` | 800×2724 = 12×800×227，`240,60`；帧 0=CONTINUE，1..10=9..0，11=GAME OVER |
 | `SongCountYN.png` | 816×426，`232,240`，`(Y/N)` 单图 |
@@ -170,10 +177,10 @@ Image base: 0x400000
 |---:|---|---|
 | `+0x138` | i32 | 状态机 |
 | `+0x268` | i32 | 难度：0=Normal, 1=Hard, 2=Easy |
-| `+0x26C` | i32 | 0=普通、1=Auto、2=Demo（任意键中止） |
-| `+0x270` | i32 | 歌词模式：0=关、1=36px/3 行、2=72px/4 行 |
-| `+0x274` | u8 | 取 `[0x6C3D08]`；非演奏状态也跑 `0x450320` |
-| `+0x275` | u8 | 取 `[0x6C3D08]`；非演奏状态也跑 `0x4505B0` |
+| `+0x26C` | i32 | AutoFree：0=普通、1=Auto、2=Demo（任意键中止）；来自 `[0x6C3D00]` |
+| `+0x270` | i32 | Word 模式：0=OFF、1=Normal、2=HiQuality |
+| `+0x274` | u8 | Anime 开关副本；演奏中 OFF 时跳过 `0x450320` |
+| `+0x275` | u8 | Anime 开关副本；演奏中 OFF 时跳过 `0x4505B0` |
 | `+0x130` | obj | `SongCapAuto.png` / `SongCapDemo.png` 说明牌（0.5 s 闪） |
 | `+0x1B20` | ptr | Note 数组 |
 | `+0x1B24` | i32 | Note 数量 |
@@ -190,7 +197,7 @@ Image base: 0x400000
 | `+0x2D60` | i32 | Perfect 连击（<=10） |
 | `+0x2D64` | u8 | 跳过/中止标志 |
 | `+0x2D68` | i32 | Esc 长按计数（>30 tick = abort） |
-| `+0x2D6C` | i32 | 分数位数变化掩码（初值 `0xFFFFFF`） |
+| `+0x2D6C` | i32 | 分数位数变化掩码；只写不读（仅 out/存档） |
 | `+0x2D70` | ptr | 时间事件数组 |
 | `+0x2D74` | i32 | 时间事件索引 |
 | `+0x1B0` | obj[5] | 气槽十位数字精灵 |
