@@ -116,6 +116,19 @@ draw 0x493AA0(texture=[+1A8]/[+1AC], ...)
 第二遍对 `type >= 5` 的条目使用 `[+1A8]/[+1AC]` 和 35px 行高，
 在音符条上叠加字母/高亮；`0x493AA0` 的参数支持 alpha/混合。
 
+### 3.5 blit 与裁剪 `[静态/部分]`
+
+`0x483F10` 负责矩形求交；`0x493AA0` 是带裁剪的精灵 blit：
+
+```text
+参数：destX, destY, texture, srcX, srcY, w, h, clip
+先与 clip 求交，按裁剪量同时调整 dest 与 src，
+再调用 texture vtable+0x10 做实际 blit。
+```
+
+所以音符条即使部分移出视口，源坐标也会同步偏移，不会拉伸。
+`0x492B20` 是背景/大块 blit 的同类入口。
+
 ## 4. 背景/BGA `0x450850` `[静态]`
 
 `BGPanel` 层有 4 个槽：
@@ -232,7 +245,7 @@ BGPanel (0x450850)
 - `SongNote.png` / `SongAlphabet.png` / `SongGclef.png` 的实际像素尺寸、
   帧数和 alpha 通道；
 - 节点树的精确 z 序与裁剪方式；
-- `0x493AA0` 的完整参数（混合/旋转/缩放）；
+- `0x493AA0` / `0x492B20` 的混合模式与 alpha 参数；
 - `WordP` 的字符图集与排版；
 - `SongHitLamp.bmp` 是否自身多帧。
 

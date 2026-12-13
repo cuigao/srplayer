@@ -101,6 +101,9 @@ append rect to [+120h] layer
 [+21C] = level
 ```
 
+- `0x493AA0` 是带裁剪的精灵 blit：先与 clip 求交，按裁剪量同时调整
+  dest 与 src，再调 texture `vtable+0x10`；`0x492B20` 是背景 blit。
+
 ## 结论
 
 - 音符条、字母、谱号、HitLamp、气槽、分数、BGA 的**资源和帧公式**
