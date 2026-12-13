@@ -138,7 +138,11 @@ append rect to [+120h] layer
 ```
 
 `0x493AA0` 是带裁剪的精灵 blit：先与 clip 求交，按裁剪量同时调整
-dest 与 src，再调 texture `vtable+0x10`；`0x492B20` 是背景 blit。
+dest 与 src，再调 `0x491580`；`0x492B20` 是背景 blit。
+
+`0x491580` 按 `format 0..7` 选 `0x6719B0`/`0x671788` 的 blitter；
+format 4 = `0x49DE70`（16bpp→32bpp 扩展）。hook 里音符
+`idx=4`、`special=0x630000`，后者很可能是透明键色，alpha 路径待确认。
 
 ### 7. z 序（实测）
 

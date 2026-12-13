@@ -50,7 +50,9 @@ Image base: 0x400000
 | `0x4511E0` | 歌词绘制（`WordP`） | 高 |
 | `0x44EF10` | 谱号绘制（`SongGclef.png`，缩放/重画） | 高 |
 | `0x416D40` / `0x416C80` | 谱号两个对象的缩放 blit | 高 |
-| `0x493AA0` | 精灵 blit（dest/src/texture） | 高 |
+| `0x493AA0` | 精灵 blit（裁剪 + 调 `0x491580`） | 高 |
+| `0x491580` | 核心 blit，`format 0..7` 选 blitter | 高 |
+| `0x49DE70` / `0x49DC70` | blitter format 4/…：16bpp↔32bpp 像素扩展/压缩 | 高 |
 | `0x492B20` | 背景/大块 blit | 高 |
 | `0x44FF80` | 背景对象矩形 → `[music+50h]` 精灵层 | 高 |
 | `0x44FA70` | 时间事件：影片/BGA（index ≤0x1F） | 高 |
