@@ -78,6 +78,15 @@ DInput 事件注入没有触发。
 事件；但该 helper 在 state 2 也被调用，trampoline/调用约定不匹配，
 游戏以 `0xC0000005` 崩溃，代码已移除。
 
+另外在 state 6 从外部用 Windows API 注入（`flow_retry_api.log`）：
+
+- `keybd_event` Enter / Space / Y；
+- `PostMessage` `WM_KEYDOWN/WM_KEYUP` Enter；
+
+全部无效，14 s 后 state 5 → result 1。说明原版 countdown 的输入扫描
+不读系统键盘状态/窗口消息，而是读 DInput 事件队列/内部事件，合成输入
+被忽略。
+
 这不是状态机差异；原版 state 6 帧/超时已经实测。剩余工作：
 
 - 对 `0x4524A0` 入口做 detour，记录它的输入参数/事件队列，找到真正的
@@ -91,4 +100,4 @@ DInput 事件注入没有触发。
 - FAIL：`3→4→6→5`，result 1，14 s 倒计时；
 - ABORT：`3→5`，result 2，21 tick fade；
 - CLEAR：`3→4→5`，result 0，AutoFree 气槽 59/分数 0；
-- Retry：待最后一条 trace 确认。
+- Retry：clone 单测通过；原版 Windows API 注入无效，待物理按键或内部事件注入。
