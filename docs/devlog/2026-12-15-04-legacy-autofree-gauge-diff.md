@@ -80,6 +80,61 @@ no-audio: phase_diff mean=-21.9 ms  interval abs_mean=1.92 ms  max=18 ms
 
 带音频后相位差没有缩小，反而又多早 ~10 ms，间隔也更抖。
 
+## Judge clock 对比（严格）
+
+原版 flow trace 现在记录 `now`（`music+0x1B30`）。按气槽 step 对齐，
+比较原版 `now` 与 clone `judge_words`：
+
+```powershell
+python tools\analysis\auto_gauge_compare.py `
+  out\game-run\flow_sr01_now.log out\traces\clone_sr01_clear.csv --clock judge
+```
+
+结果：
+
+```text
+gauge_steps original=40 clone=40
+judge_clock_diff_words mean=+42.1 abs_mean=45.9 max=880 min=0
+37/40: diff = -2 words  (0.023 ms)
+ 2/40: diff = +880 words (10 ms, one quantum)
+verdict: max 880 words vs one 10 ms quantum 882 words -> OK
+```
+
+原版 `now = 882*k + 2`，clone `judge_words = 882*k`，所以 37/40 只差已知的
+2-word 相位；2 个 step 是晚了一个 10 ms bucket。
+
+结论：**判定时钟本身基本逐 step 对齐；22 ms 是墙钟/播放缓冲，不是
+legacy 判定时钟差异。**
+
+## play-position 模式
+
+`srreader --audio-clock play` 使用：
+
+```text
+play cursor = miniaudio write cursor - (periodSize * periods)
+            = cursor - 1323 frames (30 ms)
+```
+
+同一 SR01 AutoFree 重跑：
+
+```text
+wall phase_diff_ms: mean=-2.0  abs_mean=6.7  max=95
+wall interval_diff_ms: abs_mean=11.05  max=93
+judge_clock_diff_words: max=884 (one 10 ms quantum + 2-word phase)
+verdict: OK
+```
+
+- 墙钟气槽时刻从 no-audio 的 -22 ms 缩到 **-2.0 ms**，确认之前的 22 ms
+  就是输出缓冲；
+- `judge_words` 残留 ±1 个 10 ms quantum，是桶边界/回调相位造成的；
+- audio callback period（441 frames = 10 ms）让间隔抖动比 no-audio 大
+  （11 ms vs 1.9 ms）；
+- no-audio 的 `judge_words` 恰好差 2 words，是因为它的帧时钟相对播放位置
+  偏早、跨桶更早，不代表更“正确”的时钟源。
+
+严格按“事件发生时刻”对齐，用 play-position；严格按“10 ms bucket 数值”
+对齐，还需要再对齐量化桶相位，或接受一个 quantum。
+
 ## 解释（修正）
 
 - 这不是 note 时间/谱面差异；40 次气槽变化的间隔最大差 18/22 ms，
@@ -90,11 +145,12 @@ no-audio: phase_diff mean=-21.9 ms  interval abs_mean=1.92 ms  max=18 ms
   一个设备缓冲）；
 - 因此 ~22 ms 主要来自 **播放位置 vs 写入/墙钟的缓冲延迟**，
   带音频多出的 ~10 ms 是 miniaudio 的 write-ahead；
-- 这不是 legacy heartbeat/scan 相位错误；之前的判断需要修正。
+- 但按 `judge_words` 对齐后，判定时钟只差 2 words（37/40）或一个
+  10 ms quantum（2/40），说明 legacy 判定逻辑与音轨时间一致。
 
-如果要严格对齐原版判定点，legacy 也应使用 **play-position**
-（write cursor 减去设备延迟），或给 legacy 增加输出延迟补偿。
-`--output-latency-ms` 目前只在 Precise 模式生效。
+如果要严格对齐原版的“墙钟显示/视觉”时刻，legacy 也应使用
+**play-position**（write cursor 减去设备延迟），或增加输出延迟补偿。
+`--audio-clock play` 已加入；`--output-latency-ms` 目前只在 Precise 生效。
 
 ## 未能对比的部分
 

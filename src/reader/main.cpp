@@ -77,6 +77,7 @@ struct Options {
     bool quitOnEnd = false;
     sr::game::ClockMode clockMode = sr::game::ClockMode::Original;
     int autoFree = 0;
+    bool playPositionClock = false;
     bool anime = true;
     int wordMode = 1; // 0=off, 1=normal, 2=high
     bool lyricSizeProvided = false;
@@ -126,6 +127,7 @@ void printUsage() {
         << "  --flow-trace <csv>    write per-frame Free Play trace\n"
         << "  --judge-trace <csv>   write per-note judgement records\n"
         << "  --auto-free <0|1|2>    0=off, 1=Auto, 2=Demo (default: 0)\n"
+        << "  --audio-clock <write|play>  audio clock source (default: write)\n"
         << "  --anime <on|off>       BGA/character animation (default: on)\n"
         << "  --word <off|normal|hq> lyric font mode (default: normal)\n"
         << "  --intro <seconds>      opening curtain pre-roll (default 2.7, 0 = off)\n"
@@ -291,6 +293,15 @@ Options parseOptions(int argc, char** argv) {
             options.judgeTrace = value("--judge-trace");
         } else if (arg == "--auto-free") {
             options.autoFree = std::clamp(std::stoi(value("--auto-free")), 0, 2);
+        } else if (arg == "--audio-clock") {
+            const std::string mode = value("--audio-clock");
+            if (mode == "play") {
+                options.playPositionClock = true;
+            } else if (mode == "write") {
+                options.playPositionClock = false;
+            } else {
+                throw std::invalid_argument("unknown audio clock: " + mode);
+            }
         } else if (arg == "--anime") {
             const std::string mode = value("--anime");
             if (mode == "off") {
@@ -1019,7 +1030,9 @@ int main(int argc, char** argv) {
         const auto currentRawWords = [&]() -> std::int64_t {
             if (audioReady) {
                 const auto words =
-                    audio.positionTicks(static_cast<int>(song.tickRate));
+                    options.playPositionClock
+                        ? audio.playPositionTicks(static_cast<int>(song.tickRate))
+                        : audio.positionTicks(static_cast<int>(song.tickRate));
                 const double now = monotonicNow();
                 if (words != lastAudioWords) {
                     lastAudioWords = words;

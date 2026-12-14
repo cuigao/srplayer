@@ -9,6 +9,7 @@
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -141,6 +142,7 @@ struct AudioClock::Impl {
     std::uint32_t sampleRate = 0;
     std::uint32_t channels = 0;
     std::uint64_t frameCount = 0;
+    std::uint64_t outputLatencyFrames = 0;
 
     struct Voice {
         const DecodedAudio* sample = nullptr;
@@ -404,6 +406,16 @@ bool AudioClock::startDevice(std::string* error) {
         return false;
     }
     impl_->deviceInitialized = true;
+    {
+        const auto period = impl_->device.playback.internalPeriodSizeInFrames;
+        const auto periods = impl_->device.playback.internalPeriods;
+        impl_->outputLatencyFrames =
+            static_cast<std::uint64_t>(period) *
+            static_cast<std::uint64_t>(periods > 0 ? periods : 1);
+        std::fprintf(stderr,
+                     "audio: period=%u frames periods=%u buffer=%u frames\n",
+                     period, periods, period * periods);
+    }
     const ma_result startResult = ma_device_start(&impl_->device);
     if (startResult != MA_SUCCESS) {
         setError(error, "cannot start audio device: " + maError(startResult));
@@ -487,6 +499,37 @@ std::int64_t AudioClock::positionTicks(int tickRate) const {
     const auto cursor = impl_->cursor.load();
     return static_cast<std::int64_t>(
         (cursor * static_cast<std::uint64_t>(tickRate)) / impl_->sampleRate);
+}
+
+double AudioClock::outputLatencySeconds() const {
+    if (impl_ == nullptr || impl_->sampleRate == 0) {
+        return 0.0;
+    }
+    return static_cast<double>(impl_->outputLatencyFrames) /
+           static_cast<double>(impl_->sampleRate);
+}
+
+double AudioClock::playPositionSeconds() const {
+    if (impl_ == nullptr || impl_->sampleRate == 0) {
+        return 0.0;
+    }
+    const auto cursor = impl_->cursor.load();
+    const auto position = cursor > impl_->outputLatencyFrames
+                              ? cursor - impl_->outputLatencyFrames
+                              : 0;
+    return static_cast<double>(position) / static_cast<double>(impl_->sampleRate);
+}
+
+std::int64_t AudioClock::playPositionTicks(int tickRate) const {
+    if (impl_ == nullptr || impl_->sampleRate == 0) {
+        return 0;
+    }
+    const auto cursor = impl_->cursor.load();
+    const auto position = cursor > impl_->outputLatencyFrames
+                              ? cursor - impl_->outputLatencyFrames
+                              : 0;
+    return static_cast<std::int64_t>(
+        (position * static_cast<std::uint64_t>(tickRate)) / impl_->sampleRate);
 }
 
 std::uint32_t AudioClock::sampleRate() const {

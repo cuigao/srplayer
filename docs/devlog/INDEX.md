@@ -108,7 +108,7 @@
 | D-2026-12-15-01 | 2026-12-15 | P0 原版 Free Play 失败 trace | 完成（原版实跑+对照） | tasks/freeplay-flow |
 | D-2026-12-15-02 | 2026-12-15 | DirectSound GetCurrentPosition hook 修正 | 完成（根因+修复+P0 重跑） | tools/win32、tasks/freeplay-flow |
 | D-2026-12-15-03 | 2026-12-15 | Free Play CLEAR/ABORT/Retry 实测 | 部分完成（CLEAR/ABORT；retry 输入待补） | tasks/freeplay-flow |
-| D-2026-12-15-04 | 2026-12-15 | AutoFree gauge 动态对比 legacy vs 原版 | 完成（间隔 <1 tick；相位差来自输出缓冲） | tools/analysis |
+| D-2026-12-15-04 | 2026-12-15 | AutoFree gauge 动态对比 legacy vs 原版 | 完成（judge clock 37/40 差 2 words；play-position 墙钟 -2ms） | tools/analysis |
 
 ## 追加规则
 

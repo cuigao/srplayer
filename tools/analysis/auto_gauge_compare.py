@@ -5,10 +5,17 @@ Both sides are aligned by their first Play frame (original state 3 / clone Play)
 Gauge changes are one per auto-hit until the gauge caps. The intervals show
 whether note timing matches; the mean signed offset is the clock phase.
 
+With --clock judge, compare the original `now` (DSound play cursor) against the
+clone `judge_words` for each gauge step. This removes wall-clock/output-buffer
+phase and checks the judge clock itself.
+
 Usage:
   python tools/analysis/auto_gauge_compare.py \
-    out/game-run/flow_sr01_judge.log \
+    out/game-run/flow_sr01_now.log \
     out/traces/clone_sr01_clear.csv
+  python tools/analysis/auto_gauge_compare.py \
+    out/game-run/flow_sr01_now.log \
+    out/traces/clone_sr01_clear.csv --clock judge
 """
 
 from __future__ import annotations
@@ -73,12 +80,97 @@ def stats(values: list[int]) -> tuple[float, int, int]:
     return sum(absolute) / len(absolute), max(absolute), min(absolute)
 
 
+def load_original_judge(path: Path) -> list[tuple[int, int]]:
+    steps: list[tuple[int, int]] = []
+    last = None
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if not line.startswith("{"):
+                continue
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if item.get("op") != "flow.trace" or int(item.get("state", 0)) != 3:
+                continue
+            gauge = int(item.get("gauge", 0))
+            if gauge == last:
+                continue
+            last = gauge
+            steps.append((gauge, int(item.get("now", 0))))
+    return steps
+
+
+def load_clone_judge(path: Path) -> list[tuple[int, int]]:
+    steps: list[tuple[int, int]] = []
+    last = None
+    with path.open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            if row.get("phase") != "Play":
+                continue
+            gauge = int(row["gauge"])
+            if gauge == last:
+                continue
+            last = gauge
+            steps.append((gauge, int(row["judge_words"])))
+    return steps
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("original", type=Path)
     parser.add_argument("clone", type=Path)
     parser.add_argument("--tick-ms", type=float, default=1000.0 / 30.0)
+    parser.add_argument("--clock", choices=("wall", "judge"), default="wall")
+    parser.add_argument("--quantum-words", type=int, default=884)
     args = parser.parse_args()
+
+    if args.clock == "judge":
+        original_steps = load_original_judge(args.original)
+        clone_steps = load_clone_judge(args.clone)
+        if not original_steps or not clone_steps:
+            print("missing gauge changes")
+            return 2
+        count = min(len(original_steps), len(clone_steps))
+        diffs = [
+            clone_steps[index][1] - original_steps[index][1]
+            for index in range(count)
+        ]
+        mean_abs, max_abs, min_abs = stats(diffs)
+        print(
+            f"gauge_steps original={len(original_steps)} clone={len(clone_steps)}"
+        )
+        print(
+            f"judge_clock_diff_words mean={sum(diffs) / len(diffs):+.1f} "
+            f"abs_mean={mean_abs:.1f} max={max_abs} min={min_abs}"
+        )
+        print(
+            f"judge_clock_diff_ms mean={sum(diffs) / len(diffs) / 88.2:+.3f} "
+            f"abs_mean={mean_abs / 88.2:.3f} max={max_abs / 88.2:.3f} "
+            f"min={min_abs / 88.2:.3f}"
+        )
+        print("first steps:")
+        for index in range(min(8, count)):
+            print(
+                f"  step {index:2d} original={original_steps[index][1]:8d} "
+                f"clone={clone_steps[index][1]:8d} "
+                f"diff={diffs[index]:+6d} words"
+            )
+        outliers = [
+            (index, diffs[index])
+            for index in range(count)
+            if abs(diffs[index]) > 10
+        ]
+        if outliers:
+            print("outliers (>10 words):")
+            for index, diff in outliers:
+                print(f"  step {index:2d} diff={diff:+d} words")
+        okay = max_abs <= args.quantum_words
+        print(
+            f"verdict: judge clock max {max_abs} words vs one 10 ms quantum "
+            f"{args.quantum_words} words -> {'OK' if okay else 'DIFF'}"
+        )
+        return 0 if okay else 1
 
     original_play, original_times = load_original(args.original)
     clone_play, clone_times = load_clone(args.clone)

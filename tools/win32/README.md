@@ -245,8 +245,10 @@ $env:SRHOOK_FLOW_DETOUR = '1'   # 推荐：完整覆盖 state 4/5/6
 # $env:SRHOOK_TICK_SET = '6'
 ```
 
-- `flow.trace`（detour）：`state/sub/count/gauge/score/skip/result/done/delta`；
-- 断点模式额外带 `f318/f31c/now/lo`，但 state 4/5/6 可能丢失；
+- `flow.trace`（detour）：
+  `state/sub/count/gauge/score/skip/result/done/now/lo/delta`；
+  `now/lo` 是 `music+0x1B30/+0x1B38`（DSound play cursor）；
+- 断点模式额外带 `f318/f31c`，但 state 4/5/6 可能丢失；
 - `flow.result`：`0x44ECDD`（正常结果）或 `0x44E83C`（abort），
   detour 还会在调用后比较 `[TGameThread+0x1C]`；
 - `heartbeat` / `clock.tick`：仅在开 `SRHOOK_TICK_WATCH=1` 时记录；

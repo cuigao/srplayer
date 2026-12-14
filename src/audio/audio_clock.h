@@ -42,6 +42,11 @@ public:
     double durationSeconds() const;
     double positionSeconds() const;
     std::int64_t positionTicks(int tickRate = 88200) const;
+    // Write cursor minus one output period: closer to what the device is
+    // actually playing. positionSeconds/Ticks remain the write position.
+    double outputLatencySeconds() const;
+    double playPositionSeconds() const;
+    std::int64_t playPositionTicks(int tickRate = 88200) const;
     std::uint32_t sampleRate() const;
     std::size_t sampleCount() const;
 

@@ -561,11 +561,15 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
             DWORD app = 0;
             DWORD result = 0;
             DWORD done = 0;
+            DWORD now = 0;
+            DWORD lo = 0;
             SafeDword(reinterpret_cast<uintptr_t>(self) + 0x13C, sub);
             SafeDword(reinterpret_cast<uintptr_t>(self) + 0x140, count);
             SafeDword(reinterpret_cast<uintptr_t>(self) + 0x2D58, gauge);
             SafeDword(reinterpret_cast<uintptr_t>(self) + 0x2D5C, score);
             SafeDword(reinterpret_cast<uintptr_t>(self) + 0x2D64, skip);
+            SafeDword(reinterpret_cast<uintptr_t>(self) + 0x1B30, now);
+            SafeDword(reinterpret_cast<uintptr_t>(self) + 0x1B38, lo);
             if (SafeDword(g_moduleBase + 0x2D0440, app) && app != 0) {
                 SafeDword(app + 0x1C, result);
                 SafeDword(app + 0x20, done);
@@ -573,7 +577,8 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
             LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,\"op\":\"flow.trace\","
                    "\"src\":\"detour\",\"state\":%lu,\"sub\":%lu,\"count\":%lu,"
                    "\"gauge\":%ld,\"score\":%ld,\"skip\":%lu,"
-                   "\"result\":%ld,\"done\":%lu,\"delta\":%d}",
+                   "\"result\":%ld,\"done\":%lu,\"now\":%lu,\"lo\":%lu,"
+                   "\"delta\":%d}",
                    g_frame, NowSeconds(),
                    static_cast<unsigned long long>(GetTickCount64()),
                    static_cast<unsigned long>(state),
@@ -583,7 +588,9 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
                    static_cast<long>(static_cast<int32_t>(score)),
                    static_cast<unsigned long>(skip & 0xFFu),
                    static_cast<long>(static_cast<int32_t>(result)),
-                   static_cast<unsigned long>(done), delta);
+                   static_cast<unsigned long>(done),
+                   static_cast<unsigned long>(now),
+                   static_cast<unsigned long>(lo), delta);
         }
     }
     if (g_realMusicUpdate != nullptr) {
