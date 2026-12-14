@@ -105,6 +105,7 @@
 | D-2026-12-14-18 | 2026-12-14 | UI pack 双套补齐与回退 | 完成 | reference/ui-pack-assets |
 | D-2026-12-14-19 | 2026-12-14 | 原版 UI pack 重新导出 | 完成（本地资产） | reference/ui-pack-assets |
 | D-2026-12-14-20 | 2026-12-14 | P0 原版 trace 工具 | 完成（工具/合成验证） | tasks/freeplay-flow |
+| D-2026-12-15-01 | 2026-12-15 | P0 原版 Free Play 失败 trace | 完成（原版实跑+对照） | tasks/freeplay-flow |
 
 ## 追加规则
 

@@ -232,6 +232,7 @@ timeSetEvent(5/10ms) -> 0x41E3D0 心跳（+A4/+318/PulseEvent）
 $env:SRHOOK_TICK_WATCH = '1'
 $env:SRHOOK_TICK_SET = '6'
 $env:SRHOOK_FLOW_WATCH = '1'
+$env:SRHOOK_FLOW_DETOUR = '1'   # 推荐：完整覆盖 state 4/5/6
 ```
 
 - `flow.trace`：`0x44E730` 入口，记录
@@ -239,7 +240,17 @@ $env:SRHOOK_FLOW_WATCH = '1'
 - `flow.result`：`0x44ECDD`（正常结果）或 `0x44E83C`（abort）；
 - `heartbeat`：`0x41E3D0` tick 时间；
 - `clock.tick` 仍按 set6 记录；
+- 摘要：`python tools/analysis/flow_summary.py <trace.log|csv>`；
 - 对比：`python tools/analysis/flow_compare.py <clone.csv> <original.log>`。
+
+`SRHOOK_FLOW_DETOUR=1` 把 `0x44E730` 入口 5 字节改成全局 `jmp`
+（trampoline 复制原 prologue），在任何线程上都能记录完整 state 1..7
+（`"src":"detour"`）。`SRHOOK_FLOW_POLL=1` 是备选：额外启动一个 4 ms
+采样线程，直接读 `[0x6D0458]` 的 music unit，写 `flow.trace` /
+`flow.result`（带 `"src":"poll"`）；但 `[0x6D0458]` 在 state 3 结束时会被
+清空，看不到 state 4/5/6。两种模式都会跳过 `0x44E730` 的断点 `flow.trace`
+记录，避免重复。`count`（`+140`）是 state 6 的逻辑 tick，`sub`（`+13C`）
+是 CONTINUE 覆盖层帧号。
 
 `0x44E843` 不适合作为硬件执行断点（实测会崩），使用 `0x44E83C`。
 

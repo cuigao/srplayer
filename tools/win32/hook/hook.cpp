@@ -45,6 +45,10 @@ bool g_judgeWatch = false;
 bool g_clockWatch = false;
 bool g_tickWatch = false;
 bool g_flowWatch = false;
+bool g_flowPoll = false;
+bool g_flowDetour = false;
+DWORD g_lastFlowResult = 0xFFFFFFFF;
+HANDLE g_flowPollThread = nullptr;
 int g_frame = 0;
 void SampleClockAtPresent();
 
@@ -388,6 +392,230 @@ bool SafeDword(uintptr_t address, DWORD& out) {
     return true;
 }
 
+// Poll the music unit from our own thread. The execute-breakpoint trace at
+// 0x44E730 only fires on threads that carry the debug registers; after the
+// song stream ends the remaining state 4/5/6 ticks can run on a thread that
+// was created later and therefore never saw a breakpoint. Sampling the unit
+// pointer keeps the whole Free Play flow visible regardless of thread layout.
+DWORD WINAPI FlowPollThread(LPVOID) {
+    DWORD lastState = 0;
+    DWORD lastSub = 0;
+    DWORD lastCount = 0;
+    DWORD lastGauge = 0;
+    DWORD lastScore = 0;
+    DWORD lastResult = 0;
+    bool haveRow = false;
+    bool seenResult = false;
+    ULONGLONG lastMusicTick = 0;
+    while (true) {
+        Sleep(4);
+        if (g_moduleBase == 0) {
+            continue;
+        }
+        DWORD music = 0;
+        if (!SafeDword(g_moduleBase + 0x2D0458, music)) {
+            music = 0;
+        }
+        DWORD app = 0;
+        DWORD result = 0;
+        DWORD done = 0;
+        if (SafeDword(g_moduleBase + 0x2D0440, app) && app != 0) {
+            SafeDword(app + 0x1C, result);
+            SafeDword(app + 0x20, done);
+        }
+
+        DWORD state = 0;
+        bool active = music != 0 && SafeDword(music + 0x138, state) &&
+                      state >= 1 && state <= 7;
+        if (active) {
+            lastMusicTick = GetTickCount64();
+            DWORD sub = 0;
+            DWORD count = 0;
+            DWORD gauge = 0;
+            DWORD score = 0;
+            DWORD skip = 0;
+            SafeDword(music + 0x13C, sub);
+            SafeDword(music + 0x140, count);
+            SafeDword(music + 0x2D58, gauge);
+            SafeDword(music + 0x2D5C, score);
+            SafeDword(music + 0x2D64, skip);
+            if (!haveRow || state != lastState || sub != lastSub ||
+                count != lastCount || gauge != lastGauge || score != lastScore) {
+                LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,\"op\":\"flow.trace\","
+                       "\"src\":\"poll\",\"state\":%lu,\"sub\":%lu,\"count\":%lu,"
+                       "\"gauge\":%ld,\"score\":%ld,\"skip\":%lu,"
+                       "\"result\":%ld,\"done\":%lu}",
+                       g_frame, NowSeconds(),
+                       static_cast<unsigned long long>(GetTickCount64()),
+                       static_cast<unsigned long>(state),
+                       static_cast<unsigned long>(sub),
+                       static_cast<unsigned long>(count),
+                       static_cast<long>(static_cast<int32_t>(gauge)),
+                       static_cast<long>(static_cast<int32_t>(score)),
+                       static_cast<unsigned long>(skip & 0xFFu),
+                       static_cast<long>(static_cast<int32_t>(result)),
+                       static_cast<unsigned long>(done));
+                lastState = state;
+                lastSub = sub;
+                lastCount = count;
+                lastGauge = gauge;
+                lastScore = score;
+                haveRow = true;
+            }
+        } else {
+            haveRow = false;
+        }
+
+        const bool nearMusic =
+            lastMusicTick != 0 && GetTickCount64() - lastMusicTick < 60000;
+        if (!seenResult) {
+            seenResult = true;
+            lastResult = result;
+        } else if (result != lastResult) {
+            if (nearMusic) {
+                LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,\"op\":\"flow.result\","
+                       "\"src\":\"poll\",\"result\":%ld,\"done\":%lu,\"state\":%lu}",
+                       g_frame, NowSeconds(),
+                       static_cast<unsigned long long>(GetTickCount64()),
+                       static_cast<long>(static_cast<int32_t>(result)),
+                       static_cast<unsigned long>(done),
+                       static_cast<unsigned long>(state));
+            }
+            lastResult = result;
+        }
+    }
+    return 0;
+}
+
+void StartFlowPoll() {
+    if (!g_flowPoll || g_flowPollThread != nullptr) {
+        return;
+    }
+    g_flowPollThread = CreateThread(nullptr, 0, FlowPollThread, nullptr, 0, nullptr);
+    if (g_flowPollThread != nullptr) {
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"flow.poll\",\"on\":1}", g_frame,
+               NowSeconds());
+    }
+}
+
+// The music dispatcher at RVA 0x4E730 is normally traced with a hardware
+// execute breakpoint. Hardware breakpoints are per-thread and the flow can
+// continue on a thread that never received them, so states 4/5/6 sometimes
+// disappear from the trace. A 5-byte code detour is global and survives thread
+// changes; the trampoline re-runs the copied prologue and jumps back.
+using PFN_MusicUpdate = int(__fastcall*)(void* self, void* edx, int delta, void* device);
+PFN_MusicUpdate g_realMusicUpdate = nullptr;
+
+int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device) {
+    if (g_flowDetour && self != nullptr) {
+        DWORD state = 0;
+        if (SafeDword(reinterpret_cast<uintptr_t>(self) + 0x138, state) &&
+            state >= 1 && state <= 7) {
+            DWORD sub = 0;
+            DWORD count = 0;
+            DWORD gauge = 0;
+            DWORD score = 0;
+            DWORD skip = 0;
+            DWORD app = 0;
+            DWORD result = 0;
+            DWORD done = 0;
+            SafeDword(reinterpret_cast<uintptr_t>(self) + 0x13C, sub);
+            SafeDword(reinterpret_cast<uintptr_t>(self) + 0x140, count);
+            SafeDword(reinterpret_cast<uintptr_t>(self) + 0x2D58, gauge);
+            SafeDword(reinterpret_cast<uintptr_t>(self) + 0x2D5C, score);
+            SafeDword(reinterpret_cast<uintptr_t>(self) + 0x2D64, skip);
+            if (SafeDword(g_moduleBase + 0x2D0440, app) && app != 0) {
+                SafeDword(app + 0x1C, result);
+                SafeDword(app + 0x20, done);
+            }
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,\"op\":\"flow.trace\","
+                   "\"src\":\"detour\",\"state\":%lu,\"sub\":%lu,\"count\":%lu,"
+                   "\"gauge\":%ld,\"score\":%ld,\"skip\":%lu,"
+                   "\"result\":%ld,\"done\":%lu,\"delta\":%d}",
+                   g_frame, NowSeconds(),
+                   static_cast<unsigned long long>(GetTickCount64()),
+                   static_cast<unsigned long>(state),
+                   static_cast<unsigned long>(sub),
+                   static_cast<unsigned long>(count),
+                   static_cast<long>(static_cast<int32_t>(gauge)),
+                   static_cast<long>(static_cast<int32_t>(score)),
+                   static_cast<unsigned long>(skip & 0xFFu),
+                   static_cast<long>(static_cast<int32_t>(result)),
+                   static_cast<unsigned long>(done), delta);
+        }
+    }
+    if (g_realMusicUpdate != nullptr) {
+        const int ret = g_realMusicUpdate(self, edx, delta, device);
+        if (g_flowDetour) {
+            DWORD app = 0;
+            DWORD result = 0;
+            DWORD done = 0;
+            if (SafeDword(g_moduleBase + 0x2D0440, app) && app != 0 &&
+                SafeDword(app + 0x1C, result)) {
+                if (g_lastFlowResult == 0xFFFFFFFF) {
+                    g_lastFlowResult = result;
+                } else if (result != g_lastFlowResult) {
+                    SafeDword(app + 0x20, done);
+                    LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,"
+                           "\"op\":\"flow.result\",\"src\":\"detour\","
+                           "\"result\":%ld,\"done\":%lu}",
+                           g_frame, NowSeconds(),
+                           static_cast<unsigned long long>(GetTickCount64()),
+                           static_cast<long>(static_cast<int32_t>(result)),
+                           static_cast<unsigned long>(done));
+                    g_lastFlowResult = result;
+                }
+            }
+        }
+        return ret;
+    }
+    return 0;
+}
+
+void InstallFlowDetour() {
+    if (!g_flowDetour || g_moduleBase == 0) {
+        return;
+    }
+    const uintptr_t target = g_moduleBase + 0x4E730;
+    const auto* bytes = reinterpret_cast<const uint8_t*>(target);
+    if (bytes[0] != 0x55 || bytes[1] != 0x8B || bytes[2] != 0xEC) {
+        LogRaw("{\"frame\":0,\"t\":0,\"op\":\"flow.detour_missing\","
+               "\"bytes\":\"%02X %02X %02X %02X %02X\"}",
+               bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]);
+        return;
+    }
+    auto* trampoline = static_cast<uint8_t*>(
+        VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (trampoline == nullptr) {
+        LogRaw("{\"frame\":0,\"t\":0,\"op\":\"flow.detour_alloc_fail\"}");
+        return;
+    }
+    std::memcpy(trampoline, bytes, 5);
+    trampoline[5] = 0xE9;
+    const auto back = static_cast<int32_t>(
+        target + 5 - (reinterpret_cast<uintptr_t>(trampoline) + 10));
+    std::memcpy(trampoline + 6, &back, sizeof(back));
+
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(target), 5, PAGE_EXECUTE_READWRITE,
+                        &oldProtect)) {
+        LogRaw("{\"frame\":0,\"t\":0,\"op\":\"flow.detour_protect_fail\"}");
+        return;
+    }
+    uint8_t patch[5]{};
+    patch[0] = 0xE9;
+    const auto rel = static_cast<int32_t>(reinterpret_cast<uintptr_t>(&HookedMusicUpdate) -
+                                          (target + 5));
+    std::memcpy(patch + 1, &rel, sizeof(rel));
+    std::memcpy(reinterpret_cast<void*>(target), patch, sizeof(patch));
+    VirtualProtect(reinterpret_cast<void*>(target), 5, oldProtect, &oldProtect);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(target), 5);
+    g_realMusicUpdate = reinterpret_cast<PFN_MusicUpdate>(trampoline);
+    LogRaw("{\"frame\":0,\"t\":0,\"op\":\"flow.detour\",\"target\":\"%p\","
+           "\"trampoline\":\"%p\"}",
+           reinterpret_cast<void*>(target), trampoline);
+}
+
 bool WatchEipSeen(DWORD eip) {
     const int n = g_watchEipCount;
     for (int i = 0; i < n && i < kWatchEipCap; ++i) {
@@ -489,7 +717,7 @@ void HandleTickHit(PEXCEPTION_POINTERS info) {
                 SafeDword(static_cast<uintptr_t>(app) + 0x1C, result);
                 SafeDword(static_cast<uintptr_t>(app) + 0x20, done);
             }
-            if (rva == 0x4E730) {
+            if (rva == 0x4E730 && !g_flowPoll && !g_flowDetour) {
                 const DWORD music = ctx->Ecx;
                 DWORD state = 0;
                 DWORD sub = 0;
@@ -1445,6 +1673,9 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
     ++g_counts.present;
     if (g_tickWatch && !g_tickArmed) {
         ArmTickWatch();
+    }
+    if (g_flowPoll && g_flowPollThread == nullptr) {
+        StartFlowPoll();
     }
     if (g_tickWatch && g_tickArmed && (g_frame % 120) == 0) {
         RearmTickWatch();
@@ -3408,6 +3639,14 @@ void InstallHooks() {
     char flowWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_FLOW_WATCH", flowWatch, sizeof(flowWatch));
     g_flowWatch = flowWatch[0] == '1';
+
+    char flowPoll[8]{};
+    GetEnvironmentVariableA("SRHOOK_FLOW_POLL", flowPoll, sizeof(flowPoll));
+    g_flowPoll = flowPoll[0] == '1';
+
+    char flowDetour[8]{};
+    GetEnvironmentVariableA("SRHOOK_FLOW_DETOUR", flowDetour, sizeof(flowDetour));
+    g_flowDetour = flowDetour[0] == '1';
     if (g_tickWatch) {
         char tickSet[8]{};
         GetEnvironmentVariableA("SRHOOK_TICK_SET", tickSet, sizeof(tickSet));
@@ -3494,6 +3733,7 @@ void InstallHooks() {
     InstallBlitDetour();
     InstallAlphaDetour();
     InstallMemcpyDetour();
+    InstallFlowDetour();
     LogRaw("{\"frame\":0,\"t\":0,\"op\":\"hooks.ready\",\"app\":\"%s\"}", g_appName);
 }
 
