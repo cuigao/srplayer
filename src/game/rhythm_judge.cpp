@@ -123,7 +123,8 @@ std::optional<Judgement> RhythmJudge::handleKey(int lane, std::int64_t nowTick) 
     return Judgement{grade, best->sample, false};
 }
 
-std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick) {
+std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick,
+                                           std::int64_t missGraceWords) {
     std::vector<Judgement> events;
     for (auto& note : notes_) {
         if (note.judged) {
@@ -136,7 +137,7 @@ std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick) {
             hitRecords_.push_back(HitRecord{note.tick, note.lane, Grade::Perfect, 0,
                                             note.sample, true});
             events.push_back(Judgement{Grade::Perfect, note.sample, true});
-        } else if (!note.autoPlay && nowTick > note.tick + kGoodWords) {
+        } else if (!note.autoPlay && nowTick > note.tick + kGoodWords + missGraceWords) {
             note.judged = true;
             ++judgedCount_;
             applyGrade(Grade::Miss);

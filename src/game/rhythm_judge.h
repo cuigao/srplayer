@@ -44,8 +44,11 @@ public:
     // Returns the note consumed by this key, if any.
     std::optional<Judgement> handleKey(int lane, std::int64_t nowTick);
 
-    // Processes auto notes and automatic misses.
-    std::vector<Judgement> update(std::int64_t nowTick);
+    // Processes auto notes and automatic misses. missGraceWords delays the
+    // automatic miss so timestamped input can still reach notes that are
+    // slightly behind the current cursor (precise timing mode).
+    std::vector<Judgement> update(std::int64_t nowTick,
+                                  std::int64_t missGraceWords = 0);
 
     int score() const { return score_; }
     int gauge() const { return gauge_; }

@@ -95,6 +95,13 @@ A-B loop 可用当前时间设置循环起止，到 B 后回到 A 并重置该�
 --gauge <0..59>     初始气槽
 --play              启动后自动播放音频
 --clock <original|precise> 判定时钟（默认 original）
+--timing <legacy|precise>  时间线 profile（默认 legacy）
+--heartbeat <legacy5|legacy10|smooth30|render30>
+--timer <sim|os>     心跳定时器来源（默认 sim）
+--fps-mode <full|30> 帧率模式（默认 full）
+--visual <refresh|smooth30> 视觉刷新
+--reorder-ms <ms>    precise 输入重排窗口（默认 20）
+--output-latency-ms <ms> precise 输出延迟补偿（默认 0）
 --auto-free <0|1|2>       0=off，1=Auto，2=Demo
 --anime <on|off>     BGA/角色动画开关（默认 on）
 --word <off|normal|hq> 歌词字号模式（默认 normal）

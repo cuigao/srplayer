@@ -127,6 +127,13 @@ int main() {
         sample = clock.sample(1234, 0);
         expect(sample.judgeWords == 1234 && sample.scanNow,
                "precise mode keeps raw words");
+
+        const auto mapped = sr::game::TimelineClock::wordsAt(
+            10000, 10.0, 10.005, 88200, 200000);
+        expect(mapped == 10441, "5 ms maps to 441 words without 10 ms rounding");
+        const auto earlier = sr::game::TimelineClock::wordsAt(
+            10000, 10.0, 9.995, 88200, 200000);
+        expect(earlier == 9559, "pre-anchor event maps before the anchor");
     }
 
     sr::game::FreePlayConfig config;

@@ -165,18 +165,18 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
         const format::AnimeCue* active = nullptr;
         const format::AnimeCue* previous = nullptr;
         for (const auto& cue : view.song->anime) {
-            if (cue.time <= view.timeSeconds) {
+            if (cue.time <= view.visualTimeSeconds) {
                 previous = active;
                 active = &cue;
             }
         }
         if (active != nullptr) {
-            const double elapsed = view.timeSeconds - active->time;
+            const double elapsed = view.visualTimeSeconds - active->time;
             path = backgroundImageForCue(view, *active, view.anime ? elapsed : 0.0);
             const double fade = view.anime ? cueAlpha(view, *active, elapsed) : 1.0;
             if (view.anime && previous != nullptr && fade < 1.0) {
                 const std::filesystem::path previousPath =
-                    backgroundImageForCue(view, *previous, view.timeSeconds - previous->time);
+                    backgroundImageForCue(view, *previous, view.visualTimeSeconds - previous->time);
                 const Texture* previousTexture = view.textures->get(previousPath);
                 if (previousTexture != nullptr) {
                     drawTexture(canvas, previousTexture,
@@ -213,7 +213,7 @@ void drawCharacter(Canvas& canvas, const ReaderView& view) {
 
     const format::CharacterCue* active = nullptr;
     for (const auto& cue : view.song->characterCues) {
-        if (cue.time <= view.timeSeconds) {
+        if (cue.time <= view.visualTimeSeconds) {
             active = &cue;
         }
     }
@@ -235,7 +235,7 @@ void drawCharacter(Canvas& canvas, const ReaderView& view) {
     };
 
     const double elapsed = std::max(
-        0.0, view.timeSeconds - active->time + view.mouthStartOffsetMs / 1000.0);
+        0.0, view.visualTimeSeconds - active->time + view.mouthStartOffsetMs / 1000.0);
     std::size_t frameIndex = 0;
     if (view.anime) {
         if (mouth->loop) {

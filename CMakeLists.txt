@@ -50,12 +50,16 @@ add_library(sr_game
     src/game/clef_animation.cpp
     src/game/rhythm_judge.cpp
     src/game/freeplay_flow.cpp
+    src/game/heartbeat_clock.cpp
     src/game/timeline_clock.cpp
     src/game/water_ripple.cpp
     src/game/effect_assets.cpp
     src/game/halo_blend.cpp
 )
 target_link_libraries(sr_game PUBLIC sr_core)
+if (WIN32)
+    target_link_libraries(sr_game PUBLIC winmm)
+endif()
 
 set(SDL2_ROOT "${SR_DEPS_DIR}/SDL2")
 set(SDL2_IMAGE_ROOT "${SR_DEPS_DIR}/SDL2_image")
@@ -198,6 +202,9 @@ target_link_libraries(srjudge_test PRIVATE sr_game)
 add_executable(srfreeplay_test tests/freeplay_flow_test.cpp)
 target_link_libraries(srfreeplay_test PRIVATE sr_game)
 
+add_executable(srheartbeat_test tests/heartbeat_clock_test.cpp)
+target_link_libraries(srheartbeat_test PRIVATE sr_game)
+
 add_executable(srwater_test tests/water_ripple_test.cpp)
 target_link_libraries(srwater_test PRIVATE sr_game)
 
@@ -231,6 +238,7 @@ target_link_libraries(srkgo_test PRIVATE sr_core)
 if (MSVC)
     target_compile_options(srjudge_test PRIVATE /W4 /permissive-)
     target_compile_options(srfreeplay_test PRIVATE /W4 /permissive-)
+    target_compile_options(srheartbeat_test PRIVATE /W4 /permissive-)
     target_compile_options(srreplay PRIVATE /W4 /permissive-)
     target_compile_options(srchart PRIVATE /W4 /permissive-)
     target_compile_options(srimport PRIVATE /W4 /permissive-)

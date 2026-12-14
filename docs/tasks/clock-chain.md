@@ -79,30 +79,31 @@
 
 ### B1 时钟接口
 
-- [ ] `AudioClock` 暴露 `submittedSeconds` / `outputLatencySeconds` / `audibleSeconds`
-- [ ] 判定、音符、BGA、歌词统一使用 `SongClock`
-- [ ] 按 A3 结论决定用 `audibleTime` 还是保留 `submitted`
-- [ ] 输出延迟默认值 + 本机测量方法
+- [~] `AudioClock` 暴露 `submittedSeconds`；audible/anchor 在 reader
+- [x] 判定/音符/视觉分层：音频 words + `visualTimeSeconds`
+- [x] `--timing` 决定 legacy/precise，`--visual` 决定 refresh/smooth30
+- [x] 输出延迟默认 0；precise 下可选
 
 ### B2 输入时间
 
-- [ ] 事件时间戳：`SDL_KEYDOWN` 到达时快照音频 tick（不只取处理时刻）
-- [ ] 输入偏移与输出延迟分离（`--input-offset-ms` vs `--output-latency-ms`）
-- [ ] 多键/和弦同 tick 的处理确认
+- [x] 事件时间戳：`SDL_KEYDOWN` 的 timestamp 映射到音频 words
+- [x] 输入偏移与输出延迟分离（`--input-offset-ms` vs `--output-latency-ms`）
+- [~] 多键/和弦同 tick：按到达顺序入队
 
 ### B3 动画
 
-- [ ] 灯/谱号/气槽爆闪/分数跳字：按 A4 结果统一到 `tick30` 或 `render`
-- [ ] 气槽 7 帧爆闪、分数跳字是否复刻
+- [x] 灯/谱号/气槽/分数：heartbeat tick
+- [~] 气槽 7 帧爆闪、分数跳字：仍按既有实现
+- [x] BGA/角色/歌词：`--visual refresh|smooth30`
 - [ ] 水波/Halo/雪：若在范围，接进 `reader_scene` 并按 `timeSeconds` 驱动
 - [ ] 雨：确认只做视频层，不做粒子
 
 ### B4 调试与测试
 
 - [ ] 面板：submitted/audible、buffer、输入延迟、tick 抖动、`now-lastJudgment`
-- [ ] 时钟映射单测
+- [x] 时钟映射单测（heartbeat / wordsAt / miss grace）
 - [ ] 回放对比测试（原版 trace vs 复刻 CSV）
-- [ ] 30/60/144Hz 回归
+- [x] 30/60/144Hz 回放回归
 
 ## C. 过时/已改道
 

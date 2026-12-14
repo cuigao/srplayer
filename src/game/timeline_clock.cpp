@@ -1,6 +1,7 @@
 #include "game/timeline_clock.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace sr::game {
 
@@ -13,6 +14,22 @@ std::int64_t TimelineClock::quantizeOriginal(std::int64_t rawWords) {
         return 0;
     }
     return (rawWords / kOriginalQuantumWords) * kOriginalQuantumWords;
+}
+
+std::int64_t TimelineClock::wordsAt(std::int64_t anchorWords, double anchorSeconds,
+                                    double targetSeconds, int tickRate,
+                                    std::int64_t maxWords) {
+    if (tickRate <= 0) {
+        return 0;
+    }
+    const double words = static_cast<double>(anchorWords) +
+                         (targetSeconds - anchorSeconds) *
+                             static_cast<double>(tickRate);
+    const auto rounded = static_cast<std::int64_t>(std::llround(words));
+    if (targetSeconds < anchorSeconds) {
+        return std::clamp<std::int64_t>(rounded, 0, anchorWords);
+    }
+    return std::clamp<std::int64_t>(rounded, anchorWords, std::max<std::int64_t>(0, maxWords));
 }
 
 TimelineClock::Sample TimelineClock::sample(std::int64_t rawWords, int deltaTicks) {

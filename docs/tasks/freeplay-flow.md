@@ -1,6 +1,6 @@
 # Free Play 运行时状态机（实现任务）
 
-- 状态：文档完成；实现待开始
+- 状态：主流程/时间线已接入；剩余见 I
 - 关联：`specs/21-freeplay-flow.md`、`specs/19-main-loop-map.md`、`diagrams/freeplay-flow.svg`
 - 图例：`[x]` 完成 / `[~]` 部分 / `[ ]` 待办
 - 原则：原版事实只写在 `specs/`；本文件只写“复刻怎么实现”
@@ -53,7 +53,7 @@ CLEAR 阈值    气槽 >= 40
 
 不做：
 
-- 输出延迟补偿；
+- 输出延迟补偿默认不做；precise 下可选；
 - 视频/AVG 时间线；
 - 最高分持久化（先只输出结果码）；
 - 像素级歌词字号校准。
@@ -232,7 +232,7 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 
 - [x] roadmap / specs 状态同步
 - [x] devlog
-- [x] 10 个测试保持通过
+- [x] 11 个测试保持通过
 
 ### F6 帧率回放验证
 
@@ -240,6 +240,16 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 - [x] 倒计时帧切换 tick 与帧率无关：60,90,…,360
 - [x] `srreader` 打印 `flow: state ...` 转换日志
 - [ ] 原版 Free Play trace 与 clone 状态/结果码对照
+
+### F7 时间线 profile
+
+- [x] `HeartbeatClock`：legacy5/legacy10/smooth30/render30
+- [x] Legacy `--timer sim|os`；默认 sim，os 仅 Windows
+- [x] Legacy `--fps-mode full|30`
+- [x] Precise：音频 anchor + 事件时间戳 + 20ms reorder
+- [x] `RhythmJudge::update(now, missGraceWords)`
+- [x] `--visual refresh|smooth30`
+- [x] `srheartbeat_test`
 
 ## G. 测试矩阵
 
@@ -261,7 +271,7 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 ## H. 验收
 
 - [x] `srfreeplay_test` 全过；
-- [x] 10 个既有/新增测试全过；
+- [x] 11 个既有/新增测试全过；
 - [x] `srreader` 能构建并进入 Intro→Play→结果（无音频 smoke）；
 - [x] 无音频 smoke：`--no-audio --play --quit-on-end --intro 0 --time 7.9` 的 CLEAR/FAIL 都退出并打印结果码；
 - [ ] CLEAR/FAIL/ABORT 三条路径结果码正确；

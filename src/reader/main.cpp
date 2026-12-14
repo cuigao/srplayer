@@ -12,6 +12,7 @@
 #include "core/chart.h"
 #include "game/clef_animation.h"
 #include "game/freeplay_flow.h"
+#include "game/heartbeat_clock.h"
 #include "game/rhythm_judge.h"
 #include "game/timeline_clock.h"
 #include "format/song_package.h"
@@ -40,6 +41,8 @@
 namespace {
 
 struct Options {
+    enum class TimingProfile { Legacy, Precise };
+    enum class VisualMode { Refresh, Smooth30 };
     std::filesystem::path song = "data/songs/demo";
     std::filesystem::path ui = "assets/ui/default";
     std::filesystem::path background;
@@ -77,6 +80,16 @@ struct Options {
     bool anime = true;
     int wordMode = 1; // 0=off, 1=normal, 2=high
     bool lyricSizeProvided = false;
+    TimingProfile timing = TimingProfile::Legacy;
+    sr::game::HeartbeatMode heartbeat = sr::game::HeartbeatMode::Legacy5;
+    sr::game::TimerSource timerSource = sr::game::TimerSource::Simulated;
+    VisualMode visualMode = VisualMode::Smooth30;
+    int frameCapHz = 0; // 0 = VSync/full
+    double reorderMs = 20.0;
+    double outputLatencyMs = 0.0;
+    bool clockProvided = false;
+    bool heartbeatProvided = false;
+    bool visualProvided = false;
 };
 
 void printUsage() {
@@ -100,7 +113,14 @@ void printUsage() {
         << "  --renderer <sdl|gl>    rendering backend (default: sdl)\n"
         << "  --no-layout            ignore layout.json, use ui.json geometry\n"
         << "  --quit-on-end          exit when the song ends (Free Play loop)\n"
-        << "  --clock <original|precise>  judge clock (default: original)\n"
+        << "  --timing <legacy|precise>  timing profile (default: legacy)\n"
+        << "  --clock <original|precise>  judge clock (default: from --timing)\n"
+        << "  --heartbeat <legacy5|legacy10|smooth30|render30>\n"
+        << "  --timer <sim|os>       heartbeat timer source (default: sim)\n"
+        << "  --fps-mode <full|30>   frame pacing (default: full)\n"
+        << "  --visual <refresh|smooth30>  visual clock (default: from --timing)\n"
+        << "  --reorder-ms <ms>      precise input reorder window (default: 20)\n"
+        << "  --output-latency-ms <ms>  precise output latency compensation\n"
         << "  --auto-free <0|1|2>    0=off, 1=Auto, 2=Demo (default: 0)\n"
         << "  --anime <on|off>       BGA/character animation (default: on)\n"
         << "  --word <off|normal|hq> lyric font mode (default: normal)\n"
@@ -187,6 +207,7 @@ Options parseOptions(int argc, char** argv) {
             options.handHints = true;
         } else if (arg == "--fixed60") {
             options.fixed60 = true;
+            options.frameCapHz = 60;
         } else if (arg == "--intro") {
             options.introSeconds = std::max(0.0, std::stod(value("--intro")));
         } else if (arg == "--no-intro") {
@@ -195,15 +216,71 @@ Options parseOptions(int argc, char** argv) {
             options.noLayout = true;
         } else if (arg == "--quit-on-end") {
             options.quitOnEnd = true;
-        } else if (arg == "--clock") {
-            const std::string mode = value("--clock");
+        } else if (arg == "--timing") {
+            const std::string mode = value("--timing");
+            if (mode == "legacy") {
+                options.timing = Options::TimingProfile::Legacy;
+            } else if (mode == "precise") {
+                options.timing = Options::TimingProfile::Precise;
+            } else {
+                throw std::invalid_argument("unknown timing profile: " + mode);
+            }
+        } else if (arg == "--clock" || arg == "--judge") {
+            const std::string mode = value(arg.c_str());
             if (mode == "precise") {
                 options.clockMode = sr::game::ClockMode::Precise;
-            } else if (mode == "original") {
+            } else if (mode == "original" || mode == "legacy") {
                 options.clockMode = sr::game::ClockMode::Original;
             } else {
-                throw std::invalid_argument("unknown clock mode: " + mode);
+                throw std::invalid_argument("unknown judge mode: " + mode);
             }
+            options.clockProvided = true;
+        } else if (arg == "--heartbeat") {
+            const std::string mode = value("--heartbeat");
+            if (mode == "legacy5") {
+                options.heartbeat = sr::game::HeartbeatMode::Legacy5;
+            } else if (mode == "legacy10") {
+                options.heartbeat = sr::game::HeartbeatMode::Legacy10;
+            } else if (mode == "smooth30") {
+                options.heartbeat = sr::game::HeartbeatMode::Smooth30;
+            } else if (mode == "render30") {
+                options.heartbeat = sr::game::HeartbeatMode::Render30;
+            } else {
+                throw std::invalid_argument("unknown heartbeat mode: " + mode);
+            }
+            options.heartbeatProvided = true;
+        } else if (arg == "--timer") {
+            const std::string mode = value("--timer");
+            if (mode == "sim") {
+                options.timerSource = sr::game::TimerSource::Simulated;
+            } else if (mode == "os") {
+                options.timerSource = sr::game::TimerSource::Os;
+            } else {
+                throw std::invalid_argument("unknown timer source: " + mode);
+            }
+        } else if (arg == "--fps-mode") {
+            const std::string mode = value("--fps-mode");
+            if (mode == "full") {
+                options.frameCapHz = 0;
+            } else if (mode == "30") {
+                options.frameCapHz = 30;
+            } else {
+                throw std::invalid_argument("unsupported fps mode: " + mode);
+            }
+        } else if (arg == "--visual") {
+            const std::string mode = value("--visual");
+            if (mode == "refresh") {
+                options.visualMode = Options::VisualMode::Refresh;
+            } else if (mode == "smooth30") {
+                options.visualMode = Options::VisualMode::Smooth30;
+            } else {
+                throw std::invalid_argument("unknown visual mode: " + mode);
+            }
+            options.visualProvided = true;
+        } else if (arg == "--reorder-ms") {
+            options.reorderMs = std::max(0.0, std::stod(value("--reorder-ms")));
+        } else if (arg == "--output-latency-ms") {
+            options.outputLatencyMs = std::stod(value("--output-latency-ms"));
         } else if (arg == "--auto-free") {
             options.autoFree = std::clamp(std::stoi(value("--auto-free")), 0, 2);
         } else if (arg == "--anime") {
@@ -245,6 +322,28 @@ Options parseOptions(int argc, char** argv) {
         }
     }
     options.clefLevel = std::clamp(options.clefLevel, 0, 6);
+    options.reorderMs = std::clamp(options.reorderMs, 0.0, 100.0);
+    if (options.timing == Options::TimingProfile::Precise) {
+        if (!options.heartbeatProvided) {
+            options.heartbeat = sr::game::HeartbeatMode::Smooth30;
+        }
+        if (!options.clockProvided) {
+            options.clockMode = sr::game::ClockMode::Precise;
+        }
+        if (!options.visualProvided) {
+            options.visualMode = Options::VisualMode::Refresh;
+        }
+    } else {
+        if (!options.heartbeatProvided) {
+            options.heartbeat = sr::game::HeartbeatMode::Legacy5;
+        }
+        if (!options.clockProvided) {
+            options.clockMode = sr::game::ClockMode::Original;
+        }
+        if (!options.visualProvided) {
+            options.visualMode = Options::VisualMode::Smooth30;
+        }
+    }
     return options;
 }
 
@@ -603,7 +702,7 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("OpenGL loader: " + glError);
             }
             sr::render::gl::setApi(&glApi);
-            SDL_GL_SetSwapInterval(options.fixed60 ? 0 : 1);
+            SDL_GL_SetSwapInterval(options.frameCapHz > 0 ? 0 : 1);
             glCanvas = std::make_unique<sr::render::GlCanvas>();
             if (!glCanvas->init(&glError)) {
                 throw std::runtime_error("OpenGL canvas: " + glError);
@@ -620,9 +719,9 @@ int main(int argc, char** argv) {
                                          SDL_GetError());
             }
             SDL_RenderSetLogicalSize(renderer, sr::ui::kCanvasWidth, sr::ui::kCanvasHeight);
-            if (options.fixed60) {
+            if (options.frameCapHz > 0) {
                 SDL_RenderSetVSync(renderer, 0);
-                std::cout << "fixed60: enabled (60Hz frame pacing)" << std::endl;
+                std::cout << "frame cap: " << options.frameCapHz << " Hz" << std::endl;
             }
             std::cout << "renderer: SDL" << std::endl;
         }
@@ -655,6 +754,7 @@ int main(int argc, char** argv) {
         }
         view.backgroundPath = options.background;
         view.timeSeconds = options.time;
+        view.visualTimeSeconds = options.time;
         view.difficulty = options.difficulty;
         view.anime = options.anime;
         view.mouthUnitMs = options.mouthUnitMs;
@@ -735,8 +835,29 @@ int main(int argc, char** argv) {
         flowConfig.anime = options.anime;
         sr::game::FreePlayFlow flow;
         sr::game::TimelineClock timeline;
+        sr::game::HeartbeatClock heartbeat;
+        heartbeat.setMode(options.heartbeat);
+        heartbeat.setTimerSource(options.timerSource);
+        if (options.timerSource == sr::game::TimerSource::Os &&
+            (!sr::game::HeartbeatClock::osTimerSupported() ||
+             (options.heartbeat != sr::game::HeartbeatMode::Legacy5 &&
+              options.heartbeat != sr::game::HeartbeatMode::Legacy10))) {
+            std::cerr << "timer source 'os' unavailable for this heartbeat; using sim\n";
+            heartbeat.setTimerSource(sr::game::TimerSource::Simulated);
+        }
+        const auto monotonicNow = [] {
+            return static_cast<double>(SDL_GetTicks64()) / 1000.0;
+        };
+        heartbeat.reset(monotonicNow());
+        std::int64_t audioAnchorWords = 0;
+        std::int64_t lastAudioWords = -1;
+        double audioAnchorSeconds = monotonicNow();
         bool flowDoneLogged = false;
-        std::vector<int> pendingLanes;
+        struct PendingLaneKey {
+            int lane = -1;
+            std::int64_t words = 0;
+        };
+        std::vector<PendingLaneKey> pendingLanes;
         bool anyKeyPressed = false;
         int captionBlinkTicks = 0;
         sr::game::FreePlayPhase lastFlowPhase = sr::game::FreePlayPhase::Idle;
@@ -769,7 +890,6 @@ int main(int argc, char** argv) {
                 std::cerr << "cannot save user config\n";
             }
         };
-        double clefAccumulator = 0.0;
         int lampCountdown = 0;
         std::vector<double> calibrationOffsets;
         int calibrationLastBeat = -1;
@@ -813,16 +933,32 @@ int main(int argc, char** argv) {
             ++loopCount;
         };
 
-        const auto currentTick = [&]() -> std::int64_t {
+        const auto currentRawWords = [&]() -> std::int64_t {
             if (audioReady) {
-                return audio.positionTicks(static_cast<int>(song.tickRate));
+                const auto words =
+                    audio.positionTicks(static_cast<int>(song.tickRate));
+                const double now = monotonicNow();
+                if (words != lastAudioWords) {
+                    lastAudioWords = words;
+                    audioAnchorWords = words;
+                    audioAnchorSeconds = now;
+                }
+                if (options.clockMode == sr::game::ClockMode::Precise &&
+                    audio.isPlaying()) {
+                    const auto maxWords = static_cast<std::int64_t>(
+                        std::llround(duration * static_cast<double>(song.tickRate)));
+                    return sr::game::TimelineClock::wordsAt(
+                        audioAnchorWords, audioAnchorSeconds, now,
+                        static_cast<int>(song.tickRate), maxWords);
+                }
+                return words;
             }
             return static_cast<std::int64_t>(
                 std::llround(view.timeSeconds * static_cast<double>(song.tickRate)));
         };
 
         const auto updateLamp = [&] {
-            const auto tick = currentTick();
+            const auto tick = currentRawWords();
             bool nearNote = false;
             for (const auto& note : song.notes) {
                 if (note.sample.empty()) {
@@ -853,7 +989,7 @@ int main(int argc, char** argv) {
             view.gauge = judge.gauge();
             view.lampVisible = false;
             clef.setLevel(options.clefLevel);
-            clefAccumulator = 0.0;
+            heartbeat.reset(monotonicNow());
             lampCountdown = 0;
             if (flowEnabled) {
                 flow.startAtPlay(flowConfig);
@@ -871,6 +1007,8 @@ int main(int argc, char** argv) {
             gaugeHistory.clear();
             if (audioReady) {
                 audio.seekSeconds(time);
+                lastAudioWords = -1;
+                audioAnchorSeconds = monotonicNow();
             }
         };
 
@@ -968,11 +1106,31 @@ int main(int argc, char** argv) {
                             (!flowEnabled ||
                              flow.phase() == sr::game::FreePlayPhase::Play);
                         if (lane >= 0 && canJudge && options.autoFree == 0) {
+                            const auto nowWords = currentRawWords();
                             if (flowEnabled &&
                                 options.clockMode == sr::game::ClockMode::Original) {
-                                pendingLanes.push_back(lane);
+                                pendingLanes.push_back(PendingLaneKey{lane, 0});
+                            } else if (options.clockMode == sr::game::ClockMode::Precise) {
+                                const double now = monotonicNow();
+                                double eventSeconds =
+                                    static_cast<double>(event.key.timestamp) / 1000.0;
+                                if (eventSeconds <= 0.0 || eventSeconds > now) {
+                                    eventSeconds = now;
+                                }
+                                const auto latencyWords = static_cast<std::int64_t>(
+                                    std::llround(options.outputLatencyMs *
+                                                 static_cast<double>(song.tickRate) /
+                                                 1000.0));
+                                const auto words = std::max<std::int64_t>(
+                                    0,
+                                    sr::game::TimelineClock::wordsAt(
+                                        audioAnchorWords, audioAnchorSeconds,
+                                        eventSeconds,
+                                        static_cast<int>(song.tickRate), nowWords) -
+                                        latencyWords);
+                                pendingLanes.push_back(PendingLaneKey{lane, words});
                             } else {
-                                judgeLane(lane, currentTick());
+                                judgeLane(lane, nowWords);
                             }
                         }
                     }
@@ -1004,6 +1162,8 @@ int main(int argc, char** argv) {
                         playing = false;
                     } else {
                         audio.play();
+                        lastAudioWords = -1;
+                        audioAnchorSeconds = monotonicNow();
                     }
                 } else if ((!playing || !canPlay) && audio.isPlaying()) {
                     audio.pause();
@@ -1033,26 +1193,33 @@ int main(int argc, char** argv) {
                 }
             }
 
+            view.visualTimeSeconds = view.timeSeconds;
+            if (options.visualMode == Options::VisualMode::Smooth30) {
+                view.visualTimeSeconds =
+                    std::floor(view.visualTimeSeconds * 30.0) / 30.0;
+            }
+
             // Original feedback/judgement updates are 30Hz; rendering stays at
             // display rate. Input/judgement sampling follows the audio scan
             // cadence (10ms in Original), while the flow state machine advances
             // on the 30Hz delta.
             if (!calibrateMode) {
-                clefAccumulator += dt;
-                constexpr double kClefTick = 1.0 / 30.0;
-                int deltaTicks = 0;
-                while (clefAccumulator >= kClefTick && deltaTicks < 16) {
-                    clefAccumulator -= kClefTick;
-                    ++deltaTicks;
-                }
-                if (clefAccumulator >= kClefTick) {
-                    clefAccumulator = 0.0;
-                }
+                const double frameNow = monotonicNow();
+                const int deltaTicks = heartbeat.advance(frameNow, dt);
 
-                const auto frameRawWords = currentTick();
+                const auto frameRawWords = currentRawWords();
                 const auto sample = timeline.sample(frameRawWords, deltaTicks);
-                const auto judgeWords =
+                const auto latencyWords = static_cast<std::int64_t>(
+                    std::llround(options.outputLatencyMs *
+                                 static_cast<double>(song.tickRate) / 1000.0));
+                std::int64_t judgeWords =
                     flowEnabled ? sample.judgeWords : frameRawWords;
+                if (options.clockMode == sr::game::ClockMode::Precise) {
+                    judgeWords = std::max<std::int64_t>(0, judgeWords - latencyWords);
+                }
+                const auto graceWords = static_cast<std::int64_t>(
+                    std::llround(options.reorderMs *
+                                 static_cast<double>(song.tickRate) / 1000.0));
 
                 const bool judgeActive =
                     !screenshotMode &&
@@ -1065,12 +1232,21 @@ int main(int argc, char** argv) {
                 if (judgeActive && shouldScan) {
                     if (flowEnabled &&
                         options.clockMode == sr::game::ClockMode::Original) {
-                        for (const int lane : pendingLanes) {
-                            judgeLane(lane, judgeWords);
+                        for (const auto& key : pendingLanes) {
+                            judgeLane(key.lane, judgeWords);
+                        }
+                        pendingLanes.clear();
+                    } else if (options.clockMode == sr::game::ClockMode::Precise) {
+                        for (const auto& key : pendingLanes) {
+                            judgeLane(key.lane, key.words);
                         }
                         pendingLanes.clear();
                     }
-                    for (const auto& judgement : judge.update(judgeWords)) {
+                    const auto grace =
+                        options.clockMode == sr::game::ClockMode::Precise
+                            ? graceWords
+                            : 0;
+                    for (const auto& judgement : judge.update(judgeWords, grace)) {
                         if (!judgement.autoPlay) {
                             triggerClef(clef, judgement.grade);
                         }
@@ -1116,6 +1292,8 @@ int main(int argc, char** argv) {
                             if (audioReady) {
                                 audio.seekSeconds(0.0);
                                 audio.play();
+                                lastAudioWords = -1;
+                                audioAnchorSeconds = monotonicNow();
                             }
                             playing = true;
                             view.timeSeconds = 0.0;
@@ -1272,11 +1450,11 @@ int main(int argc, char** argv) {
                     view.difficulty = options.difficulty;
                     judge.load(song, options.difficulty);
                     judge.setInitial(options.score, options.gauge);
-                    judge.skipBefore(currentTick());
+                    judge.skipBefore(currentRawWords());
                     view.score = judge.score();
                     view.gauge = judge.gauge();
                     clef.setLevel(options.clefLevel);
-                    clefAccumulator = 0.0;
+                    heartbeat.reset(monotonicNow());
                     lampCountdown = 0;
                     view.lampVisible = false;
                     if (flowEnabled) {
@@ -1513,7 +1691,7 @@ int main(int argc, char** argv) {
             }
 
             if (showHandHints && showDebugPanel && !calibrateMode) {
-                const auto nowTick = currentTick();
+                const auto nowTick = currentRawWords();
                 const auto horizon = nowTick + static_cast<std::int64_t>(song.tickRate * 2);
                 std::string left;
                 std::string right;
@@ -1576,7 +1754,7 @@ int main(int argc, char** argv) {
                 if (!options.lyricSizeProvided) {
                     lyricSize = options.wordMode == 2 ? 72.0f : 36.0f;
                 }
-                drawLyrics(song, uiPack, view.timeSeconds, options.language,
+                drawLyrics(song, uiPack, view.visualTimeSeconds, options.language,
                            options.wordMode, lyricFont, lyricSize, options.lyricY);
             }
             ImGui::Render();
@@ -1609,22 +1787,22 @@ int main(int argc, char** argv) {
                 running = false;
             } else if (options.useOpenGl) {
                 SDL_GL_SwapWindow(window);
-                if (options.fixed60) {
+                if (options.frameCapHz > 0) {
                     const double elapsed = static_cast<double>(
                         SDL_GetPerformanceCounter() - nowCounter) /
                                            static_cast<double>(frequency);
-                    const double remaining = (1.0 / 60.0) - elapsed;
+                    const double remaining = (1.0 / options.frameCapHz) - elapsed;
                     if (remaining > 0.0) {
                         SDL_Delay(static_cast<Uint32>(remaining * 1000.0));
                     }
                 }
             } else {
                 SDL_RenderPresent(renderer);
-                if (options.fixed60) {
+                if (options.frameCapHz > 0) {
                     const double elapsed = static_cast<double>(
                         SDL_GetPerformanceCounter() - nowCounter) /
                                            static_cast<double>(frequency);
-                    const double remaining = (1.0 / 60.0) - elapsed;
+                    const double remaining = (1.0 / options.frameCapHz) - elapsed;
                     if (remaining > 0.0) {
                         SDL_Delay(static_cast<Uint32>(remaining * 1000.0));
                     }

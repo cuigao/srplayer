@@ -34,6 +34,14 @@ public:
 
     static std::int64_t quantizeOriginal(std::int64_t rawWords);
 
+    // Maps a monotonic timestamp to audio words using an (anchorWords,
+    // anchorSeconds) pair. Timestamps before the anchor are allowed so
+    // timestamped input can be reordered; the result is clamped to
+    // [0, maxWords].
+    static std::int64_t wordsAt(std::int64_t anchorWords, double anchorSeconds,
+                                double targetSeconds, int tickRate,
+                                std::int64_t maxWords);
+
 private:
     ClockMode mode_ = ClockMode::Original;
     std::int64_t lastScanWords_ = -1;

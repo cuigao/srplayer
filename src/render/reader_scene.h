@@ -21,6 +21,9 @@ struct ReaderView {
 
     std::filesystem::path backgroundPath;
     double timeSeconds = 0.0;
+    // Visual-only clock for BGA/character/lyrics. In smooth30 mode it is
+    // quantized to 1/30s; note positions still use timeSeconds.
+    double visualTimeSeconds = 0.0;
     double mouthUnitMs = 233.333;
     double mouthStartOffsetMs = 30.0;
     // BGANIM group playback. Zero keeps the first frame / instant switch, which

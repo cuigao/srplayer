@@ -104,6 +104,20 @@ int main() {
     expect(judge.score() == 0 && judge.gauge() == 21,
            "Auto note adds gauge only");
 
+    sr::format::SongPackage gracePackage;
+    sr::format::PackageNote graceNote;
+    graceNote.tick = 20000;
+    graceNote.lane = 3;
+    graceNote.sample = "f";
+    gracePackage.notes.push_back(graceNote);
+    judge.load(gracePackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto beforeGrace = judge.update(20000 + 9408, 1764);
+    expect(beforeGrace.empty(), "miss grace delays automatic Miss");
+    const auto afterGrace = judge.update(20000 + 9408 + 1765, 1764);
+    expect(afterGrace.size() == 1 && afterGrace.front().grade == sr::game::Grade::Miss,
+           "automatic Miss fires after the grace window");
+
     if (failures == 0) {
         std::cout << "rhythm_judge_test: ok\n";
         return 0;
