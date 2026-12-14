@@ -42,6 +42,7 @@ bool g_verbose = false;
 bool g_maskWatch = false;
 bool g_layerWatch = false;
 bool g_judgeWatch = false;
+bool g_judgeArmNow = false;
 bool g_clockWatch = false;
 bool g_tickWatch = false;
 bool g_flowWatch = false;
@@ -1718,6 +1719,14 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
             LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"flow.autofree\","
                    "\"on\":%d}",
                    g_frame, NowSeconds(), g_autoFreeForce);
+        }
+    }
+    if (g_judgeArmNow && !g_judgeArmed && g_moduleBase != 0) {
+        DWORD music = 0;
+        DWORD state = 0;
+        if (SafeDword(g_moduleBase + 0x2D0458, music) && music != 0 &&
+            SafeDword(music + 0x138, state) && state >= 1 && state <= 3) {
+            ArmJudgeWatch();
         }
     }
     if (g_tickWatch && !g_tickArmed) {
@@ -3683,6 +3692,9 @@ void InstallHooks() {
     char judgeWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_JUDGE_WATCH", judgeWatch, sizeof(judgeWatch));
     g_judgeWatch = judgeWatch[0] == '1';
+    char judgeArm[8]{};
+    GetEnvironmentVariableA("SRHOOK_JUDGE_ARM", judgeArm, sizeof(judgeArm));
+    g_judgeArmNow = judgeArm[0] == '1';
 
     char clockWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_CLOCK_WATCH", clockWatch, sizeof(clockWatch));

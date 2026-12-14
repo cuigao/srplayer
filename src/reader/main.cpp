@@ -91,6 +91,7 @@ struct Options {
     bool heartbeatProvided = false;
     bool visualProvided = false;
     std::filesystem::path flowTrace;
+    std::filesystem::path judgeTrace;
 };
 
 void printUsage() {
@@ -123,6 +124,7 @@ void printUsage() {
         << "  --reorder-ms <ms>      precise input reorder window (default: 20)\n"
         << "  --output-latency-ms <ms>  precise output latency compensation\n"
         << "  --flow-trace <csv>    write per-frame Free Play trace\n"
+        << "  --judge-trace <csv>   write per-note judgement records\n"
         << "  --auto-free <0|1|2>    0=off, 1=Auto, 2=Demo (default: 0)\n"
         << "  --anime <on|off>       BGA/character animation (default: on)\n"
         << "  --word <off|normal|hq> lyric font mode (default: normal)\n"
@@ -285,6 +287,8 @@ Options parseOptions(int argc, char** argv) {
             options.outputLatencyMs = std::stod(value("--output-latency-ms"));
         } else if (arg == "--flow-trace") {
             options.flowTrace = value("--flow-trace");
+        } else if (arg == "--judge-trace") {
+            options.judgeTrace = value("--judge-trace");
         } else if (arg == "--auto-free") {
             options.autoFree = std::clamp(std::stoi(value("--auto-free")), 0, 2);
         } else if (arg == "--anime") {
@@ -1907,6 +1911,19 @@ int main(int argc, char** argv) {
                     if (remaining > 0.0) {
                         SDL_Delay(static_cast<Uint32>(remaining * 1000.0));
                     }
+                }
+            }
+        }
+
+        if (!options.judgeTrace.empty() && !screenshotMode && !calibrateMode) {
+            std::ofstream out(options.judgeTrace);
+            if (out) {
+                out << "note_tick,lane,grade,offset_words,auto\n";
+                for (const auto& record : judge.hitRecords()) {
+                    out << record.noteTick << ',' << record.lane << ','
+                        << sr::game::gradeName(record.grade) << ','
+                        << record.offsetWords << ','
+                        << (record.autoPlay ? 1 : 0) << '\n';
                 }
             }
         }

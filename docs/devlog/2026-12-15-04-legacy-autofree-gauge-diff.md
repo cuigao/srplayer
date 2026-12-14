@@ -1,0 +1,108 @@
+# D-2026-12-15-04 AutoFree gauge 动态对比：legacy vs 原版
+
+- 状态：完成（首轮动态对比）
+- 目标：用同一首歌、同一 AutoFree 输入，动态比较 legacy 与原版的
+  auto-note 时序 / 气槽变化，而不是只比最终结果。
+- 关联：`tools/analysis/auto_gauge_compare.py`、`srreader --judge-trace`
+
+## 方法
+
+1. 导入原版 SR01：
+
+```powershell
+.\build-cmake\Release\srimport.exe --game "archive\Symphonic Rain" `
+  --song SR01 --out data\songs\SR01 --language en
+```
+
+2. 原版：AutoFree + flow detour（不开 tick watch，`DSOUND_POS=0`）：
+
+```powershell
+$env:SRHOOK_FLOW_WATCH='1'
+$env:SRHOOK_FLOW_DETOUR='1'
+$env:SRHOOK_AUTOFREE='1'
+$env:SRHOOK_JUDGE_WATCH='1'
+$env:SRHOOK_JUDGE_ARM='1'
+```
+
+3. Clone：同一首、同难度、AutoFree：
+
+```powershell
+.\build-cmake\Release\srreader.exe --song data\songs\SR01 `
+  --no-audio --play --auto-free 1 --difficulty hard --quit-on-end `
+  --flow-trace out\traces\clone_sr01_clear.csv `
+  --judge-trace out\traces\clone_sr01_judge.csv
+```
+
+4. 对齐两侧第一个 Play 帧，提取每次气槽变化的相对时间：
+
+```powershell
+python tools\analysis\auto_gauge_compare.py `
+  out\game-run\flow_sr01_judge.log out\traces\clone_sr01_clear.csv
+```
+
+## 结果
+
+```text
+original_play=28.225s  clone_play=2.976s
+gauge_steps original=40  clone=40
+first_change_ms original=0  clone=0
+phase_diff_ms mean=-21.9  abs_mean=21.9  max=25  min=0
+interval_diff_ms abs_mean=1.92  max=18  min=0
+verdict: interval max 18 ms vs one logic tick 33 ms -> OK
+```
+
+前几个 step：
+
+```text
+step 1  original= 9882  clone= 9875  diff= -7
+step 2  original=10116  clone=10091  diff=-25
+step 3  original=10316  clone=10292  diff=-24
+step 4  original=10966  clone=10942  diff=-24
+```
+
+- auto-note 的**间隔/顺序**与原版一致：40 次气槽变化，间隔最大差 18 ms，
+  小于一个 30 Hz tick（33 ms）；
+- 第一条 auto note 的出现时间几乎相同（9.882 s vs 9.875 s）；
+- 但整体存在约 **-22 ms 的固定相位差**：clone 的气槽更新比原版早约
+  2/3 个 logic tick；
+- 最终 `gauge=59 / score=0 / result=0`（AutoFree 不加分，气槽封顶）；
+  原版 state `1→2→3→4→5`，clone `Intro→Track1→Play→Track3→Fade→Done`。
+
+## 解释
+
+- 这不是 note 时间/谱面差异，而是 **legacy heartbeat/scan 相对歌曲起点的
+  相位**差异；
+- 原版 AutoFree 的气槽更新发生在 30 Hz logic scan；clone 也在 30 Hz
+  tick 更新，但两者的 tick 相位不同；
+- 22 ms 在一个 tick 内，说明“机制一致、相位未对齐”。如果只要求
+  legacy 行为等价，这已经可以接受；如果要求逐 tick/判定窗口一致，
+  需要继续对齐 scan 相位。
+
+## 未能对比的部分
+
+原版 `SRHOOK_JUDGE_WATCH` 的 `0x452000` 在 AutoFree 下 **0 次命中**
+（`flow_sr01_judge.log` 只有 `judge.arm`），说明 AutoFree 不走普通
+note judge 路径，无法用这个 hook 抓逐 note 的 grade/delta。
+
+Clone 侧 `--judge-trace` 可用：
+
+```text
+rows=235  all Perfect  auto=1  offset=0
+```
+
+所以本轮能对比的是：
+
+- auto-note 出现顺序/间隔；
+- 气槽变化曲线；
+- 最终 result/gauge/score。
+
+逐 note 的 `now/noteTime/delta/grade` 原版对比，需要手动输入或
+DInput 事件级注入，当前仍不可用。
+
+## 下一步
+
+1. 如需严格 phase 对齐：对比原版 5ms heartbeat 与 clone legacy5
+   的 scan 相位，调整 legacy tick 起点；
+2. 手动输入路径：用物理按键抓一组 `judge.hit`，clone 用同一输入回放，
+   比较 grade/delta；
+3. 或接受“间隔 < 1 tick、相位差 ~22 ms”，进入其他 P1/C8 工作。

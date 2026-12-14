@@ -90,6 +90,9 @@ VirtualProtect(..., PAGE_GUARD) 返回 ERROR_INVALID_PARAMETER (87)
 `SRHOOK_JUDGE_WATCH=1`：第一个 note blit 后对 `0x452000` 设执行断点，
 逐条记录 `judge.hit`（lane/grade/noteIdx/now/nowLo/noteTime/delta）；
 并在 Present 记录 `judge.trace`（每 lane 的 grade/noteIdx 变化 + 距离）。
+`SRHOOK_JUDGE_ARM=1`：不依赖首个 note blit，在 state 1..3 的 Present 直接
+arm `0x452000`。注意原版 **AutoFree 不走 `0x452000`**（实测 0 命中），
+AutoFree 的逐 note 判定仍需要手动输入或内部事件注入。
 
 歌词换行时会命中 `SR.exe` 的 MMX 混合原语：
 
