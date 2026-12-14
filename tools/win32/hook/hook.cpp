@@ -49,6 +49,10 @@ bool g_flowPoll = false;
 bool g_flowDetour = false;
 bool g_dsoundGetPos = false;  // opt-in: patch GetCurrentPosition for dsound.pos
 bool g_dsoundHook = true;
+int g_autoFreeForce = -1;  // -1 leave as-is, 0 force off, 1 force on
+int g_escHoldMs = 0;
+ULONGLONG g_escStartMs = 0;
+bool g_escInjected = false;
 DWORD g_lastFlowResult = 0xFFFFFFFF;
 HANDLE g_flowPollThread = nullptr;
 int g_frame = 0;
@@ -394,6 +398,40 @@ bool SafeDword(uintptr_t address, DWORD& out) {
     return true;
 }
 
+// The music update's second argument is the input unit. Its DIK state array
+// is at +0x18, so [input+0x19] is Esc. Set that bit just before the original
+// runs to exercise the long-press abort path without synthetic DInput events.
+void MaybeInjectEsc(void* self, void* input) {
+    if (g_escHoldMs <= 0 || input == nullptr) {
+        return;
+    }
+    DWORD state = 0;
+    if (!SafeDword(reinterpret_cast<uintptr_t>(self) + 0x138, state) ||
+        state != 3) {
+        return;
+    }
+    auto* keys = static_cast<unsigned char*>(input);
+    if (g_escInjected) {
+        keys[0x19] &= ~0x80;
+        return;
+    }
+    const ULONGLONG now = GetTickCount64();
+    if (g_escStartMs == 0) {
+        g_escStartMs = now;
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"esc.inject\","
+               "\"phase\":\"start\",\"ms\":%d}",
+               g_frame, NowSeconds(), g_escHoldMs);
+    }
+    if (now - g_escStartMs < static_cast<ULONGLONG>(g_escHoldMs)) {
+        keys[0x19] |= 0x80;
+    } else {
+        keys[0x19] &= ~0x80;
+        g_escInjected = true;
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"esc.inject\",\"phase\":\"stop\"}",
+               g_frame, NowSeconds());
+    }
+}
+
 // Poll the music unit from our own thread. The execute-breakpoint trace at
 // 0x44E730 only fires on threads that carry the debug registers; after the
 // song stream ends the remaining state 4/5/6 ticks can run on a thread that
@@ -509,6 +547,7 @@ using PFN_MusicUpdate = int(__fastcall*)(void* self, void* edx, int delta, void*
 PFN_MusicUpdate g_realMusicUpdate = nullptr;
 
 int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device) {
+    MaybeInjectEsc(self, device);
     if (g_flowDetour && self != nullptr) {
         DWORD state = 0;
         if (SafeDword(reinterpret_cast<uintptr_t>(self) + 0x138, state) &&
@@ -1673,6 +1712,14 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
                                         const RGNDATA* dirty) {
     ++g_frame;
     ++g_counts.present;
+    if (g_autoFreeForce >= 0 && g_moduleBase != 0) {
+        *reinterpret_cast<DWORD*>(g_moduleBase + 0x2C3D00) = g_autoFreeForce;
+        if (g_frame % 300 == 0) {
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"flow.autofree\","
+                   "\"on\":%d}",
+                   g_frame, NowSeconds(), g_autoFreeForce);
+        }
+    }
     if (g_tickWatch && !g_tickArmed) {
         ArmTickWatch();
     }
@@ -3666,6 +3713,18 @@ void InstallHooks() {
     GetEnvironmentVariableA("SRHOOK_DSOUND_POS", dsoundPos, sizeof(dsoundPos));
     if (dsoundPos[0] != '\0') {
         g_dsoundGetPos = dsoundPos[0] != '0';
+    }
+    char escHold[16]{};
+    GetEnvironmentVariableA("SRHOOK_ESC_HOLD_MS", escHold, sizeof(escHold));
+    if (escHold[0] != '\0') {
+        g_escHoldMs = std::max(0, std::atoi(escHold));
+    }
+    char autoFree[8]{};
+    GetEnvironmentVariableA("SRHOOK_AUTOFREE", autoFree, sizeof(autoFree));
+    if (autoFree[0] == '0') {
+        g_autoFreeForce = 0;
+    } else if (autoFree[0] == '1') {
+        g_autoFreeForce = 1;
     }
     if (g_tickWatch) {
         char tickSet[8]{};

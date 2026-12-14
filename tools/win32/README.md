@@ -260,6 +260,23 @@ CONTINUE 覆盖层帧号。
 
 `0x44E843` 不适合作为硬件执行断点（实测会崩），使用 `0x44E83C`。
 
+## 自动化输入（测试用）
+
+原版演奏输入的 Esc/重试由 DInput 状态驱动，`keybd_event`/`SendInput`
+不一定会被 DirectInput 轮询看到。music update（detour）的第二个参数就是
+输入对象，`+0x19` 是 DIK Esc。Hook 在调用原函数前直接改这个字节：
+
+```powershell
+$env:SRHOOK_ESC_HOLD_MS = '1500'   # state 3 后自动按住 Esc 1.5s -> abort/result 2
+$env:SRHOOK_AUTOFREE = '1'         # 每帧写 [0x6C3D00]；'0' 强制关闭
+```
+
+- Esc/AutoFree 已实测；countdown 的 Retry 输入扫描使用不同的对象，
+  目前没有自动注入，原版 retry trace 待补；
+- AutoFree 会让原版自动 Perfect（气槽升到 59，分数保持 0），用于 CLEAR 路径；
+- 退出时如果正常结束，游戏可能保存 AutoFree 配置；测试时用 launcher 超时
+  终止进程，避免落盘。
+
 ## 渲染 blit 分析（`render_blits.py`）
 
 `blit.ring` / `blit` / `clef.blit` 记录可直接看层内顺序：

@@ -163,6 +163,8 @@
   （`D-2026-12-15-01`）。
 - 原版 trace 的歌曲时钟停滞根因：DirectSound `GetCurrentPosition` 单全局
   hook，已改为逐 buffer 真实指针并默认关闭（`D-2026-12-15-02`）。
+- Free Play CLEAR/ABORT 原版实测与 clone 对照通过；AutoFree 气槽 59/分数 0
+  （`D-2026-12-15-03`）。Retry 输入注入待补。
 - Continue 倒计时 14 s、可无限重试、结果码 0/1/2（`specs/21`）。
 - Auto 音符不加分、不增加连击（`D-2026-12-09-11`）。
 - 结算无 S/A/B 等级；`Rank*` 是成绩/最高分菜单（`specs/21`）。

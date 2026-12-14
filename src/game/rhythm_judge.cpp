@@ -67,8 +67,13 @@ void RhythmJudge::load(const format::SongPackage& package, Difficulty difficulty
     }
 }
 
-void RhythmJudge::setInitial(int score, int gauge) {
-    score_ = std::clamp(score, 0, 999999999);
+void RhythmJudge::setAllAuto(bool enabled) {
+    for (auto& note : notes_) {
+        note.autoPlay = enabled;
+    }
+}
+
+void RhythmJudge::setInitial(int score, int gauge) {    score_ = std::clamp(score, 0, 999999999);
     gauge_ = std::clamp(gauge, 0, 59);
 }
 

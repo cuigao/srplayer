@@ -836,6 +836,9 @@ int main(int argc, char** argv) {
         sr::game::RhythmJudge judge;
         if (!screenshotMode && !calibrateMode) {
             judge.load(song, options.difficulty);
+            if (options.autoFree == 1) {
+                judge.setAllAuto(true);
+            }
             judge.setInitial(options.score, options.gauge);
             const auto startTick = audioReady
                 ? audio.positionTicks(static_cast<int>(song.tickRate))
@@ -1055,6 +1058,9 @@ int main(int argc, char** argv) {
 
         const auto resetTo = [&](double time) {
             judge.load(song, options.difficulty);
+            if (options.autoFree == 1) {
+                judge.setAllAuto(true);
+            }
             judge.setInitial(options.score, options.gauge);
             const auto tick = static_cast<std::int64_t>(
                 std::llround(time * static_cast<double>(song.tickRate)));
@@ -1540,6 +1546,9 @@ int main(int argc, char** argv) {
                     options.difficulty = static_cast<sr::Difficulty>(difficultyIndex);
                     view.difficulty = options.difficulty;
                     judge.load(song, options.difficulty);
+                    if (options.autoFree == 1) {
+                        judge.setAllAuto(true);
+                    }
                     judge.setInitial(options.score, options.gauge);
                     judge.skipBefore(currentRawWords());
                     view.score = judge.score();

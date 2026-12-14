@@ -222,7 +222,8 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 
 ### F4 选项
 
-- [x] `--auto-free 0|1|2`
+- [x] `--auto-free 0|1|2`；1 现在把所有音符设为 auto Perfect
+      （对齐原版 AutoFree：气槽升，分数不加）
 - [x] Auto/Demo caption 闪烁
 - [x] `--anime on|off`：关闭时 BGA/口型动画冻结在第一帧
 - [x] `--word off|normal|hq`：off 不画歌词，normal 36px，hq 72px；
@@ -292,8 +293,15 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 - [x] 11 个既有/新增测试全过；
 - [x] `srreader` 能构建并进入 Intro→Play→结果（无音频 smoke）；
 - [x] 无音频 smoke：`--no-audio --play --quit-on-end --intro 0 --time 7.9` 的 CLEAR/FAIL 都退出并打印结果码；
-- [ ] CLEAR/FAIL/ABORT 三条路径结果码正确；
+- [x] CLEAR/FAIL/ABORT 三条路径结果码正确；
+  - FAIL：`flow_nopos1.log`，`3→4→6→5`，result 1；
+  - ABORT：`flow_abort5.log`，`3→5`，result 2，State 5 21 tick；
+  - CLEAR：`flow_clear1.log`，AutoFree，`3→4→5`，gauge 59/score 0，result 0；
+    clone `--auto-free 1` 同结果。见 `devlog/2026-12-15-03`。
 - [ ] 重试从 0 重开，分数/气槽/连击清零；
+  - clone：`srfreeplay_test` 已覆盖 `6→3` 与清零；
+  - 原版：state 6/超时已实测，Enter 注入未触发；待 detour `0x4524A0`
+    或物理按键补 trace。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

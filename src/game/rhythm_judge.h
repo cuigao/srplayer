@@ -39,6 +39,7 @@ class RhythmJudge {
 public:
     void load(const format::SongPackage& package, Difficulty difficulty = Difficulty::Hard);
     void setInitial(int score, int gauge);
+    void setAllAuto(bool enabled);
     void skipBefore(std::int64_t tick);
 
     // Returns the note consumed by this key, if any.

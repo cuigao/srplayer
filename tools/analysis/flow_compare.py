@@ -138,9 +138,10 @@ def main() -> int:
     # overshoot a 30/60 tick boundary under timer jitter.
     clone_ticks: list[tuple[int, int]] = []
     seen_clone: set[int] = set()
+    has_retry = any(row["phase"] == "RetryWait" for row in clone)
     for row in clone:
         frame = row["frame"] if row["phase"] == "RetryWait" else (
-            12 if row["phase"] == "Fade" else None)
+            12 if row["phase"] == "Fade" and has_retry else None)
         if frame is None or frame < 0 or frame in seen_clone:
             continue
         seen_clone.add(frame)
