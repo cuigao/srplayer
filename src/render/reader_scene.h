@@ -31,6 +31,7 @@ struct ReaderView {
     double introSeconds = 0.0;
     std::string language = "en";
     Difficulty difficulty = Difficulty::Hard;
+    bool anime = true;
     bool showNotes = true;
     bool drawScore = true;
     bool lampVisible = false;

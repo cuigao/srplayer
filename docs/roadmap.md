@@ -121,7 +121,7 @@
 - [~] 难度选择（H/N/E 快捷键；原版难度 UI 未做）
 - [x] Free Play（Title → Song Select → 双击/PLAY → reader → 曲末回选曲）
 - [x] 结果/重试/Continue（F2/F3：flow + continue_count/info）
-- [~] Free Play 运行时状态机：F0–F3 完成；Anime/Word 选项暂缓
+- [x] Free Play 运行时状态机（F0–F4：时钟/flow/reader/overlay/选项）
 - [ ] 本地最高分（按需求跳过）
 
 ### Phase 5：训练器
@@ -152,7 +152,7 @@
 
 - 输入延迟补偿的绝对值；音频缓冲已确定（4×1 s / 705600 B）。
 - 背景转场类型 0~4 的具体视觉效果。
-- 歌词字体、颜色、淡入淡出。
+- 歌词字体、颜色、淡入淡出；Word 多行布局（当前谱面为单行）。
 - 非 US 键盘布局下原版的物理键位行为。
 
 ## 最近闭合

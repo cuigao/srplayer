@@ -96,6 +96,8 @@ A-B loop 可用当前时间设置循环起止，到 B 后回到 A 并重置该�
 --play              启动后自动播放音频
 --clock <original|precise> 判定时钟（默认 original）
 --auto-free <0|1|2>       0=off，1=Auto，2=Demo
+--anime <on|off>     BGA/角色动画开关（默认 on）
+--word <off|normal|hq> 歌词字号模式（默认 normal）
 --quit-on-end        结果完成后退出
 --no-audio          禁用音频，使用帧累加时间
 --calibrate         打开 120 BPM 标定模式

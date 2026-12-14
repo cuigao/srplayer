@@ -224,12 +224,13 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 
 - [x] `--auto-free 0|1|2`
 - [x] Auto/Demo caption 闪烁
-- [ ] `--anime on|off`（reader 当前无独立 BGA/角色动画更新，暂缓）
-- [ ] `--word off|normal|hq`（字号/行数像素级，暂缓）
+- [x] `--anime on|off`：关闭时 BGA/口型动画冻结在第一帧
+- [x] `--word off|normal|hq`：off 不画歌词，normal 36px，hq 72px；
+      `--lyric-size` 可覆盖；多行歌词布局暂未用（当前谱面为单行）
 
 ### F5 清理/文档
 
-- [~] roadmap / specs 状态同步
+- [x] roadmap / specs 状态同步
 - [x] devlog
 - [x] 10 个测试保持通过
 

@@ -172,9 +172,9 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
         }
         if (active != nullptr) {
             const double elapsed = view.timeSeconds - active->time;
-            path = backgroundImageForCue(view, *active, elapsed);
-            const double fade = cueAlpha(view, *active, elapsed);
-            if (previous != nullptr && fade < 1.0) {
+            path = backgroundImageForCue(view, *active, view.anime ? elapsed : 0.0);
+            const double fade = view.anime ? cueAlpha(view, *active, elapsed) : 1.0;
+            if (view.anime && previous != nullptr && fade < 1.0) {
                 const std::filesystem::path previousPath =
                     backgroundImageForCue(view, *previous, view.timeSeconds - previous->time);
                 const Texture* previousTexture = view.textures->get(previousPath);
@@ -237,30 +237,32 @@ void drawCharacter(Canvas& canvas, const ReaderView& view) {
     const double elapsed = std::max(
         0.0, view.timeSeconds - active->time + view.mouthStartOffsetMs / 1000.0);
     std::size_t frameIndex = 0;
-    if (mouth->loop) {
-        double total = 0.0;
-        for (const auto& frame : mouth->frames) {
-            total += durationOf(frame);
-        }
-        double position = std::fmod(elapsed, total);
-        for (std::size_t i = 0; i < mouth->frames.size(); ++i) {
-            const double duration = durationOf(mouth->frames[i]);
-            if (position < duration) {
-                frameIndex = i;
-                break;
+    if (view.anime) {
+        if (mouth->loop) {
+            double total = 0.0;
+            for (const auto& frame : mouth->frames) {
+                total += durationOf(frame);
             }
-            position -= duration;
-        }
-    } else {
-        double position = elapsed;
-        for (std::size_t i = 0; i < mouth->frames.size(); ++i) {
-            const double duration = durationOf(mouth->frames[i]);
-            if (position < duration) {
-                frameIndex = i;
-                break;
+            double position = std::fmod(elapsed, total);
+            for (std::size_t i = 0; i < mouth->frames.size(); ++i) {
+                const double duration = durationOf(mouth->frames[i]);
+                if (position < duration) {
+                    frameIndex = i;
+                    break;
+                }
+                position -= duration;
             }
-            position -= duration;
-            frameIndex = i;
+        } else {
+            double position = elapsed;
+            for (std::size_t i = 0; i < mouth->frames.size(); ++i) {
+                const double duration = durationOf(mouth->frames[i]);
+                if (position < duration) {
+                    frameIndex = i;
+                    break;
+                }
+                position -= duration;
+                frameIndex = i;
+            }
         }
     }
 

@@ -74,6 +74,9 @@ struct Options {
     bool quitOnEnd = false;
     sr::game::ClockMode clockMode = sr::game::ClockMode::Original;
     int autoFree = 0;
+    bool anime = true;
+    int wordMode = 1; // 0=off, 1=normal, 2=high
+    bool lyricSizeProvided = false;
 };
 
 void printUsage() {
@@ -89,7 +92,7 @@ void printUsage() {
         << "  --background <png> override background image\n"
         << "  --language <code>  lyric/title language (default: en)\n"
         << "  --font <file>      CJK font for lyrics (default: system font)\n"
-        << "  --lyric-size <px>  lyric font size (default: 30)\n"
+        << "  --lyric-size <px>  lyric font size (default: from --word)\n"
         << "  --lyric-y <px>     lyric top offset from word_panel (default: 15)\n"
         << "  --mouth-unit-ms <ms>  one S266 mouth unit (default: 233.333)\n"
         << "  --bganim-frame-ms <ms> BGANIM frame interval (0 = static first frame)\n"
@@ -99,6 +102,8 @@ void printUsage() {
         << "  --quit-on-end          exit when the song ends (Free Play loop)\n"
         << "  --clock <original|precise>  judge clock (default: original)\n"
         << "  --auto-free <0|1|2>    0=off, 1=Auto, 2=Demo (default: 0)\n"
+        << "  --anime <on|off>       BGA/character animation (default: on)\n"
+        << "  --word <off|normal|hq> lyric font mode (default: normal)\n"
         << "  --intro <seconds>      opening curtain pre-roll (default 2.7, 0 = off)\n"
         << "  --no-intro             same as --intro 0\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
@@ -142,6 +147,7 @@ Options parseOptions(int argc, char** argv) {
             options.font = value("--font");
         } else if (arg == "--lyric-size") {
             options.lyricSize = std::stof(value("--lyric-size"));
+            options.lyricSizeProvided = true;
         } else if (arg == "--lyric-y") {
             options.lyricY = std::stof(value("--lyric-y"));
         } else if (arg == "--mouth-unit-ms") {
@@ -200,6 +206,26 @@ Options parseOptions(int argc, char** argv) {
             }
         } else if (arg == "--auto-free") {
             options.autoFree = std::clamp(std::stoi(value("--auto-free")), 0, 2);
+        } else if (arg == "--anime") {
+            const std::string mode = value("--anime");
+            if (mode == "off") {
+                options.anime = false;
+            } else if (mode == "on") {
+                options.anime = true;
+            } else {
+                throw std::invalid_argument("unknown anime mode: " + mode);
+            }
+        } else if (arg == "--word") {
+            const std::string mode = value("--word");
+            if (mode == "off") {
+                options.wordMode = 0;
+            } else if (mode == "normal") {
+                options.wordMode = 1;
+            } else if (mode == "hq" || mode == "hi" || mode == "high") {
+                options.wordMode = 2;
+            } else {
+                throw std::invalid_argument("unknown word mode: " + mode);
+            }
         } else if (arg == "--renderer") {
             const std::string mode = value("--renderer");
             if (mode == "gl" || mode == "opengl") {
@@ -388,9 +414,9 @@ void triggerClef(sr::game::ClefAnimation& clef, sr::game::Grade grade) {
 }
 
 void drawLyrics(const sr::format::SongPackage& song, const sr::ui::UiPack& ui,
-                double timeSeconds, const std::string& language, ImFont* font,
-                float fontSize, float topOffset) {
-    if (font == nullptr || song.lyrics.empty()) {
+                double timeSeconds, const std::string& language, int wordMode,
+                ImFont* font, float fontSize, float topOffset) {
+    if (wordMode == 0 || font == nullptr || song.lyrics.empty()) {
         return;
     }
 
@@ -630,6 +656,7 @@ int main(int argc, char** argv) {
         view.backgroundPath = options.background;
         view.timeSeconds = options.time;
         view.difficulty = options.difficulty;
+        view.anime = options.anime;
         view.mouthUnitMs = options.mouthUnitMs;
         view.mouthStartOffsetMs = options.mouthStartOffsetMs;
         view.bganimFrameMs = options.bganimFrameMs;
@@ -705,6 +732,7 @@ int main(int argc, char** argv) {
         sr::game::FreePlayConfig flowConfig;
         flowConfig.clock = options.clockMode;
         flowConfig.autoFree = options.autoFree;
+        flowConfig.anime = options.anime;
         sr::game::FreePlayFlow flow;
         sr::game::TimelineClock timeline;
         bool flowDoneLogged = false;
@@ -1534,8 +1562,12 @@ int main(int argc, char** argv) {
             }
 
             if (!calibrateMode) {
-                drawLyrics(song, uiPack, view.timeSeconds, options.language, lyricFont,
-                           options.lyricSize, options.lyricY);
+                float lyricSize = options.lyricSize;
+                if (!options.lyricSizeProvided) {
+                    lyricSize = options.wordMode == 2 ? 72.0f : 36.0f;
+                }
+                drawLyrics(song, uiPack, view.timeSeconds, options.language,
+                           options.wordMode, lyricFont, lyricSize, options.lyricY);
             }
             ImGui::Render();
 
