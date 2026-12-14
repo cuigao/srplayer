@@ -68,15 +68,33 @@ step 4  original=10966  clone=10942  diff=-24
 - 最终 `gauge=59 / score=0 / result=0`（AutoFree 不加分，气槽封顶）；
   原版 state `1→2→3→4→5`，clone `Intro→Track1→Play→Track3→Fade→Done`。
 
-## 解释
+## 追加：带音频 vs `--no-audio`
 
-- 这不是 note 时间/谱面差异，而是 **legacy heartbeat/scan 相对歌曲起点的
-  相位**差异；
-- 原版 AutoFree 的气槽更新发生在 30 Hz logic scan；clone 也在 30 Hz
-  tick 更新，但两者的 tick 相位不同；
-- 22 ms 在一个 tick 内，说明“机制一致、相位未对齐”。如果只要求
-  legacy 行为等价，这已经可以接受；如果要求逐 tick/判定窗口一致，
-  需要继续对齐 scan 相位。
+用同一 SR01 AutoFree，去掉 `--no-audio` 再跑一次（miniaudio 44.1 kHz，
+199.396 s）：
+
+```text
+audio:    phase_diff mean=-32.2 ms  interval abs_mean=10.72 ms max=22 ms
+no-audio: phase_diff mean=-21.9 ms  interval abs_mean=1.92 ms  max=18 ms
+```
+
+带音频后相位差没有缩小，反而又多早 ~10 ms，间隔也更抖。
+
+## 解释（修正）
+
+- 这不是 note 时间/谱面差异；40 次气槽变化的间隔最大差 18/22 ms，
+  小于一个 30 Hz tick；
+- 原版 `now` 是 **DSound play cursor**（播放位置）；
+- clone `--no-audio` 用 **墙钟/帧累加**；
+- clone 带音频用 **miniaudio write cursor**（写入位置，领先播放位置约
+  一个设备缓冲）；
+- 因此 ~22 ms 主要来自 **播放位置 vs 写入/墙钟的缓冲延迟**，
+  带音频多出的 ~10 ms 是 miniaudio 的 write-ahead；
+- 这不是 legacy heartbeat/scan 相位错误；之前的判断需要修正。
+
+如果要严格对齐原版判定点，legacy 也应使用 **play-position**
+（write cursor 减去设备延迟），或给 legacy 增加输出延迟补偿。
+`--output-latency-ms` 目前只在 Precise 模式生效。
 
 ## 未能对比的部分
 
@@ -101,8 +119,10 @@ DInput 事件级注入，当前仍不可用。
 
 ## 下一步
 
-1. 如需严格 phase 对齐：对比原版 5ms heartbeat 与 clone legacy5
-   的 scan 相位，调整 legacy tick 起点；
-2. 手动输入路径：用物理按键抓一组 `judge.hit`，clone 用同一输入回放，
-   比较 grade/delta；
-3. 或接受“间隔 < 1 tick、相位差 ~22 ms”，进入其他 P1/C8 工作。
+1. **确认 play-position**：原版 flow trace 增加 `now`（`music+0x1B30/1B38`），
+   clone 记录 `judge_words`；比较 note tick → judge clock，而不是墙钟。
+2. **clone 使用 play-position**：miniaudio 的 write cursor 减去设备延迟
+   （`ma_device_get_latency`/buffer period），或在 legacy 也加输出延迟补偿。
+3. 手动输入路径：用物理按键抓一组 `judge.hit`，clone 用同一输入回放，
+   比较 grade/delta。
+4. 或接受“间隔 < 1 tick、相位差来自输出缓冲”，进入其他 P1/C8 工作。
