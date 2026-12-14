@@ -234,6 +234,13 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 - [x] devlog
 - [x] 10 个测试保持通过
 
+### F6 帧率回放验证
+
+- [x] 144/60/30 Hz Original scan 频率：约 109/60/30 Hz
+- [x] 倒计时帧切换 tick 与帧率无关：60,90,…,360
+- [x] `srreader` 打印 `flow: state ...` 转换日志
+- [ ] 原版 Free Play trace 与 clone 状态/结果码对照
+
 ## G. 测试矩阵
 
 | 用例 | 操作 | 期望 |

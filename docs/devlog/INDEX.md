@@ -100,6 +100,7 @@
 | D-2026-12-14-13 | 2026-12-14 | Free Play reader 接入 F2 | 完成（无音频验证） | tasks/freeplay-flow |
 | D-2026-12-14-14 | 2026-12-14 | 结果覆盖层与 caption F3 | 完成 | tasks/freeplay-flow |
 | D-2026-12-14-15 | 2026-12-14 | Anime/Word 选项与 F4/F5 收尾 | 完成 | tasks/freeplay-flow |
+| D-2026-12-14-16 | 2026-12-14 | 帧率回放与状态日志 | 完成（clone） | tasks/freeplay-flow |
 
 ## 追加规则
 

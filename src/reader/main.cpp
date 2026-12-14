@@ -739,6 +739,7 @@ int main(int argc, char** argv) {
         std::vector<int> pendingLanes;
         bool anyKeyPressed = false;
         int captionBlinkTicks = 0;
+        sr::game::FreePlayPhase lastFlowPhase = sr::game::FreePlayPhase::Idle;
 
         bool playing = options.play;
         if (flowEnabled) {
@@ -753,6 +754,7 @@ int main(int argc, char** argv) {
             view.introSeconds = 0.0;
         }
         timeline.reset();
+        lastFlowPhase = flowEnabled ? flow.phase() : sr::game::FreePlayPhase::Idle;
         float speed = options.speed;
         bool showHandHints = options.handHints;
         float inputOffsetMs = static_cast<float>(savedInputOffsetMs);
@@ -860,6 +862,7 @@ int main(int argc, char** argv) {
                 pendingLanes.clear();
                 anyKeyPressed = false;
                 captionBlinkTicks = 0;
+                lastFlowPhase = flow.phase();
                 view.overlayVisible = false;
                 view.overlayFrame = -1;
                 view.captionMode = 0;
@@ -1102,6 +1105,12 @@ int main(int argc, char** argv) {
                             SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_ESCAPE] != 0;
                         flowInput.anyKeyPressed = anyKeyForFlow;
                         flow.tick(flowInput);
+                        if (flow.phase() != lastFlowPhase) {
+                            std::cout << "flow: state "
+                                      << sr::game::phaseName(flow.phase())
+                                      << std::endl;
+                            lastFlowPhase = flow.phase();
+                        }
 
                         if (flow.takePlaybackStart()) {
                             if (audioReady) {
@@ -1276,6 +1285,7 @@ int main(int argc, char** argv) {
                         timeline.reset();
                         pendingLanes.clear();
                         captionBlinkTicks = 0;
+                        lastFlowPhase = flow.phase();
                         view.overlayVisible = false;
                         view.overlayFrame = -1;
                         view.captionMode = 0;

@@ -1,8 +1,10 @@
 #include "game/freeplay_flow.h"
 #include "game/timeline_clock.h"
 
+#include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <vector>
 
 namespace {
 
@@ -47,6 +49,56 @@ void enterRetryWait(sr::game::FreePlayFlow& flow, int gauge = 39) {
            "gauge below 40 enters RetryWait");
     expect(flow.status().overlayVisible && flow.status().overlayFrame == 0,
            "RetryWait starts at overlay frame 0");
+}
+
+int simulateScans(int hz) {
+    sr::game::TimelineClock clock;
+    clock.setMode(sr::game::ClockMode::Original);
+    clock.reset();
+    double tickAccumulator = 0.0;
+    int scans = 0;
+    for (int i = 1; i <= hz; ++i) {
+        const double audioMs = 1000.0 * static_cast<double>(i) / hz;
+        const auto rawWords =
+            static_cast<std::int64_t>(std::floor(audioMs * 88.2));
+        tickAccumulator += 30.0 / static_cast<double>(hz);
+        const int deltaTicks = static_cast<int>(tickAccumulator);
+        tickAccumulator -= deltaTicks;
+        if (clock.sample(rawWords, deltaTicks).scanNow) {
+            ++scans;
+        }
+    }
+    return scans;
+}
+
+std::vector<int> countdownFrameTicks(int hz) {
+    sr::game::FreePlayConfig config;
+    sr::game::FreePlayFlow flow;
+    flow.startAtPlay(config);
+    enterRetryWait(flow);
+
+    std::vector<int> ticks;
+    int lastFrame = flow.status().overlayFrame;
+    double tickAccumulator = 0.0;
+    for (int i = 0; i < hz * 16; ++i) {
+        tickAccumulator += 30.0 / static_cast<double>(hz);
+        const int deltaTicks = static_cast<int>(tickAccumulator);
+        tickAccumulator -= deltaTicks;
+
+        auto input = makeInput(39);
+        input.deltaTicks = deltaTicks;
+        flow.tick(input);
+
+        if (flow.phase() != sr::game::FreePlayPhase::RetryWait) {
+            break;
+        }
+        const int frame = flow.status().overlayFrame;
+        if (frame != lastFrame) {
+            ticks.push_back(flow.status().countdownTicks);
+            lastFrame = frame;
+        }
+    }
+    return ticks;
 }
 
 } // namespace
@@ -286,6 +338,31 @@ int main() {
                "Demo any-key during Intro aborts immediately");
         expect(demoIntro.status().resultCode == 2,
                "intro Demo abort result code 2");
+    }
+
+    // --- frame-rate replay: Original scan cadence ------------------------
+    {
+        const int scans144 = simulateScans(144);
+        const int scans60 = simulateScans(60);
+        const int scans30 = simulateScans(30);
+        expect(scans144 >= 100 && scans144 <= 120,
+               "144 Hz Original scans near 100 Hz, not every frame");
+        expect(scans60 >= 55 && scans60 <= 65,
+               "60 Hz Original scans at ~60 Hz");
+        expect(scans30 >= 28 && scans30 <= 32,
+               "30 Hz Original scans at ~30 Hz");
+    }
+
+    // --- frame-rate replay: countdown frames use 30 Hz ticks -------------
+    {
+        const std::vector<int> expected = {
+            60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360};
+        const auto ticks144 = countdownFrameTicks(144);
+        const auto ticks60 = countdownFrameTicks(60);
+        const auto ticks30 = countdownFrameTicks(30);
+        expect(ticks144 == expected, "144 Hz countdown frame ticks");
+        expect(ticks60 == expected, "60 Hz countdown frame ticks");
+        expect(ticks30 == expected, "30 Hz countdown frame ticks");
     }
 
     if (failures != 0) {
