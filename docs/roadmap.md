@@ -121,7 +121,7 @@
 - [~] 难度选择（H/N/E 快捷键；原版难度 UI 未做）
 - [x] Free Play（Title → Song Select → 双击/PLAY → reader → 曲末回选曲）
 - [~] 结果/重试/Continue：规范完成（`specs/21`），运行时待接入
-- [~] Free Play 运行时状态机：F0/F1 完成（`timeline_clock` + `freeplay_flow`），reader 接入待做
+- [~] Free Play 运行时状态机：F0/F1/F2 完成（`timeline_clock` + `freeplay_flow` + reader 接入），结果 UI 待做
 - [ ] 本地最高分（按需求跳过）
 
 ### Phase 5：训练器

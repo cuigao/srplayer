@@ -11,7 +11,9 @@
 #include "audio/audio_clock.h"
 #include "core/chart.h"
 #include "game/clef_animation.h"
+#include "game/freeplay_flow.h"
 #include "game/rhythm_judge.h"
+#include "game/timeline_clock.h"
 #include "format/song_package.h"
 #include "render/canvas.h"
 #include "ui/layout_bridge.h"
@@ -70,6 +72,8 @@ struct Options {
     bool useOpenGl = false;
     bool noLayout = false;
     bool quitOnEnd = false;
+    sr::game::ClockMode clockMode = sr::game::ClockMode::Original;
+    int autoFree = 0;
 };
 
 void printUsage() {
@@ -93,6 +97,8 @@ void printUsage() {
         << "  --renderer <sdl|gl>    rendering backend (default: sdl)\n"
         << "  --no-layout            ignore layout.json, use ui.json geometry\n"
         << "  --quit-on-end          exit when the song ends (Free Play loop)\n"
+        << "  --clock <original|precise>  judge clock (default: original)\n"
+        << "  --auto-free <0|1|2>    0=off, 1=Auto, 2=Demo (default: 0)\n"
         << "  --intro <seconds>      opening curtain pre-roll (default 2.7, 0 = off)\n"
         << "  --no-intro             same as --intro 0\n"
         << "  --mouth-start-offset-ms <ms>  mouth start delay (default: 30)\n"
@@ -183,6 +189,17 @@ Options parseOptions(int argc, char** argv) {
             options.noLayout = true;
         } else if (arg == "--quit-on-end") {
             options.quitOnEnd = true;
+        } else if (arg == "--clock") {
+            const std::string mode = value("--clock");
+            if (mode == "precise") {
+                options.clockMode = sr::game::ClockMode::Precise;
+            } else if (mode == "original") {
+                options.clockMode = sr::game::ClockMode::Original;
+            } else {
+                throw std::invalid_argument("unknown clock mode: " + mode);
+            }
+        } else if (arg == "--auto-free") {
+            options.autoFree = std::clamp(std::stoi(value("--auto-free")), 0, 2);
         } else if (arg == "--renderer") {
             const std::string mode = value("--renderer");
             if (mode == "gl" || mode == "opengl") {
@@ -684,13 +701,29 @@ int main(int argc, char** argv) {
         }
 
         bool running = true;
+        const bool flowEnabled = !screenshotMode && !calibrateMode;
+        sr::game::FreePlayConfig flowConfig;
+        flowConfig.clock = options.clockMode;
+        flowConfig.autoFree = options.autoFree;
+        sr::game::FreePlayFlow flow;
+        sr::game::TimelineClock timeline;
+        bool flowDoneLogged = false;
+        std::vector<int> pendingLanes;
+        bool anyKeyPressed = false;
+
         bool playing = options.play;
-        // Opening curtain pre-roll. Only runs when playback starts at song 0 in
-        // interactive mode; seeks, A-B loops and retries to a non-zero position
-        // clear it, so the normal chart timing is untouched.
-        double introRemaining = introWillRun ? options.introSeconds : 0.0;
-        bool ended = false;
-        bool passed = false;
+        if (flowEnabled) {
+            if (introWillRun) {
+                flow.start(flowConfig);
+                view.introSeconds = static_cast<double>(
+                    sr::game::FreePlayFlow::Constants::kIntroTicks) / 30.0;
+            } else {
+                flow.startAtPlay(flowConfig);
+            }
+        } else {
+            view.introSeconds = 0.0;
+        }
+        timeline.reset();
         float speed = options.speed;
         bool showHandHints = options.handHints;
         float inputOffsetMs = static_cast<float>(savedInputOffsetMs);
@@ -791,13 +824,30 @@ int main(int argc, char** argv) {
             clef.setLevel(options.clefLevel);
             clefAccumulator = 0.0;
             lampCountdown = 0;
-            ended = false;
-            passed = false;
+            if (flowEnabled) {
+                flow.startAtPlay(flowConfig);
+                flowDoneLogged = false;
+                timeline.reset();
+                pendingLanes.clear();
+                anyKeyPressed = false;
+            }
             gaugeHistory.clear();
-            introRemaining =
-                (!screenshotMode && !calibrateMode && time <= 0.0) ? options.introSeconds : 0.0;
             if (audioReady) {
                 audio.seekSeconds(time);
+            }
+        };
+
+        const auto judgeLane = [&](int lane, std::int64_t words) {
+            const auto offsetTicks = static_cast<std::int64_t>(
+                std::llround(inputOffsetMs * static_cast<double>(song.tickRate) / 1000.0));
+            const auto judgement = judge.handleKey(lane, words - offsetTicks);
+            if (judgement.has_value()) {
+                triggerClef(clef, judgement->grade);
+                if (audioReady) {
+                    audio.playSample(judgement->sample);
+                }
+                view.score = judge.score();
+                view.gauge = judge.gauge();
             }
         };
 
@@ -836,34 +886,11 @@ int main(int argc, char** argv) {
                     running = false;
                 } else if (event.type == SDL_KEYDOWN &&
                            !(imguiReady && ImGui::GetIO().WantCaptureKeyboard)) {
-                    if (event.key.keysym.sym == SDLK_ESCAPE) {
-                        running = false;
-                    } else if (event.key.keysym.sym == SDLK_r && ended) {
-                        judge.load(song, options.difficulty);
-                        judge.setInitial(options.score, options.gauge);
-                        judge.skipBefore(0);
-                        clef.setLevel(options.clefLevel);
-                        clefAccumulator = 0.0;
-                        lampCountdown = 0;
-                        view.lampVisible = false;
-                        view.timeSeconds = 0.0;
-                        view.score = judge.score();
-                        view.gauge = judge.gauge();
-                        ended = false;
-                        passed = false;
-                        playing = false;
-                        loopHistory.clear();
-                        loopCount = 0;
-                        gaugeHistory.clear();
-                        if (audioReady) {
-                            audio.seekSeconds(0.0);
-                            audio.pause();
-                        }
-                    } else if (event.key.keysym.sym == SDLK_SPACE && !calibrateMode) {
-                        playing = !playing;
-                    } else if (event.key.keysym.sym == SDLK_F12) {
-                        saveScreenshot(renderer, "reader.bmp");
-                    } else if (calibrateMode && event.key.keysym.sym == SDLK_r) {
+                    const auto sym = event.key.keysym.sym;
+                    if (!event.key.repeat) {
+                        anyKeyPressed = true;
+                    }
+                    if (calibrateMode && sym == SDLK_r) {
                         calibrationOffsets.clear();
                         calibrationLastTapBeat = -1;
                         inputOffsetMs = static_cast<float>(savedInputOffsetMs);
@@ -879,51 +906,69 @@ int main(int argc, char** argv) {
                             }
                             calibrationOffsets.push_back(phase * 1000.0);
                         }
-                    } else if (!screenshotMode && !calibrateMode && !ended &&
-                               !event.key.repeat) {
+                    } else if (flowEnabled &&
+                               flow.phase() == sr::game::FreePlayPhase::RetryWait) {
+                        if (sym == SDLK_ESCAPE || sym == SDLK_n) {
+                            flow.queueAction(sr::game::FreePlayAction::Continue);
+                        } else if (sym == SDLK_y || sym == SDLK_SPACE || sym == SDLK_RETURN) {
+                            flow.queueAction(sr::game::FreePlayAction::Retry);
+                        }
+                    } else if (sym == SDLK_ESCAPE) {
+                        // During play Esc is a hold-to-abort input; the flow reads
+                        // the key level each tick. Elsewhere it exits the reader.
+                        if (!(flowEnabled &&
+                              flow.phase() == sr::game::FreePlayPhase::Play)) {
+                            running = false;
+                        }
+                    } else if (sym == SDLK_F12) {
+                        saveScreenshot(renderer, "reader.bmp");
+                    } else if (sym == SDLK_SPACE && !calibrateMode) {
+                        playing = !playing;
+                    } else if (!screenshotMode && !calibrateMode && !event.key.repeat) {
                         const int lane = laneForScancode(event.key.keysym.scancode);
-                        if (lane >= 0) {
-                            const auto offsetTicks = static_cast<std::int64_t>(std::llround(
-                                inputOffsetMs * static_cast<double>(song.tickRate) / 1000.0));
-                            const auto judgement =
-                                judge.handleKey(lane, currentTick() - offsetTicks);
-                            if (judgement.has_value()) {
-                                triggerClef(clef, judgement->grade);
-                                if (audioReady) {
-                                    audio.playSample(judgement->sample);
-                                }
-                                view.score = judge.score();
-                                view.gauge = judge.gauge();
+                        const bool canJudge =
+                            playing &&
+                            (!flowEnabled ||
+                             flow.phase() == sr::game::FreePlayPhase::Play);
+                        if (lane >= 0 && canJudge && options.autoFree == 0) {
+                            if (flowEnabled &&
+                                options.clockMode == sr::game::ClockMode::Original) {
+                                pendingLanes.push_back(lane);
+                            } else {
+                                judgeLane(lane, currentTick());
                             }
                         }
                     }
                 }
             }
 
-            const bool introActive = introRemaining > 0.0;
+            const bool introActive =
+                flowEnabled && flow.phase() == sr::game::FreePlayPhase::Intro;
             if (introActive) {
-                if (playing) {
-                    introRemaining -= dt;
-                    if (introRemaining <= 0.0) {
-                        introRemaining = 0.0;
-                        if (audioReady) {
-                            audio.seekSeconds(0.0);
-                            audio.play();
-                        }
-                        std::cout << "intro: open, audio start" << std::endl;
-                    }
+                const int remainingTicks = std::max(
+                    0, sr::game::FreePlayFlow::Constants::kIntroTicks -
+                           flow.status().introTicks);
+                view.timeSeconds =
+                    -static_cast<double>(remainingTicks) / 30.0;
+                if (audioReady && audio.isPlaying()) {
+                    audio.pause();
                 }
-                // Song time during the pre-roll: starts at -introSeconds and
-                // reaches 0 exactly when the countdown ends.
-                view.timeSeconds = -introRemaining;
+            } else if (flowEnabled &&
+                       flow.phase() == sr::game::FreePlayPhase::Track1) {
+                view.timeSeconds = 0.0;
+                if (audioReady && audio.isPlaying()) {
+                    audio.pause();
+                }
             } else if (audioReady) {
-                if (playing && !audio.isPlaying()) {
+                const bool canPlay =
+                    !flowEnabled || flow.phase() == sr::game::FreePlayPhase::Play;
+                if (playing && canPlay && !audio.isPlaying()) {
                     if (audio.positionSeconds() >= duration - 0.001) {
                         playing = false;
                     } else {
                         audio.play();
                     }
-                } else if (!playing && audio.isPlaying()) {
+                } else if ((!playing || !canPlay) && audio.isPlaying()) {
                     audio.pause();
                 }
                 view.timeSeconds = audio.positionSeconds();
@@ -937,7 +982,9 @@ int main(int argc, char** argv) {
                     playing = false;
                     audio.pause();
                 }
-            } else if (playing && !(imguiReady && ImGui::GetIO().WantCaptureKeyboard)) {
+            } else if (playing && (!flowEnabled ||
+                                   flow.phase() == sr::game::FreePlayPhase::Play) &&
+                       !(imguiReady && ImGui::GetIO().WantCaptureKeyboard)) {
                 view.timeSeconds += dt * static_cast<double>(speed);
                 if (loopEnabled && loopA.has_value() && loopB.has_value() &&
                     *loopB > *loopA && view.timeSeconds >= *loopB) {
@@ -950,47 +997,146 @@ int main(int argc, char** argv) {
             }
 
             // Original feedback/judgement updates are 30Hz; rendering stays at
-            // display rate. Key-down still uses the current audio tick directly.
+            // display rate. Input/judgement sampling follows the audio scan
+            // cadence (10ms in Original), while the flow state machine advances
+            // on the 30Hz delta.
             if (!calibrateMode) {
                 clefAccumulator += dt;
                 constexpr double kClefTick = 1.0 / 30.0;
-                while (clefAccumulator >= kClefTick) {
-                    const auto tick = currentTick();
-                    if (!screenshotMode && !introActive) {
-                        for (const auto& judgement : judge.update(tick)) {
-                            if (!judgement.autoPlay) {
-                                triggerClef(clef, judgement.grade);
+                int deltaTicks = 0;
+                while (clefAccumulator >= kClefTick && deltaTicks < 16) {
+                    clefAccumulator -= kClefTick;
+                    ++deltaTicks;
+                }
+                if (clefAccumulator >= kClefTick) {
+                    clefAccumulator = 0.0;
+                }
+
+                const auto frameRawWords = currentTick();
+                const auto sample = timeline.sample(frameRawWords, deltaTicks);
+                const auto judgeWords =
+                    flowEnabled ? sample.judgeWords : frameRawWords;
+
+                const bool judgeActive =
+                    !screenshotMode &&
+                    (!flowEnabled ||
+                     flow.phase() == sr::game::FreePlayPhase::Play);
+                const bool shouldScan =
+                    !flowEnabled ||
+                    options.clockMode == sr::game::ClockMode::Precise ||
+                    sample.scanNow;
+                if (judgeActive && shouldScan) {
+                    if (flowEnabled &&
+                        options.clockMode == sr::game::ClockMode::Original) {
+                        for (const int lane : pendingLanes) {
+                            judgeLane(lane, judgeWords);
+                        }
+                        pendingLanes.clear();
+                    }
+                    for (const auto& judgement : judge.update(judgeWords)) {
+                        if (!judgement.autoPlay) {
+                            triggerClef(clef, judgement.grade);
+                        }
+                        if (audioReady && !judgement.sample.empty()) {
+                            audio.playSample(judgement.sample);
+                        }
+                    }
+                } else if (!judgeActive) {
+                    pendingLanes.clear();
+                }
+
+                const bool anyKeyForFlow = anyKeyPressed;
+                anyKeyPressed = false;
+                if (flowEnabled) {
+                    bool flowShouldTick =
+                        flow.phase() != sr::game::FreePlayPhase::Done;
+                    if (flow.phase() == sr::game::FreePlayPhase::Intro ||
+                        flow.phase() == sr::game::FreePlayPhase::Track1) {
+                        flowShouldTick = playing;
+                    } else if (flow.phase() == sr::game::FreePlayPhase::Play) {
+                        flowShouldTick =
+                            playing || view.timeSeconds >= duration - 0.001;
+                    }
+                    if (flowShouldTick) {
+                        sr::game::FreePlayTickInput flowInput;
+                        flowInput.deltaTicks = deltaTicks;
+                        flowInput.judgeWords = judgeWords;
+                        flowInput.gauge = judge.gauge();
+                        flowInput.streamEnded =
+                            view.timeSeconds >= duration - 0.001;
+                        flowInput.escHeld =
+                            SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_ESCAPE] != 0;
+                        flowInput.anyKeyPressed = anyKeyForFlow;
+                        flow.tick(flowInput);
+
+                        if (flow.takePlaybackStart()) {
+                            if (audioReady) {
+                                audio.seekSeconds(0.0);
+                                audio.play();
                             }
-                            if (audioReady && !judgement.sample.empty()) {
-                                audio.playSample(judgement.sample);
+                            playing = true;
+                            view.timeSeconds = 0.0;
+                            std::cout << "flow: play" << std::endl;
+                        }
+                        if (flow.takeRetryRequested()) {
+                            resetTo(0.0);
+                            if (audioReady) {
+                                audio.play();
+                            }
+                            playing = true;
+                            loopHistory.clear();
+                            loopCount = 0;
+                            std::cout << "flow: retry" << std::endl;
+                        }
+                        if (flow.takeContinueRequested()) {
+                            playing = false;
+                            if (audioReady) {
+                                audio.pause();
+                            }
+                            std::cout << "flow: continue" << std::endl;
+                        }
+                        if (flow.takeAbortRequested()) {
+                            playing = false;
+                            if (audioReady) {
+                                audio.pause();
+                            }
+                            std::cout << "flow: abort" << std::endl;
+                        }
+                        if (flow.phase() == sr::game::FreePlayPhase::Done &&
+                            !flowDoneLogged) {
+                            flowDoneLogged = true;
+                            playing = false;
+                            if (audioReady) {
+                                audio.pause();
+                            }
+                            std::cout << "flow: done, result "
+                                      << flow.status().resultCode << std::endl;
+                            if (options.quitOnEnd) {
+                                running = false;
                             }
                         }
                     }
+                }
+
+                for (int i = 0; i < deltaTicks; ++i) {
                     if (!screenshotMode) {
-                        gaugeHistory.push_back(GaugeSample{view.timeSeconds, judge.gauge()});
+                        gaugeHistory.push_back(
+                            GaugeSample{view.timeSeconds, judge.gauge()});
                         if (gaugeHistory.size() > 20000) {
                             gaugeHistory.erase(gaugeHistory.begin());
                         }
                     }
-                    updateLamp();
+                    if (judgeActive) {
+                        updateLamp();
+                    } else {
+                        view.lampVisible = false;
+                    }
                     clef.update(1);
-                    clefAccumulator -= kClefTick;
                 }
 
                 if (!screenshotMode) {
                     view.score = judge.score();
                     view.gauge = judge.gauge();
-                    if (!ended && view.timeSeconds >= duration - 0.001) {
-                        ended = true;
-                        passed = judge.gauge() >= 40;
-                        playing = false;
-                        if (audioReady) {
-                            audio.pause();
-                        }
-                        if (options.quitOnEnd) {
-                            running = false;
-                        }
-                    }
                 }
             }
 
@@ -1044,6 +1190,12 @@ int main(int argc, char** argv) {
                 ImGui::SetNextWindowSize(ImVec2(390, 560), ImGuiCond_FirstUseEver);
                 ImGui::Begin("Reader");
                 ImGui::Text("Song: %s", song.id.c_str());
+                if (flowEnabled) {
+                    ImGui::Text("Flow: %s", sr::game::phaseName(flow.phase()));
+                    if (flow.status().resultCode >= 0) {
+                        ImGui::Text("Result: %d", flow.status().resultCode);
+                    }
+                }
                 int difficultyIndex = static_cast<int>(options.difficulty);
                 const char* difficulties[] = {"Normal", "Hard", "Easy"};
                 if (ImGui::Combo("Difficulty", &difficultyIndex, difficulties, 3)) {
@@ -1058,8 +1210,12 @@ int main(int argc, char** argv) {
                     clefAccumulator = 0.0;
                     lampCountdown = 0;
                     view.lampVisible = false;
-                    ended = false;
-                    passed = false;
+                    if (flowEnabled) {
+                        flow.startAtPlay(flowConfig);
+                        flowDoneLogged = false;
+                        timeline.reset();
+                        pendingLanes.clear();
+                    }
                     loopHistory.clear();
                     loopCount = 0;
                     gaugeHistory.clear();
@@ -1142,13 +1298,9 @@ int main(int argc, char** argv) {
                 }
                 if (ImGui::SliderFloat("Time", &time, 0.0f, static_cast<float>(duration),
                                        "%.3f s")) {
-                    view.timeSeconds = time;
                     // Seeking cancels the opening pre-roll: the user asked for a
                     // specific chart position, not the intro.
-                    introRemaining = 0.0;
-                    if (audioReady) {
-                        audio.seekSeconds(time);
-                    }
+                    resetTo(static_cast<double>(time));
                 }
                 ImGui::Checkbox("A-B loop", &loopEnabled);
                 if (ImGui::Button("Set A")) {
@@ -1328,15 +1480,19 @@ int main(int argc, char** argv) {
                 ImGui::End();
             }
 
-            if (ended && showDebugPanel) {
+            if (flowEnabled && flow.phase() == sr::game::FreePlayPhase::Done &&
+                showDebugPanel) {
                 ImGui::SetNextWindowPos(ImVec2(440, 250), ImGuiCond_Always);
                 ImGui::SetNextWindowSize(ImVec2(400, 150), ImGuiCond_Always);
                 ImGui::Begin("Result", nullptr,
                              ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
-                ImGui::Text("%s", passed ? "CLEAR" : "FAILED");
+                const int result = flow.status().resultCode;
+                const char* text =
+                    result == 0 ? "CLEAR" : result == 1 ? "FAILED" : "ABORTED";
+                ImGui::Text("%s", text);
                 ImGui::Text("Gauge: %d / 59", judge.gauge());
                 ImGui::Text("Score: %d", judge.score());
-                ImGui::Text("R: retry    Esc: exit");
+                ImGui::Text("Esc: exit");
                 ImGui::End();
             }
 

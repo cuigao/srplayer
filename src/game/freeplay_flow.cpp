@@ -30,6 +30,18 @@ void FreePlayFlow::start(const FreePlayConfig& config) {
     abortRequested_ = false;
 }
 
+void FreePlayFlow::startAtPlay(const FreePlayConfig& config) {
+    config_ = config;
+    status_ = FreePlayStatus{};
+    status_.phase = FreePlayPhase::Play;
+    actions_.clear();
+    escHoldTicks_ = 0;
+    playbackStart_ = false;
+    retryRequested_ = false;
+    continueRequested_ = false;
+    abortRequested_ = false;
+}
+
 void FreePlayFlow::queueAction(FreePlayAction action) {
     if (actions_.size() < 32) {
         actions_.push_back(action);
@@ -149,19 +161,36 @@ void FreePlayFlow::tick(const FreePlayTickInput& input) {
     }
 
     // Esc hold and Demo any-key are checked once per host tick, matching the
-    // top of 0x44E730. They are level/event inputs, not per-step counters.
-    if (status_.phase == FreePlayPhase::Play) {
+    // top of 0x44E730. During Intro/Track1 the original skips and aborts
+    // immediately; during Play it fades to the result screen.
+    const bool abortable =
+        status_.phase == FreePlayPhase::Intro ||
+        status_.phase == FreePlayPhase::Track1 ||
+        status_.phase == FreePlayPhase::Play;
+    if (abortable) {
+        bool abort = false;
         if (config_.autoFree == 2 && input.anyKeyPressed) {
-            enterFade(false, false, true);
-            abortRequested_ = true;
-        } else if (input.escHeld) {
+            abort = true;
+        }
+        if (input.escHeld) {
             escHoldTicks_ += delta;
             if (escHoldTicks_ >= Constants::kEscHoldTicks) {
-                enterFade(false, false, true);
-                abortRequested_ = true;
+                abort = true;
             }
         } else {
             escHoldTicks_ = 0;
+        }
+
+        if (abort) {
+            if (status_.phase == FreePlayPhase::Play) {
+                enterFade(false, false, true);
+            } else {
+                status_.aborted = true;
+                status_.clear = false;
+                status_.failed = false;
+                finish();
+            }
+            abortRequested_ = true;
         }
     }
 

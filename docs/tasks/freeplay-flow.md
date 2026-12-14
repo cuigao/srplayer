@@ -194,10 +194,22 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 
 ### F2 接入 reader
 
-- [ ] 30 Hz flow tick
-- [ ] 删除旧 `ended/passed`
-- [ ] 重试 = 重置 + seek 0 + play
-- [ ] 继续 = Fade → Done
+- [x] 30 Hz flow tick
+- [x] 删除旧 `ended/passed` 与 `R` 重试
+- [x] 重试 = 重置 + seek 0 + play
+- [x] 继续 = Fade → Done
+- [x] `--time`/seek/A-B 用 `startAtPlay`
+- [x] `--clock original|precise`
+- [x] `--auto-free 0|1|2`
+- [x] Original 输入按 scan 排队，Precise 即时判定
+
+实现说明：
+
+- `--intro` 正数统一走原版 81 tick；`0` 直接进入 Play；
+- Intro/Track1 只在 `playing` 时推进；`--play` 或 Space 启动；
+- 演奏中 Esc 长按由 flow 读取键盘状态，不再立即退出；
+- RetryWait 里 Esc/N = 继续，Y/Space/Enter = 重试；
+- `--quit-on-end` 现在等 Fade/Done 后退出。
 
 ### F3 结果 UI
 
@@ -240,7 +252,8 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 
 - [x] `srfreeplay_test` 全过；
 - [x] 10 个既有/新增测试全过；
-- [ ] `--song data/songs/demo --play` 能走完 Intro→Play→结果；
+- [x] `srreader` 能构建并进入 Intro→Play→结果（无音频 smoke）；
+- [x] 无音频 smoke：`--no-audio --play --quit-on-end --intro 0 --time 7.9` 的 CLEAR/FAIL 都退出并打印结果码；
 - [ ] CLEAR/FAIL/ABORT 三条路径结果码正确；
 - [ ] 重试从 0 重开，分数/气槽/连击清零；
 - [ ] 14 s 倒计时与帧号一致；

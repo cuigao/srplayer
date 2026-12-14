@@ -76,6 +76,8 @@ public:
     };
 
     void start(const FreePlayConfig& config);
+    // Used by --time / seek / A-B loops: skip Intro/Track1 and enter Play.
+    void startAtPlay(const FreePlayConfig& config);
     const FreePlayConfig& config() const { return config_; }
 
     void queueAction(FreePlayAction action);

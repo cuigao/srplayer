@@ -94,6 +94,9 @@ A-B loop 可用当前时间设置循环起止，到 B 后回到 A 并重置该�
 --score <value>     初始分数
 --gauge <0..59>     初始气槽
 --play              启动后自动播放音频
+--clock <original|precise> 判定时钟（默认 original）
+--auto-free <0|1|2>       0=off，1=Auto，2=Demo
+--quit-on-end        结果完成后退出
 --no-audio          禁用音频，使用帧累加时间
 --calibrate         打开 120 BPM 标定模式
 --hand-hints        显示未来键位/左右手提示

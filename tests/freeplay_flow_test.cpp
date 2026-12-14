@@ -256,6 +256,38 @@ int main() {
                "next tick enters Play");
     }
 
+    // --- startAtPlay / intro abort ---------------------------------------
+    {
+        sr::game::FreePlayFlow flow;
+        flow.startAtPlay(config);
+        expect(flow.phase() == sr::game::FreePlayPhase::Play,
+               "startAtPlay enters Play directly");
+
+        sr::game::FreePlayFlow escIntro;
+        escIntro.start(config);
+        auto input = makeInput();
+        input.escHeld = true;
+        input.deltaTicks = sr::game::FreePlayFlow::Constants::kEscHoldTicks;
+        escIntro.tick(input);
+        expect(escIntro.phase() == sr::game::FreePlayPhase::Done,
+               "Esc hold during Intro aborts immediately");
+        expect(escIntro.status().resultCode == 2,
+               "intro abort result code 2");
+        expect(escIntro.takeAbortRequested(), "intro abort request");
+
+        sr::game::FreePlayConfig demo = config;
+        demo.autoFree = 2;
+        sr::game::FreePlayFlow demoIntro;
+        demoIntro.start(demo);
+        auto demoInput = makeInput();
+        demoInput.anyKeyPressed = true;
+        demoIntro.tick(demoInput);
+        expect(demoIntro.phase() == sr::game::FreePlayPhase::Done,
+               "Demo any-key during Intro aborts immediately");
+        expect(demoIntro.status().resultCode == 2,
+               "intro Demo abort result code 2");
+    }
+
     if (failures != 0) {
         std::cerr << failures << " failure(s)\n";
         return 1;
