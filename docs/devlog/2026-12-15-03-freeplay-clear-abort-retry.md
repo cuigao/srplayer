@@ -74,6 +74,10 @@ Clone：`srfreeplay_test` 已覆盖 `6→3`、计数/分数/气槽清零。
 使用的不是 abort 路径的 `device` 指针，`[music+0x144]` 的猜测也未命中，
 DInput 事件注入没有触发。
 
+还试过 detour 输入轮询 helper `0x6040`，在 buffer 里追加 `DIK_RETURN`
+事件；但该 helper 在 state 2 也被调用，trampoline/调用约定不匹配，
+游戏以 `0xC0000005` 崩溃，代码已移除。
+
 这不是状态机差异；原版 state 6 帧/超时已经实测。剩余工作：
 
 - 对 `0x4524A0` 入口做 detour，记录它的输入参数/事件队列，找到真正的
