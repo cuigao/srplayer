@@ -184,8 +184,8 @@ $env:SRHOOK_DSOUND_POS = '1'   # 需要 dsound.pos；默认 0，避免影响歌�
 clock.sample   每 Present：now/lo、流对象位置、DSound play/write
 dsound.pos     游戏调用 IDirectSoundBuffer::GetCurrentPosition 时
 winmm.timegettime  timeGetTime 的 value + caller
-dinput.event   GetDeviceData 的 ofs/value/stamp/seq
-dinput.state   GetDeviceState 的新按下键
+dinput.event   GetDeviceData 的 ofs/value/stamp/seq（当前不可用）
+dinput.state   GetDeviceState 的新按下键（当前不可用）
 judge.unit     首次键按下时捕获的 TMusicUnit 指针
 ```
 
@@ -194,7 +194,11 @@ judge.unit     首次键按下时捕获的 TMusicUnit 指针
 - 从 hook 线程直接对游戏缓冲调用 `GetCurrentPosition` 会返回
   `DSERR_PRIOLEVELNEEDED (0x88780046)`；`clock.sample` 改为读
   `[TMusicUnit+0x1B2C]` 的流对象（vtable +0x18）。
-- `dinput.event/state` 需要先由一次有效按键触发；没有按键时不会产生日志。
+- `dinput.event/state` **当前不可用**：旧的 DirectInput 对象 vtable patch
+  会让原版 `CreateDevice(GUID_SysKeyboard)` 返回 `0x80070057`，导致演奏
+  键盘完全失效（见 `devlog/2026-12-15-05-dinput-hook-and-driver-input.md`）。
+  这两个 op 只有 `SRHOOK_DINPUT_HOOK=1` 时才会尝试安装，默认 `0`；
+  不要为输入测试打开。若以后需要 DInput 时间戳，应改为函数入口 detour。
 - 分析脚本：`python tools/analysis/clock_chain.py <trace.log>`。
 - `GetCurrentPosition` 的 vtable hook 默认关闭（`SRHOOK_DSOUND_POS=0`）。
   早期版本只保存一个全局真实函数指针，可能对歌曲流用错实现，导致
@@ -267,20 +271,30 @@ CONTINUE 覆盖层帧号。
 
 ## 自动化输入（测试用）
 
-原版演奏输入的 Esc/重试由 DInput 状态驱动，`keybd_event`/`SendInput`
-不一定会被 DirectInput 轮询看到。music update（detour）的第二个参数就是
-输入对象，`+0x19` 是 DIK Esc。Hook 在调用原函数前直接改这个字节：
+原版演奏/倒计时输入走 DirectInput，`keybd_event`/`SendInput` 生成的输入
+不会被 DirectInput 看到。用 Interception 驱动在键盘设备栈注入即可：
 
 ```powershell
-$env:SRHOOK_ESC_HOLD_MS = '1500'   # state 3 后自动按住 Esc 1.5s -> abort/result 2
-$env:SRHOOK_AUTOFREE = '1'         # 每帧写 [0x6C3D00]；'0' 强制关闭
+# 需要 Interception 驱动 + interception.dll（见 tools/win32/input/inject_keys.py）
+python tools\win32\input\inject_keys.py --device 1 enter:80
+python tools\win32\input\inject_keys.py --device 1 y:80
+python tools\win32\input\inject_keys.py --device 1 esc:1500   # 长按 abort
 ```
 
-- Esc/AutoFree 已实测；countdown 的 Retry 输入扫描使用不同的对象，
-  目前没有自动注入，原版 retry trace 待补；
-- AutoFree 会让原版自动 Perfect（气槽升到 59，分数保持 0），用于 CLEAR 路径；
-- 退出时如果正常结束，游戏可能保存 AutoFree 配置；测试时用 launcher 超时
-  终止进程，避免落盘。
+- **必须**保持 `SRHOOK_DINPUT_HOOK` 默认 `0`。旧的 DInput vtable patch
+  会让原版 `CreateDevice(GUID_SysKeyboard)` 失败（`0x80070057`），演奏
+  键盘不可用；菜单仍能用是因为走窗口消息。
+- state 6 倒计时接受 Enter（`Y` / `Space` / `Enter` 同义）；
+  `flow_retry4.log` 实测 `6→3`，gauge/score 清零、音频 seek 0。
+- lane 键注入已实测：按 SR01 谱面前 60 s 注入 75 个键，得到 75 条
+  `judge.hit`（grade 2/3，score 6267）。
+- 旧的 Esc hook（`SRHOOK_ESC_HOLD_MS`）仍可用，但不再需要；它直接改
+  music update 的输入对象字节（`+0x19` 是 DIK Esc）：
+  `SRHOOK_ESC_HOLD_MS = '1500'`。
+- AutoFree：`SRHOOK_AUTOFREE=1` 每帧写 `[0x6C3D00]`，`0` 强制关闭。
+  AutoFree 下原版自动 Perfect，气槽升到 59、分数保持 0。
+- 原版正常退出时可能把 AutoFree 配置落盘；测试用 launcher 超时终止，
+  避免写配置。
 
 ## 渲染 blit 分析（`render_blits.py`）
 

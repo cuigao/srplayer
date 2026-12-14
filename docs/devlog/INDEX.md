@@ -109,6 +109,7 @@
 | D-2026-12-15-02 | 2026-12-15 | DirectSound GetCurrentPosition hook 修正 | 完成（根因+修复+P0 重跑） | tools/win32、tasks/freeplay-flow |
 | D-2026-12-15-03 | 2026-12-15 | Free Play CLEAR/ABORT/Retry 实测 | 部分完成（CLEAR/ABORT；retry 输入待补） | tasks/freeplay-flow |
 | D-2026-12-15-04 | 2026-12-15 | AutoFree gauge 动态对比 legacy vs 原版 | 完成（3 次重复：judge ≤1 quantum；墙钟 -2~-6ms） | tools/analysis |
+| D-2026-12-15-05 | 2026-12-15 | DInput vtable hook 破坏 CreateDevice；驱动注入 Retry/lane/Esc | 完成（根因修复+原版实测；grade A/B 待事件时间戳） | tools/win32、tools/analysis、tasks/freeplay-flow |
 
 ## 追加规则
 

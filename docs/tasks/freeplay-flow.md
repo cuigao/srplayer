@@ -269,6 +269,13 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     `devlog/2026-12-15-02-dsound-pos-hook-fix.md`）；
   - 干净失败 trace：`out/game-run/flow_nopos1.log`，result=1，
     Continue 0..11，跨度 13.972 s。
+  - Retry trace：`out/game-run/flow_retry4.log`，
+    `1→2→3→4→6→3`，state 6 内注入 Enter 后 0.913 s 回 state 3，
+    gauge 20 / score 0 / `now` 从 0 重开；
+    见 `devlog/2026-12-15-05-dinput-hook-and-driver-input.md`。
+  - 注意：`SRHOOK_DINPUT_HOOK` 必须保持默认 `0`。旧的 vtable patch 会让
+    原版 `CreateDevice(GUID_SysKeyboard)` 返回 `0x80070057`，演奏输入
+    完全失效；修复与驱动注入实测见同一 devlog。
 
 ## G. 测试矩阵
 
@@ -298,10 +305,21 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - ABORT：`flow_abort5.log`，`3→5`，result 2，State 5 21 tick；
   - CLEAR：`flow_clear1.log`，AutoFree，`3→4→5`，gauge 59/score 0，result 0；
     clone `--auto-free 1` 同结果。见 `devlog/2026-12-15-03`。
-- [ ] 重试从 0 重开，分数/气槽/连击清零；
+- [x] 重试从 0 重开，分数/气槽/连击清零；
   - clone：`srfreeplay_test` 已覆盖 `6→3` 与清零；
-  - 原版：state 6/超时已实测，Enter 注入未触发；待 detour `0x4524A0`
-    或物理按键补 trace。
+  - 原版：`flow_retry4.log` 实测 `6→3`（Enter，0.913 s），
+    gauge 20 / score 0，音频 `now` 重置到 0。
+- [x] 演奏输入可由驱动层注入；
+  - `test_input1.log`：Esc 1.5 s → `3→5`，skip 1，result 2；
+  - `flow_retry4.log`：按谱面前 60 s 注入 75 个 lane 键，
+    75 条 `judge.hit`，score 6267，gauge 峰值 59（146 s 降到 24），
+    grade 2/3。
+- [ ] 手动输入 grade A/B：
+  - 原版 75 条：Perfect 57 / Great 18，score 6267；
+  - clone 记分规则回放原版 grade 序列得 score 6267（完全一致）；
+  - 用 `judge.hit` 的帧 `now` 回放 grade 只有 34/75 一致，说明
+    `delta = noteTime - now` 不是判定时间；需 DInput 事件时间戳
+    （COM wrapper 或函数入口 detour）。见 `devlog/2026-12-15-05`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

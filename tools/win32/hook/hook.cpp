@@ -3109,6 +3109,7 @@ using PFN_DIPoll = HRESULT(STDMETHODCALLTYPE*)(void*);
 
 PFN_DirectInput8Create g_realDirectInput8Create = nullptr;
 PFN_DICreateDevice g_realDICreateDevice = nullptr;
+bool g_dinputHook = false;
 
 std::map<void*, PFN_DIGetDeviceState> g_diStateFns;
 std::map<void*, PFN_DIGetDeviceData> g_diDataFns;
@@ -3116,11 +3117,23 @@ std::map<void*, PFN_DIPoll> g_diPollFns;
 std::map<void*, std::array<unsigned char, 256>> g_lastKeyState;
 std::set<void*> g_patchedDInputDevices;
 int g_dinputEventLogs = 0;
+int g_dinputCreateLogs = 0;
+int g_dinputDeviceLogs = 0;
+int g_dinputStateCalls = 0;
+int g_dinputDataCalls = 0;
 
 HRESULT STDMETHODCALLTYPE HookedDIGetDeviceState(void* self, DWORD size, void* data) {
     const auto it = g_diStateFns.find(self);
     const HRESULT hr =
         it != g_diStateFns.end() ? it->second(self, size, data) : E_FAIL;
+    if (g_dinputStateCalls < 3) {
+        ++g_dinputStateCalls;
+        LogRaw("{\"frame\":%d,\"op\":\"dinput.state_call\",\"hr\":\"0x%08lX\","
+               "\"size\":%lu,\"self\":\"%p\"}",
+               g_frame, static_cast<unsigned long>(hr),
+               static_cast<unsigned long>(size),
+               reinterpret_cast<void*>(self));
+    }
     if (SUCCEEDED(hr) && g_clockWatch && data != nullptr && size >= 256 &&
         g_dinputEventLogs < 20000) {
         auto& last = g_lastKeyState[self];
@@ -3153,6 +3166,15 @@ HRESULT STDMETHODCALLTYPE HookedDIGetDeviceData(void* self, DWORD size,
     const auto it = g_diDataFns.find(self);
     const HRESULT hr =
         it != g_diDataFns.end() ? it->second(self, size, data, count, flags) : E_FAIL;
+    if (g_dinputDataCalls < 3) {
+        ++g_dinputDataCalls;
+        LogRaw("{\"frame\":%d,\"op\":\"dinput.data_call\",\"hr\":\"0x%08lX\","
+               "\"size\":%lu,\"count\":%lu,\"self\":\"%p\"}",
+               g_frame, static_cast<unsigned long>(hr),
+               static_cast<unsigned long>(size),
+               static_cast<unsigned long>(count != nullptr ? *count : 0),
+               reinterpret_cast<void*>(self));
+    }
     if (SUCCEEDED(hr) && g_clockWatch && data != nullptr && count != nullptr) {
         const DWORD n = (std::min)(*count, static_cast<DWORD>(64));
         for (DWORD i = 0; i < n && g_dinputEventLogs < 20000; ++i) {
@@ -3196,6 +3218,20 @@ HRESULT STDMETHODCALLTYPE HookedDICreateDevice(void* self, const GUID& rguid,
     const HRESULT hr = g_realDICreateDevice != nullptr
                            ? g_realDICreateDevice(self, rguid, out, outer)
                            : E_FAIL;
+    if (g_dinputDeviceLogs < 4) {
+        ++g_dinputDeviceLogs;
+        LogRaw("{\"frame\":%d,\"op\":\"dinput.create_device\",\"hr\":\"0x%08lX\","
+               "\"guid1\":\"%08lX\",\"g2\":\"%04X\",\"g3\":\"%04X\","
+               "\"self\":\"%p\",\"out\":\"%p\",\"outer\":\"%p\",\"ret\":\"%p\"}",
+               g_frame, static_cast<unsigned long>(hr),
+               static_cast<unsigned long>(rguid.Data1),
+               static_cast<unsigned>(rguid.Data2),
+               static_cast<unsigned>(rguid.Data3),
+               reinterpret_cast<void*>(self),
+               reinterpret_cast<void*>(out),
+               reinterpret_cast<void*>(outer),
+               _ReturnAddress());
+    }
     if (SUCCEEDED(hr) && out != nullptr && *out != nullptr) {
         PatchDInputDevice(*out);
     }
@@ -3220,7 +3256,15 @@ HRESULT WINAPI HookedDirectInput8Create(HINSTANCE hinst, DWORD version, const GU
     const HRESULT hr = g_realDirectInput8Create != nullptr
                            ? g_realDirectInput8Create(hinst, version, iid, out, outer)
                            : E_FAIL;
-    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr) {
+    if (g_dinputHook && g_dinputCreateLogs < 2) {
+        ++g_dinputCreateLogs;
+        LogRaw("{\"frame\":%d,\"op\":\"dinput.create\",\"hr\":\"0x%08lX\","
+               "\"version\":\"0x%08lX\",\"obj\":\"%p\"}",
+               g_frame, static_cast<unsigned long>(hr),
+               static_cast<unsigned long>(version),
+               out != nullptr ? *out : nullptr);
+    }
+    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr && g_dinputHook) {
         PatchDInput(*out);
     }
     return hr;
@@ -3706,6 +3750,10 @@ void InstallHooks() {
     char clockWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_CLOCK_WATCH", clockWatch, sizeof(clockWatch));
     g_clockWatch = clockWatch[0] == '1';
+
+    char dinputHook[8]{};
+    GetEnvironmentVariableA("SRHOOK_DINPUT_HOOK", dinputHook, sizeof(dinputHook));
+    g_dinputHook = dinputHook[0] == '1';
 
     char tickWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_TICK_WATCH", tickWatch, sizeof(tickWatch));
