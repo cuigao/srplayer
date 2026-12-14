@@ -135,6 +135,46 @@ verdict: OK
 严格按“事件发生时刻”对齐，用 play-position；严格按“10 ms bucket 数值”
 对齐，还需要再对齐量化桶相位，或接受一个 quantum。
 
+## 重复性（3 次原版 + 3 次 clone play）
+
+三次 SR01 AutoFree：
+
+| pair | wall phase mean | judge-clock mean | judge max | ≤1 quantum |
+|---|---:|---:|---:|---:|
+| run1 | -2.0 ms | -1.5 ms | 10 ms | 40/40 |
+| run2 | -5.6 ms | +1.5 ms | 40 ms | 39/40（1 个 hitch） |
+| run3 | -5.7 ms | +2.7 ms | 10 ms | 40/40 |
+
+跨运行比较（40 个气槽 step）：
+
+```text
+原版 now run1/run2/run3:
+  39–40/40 step 在 ±1 个 10ms quantum 内
+  mean -0.5 .. -1.5 ms
+  一次 run2 出现 +3528 words (40ms) 的 hitch
+
+clone play2/3/4:
+  40/40 step 在 ±1 quantum 内
+  mean +0.75 .. +2.75 ms
+```
+
+墙钟：
+
+```text
+phase mean: -2.0 / -5.6 / -5.7 ms
+interval abs_mean: 11.0 / 12.9 / 11.5 ms
+偶发 60–90 ms 的 audio callback/frame hitch
+```
+
+结论：
+
+- **bias 稳定**：play-position 后墙钟平均在 -2 ~ -6 ms，run-to-run 约 ±4 ms；
+- **逐 step 不是 bit-exact**：原版和 clone 都在 ±1 个 10 ms quantum 内波动，
+  原版也有一次 40 ms hitch；
+- 这是 OS 定时器 / DSound / miniaudio callback / frame 相位的底噪，
+  不是谱面或 legacy 判定逻辑差异；
+- 若需要 bit-exact，只能使用确定性 replay，而不是实时 OS 时钟。
+
 ## 解释（修正）
 
 - 这不是 note 时间/谱面差异；40 次气槽变化的间隔最大差 18/22 ms，
@@ -175,10 +215,12 @@ DInput 事件级注入，当前仍不可用。
 
 ## 下一步
 
-1. **确认 play-position**：原版 flow trace 增加 `now`（`music+0x1B30/1B38`），
-   clone 记录 `judge_words`；比较 note tick → judge clock，而不是墙钟。
-2. **clone 使用 play-position**：miniaudio 的 write cursor 减去设备延迟
-   （`ma_device_get_latency`/buffer period），或在 legacy 也加输出延迟补偿。
-3. 手动输入路径：用物理按键抓一组 `judge.hit`，clone 用同一输入回放，
+1. ✅ 原版 flow trace 已记录 `now`；`auto_gauge_compare --clock judge` 已可用。
+2. ✅ clone 已加入 `--audio-clock play`（write cursor - period*periods）；
+   墙钟平均 -2 ~ -6 ms，逐 step 在一个 10 ms quantum 内。
+3. 如果要求 **bit-exact bucket 数值**：还需要对齐 10 ms 量化桶相位，
+   或用实际 queued frames 代替固定 buffer 减法；剩余底噪是一个 quantum。
+4. 手动输入路径：用物理按键抓一组 `judge.hit`，clone 用同一输入回放，
    比较 grade/delta。
-4. 或接受“间隔 < 1 tick、相位差来自输出缓冲”，进入其他 P1/C8 工作。
+5. 或者接受“judge clock ≤1 quantum、墙钟 bias 几 ms、偶发 hitch”，
+   进入其他 P1/C8 工作。

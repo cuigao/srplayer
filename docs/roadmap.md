@@ -165,10 +165,9 @@
   hook，已改为逐 buffer 真实指针并默认关闭（`D-2026-12-15-02`）。
 - Free Play CLEAR/ABORT 原版实测与 clone 对照通过；AutoFree 气槽 59/分数 0
   （`D-2026-12-15-03`）。Retry 输入注入待补。
-- AutoFree 同曲动态对比：40 次气槽变化顺序一致；按 `judge_words` 对齐后
-  37/40 step 只差 2 words（0.02ms），2/40 差一个 10ms quantum；play-position
-  模式把墙钟相位从 -22ms 收到 -2ms，确认 22ms 是输出缓冲
-  （`D-2026-12-15-04`）。
+- AutoFree 同曲动态对比（3 次重复）：按 `judge_words` 对齐后判定时钟在
+  ±1 个 10ms quantum 内；`--audio-clock play` 把墙钟相位从 -22ms 收到
+  -2~-6ms；原版也有一次 40ms hitch。见 `D-2026-12-15-04`。
 - Continue 倒计时 14 s、可无限重试、结果码 0/1/2（`specs/21`）。
 - Auto 音符不加分、不增加连击（`D-2026-12-09-11`）。
 - 结算无 S/A/B 等级；`Rank*` 是成绩/最高分菜单（`specs/21`）。
