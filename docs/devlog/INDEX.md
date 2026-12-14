@@ -103,6 +103,7 @@
 | D-2026-12-14-16 | 2026-12-14 | 帧率回放与状态日志 | 完成（clone） | tasks/freeplay-flow |
 | D-2026-12-14-17 | 2026-12-14 | Legacy/Precise 时间线 profile | 完成（核心+测试） | tasks/freeplay-flow |
 | D-2026-12-14-18 | 2026-12-14 | UI pack 双套补齐与回退 | 完成 | reference/ui-pack-assets |
+| D-2026-12-14-19 | 2026-12-14 | 原版 UI pack 重新导出 | 完成（本地资产） | reference/ui-pack-assets |
 
 ## 追加规则
 
