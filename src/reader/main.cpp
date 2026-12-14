@@ -710,6 +710,7 @@ int main(int argc, char** argv) {
         bool flowDoneLogged = false;
         std::vector<int> pendingLanes;
         bool anyKeyPressed = false;
+        int captionBlinkTicks = 0;
 
         bool playing = options.play;
         if (flowEnabled) {
@@ -830,6 +831,11 @@ int main(int argc, char** argv) {
                 timeline.reset();
                 pendingLanes.clear();
                 anyKeyPressed = false;
+                captionBlinkTicks = 0;
+                view.overlayVisible = false;
+                view.overlayFrame = -1;
+                view.captionMode = 0;
+                view.captionFrame = 0;
             }
             gaugeHistory.clear();
             if (audioReady) {
@@ -1118,6 +1124,32 @@ int main(int argc, char** argv) {
                     }
                 }
 
+                if (flowEnabled) {
+                    view.overlayVisible = flow.status().overlayVisible;
+                    view.overlayFrame = flow.status().overlayFrame;
+
+                    const bool captionPhase =
+                        flow.phase() == sr::game::FreePlayPhase::Intro ||
+                        flow.phase() == sr::game::FreePlayPhase::Track1 ||
+                        flow.phase() == sr::game::FreePlayPhase::Play ||
+                        flow.phase() == sr::game::FreePlayPhase::Track3 ||
+                        flow.phase() == sr::game::FreePlayPhase::Fade ||
+                        flow.phase() == sr::game::FreePlayPhase::RetryWait;
+                    if (options.autoFree != 0 && captionPhase) {
+                        captionBlinkTicks += deltaTicks;
+                        view.captionMode = options.autoFree;
+                        view.captionFrame = (captionBlinkTicks / 15) & 1;
+                    } else {
+                        view.captionMode = 0;
+                        view.captionFrame = 0;
+                    }
+                } else {
+                    view.overlayVisible = false;
+                    view.overlayFrame = -1;
+                    view.captionMode = 0;
+                    view.captionFrame = 0;
+                }
+
                 for (int i = 0; i < deltaTicks; ++i) {
                     if (!screenshotMode) {
                         gaugeHistory.push_back(
@@ -1215,6 +1247,11 @@ int main(int argc, char** argv) {
                         flowDoneLogged = false;
                         timeline.reset();
                         pendingLanes.clear();
+                        captionBlinkTicks = 0;
+                        view.overlayVisible = false;
+                        view.overlayFrame = -1;
+                        view.captionMode = 0;
+                        view.captionFrame = 0;
                     }
                     loopHistory.clear();
                     loopCount = 0;

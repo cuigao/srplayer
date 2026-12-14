@@ -52,6 +52,10 @@ bool applyLayoutFile(UiPack& pack, const std::filesystem::path& path, std::strin
                 pack.titlePanel = toRect(widget.rect);
             } else if (id == "caption") {
                 pack.captionPanel = toRect(widget.rect);
+            } else if (id == "continue_count") {
+                pack.continueCount = toRect(widget.rect);
+            } else if (id == "continue_info") {
+                pack.continueInfo = toRect(widget.rect);
             } else if (id == "frame_top") {
                 pack.frameTop = toRect(widget.rect);
             } else if (id == "frame_bottom") {

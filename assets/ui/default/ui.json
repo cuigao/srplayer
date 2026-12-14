@@ -49,6 +49,18 @@
       "w": 256,
       "h": 72
     },
+    "continue_count": {
+      "x": 240,
+      "y": 60,
+      "w": 800,
+      "h": 227
+    },
+    "continue_info": {
+      "x": 232,
+      "y": 240,
+      "w": 816,
+      "h": 426
+    },
     "frame_top": {
       "x": 46,
       "y": 0,
@@ -155,10 +167,40 @@
       ]
     },
     "caption_auto": {
-      "file": "textures/caption_auto.png"
+      "file": "textures/caption_auto.png",
+      "cell": [
+        256,
+        72
+      ],
+      "grid": [
+        1,
+        2
+      ]
     },
     "caption_demo": {
-      "file": "textures/caption_demo.png"
+      "file": "textures/caption_demo.png",
+      "cell": [
+        256,
+        72
+      ],
+      "grid": [
+        1,
+        2
+      ]
+    },
+    "continue_count": {
+      "file": "textures/continue_count.png",
+      "cell": [
+        800,
+        227
+      ],
+      "grid": [
+        1,
+        12
+      ]
+    },
+    "continue_info": {
+      "file": "textures/continue_info.png"
     },
     "alphabet": {
       "file": "textures/alphabet.png",

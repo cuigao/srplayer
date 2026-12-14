@@ -118,7 +118,7 @@ Grade grade =
 `--input-offset-ms` 可覆盖。用户配置还保存难度、UI pack、音乐/样本音量和限幅设置。
 难度折叠 UI 未做；原版 Continue/结算画面规范已完成（`specs/21`）。
 `srreader` 已接入 `FreePlayFlow`（Intro→Play→Retry/Fade→结果码），
-Continue/GAME OVER 覆盖层尚未绘制。训练器已支持 A-B 循环、
+Continue/GAME OVER 覆盖层与 Auto/Demo 说明牌由 UI pack 绘制。训练器已支持 A-B 循环、
 0.25x~2.0x 播放速度（当前变速会改变音高）、判定计数和偏移直方图。
 
 ## 待实测

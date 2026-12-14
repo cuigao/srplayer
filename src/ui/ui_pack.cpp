@@ -293,6 +293,12 @@ UiPack loadUiPack(const std::filesystem::path& root) {
     pack.wordPanel = requireRect(*layout, "word_panel", "ui.json/layout");
     pack.titlePanel = requireRect(*layout, "title_panel", "ui.json/layout");
     pack.captionPanel = requireRect(*layout, "caption_panel", "ui.json/layout");
+    if (layout->find("continue_count") != nullptr) {
+        pack.continueCount = requireRect(*layout, "continue_count", "ui.json/layout");
+    }
+    if (layout->find("continue_info") != nullptr) {
+        pack.continueInfo = requireRect(*layout, "continue_info", "ui.json/layout");
+    }
     pack.frameTop = requireRect(*layout, "frame_top", "ui.json/layout");
     pack.frameLeft = requireRect(*layout, "frame_left", "ui.json/layout");
     pack.frameRight = requireRect(*layout, "frame_right", "ui.json/layout");
@@ -456,6 +462,14 @@ ValidationReport validateUiPack(const UiPack& pack) {
         }
     }
 
+    if (const auto it = pack.sprites.find("continue_count"); it != pack.sprites.end()) {
+        const auto& sprite = it->second;
+        if (!sprite.hasGrid || sprite.cellW != 800 || sprite.cellH != 227 ||
+            sprite.cols != 1 || sprite.rows != 12) {
+            addIssue(report, true, "continue_count must be 1x12 cells of 800x227");
+        }
+    }
+
     if (pack.scoreDigits.size() != 9) {
         addIssue(report, true, "score_layout.digits must contain 9 positions");
     }
@@ -481,6 +495,8 @@ ValidationReport validateUiPack(const UiPack& pack) {
     checkRect(pack.wordPanel, "word_panel");
     checkRect(pack.titlePanel, "title_panel");
     checkRect(pack.captionPanel, "caption_panel");
+    checkRect(pack.continueCount, "continue_count");
+    checkRect(pack.continueInfo, "continue_info");
     checkRect(pack.frameTop, "frame_top");
     checkRect(pack.frameLeft, "frame_left");
     checkRect(pack.frameRight, "frame_right");

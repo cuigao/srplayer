@@ -213,23 +213,25 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 
 ### F3 结果 UI
 
-- [ ] `ReaderView.overlayFrame`
-- [ ] `continue_count` 帧 0..11
-- [ ] `continue_info`
-- [ ] 帧 11 后输入失效
+- [x] `ReaderView.overlayVisible / overlayFrame`
+- [x] `continue_count` 帧 0..11
+- [x] `continue_info`
+- [x] Auto/Demo caption 0.5 s 闪烁
+- [x] 帧 11 后输入失效（flow 已保证）
+- [x] default UI pack 生成 `continue_count.png` / `continue_info.png`
 
 ### F4 选项
 
-- [ ] `--auto-free 0|1|2`
-- [ ] `--anime on|off`
-- [ ] `--word off|normal|hq`
-- [ ] Auto/Demo caption 闪烁
+- [x] `--auto-free 0|1|2`
+- [x] Auto/Demo caption 闪烁
+- [ ] `--anime on|off`（reader 当前无独立 BGA/角色动画更新，暂缓）
+- [ ] `--word off|normal|hq`（字号/行数像素级，暂缓）
 
 ### F5 清理/文档
 
-- [ ] roadmap / specs 状态同步
-- [ ] devlog
-- [ ] 9 个既有测试保持通过
+- [~] roadmap / specs 状态同步
+- [x] devlog
+- [x] 10 个测试保持通过
 
 ## G. 测试矩阵
 

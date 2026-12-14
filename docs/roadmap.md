@@ -70,7 +70,7 @@
 - [x] 输入偏移配置持久化
 - [x] 用户配置目录、难度、UI pack、音量/限幅
 - [ ] 实际延迟验证/音量曲线对比
-- [~] Continue/原版结算画面：规范完成（`specs/21`），运行时待接入
+- [x] Continue/原版结算画面（F2/F3：14s 倒计时 + continue_count/info）
 - [x] headless replay 与测试向量（初版）
 - [ ] 时钟链闭环：audibleTime、输入事件时间、30/60/144Hz 审计（见 `docs/tasks/clock-chain.md`、`docs/specs/18-clock-loops.md`）
 
@@ -120,8 +120,8 @@
 - [x] Title / Song Select 纳入 UI pack：`screens` + 自绘 default，换 `--ui` 即切换
 - [~] 难度选择（H/N/E 快捷键；原版难度 UI 未做）
 - [x] Free Play（Title → Song Select → 双击/PLAY → reader → 曲末回选曲）
-- [~] 结果/重试/Continue：规范完成（`specs/21`），运行时待接入
-- [~] Free Play 运行时状态机：F0/F1/F2 完成（`timeline_clock` + `freeplay_flow` + reader 接入），结果 UI 待做
+- [x] 结果/重试/Continue（F2/F3：flow + continue_count/info）
+- [~] Free Play 运行时状态机：F0–F3 完成；Anime/Word 选项暂缓
 - [ ] 本地最高分（按需求跳过）
 
 ### Phase 5：训练器

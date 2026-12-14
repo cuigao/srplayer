@@ -98,6 +98,7 @@
 | D-2026-12-14-11 | 2026-12-14 | Free Play 文档整理与实现契约 | 完成（文档） | specs/21、tasks/freeplay-flow |
 | D-2026-12-14-12 | 2026-12-14 | Free Play 状态机 F0/F1 | 完成（核心+测试） | tasks/freeplay-flow |
 | D-2026-12-14-13 | 2026-12-14 | Free Play reader 接入 F2 | 完成（无音频验证） | tasks/freeplay-flow |
+| D-2026-12-14-14 | 2026-12-14 | 结果覆盖层与 caption F3 | 完成 | tasks/freeplay-flow |
 
 ## 追加规则
 

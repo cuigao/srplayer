@@ -188,14 +188,49 @@ def make_curtain() -> None:
 
 
 def make_caption(text: str, name: str) -> None:
+    # Two 256x72 frames: frame 0 is the caption, frame 1 is blank (blink).
     image = Image.new("RGBA", (256, 144), (0, 0, 0, 0))
     d = ImageDraw.Draw(image)
-    d.rounded_rectangle((4, 4, 251, 139), radius=16, fill=(20, 26, 40, 225), outline=PANEL_EDGE, width=3)
-    f = font(38, bold=True)
+    d.rounded_rectangle((4, 4, 251, 67), radius=12, fill=(20, 26, 40, 225), outline=PANEL_EDGE, width=3)
+    f = font(34, bold=True)
     bbox = d.textbbox((0, 0), text, font=f)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    d.text(((256 - tw) / 2, (144 - th) / 2 - 6), text, font=f, fill=WHITE)
+    d.text(((256 - tw) / 2, (72 - th) / 2 - 4), text, font=f, fill=WHITE)
     save(image, name)
+
+
+def make_continue_count() -> None:
+    texts = ["CONTINUE"] + [str(d) for d in range(9, -1, -1)] + ["GAME OVER"]
+    frame_w, frame_h = 800, 227
+    image = Image.new("RGBA", (frame_w, frame_h * len(texts)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+    for index, text in enumerate(texts):
+        top = index * frame_h
+        size = 150 if index in range(1, 11) else 72
+        f = font(size, bold=True)
+        bbox = d.textbbox((0, 0), text, font=f)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        x = (frame_w - tw) / 2
+        y = top + (frame_h - th) / 2 - 8
+        for ox, oy in ((-4, 0), (4, 0), (0, -4), (0, 4)):
+            d.text((x + ox, y + oy), text, font=f, fill=(12, 16, 26, 210))
+        d.text((x, y), text, font=f, fill=WHITE)
+    save(image, "continue_count.png")
+
+
+def make_continue_info() -> None:
+    image = Image.new("RGBA", (816, 426), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+    f = font(150, bold=True)
+    text = "(Y/N)"
+    bbox = d.textbbox((0, 0), text, font=f)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    x = (816 - tw) / 2
+    y = (426 - th) / 2 - 10
+    for ox, oy in ((-5, 0), (5, 0), (0, -5), (0, 5)):
+        d.text((x + ox, y + oy), text, font=f, fill=(12, 16, 26, 210))
+    d.text((x, y), text, font=f, fill=WHITE)
+    save(image, "continue_info.png")
 
 
 def make_alphabet() -> None:
@@ -354,6 +389,8 @@ def make_manifest() -> None:
             "word_panel": {"x": 64, "y": 375, "w": 1152, "h": 38},
             "title_panel": {"x": 361, "y": 137, "w": 562, "h": 220},
             "caption_panel": {"x": 512, "y": 60, "w": 256, "h": 72},
+            "continue_count": {"x": 240, "y": 60, "w": 800, "h": 227},
+            "continue_info": {"x": 232, "y": 240, "w": 816, "h": 426},
             "frame_top": {"x": 46, "y": 0, "w": 1185, "h": 59},
             "frame_bottom": {"x": 46, "y": 434, "w": 1185, "h": 16},
             "frame_left": {"x": 0, "y": 0, "w": 46, "h": 459},
@@ -373,8 +410,10 @@ def make_manifest() -> None:
             "frame_right": {"file": "textures/frame_right.png"},
             "clef": {"file": "textures/clef.png"},
             "curtain": {"file": "textures/curtain.png", "cell": [1280, 24], "grid": [1, 3]},
-            "caption_auto": {"file": "textures/caption_auto.png"},
-            "caption_demo": {"file": "textures/caption_demo.png"},
+            "caption_auto": {"file": "textures/caption_auto.png", "cell": [256, 72], "grid": [1, 2]},
+            "caption_demo": {"file": "textures/caption_demo.png", "cell": [256, 72], "grid": [1, 2]},
+            "continue_count": {"file": "textures/continue_count.png", "cell": [800, 227], "grid": [1, 12]},
+            "continue_info": {"file": "textures/continue_info.png"},
             "alphabet": {"file": "textures/alphabet.png", "cell": [41, 35], "grid": [10, 3]},
             "title_back": {"file": "textures/title_back.png"},
             "title_start": {"file": "textures/title_start.png"},
@@ -470,6 +509,8 @@ def main() -> None:
     make_curtain()
     make_caption("AUTO", "caption_auto.png")
     make_caption("DEMO", "caption_demo.png")
+    make_continue_count()
+    make_continue_info()
     make_alphabet()
     make_title_back()
     make_title_items()

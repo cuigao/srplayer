@@ -461,6 +461,24 @@ void drawFrames(Canvas& canvas, const ReaderView& view) {
     }
 }
 
+void drawCaption(Canvas& canvas, const ReaderView& view) {
+    if (view.captionMode == 0) {
+        return;
+    }
+    drawCell(canvas, view,
+             view.captionMode == 1 ? "caption_auto" : "caption_demo",
+             view.captionFrame, toRect(view.ui->captionPanel));
+}
+
+void drawContinueOverlay(Canvas& canvas, const ReaderView& view) {
+    if (!view.overlayVisible || view.overlayFrame < 0) {
+        return;
+    }
+    drawCell(canvas, view, "continue_count", view.overlayFrame,
+             toRect(view.ui->continueCount));
+    drawNamed(canvas, view, "continue_info", toRect(view.ui->continueInfo));
+}
+
 } // namespace
 
 void drawReader(Canvas& canvas, const ReaderView& view,
@@ -487,6 +505,8 @@ void drawReader(Canvas& canvas, const ReaderView& view,
         drawNamed(canvas, view, "hit_lamp", toRect(view.ui->hitLamp));
     }
     drawFrames(canvas, view);
+    drawCaption(canvas, view);
+    drawContinueOverlay(canvas, view);
 }
 
 } // namespace sr::render

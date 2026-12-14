@@ -91,6 +91,8 @@ struct UiPack {
     Rect wordPanel;
     Rect titlePanel;
     Rect captionPanel;
+    Rect continueCount{240, 60, 800, 227};
+    Rect continueInfo{232, 240, 816, 426};
     Rect frameTop;
     Rect frameBottom;
     Rect frameLeft;
