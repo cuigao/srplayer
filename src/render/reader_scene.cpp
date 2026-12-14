@@ -459,7 +459,12 @@ void drawFrames(Canvas& canvas, const ReaderView& view) {
     drawNamed(canvas, view, "frame_left", toRect(view.ui->frameLeft));
     drawNamed(canvas, view, "frame_right", toRect(view.ui->frameRight));
     if (view.ui->frameBottom.w > 0 && view.ui->frameBottom.h > 0) {
-        drawNamed(canvas, view, "frame_bottom", toRect(view.ui->frameBottom));
+        if (view.ui->sprites.find("frame_bottom") != view.ui->sprites.end()) {
+            drawNamed(canvas, view, "frame_bottom", toRect(view.ui->frameBottom));
+        } else {
+            fillRect(canvas, toRect(view.ui->frameBottom),
+                     SDL_Color{24, 30, 44, 230});
+        }
     }
 }
 

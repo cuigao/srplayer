@@ -561,6 +561,52 @@ void drawLyrics(const sr::format::SongPackage& song, const sr::ui::UiPack& ui,
     draw->AddText(font, fontSize, ImVec2(x, y), white, current->text.c_str());
 }
 
+void drawContinueFallback(const sr::ui::UiPack& ui,
+                          const sr::render::ReaderView& view) {
+    if (!view.overlayVisible || view.overlayFrame < 0) {
+        return;
+    }
+    ImFont* font = ImGui::GetIO().Fonts->Fonts.empty()
+                       ? nullptr
+                       : ImGui::GetIO().Fonts->Fonts[0];
+    if (font == nullptr) {
+        return;
+    }
+
+    const auto drawCentered = [&](const sr::ui::Rect& rect, const char* text,
+                                  float size) {
+        const ImVec2 textSize = font->CalcTextSizeA(
+            size, std::numeric_limits<float>::max(), 0.0f, text);
+        const float x = static_cast<float>(rect.x) +
+                        (static_cast<float>(rect.w) - textSize.x) * 0.5f;
+        const float y = static_cast<float>(rect.y) +
+                        (static_cast<float>(rect.h) - textSize.y) * 0.5f;
+        ImDrawList* draw = ImGui::GetBackgroundDrawList();
+        for (const ImVec2& offset :
+             {ImVec2(-3, 0), ImVec2(3, 0), ImVec2(0, -3), ImVec2(0, 3)}) {
+            draw->AddText(font, size, ImVec2(x + offset.x, y + offset.y),
+                          IM_COL32(12, 16, 26, 220), text);
+        }
+        draw->AddText(font, size, ImVec2(x, y), IM_COL32(255, 255, 255, 255),
+                      text);
+    };
+
+    if (ui.sprites.find("continue_count") == ui.sprites.end()) {
+        if (view.overlayFrame == 0) {
+            drawCentered(ui.continueCount, "CONTINUE", 72.0f);
+        } else if (view.overlayFrame == 11) {
+            drawCentered(ui.continueCount, "GAME OVER", 72.0f);
+        } else {
+            const char digit = static_cast<char>('9' - (view.overlayFrame - 1));
+            const char text[2] = {digit, '\0'};
+            drawCentered(ui.continueCount, text, 150.0f);
+        }
+    }
+    if (ui.sprites.find("continue_info") == ui.sprites.end()) {
+        drawCentered(ui.continueInfo, "(Y/N)", 120.0f);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1757,6 +1803,7 @@ int main(int argc, char** argv) {
                 drawLyrics(song, uiPack, view.visualTimeSeconds, options.language,
                            options.wordMode, lyricFont, lyricSize, options.lyricY);
             }
+            drawContinueFallback(uiPack, view);
             ImGui::Render();
 
             if (options.useOpenGl) {

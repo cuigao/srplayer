@@ -381,6 +381,12 @@ ValidationReport validateUiPack(const UiPack& pack) {
     if (!hasSprite(pack, "alphabet")) {
         addIssue(report, false, "optional sprite 'alphabet' is missing");
     }
+    if (!hasSprite(pack, "continue_count")) {
+        addIssue(report, false, "optional sprite 'continue_count' is missing");
+    }
+    if (!hasSprite(pack, "continue_info")) {
+        addIssue(report, false, "optional sprite 'continue_info' is missing");
+    }
 
     if (pack.screens.present) {
         const auto checkSprite = [&](const std::string& name, const std::string& context) {

@@ -36,6 +36,8 @@ assets/ui/<pack>/
    ├─ curtain.png
    ├─ caption_auto.png
    ├─ caption_demo.png
+   ├─ continue_count.png
+   ├─ continue_info.png
    └─ alphabet.png
 ```
 
@@ -182,6 +184,7 @@ srimport --ui --game <GAME_DIR> --out <UI_DIR>
 - 从 `Game.pak` / `Game_Cn.pak` 提取纹理；
 - 生成 `ui.json`（含 `screens`：`TitleBack/Title*/SSelBG/SSelFrame/SSelBtn*/Cursor`）；
 - 原版 UI pack 只保存在本地，不提交；
+- `continue_count` / `continue_info` 分别来自 `SongCount.png` / `SongCountYN.png`；`continue_count` 是 1×12 的 800×227 帧；
 - `frame_bottom` 原版可能没有独立纹理，导入后允许缺失并给出 warning，等待视觉对比阶段确认。
 
 ## default UI

@@ -35,6 +35,8 @@ constexpr TextureSpec kTextures[] = {
     {"frame_top", "SongFrameTop.png", 0, 0, 0, 0, false, false},
     {"frame_left", "SongFrameLeft.png", 0, 0, 0, 0, false, false},
     {"frame_right", "SongFrameRight.png", 0, 0, 0, 0, false, false},
+    {"continue_count", "SongCount.png", 800, 227, 1, 12, true, true},
+    {"continue_info", "SongCountYN.png", 0, 0, 0, 0, false, true},
     {"clef", "SongGclef.png", 0, 0, 0, 0, false, false},
     {"curtain", "SongCurtain.png", 1280, 24, 1, 3, true, false},
     {"caption_auto", "SongCapAuto.png", 0, 0, 0, 0, false, false},
