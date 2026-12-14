@@ -102,6 +102,7 @@ A-B loop 可用当前时间设置循环起止，到 B 后回到 A 并重置该�
 --visual <refresh|smooth30> 视觉刷新
 --reorder-ms <ms>    precise 输入重排窗口（默认 20）
 --output-latency-ms <ms> precise 输出延迟补偿（默认 0）
+--flow-trace <csv>   输出 Free Play 每帧 trace
 --auto-free <0|1|2>       0=off，1=Auto，2=Demo
 --anime <on|off>     BGA/角色动画开关（默认 on）
 --word <off|normal|hq> 歌词字号模式（默认 normal）

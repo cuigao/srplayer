@@ -44,6 +44,7 @@ bool g_layerWatch = false;
 bool g_judgeWatch = false;
 bool g_clockWatch = false;
 bool g_tickWatch = false;
+bool g_flowWatch = false;
 int g_frame = 0;
 void SampleClockAtPresent();
 
@@ -478,6 +479,67 @@ void HandleTickHit(PEXCEPTION_POINTERS info) {
                static_cast<unsigned long>(ctx->Ecx),
                static_cast<unsigned long>(ctx->Esi),
                static_cast<unsigned long>(ctx->Edi));
+
+        if (g_flowWatch) {
+            DWORD result = 0xFFFFFFFFu;
+            DWORD done = 0xFFFFFFFFu;
+            DWORD app = 0;
+            if (SafeDword(static_cast<uintptr_t>(g_moduleBase) + 0x2D0440, app) &&
+                app != 0) {
+                SafeDword(static_cast<uintptr_t>(app) + 0x1C, result);
+                SafeDword(static_cast<uintptr_t>(app) + 0x20, done);
+            }
+            if (rva == 0x4E730) {
+                const DWORD music = ctx->Ecx;
+                DWORD state = 0;
+                DWORD sub = 0;
+                DWORD count = 0;
+                DWORD gauge = 0;
+                DWORD score = 0;
+                DWORD skip = 0;
+                DWORD frame318 = 0;
+                DWORD frame31C = 0;
+                if (music != 0) {
+                    SafeDword(static_cast<uintptr_t>(music) + 0x138, state);
+                    SafeDword(static_cast<uintptr_t>(music) + 0x13C, sub);
+                    SafeDword(static_cast<uintptr_t>(music) + 0x140, count);
+                    SafeDword(static_cast<uintptr_t>(music) + 0x2D58, gauge);
+                    SafeDword(static_cast<uintptr_t>(music) + 0x2D5C, score);
+                    SafeDword(static_cast<uintptr_t>(music) + 0x2D64, skip);
+                    SafeDword(static_cast<uintptr_t>(music) + 0x318, frame318);
+                    SafeDword(static_cast<uintptr_t>(music) + 0x31C, frame31C);
+                }
+                LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,\"op\":\"flow.trace\","
+                       "\"state\":%lu,\"sub\":%lu,\"count\":%lu,\"gauge\":%ld,"
+                       "\"score\":%ld,\"skip\":%lu,\"f318\":%lu,\"f31c\":%lu,"
+                       "\"result\":%ld,\"done\":%lu,\"now\":%ld,\"lo\":%ld}",
+                       g_frame, NowSeconds(),
+                       static_cast<unsigned long long>(GetTickCount64()),
+                       static_cast<unsigned long>(state),
+                       static_cast<unsigned long>(sub),
+                       static_cast<unsigned long>(count),
+                       static_cast<long>(static_cast<int32_t>(gauge)),
+                       static_cast<long>(static_cast<int32_t>(score)),
+                       static_cast<unsigned long>(skip & 0xFFu),
+                       static_cast<unsigned long>(frame318),
+                       static_cast<unsigned long>(frame31C),
+                       static_cast<long>(static_cast<int32_t>(result)),
+                       static_cast<unsigned long>(done),
+                       static_cast<long>(now), static_cast<long>(lo));
+            } else if (rva == 0x44ECDD || rva == 0x44E83C) {
+                DWORD state = 0;
+                if (g_musicUnit != 0) {
+                    SafeDword(static_cast<uintptr_t>(g_musicUnit) + 0x138, state);
+                }
+                LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,\"op\":\"flow.result\","
+                       "\"result\":%ld,\"done\":%lu,\"state\":%lu}",
+                       g_frame, NowSeconds(),
+                       static_cast<unsigned long long>(GetTickCount64()),
+                       static_cast<long>(static_cast<int32_t>(result)),
+                       static_cast<unsigned long>(done),
+                       static_cast<unsigned long>(state));
+            }
+        }
     }
     ctx->Dr6 = 0;
     ctx->EFlags |= 0x10000;  // RF: don't re-trigger the same exec breakpoint
@@ -3342,6 +3404,10 @@ void InstallHooks() {
     char tickWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_TICK_WATCH", tickWatch, sizeof(tickWatch));
     g_tickWatch = tickWatch[0] == '1';
+
+    char flowWatch[8]{};
+    GetEnvironmentVariableA("SRHOOK_FLOW_WATCH", flowWatch, sizeof(flowWatch));
+    g_flowWatch = flowWatch[0] == '1';
     if (g_tickWatch) {
         char tickSet[8]{};
         GetEnvironmentVariableA("SRHOOK_TICK_SET", tickSet, sizeof(tickSet));
@@ -3361,9 +3427,12 @@ void InstallHooks() {
         static const TickTarget set5[4] = {
             {0x1E3D0, "heartbeat"}, {0x1E970, "mainloop"},
             {0x1E550, "step"}, {0x4E730, "update"}};
+        static const TickTarget set6[4] = {
+            {0x1E3D0, "heartbeat"}, {0x4E730, "update"},
+            {0x44ECDD, "result"}, {0x44E83C, "abort"}};
         const TickTarget* chosen =
             set == 2 ? set2 : set == 3 ? set3 : set == 4 ? set4
-                     : set == 5 ? set5 : set1;
+                     : set == 5 ? set5 : set == 6 ? set6 : set1;
         for (int i = 0; i < 4; ++i) {
             g_tickTargets[i] = chosen[i];
         }

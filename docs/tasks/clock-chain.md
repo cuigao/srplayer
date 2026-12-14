@@ -102,7 +102,7 @@
 
 - [ ] 面板：submitted/audible、buffer、输入延迟、tick 抖动、`now-lastJudgment`
 - [x] 时钟映射单测（heartbeat / wordsAt / miss grace）
-- [ ] 回放对比测试（原版 trace vs 复刻 CSV）
+- [~] 回放对比测试（clone CSV + flow_compare.py 已就绪，原版实跑待做）
 - [x] 30/60/144Hz 回放回归
 
 ## C. 过时/已改道

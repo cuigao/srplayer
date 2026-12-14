@@ -90,6 +90,7 @@ struct Options {
     bool clockProvided = false;
     bool heartbeatProvided = false;
     bool visualProvided = false;
+    std::filesystem::path flowTrace;
 };
 
 void printUsage() {
@@ -121,6 +122,7 @@ void printUsage() {
         << "  --visual <refresh|smooth30>  visual clock (default: from --timing)\n"
         << "  --reorder-ms <ms>      precise input reorder window (default: 20)\n"
         << "  --output-latency-ms <ms>  precise output latency compensation\n"
+        << "  --flow-trace <csv>    write per-frame Free Play trace\n"
         << "  --auto-free <0|1|2>    0=off, 1=Auto, 2=Demo (default: 0)\n"
         << "  --anime <on|off>       BGA/character animation (default: on)\n"
         << "  --word <off|normal|hq> lyric font mode (default: normal)\n"
@@ -281,6 +283,8 @@ Options parseOptions(int argc, char** argv) {
             options.reorderMs = std::max(0.0, std::stod(value("--reorder-ms")));
         } else if (arg == "--output-latency-ms") {
             options.outputLatencyMs = std::stod(value("--output-latency-ms"));
+        } else if (arg == "--flow-trace") {
+            options.flowTrace = value("--flow-trace");
         } else if (arg == "--auto-free") {
             options.autoFree = std::clamp(std::stoi(value("--auto-free")), 0, 2);
         } else if (arg == "--anime") {
@@ -607,6 +611,20 @@ void drawContinueFallback(const sr::ui::UiPack& ui,
     }
 }
 
+const char* clockModeName(sr::game::ClockMode mode) {
+    return mode == sr::game::ClockMode::Precise ? "precise" : "original";
+}
+
+const char* heartbeatName(sr::game::HeartbeatMode mode) {
+    switch (mode) {
+    case sr::game::HeartbeatMode::Legacy5: return "legacy5";
+    case sr::game::HeartbeatMode::Legacy10: return "legacy10";
+    case sr::game::HeartbeatMode::Smooth30: return "smooth30";
+    case sr::game::HeartbeatMode::Render30: return "render30";
+    }
+    return "?";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -906,6 +924,18 @@ int main(int argc, char** argv) {
         std::vector<PendingLaneKey> pendingLanes;
         bool anyKeyPressed = false;
         int captionBlinkTicks = 0;
+        std::uint64_t flowLogicTick = 0;
+        std::ofstream flowTrace;
+        if (flowEnabled && !options.flowTrace.empty()) {
+            flowTrace.open(options.flowTrace, std::ios::binary | std::ios::trunc);
+            if (flowTrace) {
+                flowTrace << "t_ms,logic_tick,phase,intro_ticks,countdown_ticks,"
+                             "overlay_frame,result_code,gauge,score,judge_words,"
+                             "delta_ticks,scan_now,clock,heartbeat\n";
+            } else {
+                std::cerr << "cannot open flow trace: " << options.flowTrace << "\n";
+            }
+        }
         sr::game::FreePlayPhase lastFlowPhase = sr::game::FreePlayPhase::Idle;
 
         bool playing = options.play;
@@ -1252,6 +1282,7 @@ int main(int argc, char** argv) {
             if (!calibrateMode) {
                 const double frameNow = monotonicNow();
                 const int deltaTicks = heartbeat.advance(frameNow, dt);
+                flowLogicTick += static_cast<std::uint64_t>(std::max(0, deltaTicks));
 
                 const auto frameRawWords = currentRawWords();
                 const auto sample = timeline.sample(frameRawWords, deltaTicks);
@@ -1409,6 +1440,20 @@ int main(int argc, char** argv) {
                     view.overlayFrame = -1;
                     view.captionMode = 0;
                     view.captionFrame = 0;
+                }
+
+                if (flowEnabled && flowTrace) {
+                    const auto& status = flow.status();
+                    flowTrace
+                        << (frameNow * 1000.0) << ',' << flowLogicTick << ','
+                        << sr::game::phaseName(flow.phase()) << ','
+                        << status.introTicks << ',' << status.countdownTicks << ','
+                        << status.overlayFrame << ',' << status.resultCode << ','
+                        << judge.gauge() << ',' << judge.score() << ','
+                        << judgeWords << ',' << deltaTicks << ','
+                        << (sample.scanNow ? 1 : 0) << ','
+                        << clockModeName(options.clockMode) << ','
+                        << heartbeatName(options.heartbeat) << '\n';
                 }
 
                 for (int i = 0; i < deltaTicks; ++i) {

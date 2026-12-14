@@ -251,6 +251,13 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 - [x] `--visual refresh|smooth30`
 - [x] `srheartbeat_test`
 
+### F8 原版 trace 对照（P0）
+
+- [x] clone `--flow-trace <csv>`
+- [x] hook `SRHOOK_FLOW_WATCH=1` + `SRHOOK_TICK_SET=6`
+- [x] `flow_compare.py`
+- [ ] 原版 Free Play 实跑 trace（需一次完整失败/重试流程）
+
 ## G. 测试矩阵
 
 | 用例 | 操作 | 期望 |

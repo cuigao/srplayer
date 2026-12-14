@@ -202,6 +202,7 @@ $env:SRHOOK_TICK_SET = '1'   # update/clefcall/input/lamp
 # 3: event/judgeret/grade/panel
 # 4: mainloop/update/panel/clefdec（机制自检）
 # 5: heartbeat/mainloop/step/update（C2 链）
+# 6: heartbeat/update/result/abort（Free Play flow trace）
 ```
 
 - 在 `0x451870`、`0x44EAA1`、`0x451CEB`、`0x451F64` 等入口设执行断点；
@@ -224,6 +225,23 @@ timeSetEvent(5/10ms) -> 0x41E3D0 心跳（+A4/+318/PulseEvent）
 - 多媒体定时器/主循环线程上的硬件断点可能不命中，`clock.tick` 可能为空；
   C2 的最终确认以静态反汇编为准（`D-2026-12-09-16`）；
 - 开 `SRHOOK_TICK_WATCH` 时会禁用歌词颜色/掩码的硬件断点，避免互相覆盖。
+
+## Free Play 流程 trace（`SRHOOK_FLOW_WATCH=1`）
+
+```powershell
+$env:SRHOOK_TICK_WATCH = '1'
+$env:SRHOOK_TICK_SET = '6'
+$env:SRHOOK_FLOW_WATCH = '1'
+```
+
+- `flow.trace`：`0x44E730` 入口，记录
+  `state/sub/count/gauge/score/skip/f318/f31c/result/done/now/lo`；
+- `flow.result`：`0x44ECDD`（正常结果）或 `0x44E83C`（abort）；
+- `heartbeat`：`0x41E3D0` tick 时间；
+- `clock.tick` 仍按 set6 记录；
+- 对比：`python tools/analysis/flow_compare.py <clone.csv> <original.log>`。
+
+`0x44E843` 不适合作为硬件执行断点（实测会崩），使用 `0x44E83C`。
 
 ## 渲染 blit 分析（`render_blits.py`）
 
