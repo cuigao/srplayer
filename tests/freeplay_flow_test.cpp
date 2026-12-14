@@ -1,0 +1,265 @@
+#include "game/freeplay_flow.h"
+#include "game/timeline_clock.h"
+
+#include <cstdint>
+#include <iostream>
+
+namespace {
+
+int failures = 0;
+
+void expect(bool condition, const char* message) {
+    if (!condition) {
+        std::cerr << "FAIL: " << message << "\n";
+        ++failures;
+    }
+}
+
+sr::game::FreePlayTickInput makeInput(int gauge = 20) {
+    sr::game::FreePlayTickInput input;
+    input.deltaTicks = 1;
+    input.gauge = gauge;
+    return input;
+}
+
+void advanceToPlay(sr::game::FreePlayFlow& flow, sr::game::FreePlayConfig config) {
+    flow.start(config);
+    auto input = makeInput();
+    for (int i = 0; i < sr::game::FreePlayFlow::Constants::kIntroTicks; ++i) {
+        flow.tick(input);
+    }
+    expect(flow.phase() == sr::game::FreePlayPhase::Track1,
+           "intro ends at Track1 after 81 ticks");
+    flow.tick(input);
+    expect(flow.phase() == sr::game::FreePlayPhase::Play,
+           "Track1 advances to Play on the next tick");
+    expect(flow.takePlaybackStart(), "playback start is requested once");
+}
+
+void enterRetryWait(sr::game::FreePlayFlow& flow, int gauge = 39) {
+    auto input = makeInput(gauge);
+    input.streamEnded = true;
+    flow.tick(input); // Play -> Track3
+    expect(flow.phase() == sr::game::FreePlayPhase::Track3,
+           "stream end enters Track3");
+    flow.tick(input); // Track3 -> RetryWait
+    expect(flow.phase() == sr::game::FreePlayPhase::RetryWait,
+           "gauge below 40 enters RetryWait");
+    expect(flow.status().overlayVisible && flow.status().overlayFrame == 0,
+           "RetryWait starts at overlay frame 0");
+}
+
+} // namespace
+
+int main() {
+    // --- TimelineClock -----------------------------------------------------
+    {
+        sr::game::TimelineClock clock;
+        clock.setMode(sr::game::ClockMode::Original);
+        clock.reset();
+        auto sample = clock.sample(0, 0);
+        expect(sample.judgeWords == 0 && sample.scanNow, "first original sample scans");
+        sample = clock.sample(881, 0);
+        expect(sample.judgeWords == 0 && !sample.scanNow,
+               "sub-quantum words stay in the same 10 ms bucket");
+        sample = clock.sample(882, 0);
+        expect(sample.judgeWords == 882 && sample.scanNow,
+               "882 words starts a new bucket and scan");
+        sample = clock.sample(1763, 0);
+        expect(sample.judgeWords == 882 && !sample.scanNow,
+               "1763 words is still the 882 bucket");
+        sample = clock.sample(1763, 1);
+        expect(sample.scanNow, "delta tick forces a scan without word change");
+
+        clock.setMode(sr::game::ClockMode::Precise);
+        sample = clock.sample(1234, 0);
+        expect(sample.judgeWords == 1234 && sample.scanNow,
+               "precise mode keeps raw words");
+    }
+
+    sr::game::FreePlayConfig config;
+
+    // --- Intro -------------------------------------------------------------
+    {
+        sr::game::FreePlayFlow flow;
+        flow.start(config);
+        expect(flow.phase() == sr::game::FreePlayPhase::Intro, "starts in Intro");
+        auto input = makeInput();
+        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kIntroClosedTicks; ++i) {
+            flow.tick(input);
+        }
+        expect(flow.status().introTicks == 60, "60 closed ticks");
+        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kIntroOpenTicks - 1; ++i) {
+            flow.tick(input);
+        }
+        expect(flow.phase() == sr::game::FreePlayPhase::Intro,
+               "still Intro before the last opening tick");
+        flow.tick(input);
+        expect(flow.phase() == sr::game::FreePlayPhase::Track1,
+               "81 ticks end the intro");
+    }
+
+    // --- Clear -------------------------------------------------------------
+    {
+        sr::game::FreePlayFlow flow;
+        advanceToPlay(flow, config);
+        auto input = makeInput(40);
+        input.streamEnded = true;
+        flow.tick(input);
+        expect(flow.phase() == sr::game::FreePlayPhase::Track3, "clear enters Track3");
+        flow.tick(input);
+        expect(flow.phase() == sr::game::FreePlayPhase::Fade, "gauge 40 enters Fade");
+        expect(flow.status().clear, "clear flag set");
+        expect(!flow.status().overlayVisible, "clear has no overlay");
+        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kFadeTicks - 1; ++i) {
+            flow.tick(input);
+        }
+        expect(flow.phase() == sr::game::FreePlayPhase::Fade, "fade lasts 21 ticks");
+        flow.tick(input);
+        expect(flow.phase() == sr::game::FreePlayPhase::Done, "fade ends");
+        expect(flow.status().resultCode == 0, "clear result code 0");
+    }
+
+    // --- Fail + frame timeline + retry ------------------------------------
+    {
+        sr::game::FreePlayFlow flow;
+        advanceToPlay(flow, config);
+        enterRetryWait(flow);
+
+        auto input = makeInput(39);
+        for (int i = 0; i < 60; ++i) {
+            flow.tick(input);
+        }
+        expect(flow.status().overlayFrame == 1, "frame 1 at 60 ticks");
+        for (int i = 0; i < 30; ++i) {
+            flow.tick(input);
+        }
+        expect(flow.status().overlayFrame == 2, "frame 2 at 90 ticks");
+        for (int i = 0; i < 240; ++i) {
+            flow.tick(input);
+        }
+        expect(flow.status().overlayFrame == 10, "frame 10 at 330 ticks");
+        for (int i = 0; i < 30; ++i) {
+            flow.tick(input);
+        }
+        expect(flow.status().overlayFrame == 11, "GAME OVER frame 11 at 360 ticks");
+
+        // Retry is ignored during GAME OVER.
+        flow.queueAction(sr::game::FreePlayAction::Retry);
+        flow.tick(makeInput());
+        expect(flow.phase() == sr::game::FreePlayPhase::RetryWait,
+               "retry is ignored on frame 11");
+
+        // A new flow reaches the retry prompt, then retries.
+        sr::game::FreePlayFlow retryFlow;
+        advanceToPlay(retryFlow, config);
+        enterRetryWait(retryFlow);
+        retryFlow.queueAction(sr::game::FreePlayAction::Retry);
+        auto live = makeInput(39);
+        retryFlow.tick(live);
+        expect(retryFlow.phase() == sr::game::FreePlayPhase::Play,
+               "retry returns to Play");
+        expect(retryFlow.takeRetryRequested(), "retry request is one-shot");
+        expect(!retryFlow.status().overlayVisible, "retry hides overlay");
+
+        // Continue from frame 0 -> Fade -> result 1.
+        sr::game::FreePlayFlow continueFlow;
+        advanceToPlay(continueFlow, config);
+        enterRetryWait(continueFlow);
+        continueFlow.queueAction(sr::game::FreePlayAction::Continue);
+        continueFlow.tick(makeInput(39));
+        expect(continueFlow.phase() == sr::game::FreePlayPhase::Fade,
+               "continue enters Fade");
+        expect(continueFlow.takeContinueRequested(), "continue request is one-shot");
+        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kFadeTicks; ++i) {
+            continueFlow.tick(makeInput(39));
+        }
+        expect(continueFlow.status().resultCode == 1, "continue result code 1");
+    }
+
+    // --- Timeout ----------------------------------------------------------
+    {
+        sr::game::FreePlayFlow flow;
+        advanceToPlay(flow, config);
+        enterRetryWait(flow);
+        auto input = makeInput(39);
+        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kRetryTimeoutTicks; ++i) {
+            flow.tick(input);
+        }
+        expect(flow.phase() == sr::game::FreePlayPhase::Fade,
+               "420 ticks enter Fade");
+        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kFadeTicks; ++i) {
+            flow.tick(input);
+        }
+        expect(flow.status().resultCode == 1, "timeout result code 1");
+    }
+
+    // --- Esc hold / Demo abort -------------------------------------------
+    {
+        sr::game::FreePlayFlow flow;
+        advanceToPlay(flow, config);
+        auto input = makeInput();
+        input.escHeld = true;
+        for (int i = 0; i < 29; ++i) {
+            flow.tick(input);
+        }
+        expect(flow.phase() == sr::game::FreePlayPhase::Play, "29 tick Esc hold does not abort");
+        input.escHeld = false;
+        flow.tick(input); // release resets the counter
+        input.escHeld = true;
+        for (int i = 0; i < 29; ++i) {
+            flow.tick(input);
+        }
+        expect(flow.phase() == sr::game::FreePlayPhase::Play,
+               "hold counter resets after release");
+        flow.tick(input);
+        expect(flow.phase() == sr::game::FreePlayPhase::Fade,
+               "30 tick Esc hold aborts");
+        expect(flow.takeAbortRequested(), "abort request is one-shot");
+        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kFadeTicks; ++i) {
+            flow.tick(makeInput());
+        }
+        expect(flow.status().resultCode == 2, "abort result code 2");
+
+        sr::game::FreePlayConfig demo = config;
+        demo.autoFree = 2;
+        sr::game::FreePlayFlow demoFlow;
+        advanceToPlay(demoFlow, demo);
+        auto demoInput = makeInput();
+        demoInput.anyKeyPressed = true;
+        demoFlow.tick(demoInput);
+        expect(demoFlow.phase() == sr::game::FreePlayPhase::Fade,
+               "Demo any-key aborts");
+        expect(demoFlow.takeAbortRequested(), "Demo abort request");
+
+        sr::game::FreePlayConfig autoFree = config;
+        autoFree.autoFree = 1;
+        sr::game::FreePlayFlow autoFlow;
+        advanceToPlay(autoFlow, autoFree);
+        autoFlow.tick(demoInput);
+        expect(autoFlow.phase() == sr::game::FreePlayPhase::Play,
+               "AutoFree does not abort on any key");
+    }
+
+    // --- Large delta ------------------------------------------------------
+    {
+        sr::game::FreePlayFlow flow;
+        flow.start(config);
+        auto input = makeInput();
+        input.deltaTicks = sr::game::FreePlayFlow::Constants::kIntroTicks;
+        flow.tick(input);
+        expect(flow.phase() == sr::game::FreePlayPhase::Track1,
+               "large delta advances the intro without skipping Track1");
+        input.deltaTicks = 1;
+        flow.tick(input);
+        expect(flow.phase() == sr::game::FreePlayPhase::Play,
+               "next tick enters Play");
+    }
+
+    if (failures != 0) {
+        std::cerr << failures << " failure(s)\n";
+        return 1;
+    }
+    std::cout << "freeplay flow ok\n";
+    return 0;
+}

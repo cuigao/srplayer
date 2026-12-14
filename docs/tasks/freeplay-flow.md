@@ -177,12 +177,20 @@ gauge >= 40      → 0
 
 ### F1 状态机核心
 
-- [ ] `FreePlayPhase` + `start/tick/onKey/result`
-- [ ] 81 tick 开场
-- [ ] 14 s 倒计时帧
-- [ ] Esc 长按 30 tick
-- [ ] 结果码
-- [ ] 单元测试
+- [x] `FreePlayPhase` + `start/tick/queueAction/result`
+- [x] 81 tick 开场（81 tick → Track1，下一 tick → Play）
+- [x] 14 s 倒计时帧
+- [x] Esc 长按 30 tick
+- [x] 结果码
+- [x] 单元测试
+
+实现：
+
+```text
+src/game/timeline_clock.{h,cpp}   Original/Precise 时钟 + scanNow
+src/game/freeplay_flow.{h,cpp}    状态机
+tests/freeplay_flow_test.cpp      F0/F1 测试
+```
 
 ### F2 接入 reader
 
@@ -215,7 +223,7 @@ gauge >= 40      → 0
 
 | 用例 | 操作 | 期望 |
 |---|---|---|
-| 开场 | start | 81 tick 后进入 Play |
+| 开场 | start | 81 tick 后进入 Track1，下一 tick 进入 Play |
 | CLEAR | 气槽 40，流结束 | result 0，无覆盖层 |
 | FAIL | 气槽 <40，流结束 | 帧 0 → 60 → 9..0 → 11 → 420 tick → result 1 |
 | 重试 | 帧 0/5 按 Y | 回 Play，计数清零 |
@@ -230,8 +238,8 @@ gauge >= 40      → 0
 
 ## H. 验收
 
-- [ ] `srfreeplay_test` 全过；
-- [ ] 9 个既有测试全过；
+- [x] `srfreeplay_test` 全过；
+- [x] 10 个既有/新增测试全过；
 - [ ] `--song data/songs/demo --play` 能走完 Intro→Play→结果；
 - [ ] CLEAR/FAIL/ABORT 三条路径结果码正确；
 - [ ] 重试从 0 重开，分数/气槽/连击清零；
