@@ -172,6 +172,7 @@ charset 134、quality 4、白色、bk 透明。真实目标是 **1152x38 颜色�
 ```powershell
 $env:SRHOOK_CLOCK_WATCH = '1'
 $env:SRHOOK_JUDGE_WATCH = '1'
+$env:SRHOOK_DSOUND_POS = '1'   # 需要 dsound.pos；默认 0，避免影响歌曲时钟
 ```
 
 新增 op：
@@ -192,6 +193,11 @@ judge.unit     首次键按下时捕获的 TMusicUnit 指针
   `[TMusicUnit+0x1B2C]` 的流对象（vtable +0x18）。
 - `dinput.event/state` 需要先由一次有效按键触发；没有按键时不会产生日志。
 - 分析脚本：`python tools/analysis/clock_chain.py <trace.log>`。
+- `GetCurrentPosition` 的 vtable hook 默认关闭（`SRHOOK_DSOUND_POS=0`）。
+  早期版本只保存一个全局真实函数指针，可能对歌曲流用错实现，导致
+  `TMusicUnit+0x1B30` 一直为 0（谱面空白、gauge 不动）。现在每个 buffer
+  保存自己的 `realGetPos`；只有时钟分析时才显式开启。
+- `SRHOOK_DSOUND_HOOK=0` 可完全关闭 DirectSound vtable patch。
 
 ## C2 更新循环 trace（`SRHOOK_TICK_WATCH=1`）
 
@@ -229,28 +235,28 @@ timeSetEvent(5/10ms) -> 0x41E3D0 心跳（+A4/+318/PulseEvent）
 ## Free Play 流程 trace（`SRHOOK_FLOW_WATCH=1`）
 
 ```powershell
-$env:SRHOOK_TICK_WATCH = '1'
-$env:SRHOOK_TICK_SET = '6'
 $env:SRHOOK_FLOW_WATCH = '1'
 $env:SRHOOK_FLOW_DETOUR = '1'   # 推荐：完整覆盖 state 4/5/6
+# 可选，只为了 heartbeat/clock.tick：
+# $env:SRHOOK_TICK_WATCH = '1'
+# $env:SRHOOK_TICK_SET = '6'
 ```
 
-- `flow.trace`：`0x44E730` 入口，记录
-  `state/sub/count/gauge/score/skip/f318/f31c/result/done/now/lo`；
-- `flow.result`：`0x44ECDD`（正常结果）或 `0x44E83C`（abort）；
-- `heartbeat`：`0x41E3D0` tick 时间；
-- `clock.tick` 仍按 set6 记录；
+- `flow.trace`（detour）：`state/sub/count/gauge/score/skip/result/done/delta`；
+- 断点模式额外带 `f318/f31c/now/lo`，但 state 4/5/6 可能丢失；
+- `flow.result`：`0x44ECDD`（正常结果）或 `0x44E83C`（abort），
+  detour 还会在调用后比较 `[TGameThread+0x1C]`；
+- `heartbeat` / `clock.tick`：仅在开 `SRHOOK_TICK_WATCH=1` 时记录；
 - 摘要：`python tools/analysis/flow_summary.py <trace.log|csv>`；
 - 对比：`python tools/analysis/flow_compare.py <clone.csv> <original.log>`。
 
 `SRHOOK_FLOW_DETOUR=1` 把 `0x44E730` 入口 5 字节改成全局 `jmp`
 （trampoline 复制原 prologue），在任何线程上都能记录完整 state 1..7
-（`"src":"detour"`）。`SRHOOK_FLOW_POLL=1` 是备选：额外启动一个 4 ms
-采样线程，直接读 `[0x6D0458]` 的 music unit，写 `flow.trace` /
-`flow.result`（带 `"src":"poll"`）；但 `[0x6D0458]` 在 state 3 结束时会被
-清空，看不到 state 4/5/6。两种模式都会跳过 `0x44E730` 的断点 `flow.trace`
-记录，避免重复。`count`（`+140`）是 state 6 的逻辑 tick，`sub`（`+13C`）
-是 CONTINUE 覆盖层帧号。
+（`"src":"detour"`）。流程 trace 不需要 tick watch；tick watch 的硬件断点
+只用于心跳/更新节奏分析。`SRHOOK_FLOW_POLL=1` 是备选：4 ms 轮询
+`[0x6D0458]` 的 music unit，但该指针在 state 3 结束时被清空，看不到
+state 4/5/6。`count`（`+140`）是 state 6 的逻辑 tick，`sub`（`+13C`）是
+CONTINUE 覆盖层帧号。
 
 `0x44E843` 不适合作为硬件执行断点（实测会崩），使用 `0x44E83C`。
 

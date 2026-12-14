@@ -1,6 +1,8 @@
 # D-2026-12-15-01 P0 原版 Free Play 失败 trace
 
 - 状态：完成（原版实跑 + clone 对照通过）
+- 更正：`D-2026-12-15-02` 推翻了本文“本环境音频不推进”的结论；
+  根因是 DirectSound `GetCurrentPosition` hook，已修复。
 - 关联：`tasks/freeplay-flow.md` F6/F8、`tools/win32/README.md`、
   `tools/analysis/flow_compare.py`、`tools/analysis/flow_summary.py`
 - 目标：拿到一次原版失败/Continue 流程的 `flow.trace`，和 clone CSV 比较

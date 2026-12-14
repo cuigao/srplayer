@@ -47,6 +47,8 @@ bool g_tickWatch = false;
 bool g_flowWatch = false;
 bool g_flowPoll = false;
 bool g_flowDetour = false;
+bool g_dsoundGetPos = false;  // opt-in: patch GetCurrentPosition for dsound.pos
+bool g_dsoundHook = true;
 DWORD g_lastFlowResult = 0xFFFFFFFF;
 HANDLE g_flowPollThread = nullptr;
 int g_frame = 0;
@@ -2757,6 +2759,7 @@ struct BufferInfo {
     DWORD bytes = 0;
     WAVEFORMATEX format{};
     bool primary = false;
+    PFN_BufferGetCurrentPosition realGetPos = nullptr;
 };
 
 std::vector<BufferInfo> g_buffers;
@@ -2765,18 +2768,22 @@ int g_dsoundPosLogs = 0;
 
 HRESULT STDMETHODCALLTYPE HookedBufferGetCurrentPosition(IDirectSoundBuffer* self,
                                                          DWORD* play, DWORD* write) {
-    const HRESULT hr = g_realBufferGetCurrentPosition != nullptr
-                           ? g_realBufferGetCurrentPosition(self, play, write)
-                           : E_FAIL;
+    BufferInfo* hit = nullptr;
+    for (auto& info : g_buffers) {
+        if (info.buffer == self) {
+            hit = &info;
+            break;
+        }
+    }
+    const PFN_BufferGetCurrentPosition real =
+        hit != nullptr && hit->realGetPos != nullptr
+            ? hit->realGetPos
+            : g_realBufferGetCurrentPosition;
+    const HRESULT hr =
+        real != nullptr ? real(self, play, write) : E_FAIL;
     if (SUCCEEDED(hr) && g_clockWatch && g_dsoundPosLogs < 4000) {
         ++g_dsoundPosLogs;
-        int id = -1;
-        for (const auto& info : g_buffers) {
-            if (info.buffer == self) {
-                id = info.id;
-                break;
-            }
-        }
+        const int id = hit != nullptr ? hit->id : -1;
         LogRaw("{\"frame\":%d,\"t\":%.3f,\"tms\":%llu,\"caller\":\"%s\","
                "\"op\":\"dsound.pos\",\"id\":%d,\"play\":%lu,\"write\":%lu}",
                g_frame, NowSeconds(),
@@ -2831,8 +2838,7 @@ HRESULT STDMETHODCALLTYPE HookedBufferStop(IDirectSoundBuffer* self) {
     return g_realBufferStop != nullptr ? g_realBufferStop(self) : E_FAIL;
 }
 
-void PatchBuffer(IDirectSoundBuffer* buffer, int id) {
-    (void)id;
+void PatchBuffer(IDirectSoundBuffer* buffer, BufferInfo& info) {
     if (buffer == nullptr) {
         return;
     }
@@ -2843,9 +2849,13 @@ void PatchBuffer(IDirectSoundBuffer* buffer, int id) {
     if (g_realBufferRelease == nullptr) {
         g_realBufferRelease = reinterpret_cast<PFN_BufferRelease>(copy[2]);
     }
-    if (g_realBufferGetCurrentPosition == nullptr) {
-        g_realBufferGetCurrentPosition =
+    if (g_dsoundGetPos) {
+        info.realGetPos =
             reinterpret_cast<PFN_BufferGetCurrentPosition>(copy[4]);
+        if (g_realBufferGetCurrentPosition == nullptr) {
+            g_realBufferGetCurrentPosition = info.realGetPos;
+        }
+        copy[4] = reinterpret_cast<void*>(&HookedBufferGetCurrentPosition);
     }
     g_realBufferPlay = reinterpret_cast<PFN_BufferPlay>(copy[12]);
     g_realBufferSetPosition = reinterpret_cast<PFN_BufferSetPosition>(copy[13]);
@@ -2853,7 +2863,6 @@ void PatchBuffer(IDirectSoundBuffer* buffer, int id) {
     g_realBufferStop = reinterpret_cast<PFN_BufferStop>(copy[18]);
 
     copy[2] = reinterpret_cast<void*>(&HookedBufferRelease);
-    copy[4] = reinterpret_cast<void*>(&HookedBufferGetCurrentPosition);
     copy[12] = reinterpret_cast<void*>(&HookedBufferPlay);
     copy[13] = reinterpret_cast<void*>(&HookedBufferSetCurrentPosition);
     copy[17] = reinterpret_cast<void*>(&HookedBufferSetFrequency);
@@ -2879,7 +2888,7 @@ HRESULT STDMETHODCALLTYPE HookedCreateSoundBuffer(IDirectSound8* self,
             info.primary = true;
         }
         g_buffers.push_back(info);
-        PatchBuffer(*out, info.id);
+        PatchBuffer(*out, g_buffers.back());
         LogRaw("{\"frame\":%d,\"t\":%.3f,\"caller\":\"%s\","
                "\"op\":\"dsound.buffer\",\"id\":%d,\"bytes\":%lu,\"primary\":%d,"
                "\"channels\":%u,\"rate\":%lu,\"bits\":%u,\"block\":%u}",
@@ -2913,7 +2922,7 @@ HRESULT WINAPI HookedDirectSoundCreate8(const GUID* device, IDirectSound8** out,
            "\"op\":\"dsound.create\",\"hr\":0x%08lX}",
            g_frame, NowSeconds(), SR_CALLER,
            static_cast<unsigned long>(hr));
-    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr) {
+    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr && g_dsoundHook) {
         PatchDirectSound(*out);
     }
     return hr;
@@ -3647,6 +3656,17 @@ void InstallHooks() {
     char flowDetour[8]{};
     GetEnvironmentVariableA("SRHOOK_FLOW_DETOUR", flowDetour, sizeof(flowDetour));
     g_flowDetour = flowDetour[0] == '1';
+
+    char dsoundHook[8]{};
+    GetEnvironmentVariableA("SRHOOK_DSOUND_HOOK", dsoundHook, sizeof(dsoundHook));
+    if (dsoundHook[0] != '\0') {
+        g_dsoundHook = dsoundHook[0] != '0';
+    }
+    char dsoundPos[8]{};
+    GetEnvironmentVariableA("SRHOOK_DSOUND_POS", dsoundPos, sizeof(dsoundPos));
+    if (dsoundPos[0] != '\0') {
+        g_dsoundGetPos = dsoundPos[0] != '0';
+    }
     if (g_tickWatch) {
         char tickSet[8]{};
         GetEnvironmentVariableA("SRHOOK_TICK_SET", tickSet, sizeof(tickSet));

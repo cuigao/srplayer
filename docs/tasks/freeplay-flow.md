@@ -257,11 +257,17 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 ### F8 原版 trace 对照（P0）
 
 - [x] clone `--flow-trace <csv>`
-- [x] hook `SRHOOK_FLOW_WATCH=1` + `SRHOOK_TICK_SET=6`
+- [x] hook `SRHOOK_FLOW_WATCH=1` + `SRHOOK_FLOW_DETOUR=1`
 - [x] `flow_compare.py`
 - [x] 原版 Free Play 实跑 trace（需一次完整失败/重试流程）
-  - `SRHOOK_FLOW_DETOUR=1` 用 5 字节代码 detour 记录 `0x44E730`，覆盖
-    state 4/5/6；`SRHOOK_FLOW_POLL=1` 保留为 4 ms 轮询备选。
+  - detour 用 5 字节代码跳转记录 `0x44E730`，覆盖 state 4/5/6；
+    `SRHOOK_FLOW_POLL=1` 保留为 4 ms 轮询备选；
+  - **不需要** `SRHOOK_TICK_WATCH`；时钟 trace 用
+    `SRHOOK_DSOUND_POS=0`（默认），否则旧版单全局
+    `GetCurrentPosition` hook 会把歌曲时钟卡在 0（见
+    `devlog/2026-12-15-02-dsound-pos-hook-fix.md`）；
+  - 干净失败 trace：`out/game-run/flow_nopos1.log`，result=1，
+    Continue 0..11，跨度 13.972 s。
 
 ## G. 测试矩阵
 
@@ -289,8 +295,10 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 - [ ] CLEAR/FAIL/ABORT 三条路径结果码正确；
 - [ ] 重试从 0 重开，分数/气槽/连击清零；
 - [x] 14 s 倒计时与帧号一致；
-  - 原版失败路径实测帧 0..11，帧边界 tick 累计 60/90/…/360/420；
-    墙钟总长约 13.8 s，偏差来自原版 delta 追赶（见 devlog）。
+  - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
+    跨度 13.972 s（clone 13.984 s）。
+  - 原版全 Miss 时气槽从 20 到 0；clone 合成 trace 为 17，差异来自输入，
+    不是状态机/时钟（见 `devlog/2026-12-15-02`）。
 - [ ] 不修改 `specs/` 中的原版结论，只更新状态/链接。
 
 ## I. 暂缓
