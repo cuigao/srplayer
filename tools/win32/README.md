@@ -329,7 +329,8 @@ srreplay --song data\songs\SR01 --frames out\fixture_trace2\frames.csv `
 ```
 
 当前 POC 覆盖 state 3（Play）；audio/input 偏移参数可用于抖动扫描。
-见 `devlog/2026-12-16-02-fixture-poc.md`。
+base 与 audio +882 words（10 ms）两种 fixture 下，原版/clone 都是逐 hit
+0 mismatch（score 5541 / 1718）。见 `devlog/2026-12-16-02-fixture-poc.md`。
 
 ## 渲染 blit 分析（`render_blits.py`）
 

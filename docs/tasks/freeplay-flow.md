@@ -338,7 +338,9 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - 原版 hook 用 `SRHOOK_FIXTURE_*` 接管流位置、delta、DInput；
   - clone `srreplay --frames/--fixture-inputs` 回放；
   - 原版与 clone 都是 75 条 hit、55 Perfect / 20 Great、score 5541，
-    逐 hit lane/noteTime/grade 0 mismatch。见
+    逐 hit lane/noteTime/grade 0 mismatch；
+  - audio +882 words（10 ms）抖动：两边都是 34 Perfect / 41 Great、
+    score 1718，仍 0 mismatch。见
     `devlog/2026-12-16-02-fixture-poc.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
