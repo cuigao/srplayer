@@ -55,6 +55,28 @@ int g_escHoldMs = 0;
 ULONGLONG g_escStartMs = 0;
 bool g_escInjected = false;
 DWORD g_lastFlowResult = 0xFFFFFFFF;
+
+// Deterministic fixture replay: drive the retail update's audio cursor, delta
+// and buffered key events from a recorded CSV instead of the real hardware.
+struct FixtureFrame {
+    std::uint32_t audio = 0;  // stream position in words
+    int delta = 0;
+};
+struct FixtureInput {
+    std::uint32_t update = 0;
+    std::uint16_t dik = 0;
+    std::uint16_t value = 0;  // 0x80 down, 0 up
+};
+bool g_fixture = false;
+bool g_fixtureActive = false;
+std::vector<FixtureFrame> g_fixtureFrames;
+std::vector<FixtureInput> g_fixtureInputs;
+std::size_t g_fixtureIndex = 0;
+std::uint32_t g_fixtureAudio = 0;
+int g_fixtureDelta = 0;
+std::uint32_t g_fixtureSequence = 0;
+bool g_fixtureInputServed = false;
+void* g_fixtureStreamVtable = nullptr;
 HANDLE g_flowPollThread = nullptr;
 int g_frame = 0;
 void SampleClockAtPresent();
@@ -547,8 +569,66 @@ void StartFlowPoll() {
 using PFN_MusicUpdate = int(__fastcall*)(void* self, void* edx, int delta, void* device);
 PFN_MusicUpdate g_realMusicUpdate = nullptr;
 
+int __fastcall FixtureStreamPosition(void* self, void* edx) {
+    (void)self;
+    (void)edx;
+    return static_cast<int>(g_fixtureAudio * 2u);
+}
+
+void InstallFixtureStreamHook(void* stream) {
+    if (stream == nullptr || g_fixtureStreamVtable != nullptr) {
+        return;
+    }
+    void** vtable = *reinterpret_cast<void***>(stream);
+    if (vtable == nullptr) {
+        return;
+    }
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(&vtable[6], sizeof(void*), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+        LogRaw("{\"frame\":%d,\"op\":\"fixture.stream_fail\"}", g_frame);
+        return;
+    }
+    vtable[6] = reinterpret_cast<void*>(&FixtureStreamPosition);
+    VirtualProtect(&vtable[6], sizeof(void*), oldProtect, &oldProtect);
+    g_fixtureStreamVtable = vtable;
+    LogRaw("{\"frame\":%d,\"op\":\"fixture.stream\",\"vtable\":\"%p\"}", g_frame,
+           reinterpret_cast<void*>(vtable));
+}
+
 int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device) {
     MaybeInjectEsc(self, device);
+    int effectiveDelta = delta;
+    bool fixtureThisUpdate = false;
+    if (g_fixture && self != nullptr) {
+        DWORD fixtureState = 0;
+        if (SafeDword(reinterpret_cast<uintptr_t>(self) + 0x138, fixtureState)) {
+            if (fixtureState == 3) {
+                if (!g_fixtureActive) {
+                    g_fixtureActive = true;
+                    g_fixtureIndex = 0;
+                }
+                if (g_fixtureIndex < g_fixtureFrames.size()) {
+                    const auto& frame = g_fixtureFrames[g_fixtureIndex];
+                    g_fixtureAudio = frame.audio;
+                    g_fixtureDelta = frame.delta;
+                    effectiveDelta = frame.delta;
+                    g_fixtureInputServed = false;
+                    fixtureThisUpdate = true;
+                    LogRaw("{\"frame\":%d,\"op\":\"fixture.frame\",\"index\":%lu,"
+                           "\"audio\":%lu,\"delta\":%d}",
+                           g_frame, static_cast<unsigned long>(g_fixtureIndex),
+                           static_cast<unsigned long>(g_fixtureAudio), effectiveDelta);
+                }
+                DWORD stream = 0;
+                if (SafeDword(reinterpret_cast<uintptr_t>(self) + 0x1B2C, stream) &&
+                    stream != 0) {
+                    InstallFixtureStreamHook(reinterpret_cast<void*>(stream));
+                }
+            } else {
+                g_fixtureActive = false;
+            }
+        }
+    }
     if (g_flowDetour && self != nullptr) {
         DWORD state = 0;
         if (SafeDword(reinterpret_cast<uintptr_t>(self) + 0x138, state) &&
@@ -590,11 +670,14 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
                    static_cast<long>(static_cast<int32_t>(result)),
                    static_cast<unsigned long>(done),
                    static_cast<unsigned long>(now),
-                   static_cast<unsigned long>(lo), delta);
+                   static_cast<unsigned long>(lo), effectiveDelta);
         }
     }
     if (g_realMusicUpdate != nullptr) {
-        const int ret = g_realMusicUpdate(self, edx, delta, device);
+        const int ret = g_realMusicUpdate(self, edx, effectiveDelta, device);
+        if (fixtureThisUpdate) {
+            ++g_fixtureIndex;
+        }
         if (g_flowDetour) {
             DWORD app = 0;
             DWORD result = 0;
@@ -3211,6 +3294,34 @@ HRESULT STDMETHODCALLTYPE HookedDIGetDeviceState(void* self, DWORD size, void* d
 HRESULT STDMETHODCALLTYPE HookedDIGetDeviceData(void* self, DWORD size,
                                                 DIDEVICEOBJECTDATA* data, DWORD* count,
                                                 DWORD flags) {
+    if (g_fixture && g_fixtureActive && data != nullptr && count != nullptr) {
+        const DWORD capacity = *count;
+        if (capacity == 0) {
+            *count = 0;
+            return DI_OK;
+        }
+        if (g_fixtureInputServed) {
+            *count = 0;
+            return DI_OK;
+        }
+        DWORD filled = 0;
+        for (const auto& input : g_fixtureInputs) {
+            if (input.update != g_fixtureIndex) {
+                continue;
+            }
+            if (filled >= capacity) {
+                break;
+            }
+            data[filled].dwOfs = input.dik;
+            data[filled].dwData = input.value;
+            data[filled].dwTimeStamp = static_cast<DWORD>(g_fixtureIndex * 16u);
+            data[filled].dwSequence = ++g_fixtureSequence;
+            ++filled;
+        }
+        *count = filled;
+        g_fixtureInputServed = true;
+        return DI_OK;
+    }
     const HRESULT hr = g_realDIGetDeviceData != nullptr
                            ? g_realDIGetDeviceData(self, size, data, count, flags)
                            : E_FAIL;
@@ -3238,7 +3349,8 @@ HRESULT STDMETHODCALLTYPE HookedDICreateDevice(void* self, const GUID& rguid,
     const HRESULT hr = g_realDICreateDevice != nullptr
                            ? g_realDICreateDevice(self, rguid, out, outer)
                            : E_FAIL;
-    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr && g_dinputTrace) {
+    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr &&
+        (g_dinputTrace || g_fixture)) {
         void** deviceVtable = *reinterpret_cast<void***>(*out);
         if (g_realDIGetDeviceState == nullptr) {
             g_realDIGetDeviceState = reinterpret_cast<PFN_DIGetDeviceState>(
@@ -3271,7 +3383,8 @@ HRESULT WINAPI HookedDirectInput8Create(HINSTANCE hinst, DWORD version, const GU
     const HRESULT hr = g_realDirectInput8Create != nullptr
                            ? g_realDirectInput8Create(hinst, version, iid, out, outer)
                            : E_FAIL;
-    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr && g_dinputTrace &&
+    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr &&
+        (g_dinputTrace || g_fixture) &&
         g_realDICreateDevice == nullptr) {
         void** vtable = *reinterpret_cast<void***>(*out);
         g_realDICreateDevice = reinterpret_cast<PFN_DICreateDevice>(
@@ -3731,6 +3844,50 @@ void InstallAlphaDetour() {
            original, trampoline);
 }
 
+void LoadFixtureFrames(const char* path) {
+    std::FILE* file = nullptr;
+    if (fopen_s(&file, path, "rb") != 0 || file == nullptr) {
+        LogRaw("{\"frame\":0,\"op\":\"fixture.frames_missing\",\"path\":\"%s\"}", path);
+        return;
+    }
+    char line[256]{};
+    while (std::fgets(line, sizeof(line), file) != nullptr) {
+        unsigned index = 0;
+        unsigned audio = 0;
+        int delta = 0;
+        if (std::sscanf(line, "%u,%u,%d", &index, &audio, &delta) != 3) {
+            continue;
+        }
+        (void)index;
+        g_fixtureFrames.push_back(FixtureFrame{audio, delta});
+    }
+    std::fclose(file);
+}
+
+void LoadFixtureInputs(const char* path) {
+    std::FILE* file = nullptr;
+    if (fopen_s(&file, path, "rb") != 0 || file == nullptr) {
+        LogRaw("{\"frame\":0,\"op\":\"fixture.inputs_missing\",\"path\":\"%s\"}", path);
+        return;
+    }
+    char line[256]{};
+    while (std::fgets(line, sizeof(line), file) != nullptr) {
+        unsigned update = 0;
+        unsigned dik = 0;
+        unsigned value = 0;
+        if (std::sscanf(line, "%u,%u,%u", &update, &dik, &value) != 3) {
+            continue;
+        }
+        g_fixtureInputs.push_back(FixtureInput{
+            update, static_cast<std::uint16_t>(dik), static_cast<std::uint16_t>(value)});
+    }
+    std::fclose(file);
+    std::sort(g_fixtureInputs.begin(), g_fixtureInputs.end(),
+              [](const FixtureInput& a, const FixtureInput& b) {
+                  return a.update < b.update;
+              });
+}
+
 void InstallHooks() {
     HMODULE main = GetModuleHandleW(nullptr);
     g_moduleBase = reinterpret_cast<uintptr_t>(main);
@@ -3770,6 +3927,31 @@ void InstallHooks() {
     char dinputTrace[8]{};
     GetEnvironmentVariableA("SRHOOK_DINPUT_TRACE", dinputTrace, sizeof(dinputTrace));
     g_dinputTrace = dinputTrace[0] == '1';
+
+    char fixtureFrames[MAX_PATH]{};
+    char fixtureInputs[MAX_PATH]{};
+    GetEnvironmentVariableA("SRHOOK_FIXTURE_FRAMES", fixtureFrames, sizeof(fixtureFrames));
+    GetEnvironmentVariableA("SRHOOK_FIXTURE_INPUTS", fixtureInputs, sizeof(fixtureInputs));
+    if (fixtureFrames[0] != '\0') {
+        g_fixture = true;
+        LoadFixtureFrames(fixtureFrames);
+        if (fixtureInputs[0] != '\0') {
+            LoadFixtureInputs(fixtureInputs);
+        }
+        if (g_fixtureFrames.empty()) {
+            g_fixture = false;
+        }
+        if (g_fixture) {
+            // The fixture replay uses the same safe function-entry detours as
+            // the DInput trace; enable them so the injected event queue is
+            // installed. The fixture branch bypasses the event logging.
+            g_dinputTrace = true;
+        }
+        LogRaw("{\"frame\":0,\"op\":\"fixture.load\",\"frames\":%lu,\"inputs\":%lu,"
+               "\"on\":%d}",
+               static_cast<unsigned long>(g_fixtureFrames.size()),
+               static_cast<unsigned long>(g_fixtureInputs.size()), g_fixture ? 1 : 0);
+    }
 
     char tickWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_TICK_WATCH", tickWatch, sizeof(tickWatch));

@@ -333,6 +333,13 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     模型窗口在 trace2/retry4/clock_pos1 上 **0 words 差**；用模型生成的
     窗口喂 `srreplay` 仍是 75/75、score 6267/5541。见
     `devlog/2026-12-16-01-legacy-lo-window-model.md`。
+- [x] Fixture POC（state 3）：
+  - `make_fixture.py` 从原版 trace 生成 audio/delta/input；
+  - 原版 hook 用 `SRHOOK_FIXTURE_*` 接管流位置、delta、DInput；
+  - clone `srreplay --frames/--fixture-inputs` 回放；
+  - 原版与 clone 都是 75 条 hit、55 Perfect / 20 Great、score 5541，
+    逐 hit lane/noteTime/grade 0 mismatch。见
+    `devlog/2026-12-16-02-fixture-poc.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

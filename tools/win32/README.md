@@ -305,6 +305,32 @@ python tools\win32\input\inject_keys.py --device 1 esc:1500   # 长按 abort
 - 原版正常退出时可能把 AutoFree 配置落盘；测试用 launcher 超时终止，
   避免写配置。
 
+## Fixture 回放（`SRHOOK_FIXTURE_*`）
+
+用录制日志生成确定性的音频/输入 fixture：
+
+```powershell
+python tools\analysis\make_fixture.py out\game-run\dinput_trace2.log out\fixture_trace2
+$env:SRHOOK_FIXTURE_FRAMES = "$PWD\out\fixture_trace2\frames.csv"
+$env:SRHOOK_FIXTURE_INPUTS = "$PWD\out\fixture_trace2\inputs.csv"
+```
+
+- `frames.csv`：`index,audio,delta`，audio 是每个 update 读取的 stream
+  position（words）；delta 是 update 的逻辑 delta。
+- `inputs.csv`：`index,dik,value`，value 0x80=按下。
+- hook 在 state 3 每个 update 用 fixture 的 audio/delta，替换流对象的
+  `vtable+0x18` 返回 fixture 位置，并用 `GetDeviceData` 注入按键事件；
+- fixture 模式会自动启用 DInput 安全 detour；每个 update 只服务一次事件。
+- clone 侧回放：
+
+```powershell
+srreplay --song data\songs\SR01 --frames out\fixture_trace2\frames.csv `
+  --fixture-inputs out\fixture_trace2\inputs.csv
+```
+
+当前 POC 覆盖 state 3（Play）；audio/input 偏移参数可用于抖动扫描。
+见 `devlog/2026-12-16-02-fixture-poc.md`。
+
 ## 渲染 blit 分析（`render_blits.py`）
 
 `blit.ring` / `blit` / `clef.blit` 记录可直接看层内顺序：
