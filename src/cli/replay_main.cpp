@@ -257,7 +257,7 @@ int main(int argc, char** argv) {
             std::vector<int> pending;
             bool escHeld = false;
             std::map<sr::game::Grade, int> counts;
-            std::cout << "index,phase,overlay,result,gauge,score,now,delta\n";
+            std::cout << "index,phase,overlay,result,gauge,score,now,delta,skip\n";
             for (std::size_t i = 0; i < frames.size(); ++i) {
                 const auto window = timeline.window();
                 const auto raw = frames[i].audio;
@@ -266,7 +266,8 @@ int main(int argc, char** argv) {
                 std::cout << i << ',' << sr::game::phaseName(before.phase) << ','
                           << before.overlayFrame << ',' << before.resultCode << ','
                           << judge.gauge() << ',' << judge.score() << ','
-                          << window.nowWords << ',' << delta << '\n';
+                          << window.nowWords << ',' << delta << ','
+                          << (before.skip ? 1 : 0) << '\n';
 
                 while (inputPos < fixtureInputs.size() &&
                        fixtureInputs[inputPos].index == static_cast<int>(i)) {
@@ -339,7 +340,8 @@ int main(int argc, char** argv) {
             const auto& finalStatus = flow.status();
             std::cout << "final," << sr::game::phaseName(finalStatus.phase) << ','
                       << finalStatus.overlayFrame << ',' << finalStatus.resultCode << ','
-                      << judge.gauge() << ',' << judge.score() << '\n';
+                      << judge.gauge() << ',' << judge.score() << ','
+                      << (finalStatus.skip ? 1 : 0) << '\n';
             std::cout << "summary,notes=" << judge.noteCount()
                       << ",judged=" << judge.judgedCount()
                       << ",score=" << judge.score()

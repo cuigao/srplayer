@@ -53,6 +53,8 @@ struct FreePlayStatus {
     bool clear = false;
     bool failed = false;
     bool aborted = false;
+    // Retail +0x2D64: set on abort; consumed by the result/score side.
+    bool skip = false;
 };
 
 const char* phaseName(FreePlayPhase phase);

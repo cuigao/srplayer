@@ -182,6 +182,7 @@ void FreePlayFlow::tick(const FreePlayTickInput& input) {
         }
 
         if (abort) {
+            status_.skip = true;
             if (status_.phase == FreePlayPhase::Play) {
                 enterFade(false, false, true);
             } else {

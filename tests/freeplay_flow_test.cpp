@@ -336,6 +336,7 @@ int main() {
             flow.tick(makeInput());
         }
         expect(flow.status().resultCode == 2, "abort result code 2");
+        expect(flow.status().skip, "abort sets skip flag");
 
         sr::game::FreePlayConfig demo = config;
         demo.autoFree = 2;
@@ -389,6 +390,7 @@ int main() {
                "Esc hold during Intro aborts immediately");
         expect(escIntro.status().resultCode == 2,
                "intro abort result code 2");
+        expect(escIntro.status().skip, "intro abort sets skip flag");
         expect(escIntro.takeAbortRequested(), "intro abort request");
 
         sr::game::FreePlayConfig demo = config;

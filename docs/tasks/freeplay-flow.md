@@ -348,7 +348,7 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - `flow_clear1` AutoFree fixture：原版 `3→4→5`、gauge 59/score 0/result 0；
     clone `Play→Track3→Fade→Done`、gauge 59/score 0/result 0；
   - `flow_abort5` Esc fixture：原版 `3→5`（+1.017 s）、skip 1、result 2；
-    clone `Play→Fade→Done`、result 2、gauge 20。
+    clone `Play→Fade→Done`、skip 1、result 2、gauge 20。
     见 `devlog/2026-12-16-02-fixture-poc.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
