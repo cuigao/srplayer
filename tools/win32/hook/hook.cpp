@@ -76,6 +76,8 @@ std::uint32_t g_fixtureAudio = 0;
 int g_fixtureDelta = 0;
 std::uint32_t g_fixtureSequence = 0;
 bool g_fixtureInputServed = false;
+std::array<unsigned char, 256> g_fixtureKeys{};
+void* g_fixtureKeyboardDevice = nullptr;
 void* g_fixtureStreamVtable = nullptr;
 HANDLE g_flowPollThread = nullptr;
 int g_frame = 0;
@@ -605,6 +607,7 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
             if (fixtureState == 3 && !g_fixtureActive) {
                 g_fixtureActive = true;
                 g_fixtureIndex = 0;
+                g_fixtureKeys.fill(0);
             }
             if (g_fixtureActive && fixtureState >= 3 && fixtureState <= 7) {
                 if (g_fixtureIndex < g_fixtureFrames.size()) {
@@ -613,6 +616,13 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
                     g_fixtureDelta = frame.delta;
                     effectiveDelta = frame.delta;
                     g_fixtureInputServed = false;
+                    for (const auto& input : g_fixtureInputs) {
+                        if (input.update != g_fixtureIndex) {
+                            continue;
+                        }
+                        g_fixtureKeys[input.dik & 0xFFu] =
+                            (input.value & 0x80u) != 0 ? 0x80 : 0;
+                    }
                     fixtureThisUpdate = true;
                     LogRaw("{\"frame\":%d,\"op\":\"fixture.frame\",\"index\":%lu,"
                            "\"audio\":%lu,\"delta\":%d,\"state\":%lu}",
@@ -3263,6 +3273,13 @@ void* InstallFiveByteDetour(void* target, void* hook, const char* tag) {
 }
 
 HRESULT STDMETHODCALLTYPE HookedDIGetDeviceState(void* self, DWORD size, void* data) {
+    if (g_fixture && g_fixtureActive && self == g_fixtureKeyboardDevice &&
+        data != nullptr) {
+        std::memset(data, 0, size);
+        const DWORD n = size < 256 ? size : 256;
+        std::memcpy(data, g_fixtureKeys.data(), n);
+        return DI_OK;
+    }
     const HRESULT hr = g_realDIGetDeviceState != nullptr
                            ? g_realDIGetDeviceState(self, size, data)
                            : E_FAIL;
@@ -3295,7 +3312,8 @@ HRESULT STDMETHODCALLTYPE HookedDIGetDeviceState(void* self, DWORD size, void* d
 HRESULT STDMETHODCALLTYPE HookedDIGetDeviceData(void* self, DWORD size,
                                                 DIDEVICEOBJECTDATA* data, DWORD* count,
                                                 DWORD flags) {
-    if (g_fixture && g_fixtureActive && data != nullptr && count != nullptr) {
+    if (g_fixture && g_fixtureActive && self == g_fixtureKeyboardDevice &&
+        data != nullptr && count != nullptr) {
         const DWORD capacity = *count;
         if (capacity == 0) {
             *count = 0;
@@ -3352,6 +3370,9 @@ HRESULT STDMETHODCALLTYPE HookedDICreateDevice(void* self, const GUID& rguid,
                            : E_FAIL;
     if (SUCCEEDED(hr) && out != nullptr && *out != nullptr &&
         (g_dinputTrace || g_fixture)) {
+        if (g_fixture && rguid.Data1 == 0x6F1D2B61u) {
+            g_fixtureKeyboardDevice = *out;
+        }
         void** deviceVtable = *reinterpret_cast<void***>(*out);
         if (g_realDIGetDeviceState == nullptr) {
             g_realDIGetDeviceState = reinterpret_cast<PFN_DIGetDeviceState>(

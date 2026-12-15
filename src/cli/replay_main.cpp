@@ -129,7 +129,7 @@ std::vector<FixtureInput> loadFixtureInputs(const std::filesystem::path& path) {
         input.index = std::stoi(fields[0]);
         input.dik = std::stoi(fields[1]);
         input.value = std::stoi(fields[2]);
-        if (laneForDik(input.dik) >= 0) {
+        if (input.dik >= 0 && input.dik < 0x100) {
             inputs.push_back(input);
         }
     }
@@ -264,9 +264,18 @@ int main(int argc, char** argv) {
                 while (inputPos < fixtureInputs.size() &&
                        fixtureInputs[inputPos].index == static_cast<int>(i)) {
                     if ((fixtureInputs[inputPos].value & 0x80) != 0) {
-                        const int lane = laneForDik(fixtureInputs[inputPos].dik);
-                        if (lane >= 0) {
-                            pending.push_back(lane);
+                        const int dik = fixtureInputs[inputPos].dik;
+                        if (before.phase == sr::game::FreePlayPhase::RetryWait) {
+                            if (dik == 0x1C || dik == 0x15 || dik == 0x39) {
+                                flow.queueAction(sr::game::FreePlayAction::Retry);
+                            } else if (dik == 0x31 || dik == 0x01) {
+                                flow.queueAction(sr::game::FreePlayAction::Continue);
+                            }
+                        } else if (before.phase == sr::game::FreePlayPhase::Play) {
+                            const int lane = laneForDik(dik);
+                            if (lane >= 0) {
+                                pending.push_back(lane);
+                            }
                         }
                     }
                     ++inputPos;
@@ -308,6 +317,12 @@ int main(int argc, char** argv) {
                     frames[i].state == 4 &&
                     before.phase == sr::game::FreePlayPhase::Play;
                 flow.tick(tick);
+                if (flow.takeRetryRequested()) {
+                    judge.load(package, difficulty);
+                    judge.setInitial(0, 20);
+                    timeline.reset();
+                    pending.clear();
+                }
             }
             const auto& finalStatus = flow.status();
             std::cout << "final," << sr::game::phaseName(finalStatus.phase) << ','

@@ -28,6 +28,7 @@ def main() -> int:
     out_dir = sys.argv[2] if len(sys.argv) > 2 else "out/fixture"
     audio_shift = int(sys.argv[3]) if len(sys.argv) > 3 else 0
     input_shift = int(sys.argv[4]) if len(sys.argv) > 4 else 0
+    retry_offset = int(sys.argv[5]) if len(sys.argv) > 5 else -1
     os.makedirs(out_dir, exist_ok=True)
 
     traces = []
@@ -102,6 +103,14 @@ def main() -> int:
         idx = frame_index[e["frame"]]
         rows.append((max(0, idx + input_shift), e["ofs"], value))
     rows.sort()
+    if retry_offset >= 0:
+        retry_frames = [i for i, t in enumerate(segment) if t.get("state") == 6]
+        if retry_frames:
+            idx = retry_frames[0] + retry_offset
+            # Enter: down for 3 fixture frames, then up.
+            rows.append((max(0, idx), 0x1C, 0x80))
+            rows.append((max(0, idx + 3), 0x1C, 0x00))
+            rows.sort()
     with open(os.path.join(out_dir, "inputs.csv"), "w", encoding="utf-8") as out:
         out.write("index,dik,value\n")
         for idx, dik, value in rows:

@@ -194,6 +194,13 @@ void FreePlayFlow::tick(const FreePlayTickInput& input) {
         }
     }
 
+    // The retail stream-end check is not gated by the logic delta; it can
+    // transition Play -> Track3 on a zero-delta update. The step loop below
+    // only runs on delta ticks, so handle that edge here.
+    if (delta == 0 && status_.phase == FreePlayPhase::Play && input.streamEnded) {
+        status_.phase = FreePlayPhase::Track3;
+    }
+
     for (int i = 0; i < delta; ++i) {
         step(input);
     }

@@ -105,6 +105,18 @@ std::vector<int> countdownFrameTicks(int hz) {
 } // namespace
 
 int main() {
+    {
+        sr::game::FreePlayConfig config;
+        sr::game::FreePlayFlow flow;
+        flow.startAtPlay(config);
+        auto input = makeInput(39);
+        input.streamEnded = true;
+        input.deltaTicks = 0;
+        flow.tick(input);
+        expect(flow.phase() == sr::game::FreePlayPhase::Track3,
+               "zero-delta stream end enters Track3");
+    }
+
     // --- TimelineClock -----------------------------------------------------
     {
         sr::game::TimelineClock clock;
