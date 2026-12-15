@@ -86,6 +86,33 @@ rate 扫描（原版以真实主循环消费同一条 fixture；clone 用同一�
 - 采样率改变了 hit 数（58/58/43），说明 update 采样/输入 drain 确实影响
   判定；clone 与之一致。
 
+## Present wall-time 接管
+
+新增 `SRHOOK_FIXTURE_FPS=30|60|144`：
+
+- fixture 模式把 D3D9 的 `PresentationInterval` 改成
+  `D3DPRESENT_INTERVAL_IMMEDIATE`，避免 vsync；
+- `Present` 用 QPC 等到下一个 `1/fps` 时隙；主循环 update 随 Present
+  节拍运行；
+- `fixture.frame` 的 index/g_frame/tms 可测实际速率。
+
+实测（原版消费对应 fps fixture）：
+
+| 请求 fps | 实测 fps | 原版 hits | grade | score | clone |
+|---:|---:|---:|---|---:|---|
+| 30 | 30.0 | 64 | 58 Perfect / 6 Great | 5022 | 64 / 58 / 6 / 5022 |
+| 60 | 60.0 | 58 | 55 Perfect / 3 Great | 3609 | 58 / 55 / 3 / 3609 |
+| 144 | 59.98 | — | — | — | 43 / 43 Perfect / 2165 |
+
+30/60 是真正的 wall-time 运行，原版与 clone 的 hit/grade/score 完全一致。
+144 被环境 cap 在 ~60 FPS（DWM/窗口 vsync 或游戏自身限帧），
+`IMMEDIATE` 没有解除；144 fixture 在 60 FPS 下逐帧消费时仍然是
+43/43 hit、0 mismatch，但不是“原版真的跑 144 FPS”。
+
+要让 144 真正跑起来，需要 144 Hz/关闭 DWM vsync 的环境，或 patch 游戏
+自身的帧限幅（`timeGetTime` 路径）。当前机器上 30/60 的 wall-time
+接管已经可复现。
+
 ## 结论
 
 Fixture 现在能作为 rate 扫描的证据：
@@ -96,6 +123,6 @@ Fixture 现在能作为 rate 扫描的证据：
 
 ## 下一步
 
-- Present/主循环 wall-time 接管，使原版真的以 30/60/144 FPS 运行；
+- 144 FPS 需要 144 Hz/DWM-off 环境或 patch 游戏帧限幅；
 - 扩展 rate 扫描到 FAIL/CLEAR/RETRY/ABORT；
 - 更多 audio/input 相位抖动矩阵。

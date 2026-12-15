@@ -351,7 +351,9 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     clone `Play→Fade→Done`、skip 1、result 2、gauge 20；
   - `make_fixture_fps.py` 生成 30/60/144 采样 fixture：
     原版/clone 分别 58/58、58/58、43/43 hits，逐 hit 0 mismatch；
-    fps60/144 score 3609/2165 两边一致；fps30 前 58 hits/score 4032 一致。
+    fps60/144 score 3609/2165 两边一致；fps30 前 58 hits/score 4032 一致；
+  - `SRHOOK_FIXTURE_FPS=30/60` wall-time：30.0/60.0 FPS，原版 64/58/6/
+    score 5022 与 58/55/3/score 3609，均与 clone 一致；144 本机 cap ~60。
     见 `devlog/2026-12-16-03-fixture-render-rate.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，

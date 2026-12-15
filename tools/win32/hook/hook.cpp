@@ -79,6 +79,7 @@ bool g_fixtureInputServed = false;
 std::array<unsigned char, 256> g_fixtureKeys{};
 void* g_fixtureKeyboardDevice = nullptr;
 void* g_fixtureStreamVtable = nullptr;
+int g_fixtureFps = 0;
 HANDLE g_flowPollThread = nullptr;
 int g_frame = 0;
 void SampleClockAtPresent();
@@ -1824,6 +1825,24 @@ std::string TextureLabel(IDirect3DBaseTexture9* texture) {
 HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
                                         const RECT* dst, HWND window,
                                         const RGNDATA* dirty) {
+    if (g_fixture && g_fixtureFps > 0) {
+        static LONGLONG next = 0;
+        LARGE_INTEGER freq{};
+        LARGE_INTEGER now{};
+        QueryPerformanceFrequency(&freq);
+        QueryPerformanceCounter(&now);
+        if (next == 0) {
+            next = now.QuadPart;
+        }
+        next += freq.QuadPart / g_fixtureFps;
+        while (now.QuadPart < next) {
+            const LONGLONG remain = next - now.QuadPart;
+            if (remain > freq.QuadPart / 2000) {
+                Sleep(1);
+            }
+            QueryPerformanceCounter(&now);
+        }
+    }
     ++g_frame;
     ++g_counts.present;
     if (g_autoFreeForce >= 0 && g_moduleBase != 0) {
@@ -2333,6 +2352,9 @@ HRESULT STDMETHODCALLTYPE HookedCreateDevice(IDirect3D9* self, UINT adapter,
                                              D3DDEVTYPE type, HWND window, DWORD flags,
                                              D3DPRESENT_PARAMETERS* pp,
                                              IDirect3DDevice9** out) {
+    if (g_fixture && pp != nullptr) {
+        pp->PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+    }
     const HRESULT hr =
         g_realCreateDevice != nullptr
             ? g_realCreateDevice(self, adapter, type, window, flags, pp, out)
@@ -2358,6 +2380,9 @@ HRESULT STDMETHODCALLTYPE HookedCreateDeviceEx(IDirect3D9Ex* self, UINT adapter,
                                                D3DPRESENT_PARAMETERS* pp,
                                                D3DDISPLAYMODEEX* mode,
                                                IDirect3DDevice9Ex** out) {
+    if (g_fixture && pp != nullptr) {
+        pp->PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+    }
     const HRESULT hr =
         g_realCreateDeviceEx != nullptr
             ? g_realCreateDeviceEx(self, adapter, type, window, flags, pp, mode, out)
@@ -3977,6 +4002,12 @@ void InstallHooks() {
                "\"on\":%d}",
                static_cast<unsigned long>(g_fixtureFrames.size()),
                static_cast<unsigned long>(g_fixtureInputs.size()), g_fixture ? 1 : 0);
+    }
+    char fixtureFps[8]{};
+    GetEnvironmentVariableA("SRHOOK_FIXTURE_FPS", fixtureFps, sizeof(fixtureFps));
+    if (fixtureFps[0] != '\0') {
+        g_fixtureFps = std::clamp(std::atoi(fixtureFps), 0, 240);
+        LogRaw("{\"frame\":0,\"op\":\"fixture.fps\",\"fps\":%d}", g_fixtureFps);
     }
 
     char tickWatch[8]{};

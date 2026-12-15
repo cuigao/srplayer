@@ -315,6 +315,7 @@ python tools\win32\input\inject_keys.py --device 1 esc:1500   # 长按 abort
 python tools\analysis\make_fixture.py out\game-run\dinput_trace2.log out\fixture_trace2
 $env:SRHOOK_FIXTURE_FRAMES = "$PWD\out\fixture_trace2\frames.csv"
 $env:SRHOOK_FIXTURE_INPUTS = "$PWD\out\fixture_trace2\inputs.csv"
+$env:SRHOOK_FIXTURE_FPS = '30'   # 可选：Present 节拍 30/60/144（144 本机 cap ~60）
 ```
 
 - `frames.csv`：`index,audio,delta`，audio 是每个 update 读取的 stream
@@ -336,6 +337,9 @@ audio/input 偏移参数可用于抖动扫描。
 base 与 audio +882 words（10 ms）两种 fixture 下，原版/clone 都是逐 hit
 0 mismatch（score 5541 / 1718）；`flow_retry2` 失败 fixture 也复现了
 `3→4→6→5` 与 result 1。见 `devlog/2026-12-16-02-fixture-poc.md`。
+`SRHOOK_FIXTURE_FPS=30/60` 是真正的 wall-time 运行（实测 30.0/60.0 FPS），
+原版与 clone hit/grade/score 一致；144 在本机被 DWM/游戏限帧 cap 在 ~60 FPS。
+见 `devlog/2026-12-16-03-fixture-render-rate.md`。
 
 ## 渲染 blit 分析（`render_blits.py`）
 
