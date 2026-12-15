@@ -29,6 +29,7 @@ def main() -> int:
     audio_shift = int(sys.argv[3]) if len(sys.argv) > 3 else 0
     input_shift = int(sys.argv[4]) if len(sys.argv) > 4 else 0
     retry_offset = int(sys.argv[5]) if len(sys.argv) > 5 else -1
+    abort_offset = int(sys.argv[6]) if len(sys.argv) > 6 else -1
     os.makedirs(out_dir, exist_ok=True)
 
     traces = []
@@ -120,6 +121,11 @@ def main() -> int:
             rows.append((max(0, idx), 0x1C, 0x80))
             rows.append((max(0, idx + 3), 0x1C, 0x00))
             rows.sort()
+    if abort_offset >= 0:
+        # Esc held for 70 fixture frames (~1 s at 60 FPS; 30 logic ticks).
+        rows.append((max(0, abort_offset), 0x01, 0x80))
+        rows.append((max(0, abort_offset + 70), 0x01, 0x00))
+        rows.sort()
     with open(os.path.join(out_dir, "inputs.csv"), "w", encoding="utf-8") as out:
         out.write("index,dik,value\n")
         for idx, dik, value in rows:

@@ -640,6 +640,10 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
             }
         }
     }
+    if (g_fixture && g_fixtureActive && device != nullptr) {
+        auto* keys = static_cast<unsigned char*>(device);
+        keys[0x19] = (g_fixtureKeys[0x01] & 0x80u) != 0 ? 0x80 : 0;
+    }
     if (g_flowDetour && self != nullptr) {
         DWORD state = 0;
         if (SafeDword(reinterpret_cast<uintptr_t>(self) + 0x138, state) &&

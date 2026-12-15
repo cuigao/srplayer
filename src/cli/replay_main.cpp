@@ -255,6 +255,7 @@ int main(int argc, char** argv) {
 
             std::size_t inputPos = 0;
             std::vector<int> pending;
+            bool escHeld = false;
             std::map<sr::game::Grade, int> counts;
             std::cout << "index,phase,overlay,result,gauge,score,now,delta\n";
             for (std::size_t i = 0; i < frames.size(); ++i) {
@@ -269,8 +270,12 @@ int main(int argc, char** argv) {
 
                 while (inputPos < fixtureInputs.size() &&
                        fixtureInputs[inputPos].index == static_cast<int>(i)) {
-                    if ((fixtureInputs[inputPos].value & 0x80) != 0) {
-                        const int dik = fixtureInputs[inputPos].dik;
+                    const int dik = fixtureInputs[inputPos].dik;
+                    const bool down = (fixtureInputs[inputPos].value & 0x80) != 0;
+                    if (dik == 0x01) {
+                        escHeld = down;
+                    }
+                    if (down) {
                         if (before.phase == sr::game::FreePlayPhase::RetryWait) {
                             if (dik == 0x1C || dik == 0x15 || dik == 0x39) {
                                 flow.queueAction(sr::game::FreePlayAction::Retry);
@@ -322,6 +327,7 @@ int main(int argc, char** argv) {
                 tick.streamEnded =
                     frames[i].state == 4 &&
                     before.phase == sr::game::FreePlayPhase::Play;
+                tick.escHeld = escHeld;
                 flow.tick(tick);
                 if (flow.takeRetryRequested()) {
                     judge.load(package, difficulty);
