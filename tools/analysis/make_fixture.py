@@ -69,25 +69,34 @@ def main() -> int:
         print("no state 3 segment")
         return 1
 
+    # Older traces may not have now/lo. Reconstruct the audio cursor from the
+    # game-time `t` relative to the first Play frame (88,200 words/s).
+    start_t = segment[0]["t"]
+
+    def audio_of(t):
+        if "now" in t:
+            return t["now"]
+        return int(round((t["t"] - start_t) * 88200.0))
+
     # The stream position read at frame i is the stored now of the next
     # recorded update (state 3 or the following state 4).
     all_by_frame = {o["frame"]: o for o in traces}
     ordered = sorted(traces, key=lambda o: o["frame"])
     next_now = {}
     for i, t in enumerate(ordered):
-        next_now[t["frame"]] = ordered[i + 1]["now"] if i + 1 < len(ordered) else t["now"]
+        next_now[t["frame"]] = audio_of(ordered[i + 1]) if i + 1 < len(ordered) else audio_of(t)
 
     frame_index = {t["frame"]: i for i, t in enumerate(segment)}
     with open(os.path.join(out_dir, "frames.csv"), "w", encoding="utf-8") as out:
         out.write("index,audio,delta,state\n")
         for i, t in enumerate(segment):
-            audio = next_now.get(t["frame"], t["now"])
+            audio = next_now.get(t["frame"], audio_of(t))
             if t.get("state") == 3:
                 nxt = segment[i + 1] if i + 1 < len(segment) else None
                 if nxt is None or nxt.get("state") != 3:
                     # Keep the last Play position instead of the stopped stream's
                     # zero so the retail stream-end check still sees the end.
-                    audio = t["now"]
+                    audio = audio_of(t)
             audio += audio_shift
             out.write(f"{i},{max(0, audio)},{t.get('delta', 0)},{t.get('state', 3)}\n")
 

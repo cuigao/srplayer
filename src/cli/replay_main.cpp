@@ -145,7 +145,7 @@ void usage() {
         << "srreplay - deterministic rhythm judgement replay\n\n"
         << "usage:\n"
         << "  srreplay --song <dir> [--difficulty hard|normal|easy] [--input <csv>]\n"
-        << "  srreplay --song <dir> --frames <csv> [--fixture-inputs <csv>]\n\n"
+        << "  srreplay --song <dir> --frames <csv> [--fixture-inputs <csv>] [--auto-free 1]\n\n"
         << "input CSV:\n"
         << "  tick,key[,lo]\n"
         << "  1000,a\n"
@@ -205,6 +205,7 @@ int main(int argc, char** argv) {
         std::filesystem::path inputPath;
         std::filesystem::path framesPath;
         std::filesystem::path fixtureInputsPath;
+        int autoFree = 0;
         sr::Difficulty difficulty = sr::Difficulty::Hard;
 
         for (int i = 1; i < argc; ++i) {
@@ -217,6 +218,8 @@ int main(int argc, char** argv) {
                 framesPath = argv[++i];
             } else if (arg == "--fixture-inputs" && i + 1 < argc) {
                 fixtureInputsPath = argv[++i];
+            } else if (arg == "--auto-free" && i + 1 < argc) {
+                autoFree = std::clamp(std::stoi(argv[++i]), 0, 2);
             } else if (arg == "--difficulty" && i + 1 < argc) {
                 if (!sr::parseDifficulty(argv[++i], difficulty)) {
                     throw std::runtime_error("invalid difficulty");
@@ -238,8 +241,11 @@ int main(int argc, char** argv) {
             const auto fixtureInputs = fixtureInputsPath.empty()
                 ? std::vector<FixtureInput>{}
                 : loadFixtureInputs(fixtureInputsPath);
+            if (autoFree != 0) {
+                judge.setAllAuto(true);
+            }
             sr::game::FreePlayConfig config;
-            config.autoFree = 0;
+            config.autoFree = autoFree;
             config.clock = sr::game::ClockMode::Original;
             sr::game::FreePlayFlow flow;
             flow.startAtPlay(config);
