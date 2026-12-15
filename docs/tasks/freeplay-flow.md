@@ -354,7 +354,10 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     fps60/144 score 3609/2165 两边一致；fps30 前 58 hits/score 4032 一致；
   - `SRHOOK_FIXTURE_FPS=30/60` wall-time：30.0/60.0 FPS，原版 64/58/6/
     score 5022 与 58/55/3/score 3609，均与 clone 一致；144 本机 cap ~60。
-    见 `devlog/2026-12-16-03-fixture-render-rate.md`。
+    见 `devlog/2026-12-16-03-fixture-render-rate.md`；
+  - jitter 矩阵（30 s/60 FPS，13 变体）：audio ±1/2/5/10 ms、
+    input ±1/2 帧，原版/clone 逐 hit + score 全部 0 mismatch。
+    见 `devlog/2026-12-16-04-fixture-jitter-matrix.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

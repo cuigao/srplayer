@@ -208,7 +208,8 @@ judge.unit     首次键按下时捕获的 TMusicUnit 指针
   `python tools/analysis/dinput_event_compare.py <trace.log>`；
   `python tools/analysis/judge_replay_compare.py <trace.log> <chart.csv>`；
   `python tools/analysis/make_fixture.py`、
-  `python tools/analysis/make_fixture_fps.py`。
+  `python tools/analysis/make_fixture_fps.py`；
+  本机 jitter 矩阵：`python tools/analysis/fixture_jitter_matrix.py`。
 - `GetCurrentPosition` 的 vtable hook 默认关闭（`SRHOOK_DSOUND_POS=0`）。
   早期版本只保存一个全局真实函数指针，可能对歌曲流用错实现，导致
   `TMusicUnit+0x1B30` 一直为 0（谱面空白、gauge 不动）。现在每个 buffer
@@ -340,6 +341,8 @@ base 与 audio +882 words（10 ms）两种 fixture 下，原版/clone 都是逐 
 `SRHOOK_FIXTURE_FPS=30/60` 是真正的 wall-time 运行（实测 30.0/60.0 FPS），
 原版与 clone hit/grade/score 一致；144 在本机被 DWM/游戏限帧 cap 在 ~60 FPS。
 见 `devlog/2026-12-16-03-fixture-render-rate.md`。
+jitter 矩阵（audio ±1/2/5/10 ms、input ±1/2 帧）13 个变体全部逐 hit/score
+0 mismatch。见 `devlog/2026-12-16-04-fixture-jitter-matrix.md`。
 
 ## 渲染 blit 分析（`render_blits.py`）
 
