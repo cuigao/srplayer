@@ -28,6 +28,7 @@ struct InputEvent {
 struct FixtureFrame {
     std::int64_t audio = 0;
     int delta = 0;
+    int state = 3;
 };
 
 struct FixtureInput {
@@ -95,6 +96,7 @@ std::vector<FixtureFrame> loadFixtureFrames(const std::filesystem::path& path) {
         FixtureFrame frame;
         frame.audio = std::stoll(fields[1]);
         frame.delta = std::stoi(fields[2]);
+        frame.state = fields.size() >= 4 ? std::stoi(fields[3]) : 3;
         frames.push_back(frame);
     }
     return frames;
@@ -253,6 +255,12 @@ int main(int argc, char** argv) {
                 const auto window = timeline.window();
                 const auto raw = frames[i].audio;
                 const int delta = frames[i].delta;
+                const auto before = flow.status();
+                std::cout << i << ',' << sr::game::phaseName(before.phase) << ','
+                          << before.overlayFrame << ',' << before.resultCode << ','
+                          << judge.gauge() << ',' << judge.score() << ','
+                          << window.nowWords << ',' << delta << '\n';
+
                 while (inputPos < fixtureInputs.size() &&
                        fixtureInputs[inputPos].index == static_cast<int>(i)) {
                     if ((fixtureInputs[inputPos].value & 0x80) != 0) {
@@ -263,7 +271,9 @@ int main(int argc, char** argv) {
                     }
                     ++inputPos;
                 }
-                if (timeline.needsUpdate(raw, delta)) {
+                const bool judgeActive =
+                    before.phase == sr::game::FreePlayPhase::Play;
+                if (judgeActive && timeline.needsUpdate(raw, delta)) {
                     if (delta > 0) {
                         for (const int lane : pending) {
                             const auto result =
@@ -284,19 +294,25 @@ int main(int argc, char** argv) {
                         }
                     }
                     timeline.advance(raw, delta);
+                } else if (!judgeActive) {
+                    pending.clear();
+                    if (timeline.needsUpdate(raw, delta)) {
+                        timeline.advance(raw, delta);
+                    }
                 }
                 sr::game::FreePlayTickInput tick;
                 tick.deltaTicks = delta;
                 tick.judgeWords = window.nowWords;
                 tick.gauge = judge.gauge();
-                tick.streamEnded = (i + 1 == frames.size());
+                tick.streamEnded =
+                    frames[i].state == 4 &&
+                    before.phase == sr::game::FreePlayPhase::Play;
                 flow.tick(tick);
-                const auto& status = flow.status();
-                std::cout << i << ',' << sr::game::phaseName(status.phase) << ','
-                          << status.overlayFrame << ',' << status.resultCode << ','
-                          << judge.gauge() << ',' << judge.score() << ','
-                          << window.nowWords << ',' << delta << '\n';
             }
+            const auto& finalStatus = flow.status();
+            std::cout << "final," << sr::game::phaseName(finalStatus.phase) << ','
+                      << finalStatus.overlayFrame << ',' << finalStatus.resultCode << ','
+                      << judge.gauge() << ',' << judge.score() << '\n';
             std::cout << "summary,notes=" << judge.noteCount()
                       << ",judged=" << judge.judgedCount()
                       << ",score=" << judge.score()

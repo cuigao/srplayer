@@ -41,15 +41,29 @@ def main() -> int:
                 events.append(json.loads(line))
 
     traces.sort(key=lambda o: o["frame"])
-    # First contiguous state-3 segment.
+    # First contiguous Free Play segment: state 3 (Play), then 4/6/5
+    # (Track3/RetryWait/Fade). A retry starts a new state-3 segment, which is
+    # excluded.
     segment = []
     started = False
+    in_play = True
     for t in traces:
-        if t.get("state") == 3:
-            started = True
-            segment.append(t)
-        elif started:
+        state = t.get("state")
+        if not started:
+            if state == 3:
+                started = True
+                segment.append(t)
+            continue
+        if state == 3:
+            if in_play:
+                segment.append(t)
+                continue
             break
+        if state in (4, 6, 5):
+            in_play = False
+            segment.append(t)
+            continue
+        break
     if not segment:
         print("no state 3 segment")
         return 1
@@ -64,10 +78,17 @@ def main() -> int:
 
     frame_index = {t["frame"]: i for i, t in enumerate(segment)}
     with open(os.path.join(out_dir, "frames.csv"), "w", encoding="utf-8") as out:
-        out.write("index,audio,delta\n")
+        out.write("index,audio,delta,state\n")
         for i, t in enumerate(segment):
-            audio = next_now.get(t["frame"], t["now"]) + audio_shift
-            out.write(f"{i},{max(0, audio)},{t.get('delta', 0)}\n")
+            audio = next_now.get(t["frame"], t["now"])
+            if t.get("state") == 3:
+                nxt = segment[i + 1] if i + 1 < len(segment) else None
+                if nxt is None or nxt.get("state") != 3:
+                    # Keep the last Play position instead of the stopped stream's
+                    # zero so the retail stream-end check still sees the end.
+                    audio = t["now"]
+            audio += audio_shift
+            out.write(f"{i},{max(0, audio)},{t.get('delta', 0)},{t.get('state', 3)}\n")
 
     rows = []
     for e in events:

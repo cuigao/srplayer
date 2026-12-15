@@ -602,11 +602,11 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
     if (g_fixture && self != nullptr) {
         DWORD fixtureState = 0;
         if (SafeDword(reinterpret_cast<uintptr_t>(self) + 0x138, fixtureState)) {
-            if (fixtureState == 3) {
-                if (!g_fixtureActive) {
-                    g_fixtureActive = true;
-                    g_fixtureIndex = 0;
-                }
+            if (fixtureState == 3 && !g_fixtureActive) {
+                g_fixtureActive = true;
+                g_fixtureIndex = 0;
+            }
+            if (g_fixtureActive && fixtureState >= 3 && fixtureState <= 7) {
                 if (g_fixtureIndex < g_fixtureFrames.size()) {
                     const auto& frame = g_fixtureFrames[g_fixtureIndex];
                     g_fixtureAudio = frame.audio;
@@ -615,16 +615,17 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
                     g_fixtureInputServed = false;
                     fixtureThisUpdate = true;
                     LogRaw("{\"frame\":%d,\"op\":\"fixture.frame\",\"index\":%lu,"
-                           "\"audio\":%lu,\"delta\":%d}",
+                           "\"audio\":%lu,\"delta\":%d,\"state\":%lu}",
                            g_frame, static_cast<unsigned long>(g_fixtureIndex),
-                           static_cast<unsigned long>(g_fixtureAudio), effectiveDelta);
+                           static_cast<unsigned long>(g_fixtureAudio), effectiveDelta,
+                           static_cast<unsigned long>(fixtureState));
                 }
                 DWORD stream = 0;
                 if (SafeDword(reinterpret_cast<uintptr_t>(self) + 0x1B2C, stream) &&
                     stream != 0) {
                     InstallFixtureStreamHook(reinterpret_cast<void*>(stream));
                 }
-            } else {
+            } else if (fixtureState < 3 || fixtureState > 7) {
                 g_fixtureActive = false;
             }
         }
