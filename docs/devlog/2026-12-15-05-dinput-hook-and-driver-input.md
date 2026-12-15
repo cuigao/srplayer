@@ -34,6 +34,8 @@ patched CreateDevice hr=0x80070057 kb=00000000
 
 - 新增 `SRHOOK_DINPUT_HOOK`，默认 `0`；只有显式设为 `1` 才走旧的
   vtable patch。正常 trace / 注入测试不要打开。
+  （D-2026-12-15-06 已删除该开关，改为安全的函数入口 detour trace：
+  `SRHOOK_DINPUT_TRACE=1`。）
 - 旧的 `dinput.state` / `dinput.event` trace 因此暂不可用；若以后需要，
   应改成对 `dinput8.dll!CreateDevice` 和 `IDirectInputDevice8` 方法做
   函数入口 detour，不能替换对象 vtable。
@@ -141,6 +143,6 @@ trace 为 24（按 60..101 s 的 36 个 Miss 算是 23，差 1 个边界 note）
 
 ## 后续
 
-- 用 DInput 事件时间戳（不是帧 `now`）和 clone 逐 note 比较 grade；
-- 如需 DInput 事件时间戳 trace，改用 COM wrapper / 函数入口 detour；
+- D-2026-12-15-06 已用函数入口 detour 实现 `dinput.event` 时间戳 trace，
+  并用 `[nowLo,now]` 窗口完成 75/75 的 grade A/B；
 - 本次修复前所有 hook 运行的演奏输入结论都需要重跑。

@@ -43,7 +43,11 @@ public:
     void skipBefore(std::int64_t tick);
 
     // Returns the note consumed by this key, if any.
+    // handleKey is the single-tick form (Precise / trainer); the Original mode
+    // judges against the [lo, hi] audio window of the scan frame.
     std::optional<Judgement> handleKey(int lane, std::int64_t nowTick);
+    std::optional<Judgement> handleKeyWindow(int lane, std::int64_t loTick,
+                                             std::int64_t hiTick);
 
     // Processes auto notes and automatic misses. missGraceWords delays the
     // automatic miss so timestamped input can still reach notes that are

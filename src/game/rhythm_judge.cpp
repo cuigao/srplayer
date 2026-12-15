@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 
 namespace sr::game {
 namespace {
@@ -87,6 +88,14 @@ void RhythmJudge::skipBefore(std::int64_t tick) {
 }
 
 std::optional<Judgement> RhythmJudge::handleKey(int lane, std::int64_t nowTick) {
+    return handleKeyWindow(lane, nowTick, nowTick);
+}
+
+std::optional<Judgement> RhythmJudge::handleKeyWindow(int lane, std::int64_t loTick,
+                                                      std::int64_t hiTick) {
+    if (loTick > hiTick) {
+        std::swap(loTick, hiTick);
+    }
     const int physical = lane % 10;
     if (difficulty_ != Difficulty::Hard) {
         if (physical >= 8) {
@@ -105,7 +114,9 @@ std::optional<Judgement> RhythmJudge::handleKey(int lane, std::int64_t nowTick) 
         if (note.judged || note.autoPlay || note.lane != lane) {
             continue;
         }
-        const std::int64_t distance = std::llabs(note.tick - nowTick);
+        const std::int64_t distance =
+            note.tick < loTick ? loTick - note.tick + 1
+                               : (note.tick > hiTick ? note.tick - hiTick : 0);
         if (distance <= kGoodWords && distance < bestDistance) {
             best = &note;
             bestDistance = distance;
@@ -121,7 +132,7 @@ std::optional<Judgement> RhythmJudge::handleKey(int lane, std::int64_t nowTick) 
                                                        : Grade::Good;
     best->judged = true;
     ++judgedCount_;
-    const std::int64_t offset = nowTick - best->tick;
+    const std::int64_t offset = best->tick - hiTick;
     hitOffsets_.push_back(offset);
     hitRecords_.push_back(HitRecord{best->tick, best->lane, grade, offset, best->sample, false});
     applyGrade(grade);

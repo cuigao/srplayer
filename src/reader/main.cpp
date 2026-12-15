@@ -1111,18 +1111,30 @@ int main(int argc, char** argv) {
             }
         };
 
+        const auto applyJudgement =
+            [&](const std::optional<sr::game::Judgement>& judgement) {
+                if (judgement.has_value()) {
+                    triggerClef(clef, judgement->grade);
+                    if (audioReady) {
+                        audio.playSample(judgement->sample);
+                    }
+                    view.score = judge.score();
+                    view.gauge = judge.gauge();
+                }
+            };
+
         const auto judgeLane = [&](int lane, std::int64_t words) {
             const auto offsetTicks = static_cast<std::int64_t>(
                 std::llround(inputOffsetMs * static_cast<double>(song.tickRate) / 1000.0));
-            const auto judgement = judge.handleKey(lane, words - offsetTicks);
-            if (judgement.has_value()) {
-                triggerClef(clef, judgement->grade);
-                if (audioReady) {
-                    audio.playSample(judgement->sample);
-                }
-                view.score = judge.score();
-                view.gauge = judge.gauge();
-            }
+            applyJudgement(judge.handleKey(lane, words - offsetTicks));
+        };
+
+        const auto judgeLaneWindow = [&](int lane, std::int64_t loWords,
+                                         std::int64_t hiWords) {
+            const auto offsetTicks = static_cast<std::int64_t>(
+                std::llround(inputOffsetMs * static_cast<double>(song.tickRate) / 1000.0));
+            applyJudgement(
+                judge.handleKeyWindow(lane, loWords - offsetTicks, hiWords - offsetTicks));
         };
 
         updateLamp();
@@ -1333,7 +1345,7 @@ int main(int argc, char** argv) {
                     if (flowEnabled &&
                         options.clockMode == sr::game::ClockMode::Original) {
                         for (const auto& key : pendingLanes) {
-                            judgeLane(key.lane, judgeWords);
+                            judgeLaneWindow(key.lane, sample.loWords, judgeWords);
                         }
                         pendingLanes.clear();
                     } else if (options.clockMode == sr::game::ClockMode::Precise) {

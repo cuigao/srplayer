@@ -927,6 +927,7 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                                "\"self\":\"%p\",\"lane\":%lu,\"grade\":%ld,"
                                "\"noteIdx\":%ld,\"now\":%ld,\"nowLo\":%ld,"
                                "\"noteTime\":%ld,\"delta\":%lld,"
+                               "\"deltaLo\":%lld,\"dist\":%lld,"
                                "\"noteLane\":%lu,\"auto\":%lu}",
                                g_frame, static_cast<unsigned long long>(GetTickCount64()),
                                reinterpret_cast<void*>(static_cast<uintptr_t>(self)),
@@ -936,6 +937,13 @@ LONG CALLBACK VectoredHandler(PEXCEPTION_POINTERS info) {
                                static_cast<long>(noteTime),
                                static_cast<long long>(static_cast<long>(noteTime)) -
                                    static_cast<long long>(static_cast<long>(now)),
+                               static_cast<long long>(static_cast<long>(noteTime)) -
+                                   static_cast<long long>(static_cast<long>(nowLo)),
+                               static_cast<long long>(noteTime) < static_cast<long long>(nowLo)
+                                   ? static_cast<long long>(nowLo) - static_cast<long long>(noteTime) + 1
+                                   : (static_cast<long long>(noteTime) > static_cast<long long>(now)
+                                          ? static_cast<long long>(noteTime) - static_cast<long long>(now)
+                                          : 0),
                                static_cast<unsigned long>(noteLane),
                                static_cast<unsigned long>(noteAuto));
                     }
@@ -3109,32 +3117,72 @@ using PFN_DIPoll = HRESULT(STDMETHODCALLTYPE*)(void*);
 
 PFN_DirectInput8Create g_realDirectInput8Create = nullptr;
 PFN_DICreateDevice g_realDICreateDevice = nullptr;
-bool g_dinputHook = false;
+PFN_DIGetDeviceState g_realDIGetDeviceState = nullptr;
+PFN_DIGetDeviceData g_realDIGetDeviceData = nullptr;
+PFN_DIPoll g_realDIPoll = nullptr;
+bool g_dinputTrace = false;
 
-std::map<void*, PFN_DIGetDeviceState> g_diStateFns;
-std::map<void*, PFN_DIGetDeviceData> g_diDataFns;
-std::map<void*, PFN_DIPoll> g_diPollFns;
+std::set<void*> g_diDetouredTargets;
 std::map<void*, std::array<unsigned char, 256>> g_lastKeyState;
-std::set<void*> g_patchedDInputDevices;
 int g_dinputEventLogs = 0;
-int g_dinputCreateLogs = 0;
-int g_dinputDeviceLogs = 0;
-int g_dinputStateCalls = 0;
-int g_dinputDataCalls = 0;
+
+// The MSVC x86 entry sequence for these DirectInput methods is the hotpatch
+// prologue 8B FF 55 8B EC (mov edi,edi; push ebp; mov ebp,esp), exactly five
+// bytes. Replacing the object vtable is not safe: CreateDevice then returns
+// E_INVALIDARG. Patch the function entry instead and keep the object intact.
+void* InstallFiveByteDetour(void* target, void* hook, const char* tag) {
+    if (target == nullptr || hook == nullptr || g_diDetouredTargets.count(target) != 0) {
+        return nullptr;
+    }
+    const auto* bytes = static_cast<const uint8_t*>(target);
+    if (bytes[0] != 0x8B || bytes[1] != 0xFF || bytes[2] != 0x55 ||
+        bytes[3] != 0x8B || bytes[4] != 0xEC) {
+        LogRaw("{\"frame\":%d,\"op\":\"dinput.detour_skip\",\"target\":\"%p\","
+               "\"tag\":\"%s\",\"bytes\":\"%02X %02X %02X %02X %02X\"}",
+               g_frame, target, tag, bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]);
+        return nullptr;
+    }
+    auto* trampoline = static_cast<uint8_t*>(
+        VirtualAlloc(nullptr, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (trampoline == nullptr) {
+        LogRaw("{\"frame\":%d,\"op\":\"dinput.detour_alloc_fail\",\"tag\":\"%s\"}",
+               g_frame, tag);
+        return nullptr;
+    }
+    std::memcpy(trampoline, bytes, 5);
+    trampoline[5] = 0xE9;
+    const auto back = static_cast<int32_t>(
+        reinterpret_cast<uintptr_t>(target) + 5 -
+        (reinterpret_cast<uintptr_t>(trampoline) + 10));
+    std::memcpy(trampoline + 6, &back, sizeof(back));
+
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(target, 5, PAGE_EXECUTE_READWRITE, &oldProtect)) {
+        LogRaw("{\"frame\":%d,\"op\":\"dinput.detour_protect_fail\",\"tag\":\"%s\"}",
+               g_frame, tag);
+        VirtualFree(trampoline, 0, MEM_RELEASE);
+        return nullptr;
+    }
+    uint8_t patch[5]{};
+    patch[0] = 0xE9;
+    const auto rel = static_cast<int32_t>(
+        reinterpret_cast<uintptr_t>(hook) - (reinterpret_cast<uintptr_t>(target) + 5));
+    std::memcpy(patch + 1, &rel, sizeof(rel));
+    std::memcpy(target, patch, sizeof(patch));
+    VirtualProtect(target, 5, oldProtect, &oldProtect);
+    FlushInstructionCache(GetCurrentProcess(), target, 5);
+    g_diDetouredTargets.insert(target);
+    LogRaw("{\"frame\":%d,\"op\":\"dinput.detour\",\"target\":\"%p\","
+           "\"trampoline\":\"%p\",\"tag\":\"%s\"}",
+           g_frame, target, trampoline, tag);
+    return trampoline;
+}
 
 HRESULT STDMETHODCALLTYPE HookedDIGetDeviceState(void* self, DWORD size, void* data) {
-    const auto it = g_diStateFns.find(self);
-    const HRESULT hr =
-        it != g_diStateFns.end() ? it->second(self, size, data) : E_FAIL;
-    if (g_dinputStateCalls < 3) {
-        ++g_dinputStateCalls;
-        LogRaw("{\"frame\":%d,\"op\":\"dinput.state_call\",\"hr\":\"0x%08lX\","
-               "\"size\":%lu,\"self\":\"%p\"}",
-               g_frame, static_cast<unsigned long>(hr),
-               static_cast<unsigned long>(size),
-               reinterpret_cast<void*>(self));
-    }
-    if (SUCCEEDED(hr) && g_clockWatch && data != nullptr && size >= 256 &&
+    const HRESULT hr = g_realDIGetDeviceState != nullptr
+                           ? g_realDIGetDeviceState(self, size, data)
+                           : E_FAIL;
+    if (SUCCEEDED(hr) && g_dinputTrace && data != nullptr && size >= 256 &&
         g_dinputEventLogs < 20000) {
         auto& last = g_lastKeyState[self];
         const auto* keys = static_cast<const unsigned char*>(data);
@@ -3163,19 +3211,10 @@ HRESULT STDMETHODCALLTYPE HookedDIGetDeviceState(void* self, DWORD size, void* d
 HRESULT STDMETHODCALLTYPE HookedDIGetDeviceData(void* self, DWORD size,
                                                 DIDEVICEOBJECTDATA* data, DWORD* count,
                                                 DWORD flags) {
-    const auto it = g_diDataFns.find(self);
-    const HRESULT hr =
-        it != g_diDataFns.end() ? it->second(self, size, data, count, flags) : E_FAIL;
-    if (g_dinputDataCalls < 3) {
-        ++g_dinputDataCalls;
-        LogRaw("{\"frame\":%d,\"op\":\"dinput.data_call\",\"hr\":\"0x%08lX\","
-               "\"size\":%lu,\"count\":%lu,\"self\":\"%p\"}",
-               g_frame, static_cast<unsigned long>(hr),
-               static_cast<unsigned long>(size),
-               static_cast<unsigned long>(count != nullptr ? *count : 0),
-               reinterpret_cast<void*>(self));
-    }
-    if (SUCCEEDED(hr) && g_clockWatch && data != nullptr && count != nullptr) {
+    const HRESULT hr = g_realDIGetDeviceData != nullptr
+                           ? g_realDIGetDeviceData(self, size, data, count, flags)
+                           : E_FAIL;
+    if (SUCCEEDED(hr) && g_dinputTrace && data != nullptr && count != nullptr) {
         const DWORD n = (std::min)(*count, static_cast<DWORD>(64));
         for (DWORD i = 0; i < n && g_dinputEventLogs < 20000; ++i) {
             ++g_dinputEventLogs;
@@ -3191,26 +3230,7 @@ HRESULT STDMETHODCALLTYPE HookedDIGetDeviceData(void* self, DWORD size,
 }
 
 HRESULT STDMETHODCALLTYPE HookedDIPoll(void* self) {
-    const auto it = g_diPollFns.find(self);
-    return it != g_diPollFns.end() ? it->second(self) : E_FAIL;
-}
-
-void PatchDInputDevice(void* device) {
-    if (device == nullptr || g_patchedDInputDevices.count(device) != 0) {
-        return;
-    }
-    g_patchedDInputDevices.insert(device);
-    void** original = *reinterpret_cast<void***>(device);
-    constexpr int kSlots = 32;
-    auto* copy = new void*[kSlots];
-    std::memcpy(copy, original, sizeof(void*) * kSlots);
-    g_diStateFns[device] = reinterpret_cast<PFN_DIGetDeviceState>(copy[9]);
-    g_diDataFns[device] = reinterpret_cast<PFN_DIGetDeviceData>(copy[10]);
-    g_diPollFns[device] = reinterpret_cast<PFN_DIPoll>(copy[25]);
-    copy[9] = reinterpret_cast<void*>(&HookedDIGetDeviceState);
-    copy[10] = reinterpret_cast<void*>(&HookedDIGetDeviceData);
-    copy[25] = reinterpret_cast<void*>(&HookedDIPoll);
-    *reinterpret_cast<void***>(device) = copy;
+    return g_realDIPoll != nullptr ? g_realDIPoll(self) : E_FAIL;
 }
 
 HRESULT STDMETHODCALLTYPE HookedDICreateDevice(void* self, const GUID& rguid,
@@ -3218,37 +3238,32 @@ HRESULT STDMETHODCALLTYPE HookedDICreateDevice(void* self, const GUID& rguid,
     const HRESULT hr = g_realDICreateDevice != nullptr
                            ? g_realDICreateDevice(self, rguid, out, outer)
                            : E_FAIL;
-    if (g_dinputDeviceLogs < 4) {
-        ++g_dinputDeviceLogs;
-        LogRaw("{\"frame\":%d,\"op\":\"dinput.create_device\",\"hr\":\"0x%08lX\","
-               "\"guid1\":\"%08lX\",\"g2\":\"%04X\",\"g3\":\"%04X\","
-               "\"self\":\"%p\",\"out\":\"%p\",\"outer\":\"%p\",\"ret\":\"%p\"}",
+    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr && g_dinputTrace) {
+        void** deviceVtable = *reinterpret_cast<void***>(*out);
+        if (g_realDIGetDeviceState == nullptr) {
+            g_realDIGetDeviceState = reinterpret_cast<PFN_DIGetDeviceState>(
+                InstallFiveByteDetour(deviceVtable[9],
+                                      reinterpret_cast<void*>(&HookedDIGetDeviceState),
+                                      "GetDeviceState"));
+        }
+        if (g_realDIGetDeviceData == nullptr) {
+            g_realDIGetDeviceData = reinterpret_cast<PFN_DIGetDeviceData>(
+                InstallFiveByteDetour(deviceVtable[10],
+                                      reinterpret_cast<void*>(&HookedDIGetDeviceData),
+                                      "GetDeviceData"));
+        }
+        if (g_realDIPoll == nullptr) {
+            g_realDIPoll = reinterpret_cast<PFN_DIPoll>(
+                InstallFiveByteDetour(deviceVtable[25],
+                                      reinterpret_cast<void*>(&HookedDIPoll), "Poll"));
+        }
+        LogRaw("{\"frame\":%d,\"op\":\"dinput.device\",\"hr\":\"0x%08lX\","
+               "\"guid1\":\"%08lX\",\"dev\":\"%p\"}",
                g_frame, static_cast<unsigned long>(hr),
                static_cast<unsigned long>(rguid.Data1),
-               static_cast<unsigned>(rguid.Data2),
-               static_cast<unsigned>(rguid.Data3),
-               reinterpret_cast<void*>(self),
-               reinterpret_cast<void*>(out),
-               reinterpret_cast<void*>(outer),
-               _ReturnAddress());
-    }
-    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr) {
-        PatchDInputDevice(*out);
+               reinterpret_cast<void*>(*out));
     }
     return hr;
-}
-
-void PatchDInput(void* dinput) {
-    if (dinput == nullptr) {
-        return;
-    }
-    void** original = *reinterpret_cast<void***>(dinput);
-    constexpr int kSlots = 16;
-    auto* copy = new void*[kSlots];
-    std::memcpy(copy, original, sizeof(void*) * kSlots);
-    g_realDICreateDevice = reinterpret_cast<PFN_DICreateDevice>(copy[3]);
-    copy[3] = reinterpret_cast<void*>(&HookedDICreateDevice);
-    *reinterpret_cast<void***>(dinput) = copy;
 }
 
 HRESULT WINAPI HookedDirectInput8Create(HINSTANCE hinst, DWORD version, const GUID& iid,
@@ -3256,16 +3271,17 @@ HRESULT WINAPI HookedDirectInput8Create(HINSTANCE hinst, DWORD version, const GU
     const HRESULT hr = g_realDirectInput8Create != nullptr
                            ? g_realDirectInput8Create(hinst, version, iid, out, outer)
                            : E_FAIL;
-    if (g_dinputHook && g_dinputCreateLogs < 2) {
-        ++g_dinputCreateLogs;
-        LogRaw("{\"frame\":%d,\"op\":\"dinput.create\",\"hr\":\"0x%08lX\","
-               "\"version\":\"0x%08lX\",\"obj\":\"%p\"}",
-               g_frame, static_cast<unsigned long>(hr),
-               static_cast<unsigned long>(version),
-               out != nullptr ? *out : nullptr);
-    }
-    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr && g_dinputHook) {
-        PatchDInput(*out);
+    if (SUCCEEDED(hr) && out != nullptr && *out != nullptr && g_dinputTrace &&
+        g_realDICreateDevice == nullptr) {
+        void** vtable = *reinterpret_cast<void***>(*out);
+        g_realDICreateDevice = reinterpret_cast<PFN_DICreateDevice>(
+            InstallFiveByteDetour(vtable[3], reinterpret_cast<void*>(&HookedDICreateDevice),
+                                  "CreateDevice"));
+        LogRaw("{\"frame\":%d,\"op\":\"dinput.trace\",\"version\":\"0x%08lX\","
+               "\"obj\":\"%p\",\"create\":\"%p\"}",
+               g_frame, static_cast<unsigned long>(version),
+               reinterpret_cast<void*>(*out),
+               reinterpret_cast<void*>(g_realDICreateDevice));
     }
     return hr;
 }
@@ -3751,9 +3767,9 @@ void InstallHooks() {
     GetEnvironmentVariableA("SRHOOK_CLOCK_WATCH", clockWatch, sizeof(clockWatch));
     g_clockWatch = clockWatch[0] == '1';
 
-    char dinputHook[8]{};
-    GetEnvironmentVariableA("SRHOOK_DINPUT_HOOK", dinputHook, sizeof(dinputHook));
-    g_dinputHook = dinputHook[0] == '1';
+    char dinputTrace[8]{};
+    GetEnvironmentVariableA("SRHOOK_DINPUT_TRACE", dinputTrace, sizeof(dinputTrace));
+    g_dinputTrace = dinputTrace[0] == '1';
 
     char tickWatch[8]{};
     GetEnvironmentVariableA("SRHOOK_TICK_WATCH", tickWatch, sizeof(tickWatch));

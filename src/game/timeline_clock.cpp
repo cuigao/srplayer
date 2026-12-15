@@ -37,16 +37,17 @@ TimelineClock::Sample TimelineClock::sample(std::int64_t rawWords, int deltaTick
 
     if (mode_ == ClockMode::Precise) {
         lastScanWords_ = rawWords;
-        return {rawWords, true};
+        return {rawWords, true, rawWords};
     }
 
     const auto judgeWords = quantizeOriginal(rawWords);
     const bool changed = judgeWords != lastScanWords_;
     const bool scanNow = changed || deltaTicks > 0;
+    const auto loWords = lastScanWords_ >= 0 ? lastScanWords_ : judgeWords;
     if (scanNow) {
         lastScanWords_ = judgeWords;
     }
-    return {judgeWords, scanNow};
+    return {judgeWords, scanNow, loWords};
 }
 
 } // namespace sr::game

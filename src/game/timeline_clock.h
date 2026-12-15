@@ -26,6 +26,9 @@ public:
     struct Sample {
         std::int64_t judgeWords = 0;
         bool scanNow = true;
+        // Lower edge of the scan window. The Original judge measures the
+        // distance to [loWords, judgeWords], not to judgeWords alone.
+        std::int64_t loWords = 0;
     };
 
     // rawWords is the unquantized playback position.

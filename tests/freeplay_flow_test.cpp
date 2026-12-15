@@ -110,22 +110,24 @@ int main() {
         clock.setMode(sr::game::ClockMode::Original);
         clock.reset();
         auto sample = clock.sample(0, 0);
-        expect(sample.judgeWords == 0 && sample.scanNow, "first original sample scans");
+        expect(sample.judgeWords == 0 && sample.scanNow && sample.loWords == 0,
+               "first original sample scans");
         sample = clock.sample(881, 0);
-        expect(sample.judgeWords == 0 && !sample.scanNow,
+        expect(sample.judgeWords == 0 && !sample.scanNow && sample.loWords == 0,
                "sub-quantum words stay in the same 10 ms bucket");
         sample = clock.sample(882, 0);
-        expect(sample.judgeWords == 882 && sample.scanNow,
-               "882 words starts a new bucket and scan");
+        expect(sample.judgeWords == 882 && sample.scanNow && sample.loWords == 0,
+               "882 words starts a new bucket and scan; lo is the previous bucket");
         sample = clock.sample(1763, 0);
-        expect(sample.judgeWords == 882 && !sample.scanNow,
+        expect(sample.judgeWords == 882 && !sample.scanNow && sample.loWords == 882,
                "1763 words is still the 882 bucket");
         sample = clock.sample(1763, 1);
-        expect(sample.scanNow, "delta tick forces a scan without word change");
+        expect(sample.scanNow && sample.loWords == 882,
+               "delta tick forces a scan without word change");
 
         clock.setMode(sr::game::ClockMode::Precise);
         sample = clock.sample(1234, 0);
-        expect(sample.judgeWords == 1234 && sample.scanNow,
+        expect(sample.judgeWords == 1234 && sample.scanNow && sample.loWords == 1234,
                "precise mode keeps raw words");
 
         const auto mapped = sr::game::TimelineClock::wordsAt(

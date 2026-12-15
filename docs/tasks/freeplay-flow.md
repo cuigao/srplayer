@@ -202,6 +202,8 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 - [x] `--clock original|precise`
 - [x] `--auto-free 0|1|2`
 - [x] Original 输入按 scan 排队，Precise 即时判定
+- [x] Original 判定用 `[loWords, judgeWords]` 窗口距离
+  （`handleKeyWindow`，2026-12-15-06）
 
 实现说明：
 
@@ -273,9 +275,13 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     `1→2→3→4→6→3`，state 6 内注入 Enter 后 0.913 s 回 state 3，
     gauge 20 / score 0 / `now` 从 0 重开；
     见 `devlog/2026-12-15-05-dinput-hook-and-driver-input.md`。
-  - 注意：`SRHOOK_DINPUT_HOOK` 必须保持默认 `0`。旧的 vtable patch 会让
-    原版 `CreateDevice(GUID_SysKeyboard)` 返回 `0x80070057`，演奏输入
-    完全失效；修复与驱动注入实测见同一 devlog。
+  - 注意：旧的 `SRHOOK_DINPUT_HOOK` 已删除。它的 vtable patch 会让原版
+    `CreateDevice(GUID_SysKeyboard)` 返回 `0x80070057`，演奏输入完全
+    失效；修复与驱动注入实测见同一 devlog。
+  - DInput 时间戳：`SRHOOK_DINPUT_TRACE=1` 对 `CreateDevice` /
+    `GetDeviceData` 等做 5 字节入口 detour，记录 `dinput.event` 的
+    `stamp/seq`；判定窗口 `[nowLo,now]` 的 A/B 见
+    `devlog/2026-12-15-06-dinput-event-trace-and-judge-window.md`。
 
 ## G. 测试矩阵
 
@@ -314,12 +320,13 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - `flow_retry4.log`：按谱面前 60 s 注入 75 个 lane 键，
     75 条 `judge.hit`，score 6267，gauge 峰值 59（146 s 降到 24），
     grade 2/3。
-- [ ] 手动输入 grade A/B：
+- [x] 手动输入 grade A/B：
   - 原版 75 条：Perfect 57 / Great 18，score 6267；
-  - clone 记分规则回放原版 grade 序列得 score 6267（完全一致）；
-  - 用 `judge.hit` 的帧 `now` 回放 grade 只有 34/75 一致，说明
-    `delta = noteTime - now` 不是判定时间；需 DInput 事件时间戳
-    （COM wrapper 或函数入口 detour）。见 `devlog/2026-12-15-05`。
+  - clone 用 `[nowLo,now]` 窗口回放（`srreplay`，输入列 `tick,lane,lo`）
+    得到 Perfect 57 / Great 18，score 6267，逐 note grade **75/75**；
+  - 另一次 run（55 Perfect / 20 Great，score 5541）同样 75/75；
+  - `judge.hit.delta = note - now` 不是判定时间；窗口距离才对，
+    `deltaLo`/`dist` 已加入 hook 日志。见 `devlog/2026-12-15-06`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

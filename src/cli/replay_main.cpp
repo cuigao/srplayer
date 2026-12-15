@@ -19,6 +19,8 @@ namespace {
 struct InputEvent {
     std::int64_t tick = 0;
     int lane = -1;
+    bool hasWindow = false;
+    std::int64_t loTick = 0;
 };
 
 void usage() {
@@ -27,9 +29,10 @@ void usage() {
         << "usage:\n"
         << "  srreplay --song <dir> [--difficulty hard|normal|easy] [--input <csv>]\n\n"
         << "input CSV:\n"
-        << "  tick,key\n"
+        << "  tick,key[,lo]\n"
         << "  1000,a\n"
-        << "  1000,s\n\n"
+        << "  1000,s\n"
+        << "  12000,4,11000   ; Original window [lo, tick]\n\n"
         << "key is a US keyboard character; lane can be used instead of key.\n";
 }
 
@@ -62,6 +65,10 @@ std::vector<InputEvent> loadInput(const std::filesystem::path& path) {
             event.lane = std::stoi(fields[1]);
         } else if (!fields[1].empty()) {
             event.lane = sr::laneForChar(fields[1][0]);
+        }
+        if (fields.size() >= 3 && !fields[2].empty()) {
+            event.hasWindow = true;
+            event.loTick = std::stoll(fields[2]);
         }
         if (event.lane >= 0) {
             events.push_back(event);
@@ -119,7 +126,9 @@ int main(int argc, char** argv) {
                     ++counts[result.grade];
                 }
             }
-            const auto result = judge.handleKey(event.lane, event.tick);
+            const auto result = event.hasWindow
+                ? judge.handleKeyWindow(event.lane, event.loTick, event.tick)
+                : judge.handleKey(event.lane, event.tick);
             if (result.has_value()) {
                 ++counts[result->grade];
                 std::cout << event.tick << ',' << event.lane << ','

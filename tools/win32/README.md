@@ -184,8 +184,8 @@ $env:SRHOOK_DSOUND_POS = '1'   # 需要 dsound.pos；默认 0，避免影响歌�
 clock.sample   每 Present：now/lo、流对象位置、DSound play/write
 dsound.pos     游戏调用 IDirectSoundBuffer::GetCurrentPosition 时
 winmm.timegettime  timeGetTime 的 value + caller
-dinput.event   GetDeviceData 的 ofs/value/stamp/seq（当前不可用）
-dinput.state   GetDeviceState 的新按下键（当前不可用）
+dinput.event   GetDeviceData 的 ofs/value/stamp/seq（需 SRHOOK_DINPUT_TRACE=1）
+dinput.state   GetDeviceState 的新按下键（需 SRHOOK_DINPUT_TRACE=1）
 judge.unit     首次键按下时捕获的 TMusicUnit 指针
 ```
 
@@ -194,12 +194,18 @@ judge.unit     首次键按下时捕获的 TMusicUnit 指针
 - 从 hook 线程直接对游戏缓冲调用 `GetCurrentPosition` 会返回
   `DSERR_PRIOLEVELNEEDED (0x88780046)`；`clock.sample` 改为读
   `[TMusicUnit+0x1B2C]` 的流对象（vtable +0x18）。
-- `dinput.event/state` **当前不可用**：旧的 DirectInput 对象 vtable patch
-  会让原版 `CreateDevice(GUID_SysKeyboard)` 返回 `0x80070057`，导致演奏
-  键盘完全失效（见 `devlog/2026-12-15-05-dinput-hook-and-driver-input.md`）。
-  这两个 op 只有 `SRHOOK_DINPUT_HOOK=1` 时才会尝试安装，默认 `0`；
-  不要为输入测试打开。若以后需要 DInput 时间戳，应改为函数入口 detour。
-- 分析脚本：`python tools/analysis/clock_chain.py <trace.log>`。
+- DInput 时间戳单独用 `SRHOOK_DINPUT_TRACE=1`（不需要 CLOCK_WATCH）：
+  它在 `CreateDevice` 和设备的 `GetDeviceState/GetDeviceData/Poll` 入口做
+  5 字节 detour，保留对象 vtable，所以不会再破坏 `CreateDevice`。
+  `dinput.event.stamp` 是 `DIDEVICEOBJECTDATA.dwTimeStamp`（ms，与
+  `tms`/`GetTickCount64` 同基准）。实现与 A/B 见
+  `devlog/2026-12-15-06-dinput-event-trace-and-judge-window.md`。
+- `judge.hit` 同时记录 `now`（hi）、`nowLo`（lo）、`delta = note - now`、
+  `deltaLo = note - nowLo` 和 `dist`（到 `[nowLo,now]` 的距离）。
+  **grade 用 `[nowLo, now]` 窗口判定，不是 `delta`。**
+- 分析脚本：`python tools/analysis/clock_chain.py <trace.log>`；
+  `python tools/analysis/dinput_event_compare.py <trace.log>`；
+  `python tools/analysis/judge_replay_compare.py <trace.log> <chart.csv>`。
 - `GetCurrentPosition` 的 vtable hook 默认关闭（`SRHOOK_DSOUND_POS=0`）。
   早期版本只保存一个全局真实函数指针，可能对歌曲流用错实现，导致
   `TMusicUnit+0x1B30` 一直为 0（谱面空白、gauge 不动）。现在每个 buffer
@@ -281,13 +287,15 @@ python tools\win32\input\inject_keys.py --device 1 y:80
 python tools\win32\input\inject_keys.py --device 1 esc:1500   # 长按 abort
 ```
 
-- **必须**保持 `SRHOOK_DINPUT_HOOK` 默认 `0`。旧的 DInput vtable patch
-  会让原版 `CreateDevice(GUID_SysKeyboard)` 失败（`0x80070057`），演奏
-  键盘不可用；菜单仍能用是因为走窗口消息。
+- 输入路径不需要 `SRHOOK_DINPUT_HOOK`（已删除）。旧的 vtable patch 会让
+  原版 `CreateDevice(GUID_SysKeyboard)` 失败（`0x80070057`），演奏键盘
+  不可用；现在只在显式 `SRHOOK_DINPUT_TRACE=1` 时对函数入口做 detour，
+  对象 vtable 不动。
 - state 6 倒计时接受 Enter（`Y` / `Space` / `Enter` 同义）；
   `flow_retry4.log` 实测 `6→3`，gauge/score 清零、音频 seek 0。
 - lane 键注入已实测：按 SR01 谱面前 60 s 注入 75 个键，得到 75 条
-  `judge.hit`（grade 2/3，score 6267）。
+  `judge.hit`；用 `[nowLo,now]` 窗口回放 clone，grade 75/75、
+  score 6267 完全一致。
 - 旧的 Esc hook（`SRHOOK_ESC_HOLD_MS`）仍可用，但不再需要；它直接改
   music update 的输入对象字节（`+0x19` 是 DIK Esc）：
   `SRHOOK_ESC_HOLD_MS = '1500'`。

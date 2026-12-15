@@ -107,34 +107,44 @@ def main() -> int:
     print("clone score rules on original grades: score=%d gauge=%d" %
           (state["score"], state["gauge"]))
 
-    # 2) Diagnostic: replay the frame `now` through nearest-note matching.
+    # 2) Diagnostic: replay the judge time window [nowLo, now].
+    # The original computes distance to the window, not to `now`:
+    #   note < lo -> lo - note + 1; note > hi -> note - hi; inside -> 0.
     state = {"score": 0, "gauge": 20, "streak": 0}
     grade_match = 0
     for hit in hits:
-        now = hit["noteTime"] - hit["delta"]
-        for note in notes:
-            if not note["judged"] and note["tick"] < now - GOOD:
-                note["judged"] = True
+        lo = hit["nowLo"]
+        hi = hit["now"]
+        note = hit["noteTime"]
+        if note < lo:
+            distance = lo - note + 1
+        elif note > hi:
+            distance = note - hi
+        else:
+            distance = 0
+        for n in notes:
+            if not n["judged"] and n["tick"] < lo - GOOD:
+                n["judged"] = True
                 apply_grade(0, state)
         best = None
         best_distance = GOOD + 1
-        for note in notes:
-            if note["judged"] or note["lane"] != hit["lane"]:
+        for n in notes:
+            if n["judged"] or n["lane"] != hit["lane"]:
                 continue
-            distance = abs(note["tick"] - now)
-            if distance <= GOOD and distance < best_distance:
-                best = note
-                best_distance = distance
+            d = abs(n["tick"] - note)
+            if d <= GOOD and d < best_distance:
+                best = n
+                best_distance = d
         if best is None:
             continue
         best["judged"] = True
-        grade = grade_for(best_distance)
+        grade = grade_for(distance)
         apply_grade(grade, state)
         if grade == hit["grade"]:
             grade_match += 1
-    print("frame-now replay: grade_match=%d/%d score=%d gauge=%d" %
+    print("window replay: grade_match=%d/%d score=%d gauge=%d" %
           (grade_match, len(hits), state["score"], state["gauge"]))
-    print("note: frame now is not the input timestamp; grade match is diagnostic only")
+    print("window = [nowLo, now]; grade distance is measured to this window")
     return 0
 
 

@@ -118,6 +118,45 @@ int main() {
     expect(afterGrace.size() == 1 && afterGrace.front().grade == sr::game::Grade::Miss,
            "automatic Miss fires after the grace window");
 
+    sr::format::SongPackage windowPackage;
+    sr::format::PackageNote windowNote;
+    windowNote.tick = 10000;
+    windowNote.lane = 4;
+    windowNote.sample = "j";
+    windowPackage.notes.push_back(windowNote);
+    judge.load(windowPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto windowPerfect = judge.handleKeyWindow(4, 11000, 12000);
+    expect(windowPerfect.has_value() &&
+               windowPerfect->grade == sr::game::Grade::Perfect,
+           "window: note 1000 before lo is Perfect (lo - note + 1)");
+
+    sr::format::SongPackage singlePackage;
+    sr::format::PackageNote singleNote;
+    singleNote.tick = 10000;
+    singleNote.lane = 4;
+    singleNote.sample = "j";
+    singlePackage.notes.push_back(singleNote);
+    judge.load(singlePackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto singleGreat = judge.handleKey(4, 12000);
+    expect(singleGreat.has_value() &&
+               singleGreat->grade == sr::game::Grade::Great,
+           "single tick: 2000 after the note is Great");
+
+    sr::format::SongPackage insidePackage;
+    sr::format::PackageNote insideNote;
+    insideNote.tick = 10000;
+    insideNote.lane = 4;
+    insideNote.sample = "j";
+    insidePackage.notes.push_back(insideNote);
+    judge.load(insidePackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto insidePerfect = judge.handleKeyWindow(4, 9000, 11000);
+    expect(insidePerfect.has_value() &&
+               insidePerfect->grade == sr::game::Grade::Perfect,
+           "window: note inside [lo,hi] is Perfect");
+
     if (failures == 0) {
         std::cout << "rhythm_judge_test: ok\n";
         return 0;

@@ -44,8 +44,9 @@ python tools\win32\input\inject_keys.py --device 1 a:24 sleep:200 s:24
 ## 注意
 
 - 游戏必须在前台（DirectInput 前台协作级别）；本工具不会切窗口。
-- **保持 `SRHOOK_DINPUT_HOOK=0`**。旧的 DInput vtable patch 会让原版
-  `CreateDevice(GUID_SysKeyboard)` 返回 `0x80070057`，演奏键盘失效。
-  详见 `docs/devlog/2026-12-15-05-dinput-hook-and-driver-input.md`。
+- 旧的 `SRHOOK_DINPUT_HOOK` 已删除；输入路径不需要额外开关。若要做
+  DInput 事件时间戳 trace，用 `SRHOOK_DINPUT_TRACE=1`（函数入口 detour，
+  不会破坏 `CreateDevice`）。详见
+  `docs/devlog/2026-12-15-06-dinput-event-trace-and-judge-window.md`。
 - 用 WinForms TextBox 验证注入时，把 `ImeMode` 设为 `Disable`，否则
   中文输入法会吞掉按键。
