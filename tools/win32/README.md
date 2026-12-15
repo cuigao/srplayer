@@ -204,6 +204,7 @@ judge.unit     首次键按下时捕获的 TMusicUnit 指针
   `deltaLo = note - nowLo` 和 `dist`（到 `[nowLo,now]` 的距离）。
   **grade 用 `[nowLo, now]` 窗口判定，不是 `delta`。**
 - 分析脚本：`python tools/analysis/clock_chain.py <trace.log>`；
+  `python tools/analysis/clock_window_compare.py <trace.log>`；
   `python tools/analysis/dinput_event_compare.py <trace.log>`；
   `python tools/analysis/judge_replay_compare.py <trace.log> <chart.csv>`。
 - `GetCurrentPosition` 的 vtable hook 默认关闭（`SRHOOK_DSOUND_POS=0`）。

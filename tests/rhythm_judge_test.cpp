@@ -157,6 +157,49 @@ int main() {
                insidePerfect->grade == sr::game::Grade::Perfect,
            "window: note inside [lo,hi] is Perfect");
 
+    sr::format::SongPackage boundaryPackage;
+    sr::format::PackageNote boundaryNote;
+    boundaryNote.tick = 50000;
+    boundaryNote.lane = 4;
+    boundaryNote.sample = "j";
+    boundaryPackage.notes.push_back(boundaryNote);
+
+    judge.load(boundaryPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto perfectEdge = judge.handleKey(4, 50000 - 1176);
+    expect(perfectEdge.has_value() &&
+               perfectEdge->grade == sr::game::Grade::Perfect,
+           "dist == 1176 is Perfect (cmp/jg)");
+
+    judge.load(boundaryPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto greatEdge = judge.handleKey(4, 50000 - 1177);
+    expect(greatEdge.has_value() && greatEdge->grade == sr::game::Grade::Great,
+           "dist == 1177 is Great");
+
+    judge.load(boundaryPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto greatEdge2 = judge.handleKey(4, 50000 - 4704);
+    expect(greatEdge2.has_value() && greatEdge2->grade == sr::game::Grade::Great,
+           "dist == 4704 is Great");
+
+    judge.load(boundaryPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto goodEdge = judge.handleKey(4, 50000 - 4705);
+    expect(goodEdge.has_value() && goodEdge->grade == sr::game::Grade::Good,
+           "dist == 4705 is Good");
+
+    judge.load(boundaryPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto goodEdge2 = judge.handleKey(4, 50000 - 9408);
+    expect(goodEdge2.has_value() && goodEdge2->grade == sr::game::Grade::Good,
+           "dist == 9408 is Good");
+
+    judge.load(boundaryPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto missEdge = judge.handleKey(4, 50000 - 9409);
+    expect(!missEdge.has_value(), "dist == 9409 consumes no note (Miss window)");
+
     if (failures == 0) {
         std::cout << "rhythm_judge_test: ok\n";
         return 0;

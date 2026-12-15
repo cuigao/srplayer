@@ -327,6 +327,9 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - 另一次 run（55 Perfect / 20 Great，score 5541）同样 75/75；
   - `judge.hit.delta = note - now` 不是判定时间；窗口距离才对，
     `deltaLo`/`dist` 已加入 hook 日志。见 `devlog/2026-12-15-06`。
+  - 注意：75/75 是把原版真实 `nowLo/now` 喂给 clone；clone 自己的
+    `loWords`（上次量子扫描）在无 hitch 时差 2 words，有 hitch 时
+    仍有 8/75 会差一档，需把 `AudioClock` 拆成 last/interpolated。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。
