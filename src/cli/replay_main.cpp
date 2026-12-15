@@ -298,7 +298,7 @@ int main(int argc, char** argv) {
                     if (delta > 0) {
                         for (const int lane : pending) {
                             const auto result =
-                                judge.handleKeyWindow(lane, window.loWords, window.nowWords);
+                                judge.handleKeyWindow(lane, window.loWords, raw);
                             if (result.has_value()) {
                                 ++counts[result->grade];
                                 const auto& rec = judge.hitRecords().back();
@@ -307,8 +307,10 @@ int main(int argc, char** argv) {
                                           << sr::game::gradeName(rec.grade) << '\n';
                             }
                         }
-                        pending.clear();
                     }
+                    // Retail drains DInput on every executed update; a key
+                    // consumed on a delta==0 update is not judged later.
+                    pending.clear();
                     for (const auto& result : judge.update(window.nowWords)) {
                         if (!result.autoPlay) {
                             ++counts[result.grade];

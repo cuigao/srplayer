@@ -206,7 +206,9 @@ judge.unit     首次键按下时捕获的 TMusicUnit 指针
 - 分析脚本：`python tools/analysis/clock_chain.py <trace.log>`；
   `python tools/analysis/clock_window_compare.py <trace.log>`；
   `python tools/analysis/dinput_event_compare.py <trace.log>`；
-  `python tools/analysis/judge_replay_compare.py <trace.log> <chart.csv>`。
+  `python tools/analysis/judge_replay_compare.py <trace.log> <chart.csv>`；
+  `python tools/analysis/make_fixture.py`、
+  `python tools/analysis/make_fixture_fps.py`。
 - `GetCurrentPosition` 的 vtable hook 默认关闭（`SRHOOK_DSOUND_POS=0`）。
   早期版本只保存一个全局真实函数指针，可能对歌曲流用错实现，导致
   `TMusicUnit+0x1B30` 一直为 0（谱面空白、gauge 不动）。现在每个 buffer

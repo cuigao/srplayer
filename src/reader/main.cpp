@@ -1350,11 +1350,16 @@ int main(int argc, char** argv) {
                         // of the previous update.
                         if (deltaTicks > 0) {
                             for (const auto& key : pendingLanes) {
+                                // The retail judge window is [lo, current stream
+                                // position], not [lo, previous stored now]:
+                                // 0x4519E2 uses [esp+0xC] as hi.
                                 judgeLaneWindow(key.lane, clockWindow.loWords,
-                                                clockWindow.nowWords);
+                                                frameRawWords);
                             }
-                            pendingLanes.clear();
                         }
+                        // The retail update drains DInput every update; a key
+                        // drained on a delta==0 update is not judged later.
+                        pendingLanes.clear();
                     } else if (options.clockMode == sr::game::ClockMode::Precise) {
                         for (const auto& key : pendingLanes) {
                             judgeLane(key.lane, key.words);
