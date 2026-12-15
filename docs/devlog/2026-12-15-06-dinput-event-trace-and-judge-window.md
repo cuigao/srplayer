@@ -83,6 +83,9 @@ clone 的 `rhythm_judge_test` 覆盖了 1176/1177、4704/4705、9408/9409。
 
 ## clone 修正
 
+> D-2026-12-16-01 已把 `TimelineClock` 改为精确的
+> `needsUpdate`/`window`/`advance` 顺序；以下保留当时的实现记录。
+
 - `TimelineClock::Sample` 新增 `loWords`：Original 模式返回
   `hi = quantize(raw)`、`lo = 上一次扫描的 hi`（窗口 0..3 个量子，
   与 trace 中 `now - nowLo` 的 0/882/1764/2646 一致）；Precise 模式
@@ -116,6 +119,9 @@ trace2: perfect=55 great=20 score=5541  grade mismatches=0/75
 146.117 的采样点还没发生第 36 个 Miss，所以 24 是正确值，不是规则差异。
 
 ## clone 窗口推导的残余差异
+
+> D-2026-12-16-01 已按原版 update 顺序重写 `TimelineClock`，窗口模型在
+> trace2/retry4/clock_pos1 上都是 0 words 差；以下保留为当时的诊断记录。
 
 `TimelineClock` 目前把 `lo` 定义为“上一次量子扫描的 hi”。用 `flow.trace`
 逐帧回放这个公式（`tools/analysis/clock_window_compare.py`）：
@@ -154,6 +160,7 @@ hitch 时会把窗口压窄，导致边界 hit 的 grade 差一档。
 
 ## 后续
 
-- 把 `AudioClock` 拆成 last/interpolated，生成原版一致的 0..40 ms 窗口；
+- D-2026-12-16-01 已用 `delta>0` 的 `lo` 折叠 + 上一帧窗口实现精确模型，
+  原 8/75 的残余差异已消失；不需要 AudioClock last/interpolated 拆分；
 - 用同一窗口语义复核 Precise 模式（当前保留单 tick 事件时间）；
 - 若需要更多输入事件数据，可用 `SRHOOK_DINPUT_TRACE=1` 重跑。

@@ -1320,14 +1320,15 @@ int main(int argc, char** argv) {
                 flowLogicTick += static_cast<std::uint64_t>(std::max(0, deltaTicks));
 
                 const auto frameRawWords = currentRawWords();
-                const auto sample = timeline.sample(frameRawWords, deltaTicks);
+                const auto clockWindow = timeline.window();
+                const bool clockUpdate = timeline.needsUpdate(frameRawWords, deltaTicks);
                 const auto latencyWords = static_cast<std::int64_t>(
                     std::llround(options.outputLatencyMs *
                                  static_cast<double>(song.tickRate) / 1000.0));
                 std::int64_t judgeWords =
-                    flowEnabled ? sample.judgeWords : frameRawWords;
+                    flowEnabled ? clockWindow.nowWords : frameRawWords;
                 if (options.clockMode == sr::game::ClockMode::Precise) {
-                    judgeWords = std::max<std::int64_t>(0, judgeWords - latencyWords);
+                    judgeWords = std::max<std::int64_t>(0, frameRawWords - latencyWords);
                 }
                 const auto graceWords = static_cast<std::int64_t>(
                     std::llround(options.reorderMs *
@@ -1340,14 +1341,20 @@ int main(int argc, char** argv) {
                 const bool shouldScan =
                     !flowEnabled ||
                     options.clockMode == sr::game::ClockMode::Precise ||
-                    sample.scanNow;
+                    clockUpdate;
                 if (judgeActive && shouldScan) {
                     if (flowEnabled &&
                         options.clockMode == sr::game::ClockMode::Original) {
-                        for (const auto& key : pendingLanes) {
-                            judgeLaneWindow(key.lane, sample.loWords, judgeWords);
+                        // Retail consumes buffered key events only on a delta
+                        // tick; the judge window is the one stored at the end
+                        // of the previous update.
+                        if (deltaTicks > 0) {
+                            for (const auto& key : pendingLanes) {
+                                judgeLaneWindow(key.lane, clockWindow.loWords,
+                                                clockWindow.nowWords);
+                            }
+                            pendingLanes.clear();
                         }
-                        pendingLanes.clear();
                     } else if (options.clockMode == sr::game::ClockMode::Precise) {
                         for (const auto& key : pendingLanes) {
                             judgeLane(key.lane, key.words);
@@ -1368,6 +1375,10 @@ int main(int argc, char** argv) {
                     }
                 } else if (!judgeActive) {
                     pendingLanes.clear();
+                }
+
+                if (clockUpdate) {
+                    timeline.advance(frameRawWords, deltaTicks);
                 }
 
                 const bool anyKeyForFlow = anyKeyPressed;
@@ -1486,7 +1497,7 @@ int main(int argc, char** argv) {
                         << status.overlayFrame << ',' << status.resultCode << ','
                         << judge.gauge() << ',' << judge.score() << ','
                         << judgeWords << ',' << deltaTicks << ','
-                        << (sample.scanNow ? 1 : 0) << ','
+                        << (clockUpdate ? 1 : 0) << ','
                         << clockModeName(options.clockMode) << ','
                         << heartbeatName(options.heartbeat) << '\n';
                 }

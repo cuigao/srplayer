@@ -327,9 +327,12 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - 另一次 run（55 Perfect / 20 Great，score 5541）同样 75/75；
   - `judge.hit.delta = note - now` 不是判定时间；窗口距离才对，
     `deltaLo`/`dist` 已加入 hook 日志。见 `devlog/2026-12-15-06`。
-  - 注意：75/75 是把原版真实 `nowLo/now` 喂给 clone；clone 自己的
-    `loWords`（上次量子扫描）在无 hitch 时差 2 words，有 hitch 时
-    仍有 8/75 会差一档，需把 `AudioClock` 拆成 last/interpolated。
+  - clone 自己的 `TimelineClock` 已按原版 update 顺序重写：update gate
+    `delta>0 || position changed`，judge 用上一帧 `[lo,now]`，输入只在
+    `delta>0` 消费，末尾 `now=current`、`delta>0` 时 `lo=now`。
+    模型窗口在 trace2/retry4/clock_pos1 上 **0 words 差**；用模型生成的
+    窗口喂 `srreplay` 仍是 75/75、score 6267/5541。见
+    `devlog/2026-12-16-01-legacy-lo-window-model.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

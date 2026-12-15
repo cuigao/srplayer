@@ -111,6 +111,7 @@
 | D-2026-12-15-04 | 2026-12-15 | AutoFree gauge 动态对比 legacy vs 原版 | 完成（3 次重复：judge ≤1 quantum；墙钟 -2~-6ms） | tools/analysis |
 | D-2026-12-15-05 | 2026-12-15 | DInput vtable hook 破坏 CreateDevice；驱动注入 Retry/lane/Esc | 完成（根因修复+原版实测；grade A/B 待事件时间戳） | tools/win32、tools/analysis、tasks/freeplay-flow |
 | D-2026-12-15-06 | 2026-12-15 | DInput 事件时间戳 trace 与 `[nowLo,now]` 判定窗口 | 完成（75/75 grade、score 6267/5541 一致） | tools/win32、src/game、src/cli、tasks/freeplay-flow |
+| D-2026-12-16-01 | 2026-12-16 | Legacy `[lo,now]` 窗口的精确实现 | 完成（原版规则 0 例外；clone 窗口 0 words；150/150 grade） | src/game、src/reader、tools/analysis、tasks/freeplay-flow |
 
 ## 追加规则
 

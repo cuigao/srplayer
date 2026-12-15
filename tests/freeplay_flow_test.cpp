@@ -64,8 +64,9 @@ int simulateScans(int hz) {
         tickAccumulator += 30.0 / static_cast<double>(hz);
         const int deltaTicks = static_cast<int>(tickAccumulator);
         tickAccumulator -= deltaTicks;
-        if (clock.sample(rawWords, deltaTicks).scanNow) {
+        if (clock.needsUpdate(rawWords, deltaTicks)) {
             ++scans;
+            clock.advance(rawWords, deltaTicks);
         }
     }
     return scans;
@@ -109,26 +110,68 @@ int main() {
         sr::game::TimelineClock clock;
         clock.setMode(sr::game::ClockMode::Original);
         clock.reset();
-        auto sample = clock.sample(0, 0);
-        expect(sample.judgeWords == 0 && sample.scanNow && sample.loWords == 0,
-               "first original sample scans");
-        sample = clock.sample(881, 0);
-        expect(sample.judgeWords == 0 && !sample.scanNow && sample.loWords == 0,
-               "sub-quantum words stay in the same 10 ms bucket");
-        sample = clock.sample(882, 0);
-        expect(sample.judgeWords == 882 && sample.scanNow && sample.loWords == 0,
-               "882 words starts a new bucket and scan; lo is the previous bucket");
-        sample = clock.sample(1763, 0);
-        expect(sample.judgeWords == 882 && !sample.scanNow && sample.loWords == 882,
+        expect(!clock.needsUpdate(0, 0),
+               "same position and delta does not update");
+        expect(clock.needsUpdate(882, 0),
+               "882 words starts a new bucket and update");
+        auto window = clock.window();
+        expect(window.loWords == 0 && window.nowWords == 0,
+               "initial window is [0,0]");
+        clock.advance(882, 0);
+        window = clock.window();
+        expect(window.loWords == 0 && window.nowWords == 884,
+               "now advances, lo stays without a delta tick");
+        expect(!clock.needsUpdate(1763, 0),
                "1763 words is still the 882 bucket");
-        sample = clock.sample(1763, 1);
-        expect(sample.scanNow && sample.loWords == 882,
-               "delta tick forces a scan without word change");
+        clock.advance(1763, 0);
+        window = clock.window();
+        expect(window.loWords == 0 && window.nowWords == 884,
+               "sub-quantum words keep the window");
+        expect(clock.needsUpdate(1764, 1),
+               "delta tick forces an update");
+        clock.advance(1764, 1);
+        window = clock.window();
+        expect(window.loWords == 1766 && window.nowWords == 1766,
+               "delta tick collapses lo to now");
+        expect(!clock.needsUpdate(1764, 0),
+               "no update after lo collapsed");
 
         clock.setMode(sr::game::ClockMode::Precise);
-        sample = clock.sample(1234, 0);
-        expect(sample.judgeWords == 1234 && sample.scanNow && sample.loWords == 1234,
+        clock.reset(1234);
+        window = clock.window();
+        expect(window.loWords == 1234 && window.nowWords == 1234,
                "precise mode keeps raw words");
+        clock.advance(1300, 0);
+        window = clock.window();
+        expect(window.loWords == 1300 && window.nowWords == 1300,
+               "precise advances lo and now together");
+
+        clock.setMode(sr::game::ClockMode::Original);
+        clock.reset(881120);
+        expect(clock.needsUpdate(882002, 0),
+               "trace 2244: position change triggers update");
+        clock.advance(882002, 0);
+        window = clock.window();
+        expect(window.loWords == 881120 && window.nowWords == 882002,
+               "trace 2244 window [881120,882002]");
+        expect(clock.needsUpdate(883766, 1),
+               "trace 2244: delta tick triggers update");
+        clock.advance(883766, 1);
+        window = clock.window();
+        expect(window.loWords == 883766 && window.nowWords == 883766,
+               "trace 2245: delta collapses lo");
+        expect(clock.needsUpdate(885530, 0),
+               "trace 2245: position change triggers update");
+        clock.advance(885530, 0);
+        window = clock.window();
+        expect(window.loWords == 883766 && window.nowWords == 885530,
+               "trace 2246 window [883766,885530]");
+        expect(clock.needsUpdate(886412, 1),
+               "trace 2246: delta tick triggers update");
+        clock.advance(886412, 1);
+        window = clock.window();
+        expect(window.loWords == 886412 && window.nowWords == 886412,
+               "trace 2247: delta collapses lo again");
 
         const auto mapped = sr::game::TimelineClock::wordsAt(
             10000, 10.0, 10.005, 88200, 200000);

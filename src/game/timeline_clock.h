@@ -6,8 +6,10 @@ namespace sr::game {
 
 // How the judge clock is derived from the audio cursor.
 //
-// Original mirrors the retail build: the play cursor is quantized to 882-word
-// (10 ms) steps and input is only consumed on a scan tick.
+// Original mirrors the retail build: the stream position is quantized to
+// 882-word (10 ms) steps. The update gate is delta > 0 or a new position;
+// buffered key events are consumed only on delta > 0, and the judge uses the
+// [lo, now] window stored by the previous update.
 // Precise keeps the raw cursor; it is intended for the trainer and is opt-in.
 enum class ClockMode {
     Original,
@@ -23,17 +25,22 @@ public:
 
     void reset(std::int64_t rawWords = 0);
 
-    struct Sample {
-        std::int64_t judgeWords = 0;
-        bool scanNow = true;
-        // Lower edge of the scan window. The Original judge measures the
-        // distance to [loWords, judgeWords], not to judgeWords alone.
+    // The Original judge uses the window stored at the end of the previous
+    // update: [loWords, nowWords]. It is captured before advance().
+    struct Window {
         std::int64_t loWords = 0;
+        std::int64_t nowWords = 0;
     };
 
-    // rawWords is the unquantized playback position.
-    // deltaTicks is the 30 Hz logic delta for this frame (0 or more).
-    Sample sample(std::int64_t rawWords, int deltaTicks);
+    Window window() const { return {loWords_, nowWords_}; }
+
+    // The retail update returns early when delta == 0 and the stream position
+    // did not change (0x4518DD/0x4518E5). This is the scan gate.
+    bool needsUpdate(std::int64_t rawWords, int deltaTicks) const;
+
+    // Call after judging. now always follows the stream position; lo only
+    // collapses to now on a delta tick (0x451FD7).
+    void advance(std::int64_t rawWords, int deltaTicks);
 
     static std::int64_t quantizeOriginal(std::int64_t rawWords);
 
@@ -47,7 +54,8 @@ public:
 
 private:
     ClockMode mode_ = ClockMode::Original;
-    std::int64_t lastScanWords_ = -1;
+    std::int64_t loWords_ = 0;
+    std::int64_t nowWords_ = 0;
 };
 
 } // namespace sr::game
