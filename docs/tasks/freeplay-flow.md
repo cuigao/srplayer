@@ -366,6 +366,19 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     13 变体共 20 用例 0 失败；
   - 修正 Esc >30 tick、Fade >21 tick 两处 off-by-one，abort fixture 对齐。
     见 `devlog/2026-12-16-05-reader-headless-fixture.md`。
+- [x] Fixture 尾帧与四路径矩阵：
+  - `make_fixture.py` 对 FAIL/CLEAR/ABORT 的 state 5 末尾追加 Fade 尾帧，
+    Done/result 进入 fixture 窗口；
+  - `fixture_jitter_matrix.py` clone 侧切到 headless `srreader`，并保留
+    `srreplay` 交叉校验；audio jitter 扩展 ±20/±40 ms，17 变体原版
+    逐 hit 0 mismatch（±20/+40 已跨 grade 边界，score 1530→601/279）；
+  - `fixture_path_matrix.py`：FAIL/CLEAR/RETRY/ABORT 的 audio jitter、
+    retry/abort 偏移和 30/60/144 rate 全段重采样，reader/replay 逐帧一致，
+    共 38 变体 0 失败；
+  - `fixture_smoke.py`：基于 `data/songs/demo` 的无外部依赖 smoke，
+    play_fail / retry / abort 3 用例 0 失败；
+  - `fixture_reader_compare.py` 去掉 result 窗口外例外，改为比较 final。
+    见 `devlog/2026-12-16-06-fixture-tail-and-path-matrix.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

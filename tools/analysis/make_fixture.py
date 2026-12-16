@@ -14,6 +14,11 @@ excluded.
 
 Usage:
   python tools/analysis/make_fixture.py <hook.log> <out-dir>
+      [audio_shift] [input_shift] [retry_offset] [abort_offset] [tail_frames]
+
+FAIL/CLEAR/ABORT fixtures that end on a state-5 frame get a short deterministic
+Fade tail (default 8 frames, delta 1) so the Done/result transition is inside
+the fixture window.
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ def main() -> int:
     input_shift = int(sys.argv[4]) if len(sys.argv) > 4 else 0
     retry_offset = int(sys.argv[5]) if len(sys.argv) > 5 else -1
     abort_offset = int(sys.argv[6]) if len(sys.argv) > 6 else -1
+    tail_frames = int(sys.argv[7]) if len(sys.argv) > 7 else 8
     os.makedirs(out_dir, exist_ok=True)
 
     traces = []
@@ -88,18 +94,31 @@ def main() -> int:
         next_now[t["frame"]] = audio_of(ordered[i + 1]) if i + 1 < len(ordered) else audio_of(t)
 
     frame_index = {t["frame"]: i for i, t in enumerate(segment)}
+    frame_rows = []
+    for i, t in enumerate(segment):
+        audio = next_now.get(t["frame"], audio_of(t))
+        if t.get("state") == 3:
+            nxt = segment[i + 1] if i + 1 < len(segment) else None
+            if nxt is None or nxt.get("state") != 3:
+                # Keep the last Play position instead of the stopped stream's
+                # zero so the retail stream-end check still sees the end.
+                audio = audio_of(t)
+        audio += audio_shift
+        frame_rows.append((i, max(0, audio), t.get("delta", 0), t.get("state", 3)))
+
+    # A recorded log can end on the last state-5 frame just before the result
+    # transition (FAIL/CLEAR/ABORT). Append a short deterministic Fade tail so
+    # the Done/result frame is inside the fixture window for both readers.
+    if frame_rows and frame_rows[-1][3] == 5:
+        last_audio = frame_rows[-1][1]
+        tail_start = len(frame_rows)
+        for k in range(max(0, tail_frames)):
+            frame_rows.append((tail_start + k, last_audio, 1, 5))
+
     with open(os.path.join(out_dir, "frames.csv"), "w", encoding="utf-8") as out:
         out.write("index,audio,delta,state\n")
-        for i, t in enumerate(segment):
-            audio = next_now.get(t["frame"], audio_of(t))
-            if t.get("state") == 3:
-                nxt = segment[i + 1] if i + 1 < len(segment) else None
-                if nxt is None or nxt.get("state") != 3:
-                    # Keep the last Play position instead of the stopped stream's
-                    # zero so the retail stream-end check still sees the end.
-                    audio = audio_of(t)
-            audio += audio_shift
-            out.write(f"{i},{max(0, audio)},{t.get('delta', 0)},{t.get('state', 3)}\n")
+        for i, audio, delta, state in frame_rows:
+            out.write(f"{i},{audio},{delta},{state}\n")
 
     rows = []
     for e in events:
@@ -131,7 +150,8 @@ def main() -> int:
         for idx, dik, value in rows:
             out.write(f"{idx},{dik},{value}\n")
 
-    print("state3 frames", len(segment), "input events", len(rows))
+    print("state3 frames", len(segment), "tail frames", len(frame_rows) - len(segment),
+          "input events", len(rows))
     print("first frame", segment[0]["frame"], "audio", next_now.get(segment[0]["frame"], 0),
           "delta", segment[0].get("delta", 0))
     print("last frame", segment[-1]["frame"], "audio", next_now.get(segment[-1]["frame"], 0),

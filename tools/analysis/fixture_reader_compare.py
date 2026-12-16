@@ -3,9 +3,9 @@
 The reader runs the genuine main loop (flow, judge, pending lanes, retry/abort
 handling, render-state capture) but takes audio position, logic delta and DInput
 events from a fixture instead of SDL/miniaudio. This script runs the reader on
-the base/FAIL/CLEAR/RETRY/ABORT fixtures and the 13 jitter-matrix variants and
-compares per-hit `index/lane/noteTime/grade`, score and fixture end state with
-the saved original hook logs.
+the base/FAIL/CLEAR/RETRY/ABORT fixtures (including the appended Fade tail) and
+the jitter-matrix variants and compares per-hit `index/lane/noteTime/grade`,
+score, end state and result with the saved original hook logs.
 
 Usage:
   python tools/analysis/fixture_reader_compare.py [case-or-variant ...]
@@ -37,13 +37,20 @@ STATE_PHASE = {
 GRADE_NAME = {0: "Miss", 1: "Good", 2: "Great", 3: "Perfect"}
 
 BASE_CASES = [
-    ("base", "fixture_trace2", "flow_fixture2.log", []),
-    ("fps30", "fixture_fps30", "flow_fixture_fps30_present.log", []),
-    ("fps60", "fixture_fps60", "flow_fixture_fps60_present2.log", []),
-    ("fail", "fixture_fail", "flow_fixture_fail.log", []),
-    ("clear", "fixture_clear", "flow_fixture_clear.log", ["--auto-free", "1"]),
-    ("retry", "fixture_retry4_enter", "flow_fixture_retry.log", []),
-    ("abort", "fixture_abort", "flow_fixture_abort.log", []),
+    ("base", "fixture_trace2", "flow_fixture2.log", [],
+     {"phase": "Play"}),
+    ("fps30", "fixture_fps30", "flow_fixture_fps30_present.log", [],
+     {"phase": "Play", "score": 5022}),
+    ("fps60", "fixture_fps60", "flow_fixture_fps60_present2.log", [],
+     {"phase": "Play", "score": 3609}),
+    ("fail", "fixture_fail", "flow_fixture_fail_tail.log", [],
+     {"phase": "Done", "result": 1, "gauge": 0, "score": 0, "skip": 0}),
+    ("clear", "fixture_clear", "flow_fixture_clear.log", ["--auto-free", "1"],
+     {"phase": "Done", "result": 0, "gauge": 59, "score": 0, "skip": 0}),
+    ("retry", "fixture_retry4_enter", "flow_fixture_retry.log", [],
+     {"phase": "Play", "gauge": 20, "score": 0, "skip": 0}),
+    ("abort", "fixture_abort", "flow_fixture_abort.log", [],
+     {"phase": "Done", "result": 2, "gauge": 20, "score": 0, "skip": 1}),
 ]
 
 
@@ -88,15 +95,7 @@ def parse_original(log_path: Path):
             last_flow = item
             if int(item.get("state", 0)) == 3 and "score" in item:
                 score = int(item["score"])
-    # A fixture can stop just before the result transition; the original log
-    # then contains a few extra frames after the fixture was exhausted. Only
-    # compare the result when it happened inside the fixture window.
-    result = None
-    if results:
-        last_result = results[-1]
-        result_frame = int(last_result.get("frame", -1))
-        if last_g is not None and result_frame <= last_g:
-            result = int(last_result["result"])
+    result = int(results[-1]["result"]) if results else None
     return {
         "hits": hits,
         "max_idx": max_idx,
@@ -164,7 +163,7 @@ def run_reader(fixture_dir: Path, extra_args: list[str]):
 
 
 def compare_case(name: str, fixture_dir: Path, log_path: Path,
-                 extra_args: list[str]) -> tuple[bool, str]:
+                 extra_args: list[str], expected: dict) -> tuple[bool, str]:
     orig = parse_original(log_path)
     rows, hits, final, summary = run_reader(fixture_dir, extra_args)
     max_idx = orig["max_idx"]
@@ -182,32 +181,24 @@ def compare_case(name: str, fixture_dir: Path, log_path: Path,
     if reader_score != orig["score"]:
         problems.append(f"score orig={orig['score']} reader={reader_score}")
 
-    expected_phase = None
-    expected_skip = None
-    if orig["last_flow"] is not None:
-        lf = orig["last_flow"]
-        expected_phase = STATE_PHASE.get(int(lf.get("state", 0)), "?")
-        expected_skip = int(lf.get("skip", 0))
-    reader_phase = row_at["phase"] if row_at is not None else "?"
-    reader_skip = row_at["skip"] if row_at is not None else -1
-    if expected_phase is not None and reader_phase != expected_phase:
-        problems.append(f"phase orig={expected_phase} reader={reader_phase}")
-    if expected_skip is not None and reader_skip != expected_skip:
-        problems.append(f"skip orig={expected_skip} reader={reader_skip}")
-
-    if orig["result"] is not None:
-        if final is None:
-            problems.append("reader has no final row")
-        elif final["result"] != orig["result"]:
+    if final is None:
+        problems.append("reader has no final row")
+    for key, want in expected.items():
+        if final is None or final.get(key) != want:
             problems.append(
-                f"result orig={orig['result']} reader={final['result']}"
+                f"final.{key} want={want} got={None if final is None else final.get(key)}"
             )
+    if orig["result"] is not None and expected.get("result") != orig["result"]:
+        problems.append(
+            f"expected result={expected.get('result')} orig={orig['result']}"
+        )
 
     ok = not problems
     detail = (
         f"orig_hits={len(orig_hits)} reader_hits={len(clone_hits)} "
-        f"score={reader_score} phase={reader_phase}"
-        + (f" result={final['result']}" if final is not None else "")
+        f"score={reader_score}"
+        + (f" final={final['phase']}/{final['result']}/skip={final['skip']}"
+           if final is not None else "")
     )
     if problems:
         detail += "  PROBLEMS: " + "; ".join(problems)
@@ -217,7 +208,7 @@ def compare_case(name: str, fixture_dir: Path, log_path: Path,
 def main() -> int:
     selected = set(sys.argv[1:])
     cases = []
-    for name, fixture_name, log_name, args in BASE_CASES:
+    for name, fixture_name, log_name, args, expected in BASE_CASES:
         if selected and name not in selected:
             continue
         cases.append((
@@ -225,6 +216,7 @@ def main() -> int:
             ROOT / "out" / fixture_name,
             ROOT / "out" / "game-run" / log_name,
             args,
+            expected,
         ))
     jitter_root = ROOT / "out" / "fixture_jitter"
     if jitter_root.exists():
@@ -237,6 +229,7 @@ def main() -> int:
                 fixture_dir,
                 ROOT / "out" / "game-run" / f"fixture_jitter_{name}.log",
                 [],
+                {"phase": "Play"},
             ))
 
     if not cases:
@@ -244,12 +237,12 @@ def main() -> int:
         return 2
 
     failures = 0
-    for name, fixture_dir, log_path, args in cases:
+    for name, fixture_dir, log_path, args, expected in cases:
         if not (fixture_dir / "frames.csv").exists() or not log_path.exists():
             print(f"=== {name}: missing fixture or log")
             failures += 1
             continue
-        ok, detail = compare_case(name, fixture_dir, log_path, args)
+        ok, detail = compare_case(name, fixture_dir, log_path, args, expected)
         print(f"=== {name}: {'OK' if ok else 'FAIL'}  {detail}")
         if not ok:
             failures += 1

@@ -1,0 +1,187 @@
+"""Dependency-free headless fixture smoke test.
+
+Builds short deterministic fixtures from the bundled `data/songs/demo` chart
+(no original hook logs required), runs `srreader --fixture` and
+`srreplay --frames`, and compares per-frame flow, judge.hit and final lines.
+Covers Play with lane hits, FAIL/RetryWait/Fade, RETRY input and ABORT.
+"""
+
+from __future__ import annotations
+
+import csv
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+READER = ROOT / "build-cmake" / "Release" / "srreader.exe"
+REPLAY = ROOT / "build-cmake" / "Release" / "srreplay.exe"
+SONG = ROOT / "data" / "songs" / "demo"
+OUT = ROOT / "out" / "fixture_smoke"
+
+KEY_TO_DIK = {
+    "a": 0x1E, "s": 0x1F, "d": 0x20, "f": 0x21, "g": 0x22, "h": 0x23,
+    "j": 0x24, "k": 0x25, "l": 0x26, ";": 0x27,
+    "q": 0x10, "w": 0x11, "e": 0x12, "r": 0x13, "t": 0x14, "y": 0x15,
+    "u": 0x16, "i": 0x17, "o": 0x18, "p": 0x19,
+    "z": 0x2C, "x": 0x2D, "c": 0x2E, "v": 0x2F, "b": 0x30, "n": 0x31,
+    "m": 0x32,
+}
+
+
+def write_fixture(name: str, frames, inputs):
+    directory = OUT / name
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / "frames.csv").open("w", encoding="utf-8") as out:
+        out.write("index,audio,delta,state\n")
+        for i, audio, delta, state in frames:
+            out.write(f"{i},{audio},{delta},{state}\n")
+    with (directory / "inputs.csv").open("w", encoding="utf-8") as out:
+        out.write("index,dik,value\n")
+        for i, dik, value in sorted(inputs):
+            out.write(f"{i},{dik},{value}\n")
+    return directory
+
+
+def demo_notes(limit: int = 4):
+    notes = []
+    with (ROOT / "data" / "songs" / "demo" / "chart" / "hard.csv").open(
+            newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            key = (row.get("key") or "").strip().lower()
+            if key in KEY_TO_DIK:
+                notes.append((int(row["tick"]), KEY_TO_DIK[key]))
+            if len(notes) >= limit:
+                break
+    return notes
+
+
+def make_play_fail():
+    notes = demo_notes(4)
+    frames = []
+    inputs = []
+    ticks_per_frame = 88200 // 60
+    for i in range(360):
+        frames.append((i, i * ticks_per_frame, 1 if i % 2 == 0 else 0, 3))
+    for tick, dik in notes:
+        frame = tick // ticks_per_frame
+        inputs.append((frame, dik, 0x80))
+        inputs.append((frame + 1, dik, 0))
+    index = len(frames)
+    frames.append((index, 360 * ticks_per_frame, 1, 4))
+    index += 1
+    for _ in range(425):
+        frames.append((index, 360 * ticks_per_frame, 1, 6))
+        index += 1
+    for _ in range(30):
+        frames.append((index, 360 * ticks_per_frame, 1, 5))
+        index += 1
+    return write_fixture("play_fail", frames, inputs)
+
+
+def make_retry():
+    frames = []
+    ticks_per_frame = 88200 // 60
+    for i in range(60):
+        frames.append((i, i * ticks_per_frame, 1, 3))
+    index = len(frames)
+    frames.append((index, 60 * ticks_per_frame, 1, 4))
+    index += 1
+    state6_start = index
+    for _ in range(30):
+        frames.append((index, 60 * ticks_per_frame, 1, 6))
+        index += 1
+    inputs = [
+        (state6_start + 2, 0x1C, 0x80),
+        (state6_start + 5, 0x1C, 0),
+    ]
+    return write_fixture("retry", frames, inputs)
+
+
+def make_abort():
+    frames = []
+    for i in range(100):
+        frames.append((i, i * 1470, 1, 3))
+    for i in range(100, 130):
+        frames.append((i, 100 * 1470, 1, 5))
+    inputs = [(0, 0x01, 0x80), (70, 0x01, 0)]
+    return write_fixture("abort", frames, inputs)
+
+
+def run_fixture(exe: Path, directory: Path, reader: bool):
+    if reader:
+        cmd = [
+            str(exe), "--song", str(SONG),
+            "--fixture", str(directory / "frames.csv"),
+            "--fixture-inputs", str(directory / "inputs.csv"),
+            "--difficulty", "hard", "--input-offset-ms", "0",
+        ]
+    else:
+        cmd = [
+            str(exe), "--song", str(SONG),
+            "--frames", str(directory / "frames.csv"),
+            "--fixture-inputs", str(directory / "inputs.csv"),
+            "--difficulty", "hard",
+        ]
+    result = subprocess.run(cmd, capture_output=True, timeout=60)
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"{exe.name} failed: {result.stderr.decode('utf-8', 'replace')[-1000:]}")
+    lines = []
+    hits = 0
+    final = {}
+    for line in result.stdout.decode("utf-8", "replace").splitlines():
+        parts = line.split(",")
+        if len(parts) == 5 and parts[0] == "hit":
+            lines.append(line)
+            hits += 1
+        elif len(parts) == 9 and parts[0].isdigit():
+            lines.append(line)
+        elif parts and parts[0] == "final":
+            lines.append(line)
+            if len(parts) == 7:
+                final = {
+                    "phase": parts[1],
+                    "result": int(parts[3]),
+                    "gauge": int(parts[4]),
+                    "score": int(parts[5]),
+                    "skip": int(parts[6]),
+                }
+    return lines, hits, final
+
+
+def main() -> int:
+    cases = [
+        ("play_fail", make_play_fail(),
+         {"phase": "Done", "result": 1, "gauge": 23, "score": 260, "skip": 0}, 4),
+        ("retry", make_retry(),
+         {"phase": "Play", "gauge": 20, "score": 0}, 0),
+        ("abort", make_abort(),
+         {"phase": "Done", "result": 2, "gauge": 20, "score": 0, "skip": 1}, 0),
+    ]
+    failures = 0
+    for name, directory, expected, min_hits in cases:
+        reader_lines, hits, final = run_fixture(READER, directory, True)
+        replay_lines, replay_hits, replay_final = run_fixture(REPLAY, directory, False)
+        problems = []
+        if reader_lines != replay_lines:
+            problems.append("reader/replay output differs")
+        if hits != replay_hits or final != replay_final:
+            problems.append("reader/replay summary differs")
+        if hits < min_hits:
+            problems.append(f"expected >= {min_hits} hits, got {hits}")
+        for key, want in expected.items():
+            if final.get(key) != want:
+                problems.append(f"{key} want {want} got {final.get(key)}")
+        ok = not problems
+        if not ok:
+            failures += 1
+        print(f"=== {name}: {'OK' if ok else 'FAIL'} "
+              f"lines={len(reader_lines)} hits={hits} final={final}"
+              + (f" problems={problems}" if problems else ""))
+    print(f"fixture smoke: cases={len(cases)} failures={failures}")
+    return 0 if failures == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

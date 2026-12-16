@@ -1,9 +1,16 @@
 """Run the audio/input jitter matrix against the fixture.
 
-Generates 30 s, 60 FPS fixtures with audio shifts (+/-1/2/5/10 ms) and input
-frame shifts (+/-1/2 frames), runs the clone via srreplay and the original via
-srhook_launcher, and compares per-hit lane/note/grade plus score.
+Generates 30 s, 60 FPS fixtures with audio shifts
+(+/-1/2/5/10/20/40 ms) and input frame shifts (+/-1/2 frames), runs the clone
+via headless `srreader --fixture` (cross-checked against `srreplay --frames`)
+and the original via srhook_launcher, and compares per-hit lane/note/grade
+plus score.
 
+Usage:
+  python tools/analysis/fixture_jitter_matrix.py [variant]
+  python tools/analysis/fixture_jitter_matrix.py --offline [variant]
+
+`--offline` reuses saved original logs and does not launch the game.
 The original navigation is a local desktop helper: it focuses SR.exe, clicks
 through the title / Free Play / PLAY screens, and verifies state 3 in the log.
 """
@@ -25,6 +32,7 @@ LAUNCHER = ROOT / "build-win32" / "Release" / "srhook_launcher.exe"
 GAME = ROOT / "archive" / "Symphonic Rain" / "SR.exe"
 GAMEDIR = ROOT / "archive" / "Symphonic Rain"
 CLONE = ROOT / "build-cmake" / "Release" / "srreplay.exe"
+READER = ROOT / "build-cmake" / "Release" / "srreader.exe"
 SONG = ROOT / "data" / "songs" / "SR01"
 BASE_LOG = ROOT / "out" / "game-run" / "dinput_trace2.log"
 OUT = ROOT / "out" / "fixture_jitter"
@@ -141,13 +149,7 @@ def make_fixture(out_dir: Path, audio_shift: int, input_shift: int) -> None:
         check=True, capture_output=True, text=True)
 
 
-def run_clone(fixture: Path):
-    out = subprocess.run(
-        [str(CLONE), "--song", str(SONG),
-         "--frames", str(fixture / "frames.csv"),
-         "--fixture-inputs", str(fixture / "inputs.csv")],
-        capture_output=True)
-    text = out.stdout.decode("utf-8", "replace")
+def parse_clone_output(text: str):
     hits = []
     score = 0
     for line in text.splitlines():
@@ -158,6 +160,43 @@ def run_clone(fixture: Path):
         elif len(parts) >= 9 and parts[0].isdigit():
             score = int(parts[5])
     return hits, score
+
+
+def run_reader(fixture: Path):
+    out = subprocess.run(
+        [str(READER), "--song", str(SONG),
+         "--fixture", str(fixture / "frames.csv"),
+         "--fixture-inputs", str(fixture / "inputs.csv"),
+         "--difficulty", "hard", "--input-offset-ms", "0"],
+        capture_output=True, timeout=120)
+    if out.returncode != 0:
+        raise RuntimeError(
+            "srreader fixture failed: " +
+            out.stderr.decode("utf-8", "replace")[-1000:])
+    return parse_clone_output(out.stdout.decode("utf-8", "replace"))
+
+
+def run_replay(fixture: Path):
+    out = subprocess.run(
+        [str(CLONE), "--song", str(SONG),
+         "--frames", str(fixture / "frames.csv"),
+         "--fixture-inputs", str(fixture / "inputs.csv")],
+        capture_output=True, timeout=120)
+    if out.returncode != 0:
+        raise RuntimeError(
+            "srreplay fixture failed: " +
+            out.stderr.decode("utf-8", "replace")[-1000:])
+    return parse_clone_output(out.stdout.decode("utf-8", "replace"))
+
+
+def run_clone(fixture: Path):
+    reader_hits, reader_score = run_reader(fixture)
+    replay_hits, replay_score = run_replay(fixture)
+    if reader_hits != replay_hits or reader_score != replay_score:
+        raise RuntimeError(
+            f"reader/replay mismatch: reader={len(reader_hits)}/{reader_score} "
+            f"replay={len(replay_hits)}/{replay_score}")
+    return reader_hits, reader_score
 
 
 def run_original(fixture: Path, log: Path):
@@ -193,32 +232,8 @@ def run_original(fixture: Path, log: Path):
                 break
             time.sleep(0.5)
         time.sleep(0.5)
-        idx_by_g = {}
-        hits = []
-        score = 0
-        last_g = None
-        with open(log, "r", encoding="utf-8", errors="replace") as f:
-            for line in f:
-                if '"op":"fixture.frame"' in line:
-                    o = json.loads(line)
-                    idx_by_g[o["frame"]] = o["index"]
-                    last_g = o["frame"]
-                elif '"op":"judge.hit"' in line:
-                    o = json.loads(line)
-                    hits.append((idx_by_g.get(o["frame"]), o["lane"], o["noteTime"], o["grade"]))
-                elif '"op":"flow.trace"' in line:
-                    o = json.loads(line)
-                    if o.get("state") == 3 and last_g is not None and o["frame"] <= last_g:
-                        score = o.get("score", score)
-        max_idx = max(idx_by_g.values()) if idx_by_g else 0
-        orig = [h for h in hits if h[0] is not None]
-        clone_hits, clone_score = run_clone(fixture)
-        clone_window = [h for h in clone_hits if h[0] <= max_idx]
-        mismatches = 0
-        for a, b in zip(orig, clone_window):
-            if a[1:] != b[1:]:
-                mismatches += 1
-        return orig, clone_window, (max_idx, score, clone_score, mismatches)
+        orig, max_idx, score = parse_original_log(log)
+        return orig, max_idx, score
     finally:
         kill_game()
         try:
@@ -227,27 +242,77 @@ def run_original(fixture: Path, log: Path):
             proc.kill()
 
 
+def parse_original_log(log: Path):
+    idx_by_g = {}
+    hits = []
+    score = 0
+    last_g = None
+    with open(log, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if '"op":"fixture.frame"' in line:
+                o = json.loads(line)
+                idx_by_g[o["frame"]] = o["index"]
+                last_g = o["frame"]
+            elif '"op":"judge.hit"' in line:
+                o = json.loads(line)
+                hits.append((idx_by_g.get(o["frame"]), o["lane"], o["noteTime"], o["grade"]))
+            elif '"op":"flow.trace"' in line:
+                o = json.loads(line)
+                if o.get("state") == 3 and last_g is not None and o["frame"] <= last_g:
+                    score = o.get("score", score)
+    max_idx = max(idx_by_g.values()) if idx_by_g else 0
+    orig = [h for h in hits if h[0] is not None]
+    return orig, max_idx, score
+
+
+def compare_clone(fixture: Path, orig, max_idx: int, score: int):
+    clone_hits, clone_score = run_clone(fixture)
+    clone_window = [h for h in clone_hits if h[0] <= max_idx]
+    mismatches = 0
+    for a, b in zip(orig, clone_window):
+        if a[1:] != b[1:]:
+            mismatches += 1
+    mismatches += abs(len(orig) - len(clone_window))
+    return orig, clone_window, (max_idx, score, clone_score, mismatches)
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
+    args = sys.argv[1:]
+    offline = "--offline" in args
+    positional = [a for a in args if not a.startswith("--")]
+    variant_filter = positional[0] if positional else None
+
     variants = []
-    for ms in (-10, -5, -2, -1, 0, 1, 2, 5, 10):
+    for ms in (-40, -20, -10, -5, -2, -1, 0, 1, 2, 5, 10, 20, 40):
         variants.append((ms, 0))
     for frames in (-2, -1, 1, 2):
         variants.append((0, frames))
     results = []
     for ms, frames in variants:
         name = f"a{ms:+d}ms_i{frames:+d}f"
-        if len(sys.argv) > 1 and sys.argv[1] != name:
+        if variant_filter and variant_filter != name:
             continue
         fixture = OUT / name
-        print(f"=== {name}")
-        make_fixture(fixture, int(round(ms * 88.2)), frames)
         log = ROOT / "out" / "game-run" / f"fixture_jitter_{name}.log"
-        orig, clone, meta = run_original(fixture, log)
-        if orig is None:
-            print("  original run failed to enter Play")
-            results.append((name, ms, frames, -1, -1, -1, -1, -1, "nav_fail"))
+        print(f"=== {name}")
+        if not offline:
+            make_fixture(fixture, int(round(ms * 88.2)), frames)
+        elif not (fixture / "frames.csv").exists():
+            make_fixture(fixture, int(round(ms * 88.2)), frames)
+        if offline and not log.exists():
+            print("  offline: missing original log, skipped")
+            results.append((name, ms, frames, -1, -1, -1, -1, -1, "missing_log"))
             continue
+        if offline:
+            orig, max_idx, orig_score = parse_original_log(log)
+        else:
+            orig, max_idx, orig_score = run_original(fixture, log)
+            if orig is None:
+                print("  original run failed to enter Play")
+                results.append((name, ms, frames, -1, -1, -1, -1, -1, "nav_fail"))
+                continue
+        orig, clone, meta = compare_clone(fixture, orig, max_idx, orig_score)
         max_idx, orig_score, clone_score, mism = meta
         print(f"  orig hits={len(orig)} score={orig_score} clone hits={len(clone)} "
               f"score={clone_score} mismatch={mism} max_idx={max_idx}")
