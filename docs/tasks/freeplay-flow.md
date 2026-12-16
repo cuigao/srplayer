@@ -394,6 +394,12 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - abort 103 帧：orig_bg 1/1、orig_sheet 1/1；
   - 30 s jitter：orig_notes 4895/4895、orig_bg 4/4；
   - render 6 用例 0 失败。见 `devlog/2026-12-16-08-fixture-render-blit-trace.md`。
+- [x] 路径矩阵原版逐项验证（ABORT）：
+  - `fixture_path_matrix.py --original` 支持原版 hits/result/skip/gauge/score 对照；
+  - ABORT audio ±40/±20/0、offset 4/8、fps 30/60/144 共 10 变体原版
+    全部 `Done/2/skip1/g20/s0`，与 reader 一致；
+  - `original_fixture_run.py --wait-result` / `--variant` 单变体支持。
+    见 `devlog/2026-12-16-09-abort-path-original-matrix.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

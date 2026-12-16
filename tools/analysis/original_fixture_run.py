@@ -140,6 +140,7 @@ def main() -> int:
     parser.add_argument("--auto-free", type=int, choices=(0, 1, 2), default=0)
     parser.add_argument("--render-trace", action="store_true")
     parser.add_argument("--wait-index", type=int, default=-1)
+    parser.add_argument("--wait-result", action="store_true")
     parser.add_argument("--settle", type=float, default=2.0)
     parser.add_argument("--max-wait", type=float, default=600.0)
     args = parser.parse_args()
@@ -175,15 +176,18 @@ def main() -> int:
         if not navigate(args.log):
             print("original run failed to enter Play")
             return 1
-        if args.wait_index >= 0:
-            needle = f'"index":{args.wait_index}'
+        if args.wait_index >= 0 or args.wait_result:
+            needle = f'"index":{args.wait_index}' if args.wait_index >= 0 else None
             deadline = time.time() + args.max_wait
             while time.time() < deadline:
-                if needle in read_tail(args.log, 512 * 1024):
+                tail = read_tail(args.log, 512 * 1024)
+                if args.wait_result and '"op":"flow.result"' in tail:
+                    break
+                if needle is not None and needle in tail:
                     break
                 time.sleep(0.5)
             else:
-                print("timed out waiting for fixture index", args.wait_index)
+                print("timed out waiting for fixture completion")
                 return 1
         time.sleep(args.settle)
         print("captured", args.log, "size", args.log.stat().st_size)

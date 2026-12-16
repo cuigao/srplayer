@@ -4,6 +4,15 @@ Jitter variants are generated with `make_fixture.py` from the recorded flow
 logs; rate variants resample the whole flow segment (states 3/4/6/5) at
 30/60/144 Hz. Every variant runs both `srreader --fixture` and
 `srreplay --frames` and compares per-frame flow, hit and final lines.
+
+Usage:
+  python tools/analysis/fixture_path_matrix.py [--path fail|clear|retry|abort]
+      [--skip-rate] [--original]
+
+`--original` also runs the retail game for each selected variant (using
+`original_fixture_run.py`) and compares original hits/result/gauge/score/skip.
+The ABORT path fixtures are short (approx 2 s), so its full variant matrix is
+practical to run against the original.
 """
 
 from __future__ import annotations
@@ -176,6 +185,64 @@ def fixture_lines(exe: Path, fixture: Path, extra: list[str], reader: bool):
     return lines
 
 
+def parse_original_log(log: Path):
+    frames = {}
+    hits = []
+    results = []
+    flows = []
+    with log.open("r", encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if not line.startswith("{"):
+                continue
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            op = item.get("op")
+            if op == "fixture.frame":
+                frames[int(item["frame"])] = int(item["index"])
+            elif op == "judge.hit":
+                hits.append((frames.get(int(item["frame"])), int(item["lane"]),
+                             int(item["noteTime"]), int(item["grade"])))
+            elif op == "flow.trace":
+                flows.append(item)
+            elif op == "flow.result":
+                results.append(item)
+    max_idx = max(frames.values()) if frames else 0
+    orig_hits = [h for h in hits if h[0] is not None and h[0] <= max_idx]
+    last_flow = None
+    last_frame = max(frames) if frames else None
+    for item in flows:
+        if last_frame is not None and int(item.get("frame", -1)) <= last_frame:
+            last_flow = item
+    result = int(results[-1]["result"]) if results else None
+    return orig_hits, result, last_flow, max_idx
+
+
+def run_original(path: str, fixture: Path, log: Path) -> bool:
+    cmd = [
+        PY, str(ROOT / "tools" / "analysis" / "original_fixture_run.py"),
+        str(fixture), str(log),
+        "--auto-free", "1" if path == "clear" else "0",
+        "--settle", "1",
+    ]
+    if path in ("fail", "clear", "abort"):
+        cmd.append("--wait-result")
+    else:
+        last = 0
+        with (fixture / "frames.csv").open(encoding="utf-8") as handle:
+            for line in handle:
+                if line and line[0].isdigit():
+                    last = int(line.split(",", 1)[0])
+        cmd += ["--wait-index", str(last)]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+    if result.returncode != 0:
+        print("  original run failed:", result.stdout.strip(),
+              result.stderr.strip()[-300:])
+        return False
+    return True
+
+
 def parse_final(lines):
     final = next((line for line in reversed(lines) if line.startswith("final,")), "")
     parts = final.split(",")
@@ -195,6 +262,8 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--path", choices=sorted(PATHS), action="append")
     parser.add_argument("--skip-rate", action="store_true")
+    parser.add_argument("--original", action="store_true")
+    parser.add_argument("--variant")
     args = parser.parse_args()
     selected = args.path or sorted(PATHS)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -220,6 +289,8 @@ def main() -> int:
                 variants.append((f"fps{fps}", None, None, None))
 
         for name, audio_shift, retry_offset, abort_offset in variants:
+            if args.variant and args.variant != name:
+                continue
             fixture = OUT / f"{path}_{name}"
             if audio_shift is None:
                 generate_rate_fixture(source, fixture, int(name[3:]), path)
@@ -234,7 +305,37 @@ def main() -> int:
                 key for key, want in cfg["expect"].items()
                 if final.get(key) != want
             ]
-            ok = same and not mismatch_fields
+            original_note = ""
+            original_ok = True
+            if args.original:
+                log = ROOT / "out" / "game-run" / f"path_matrix_{path}_{name}.log"
+                if run_original(path, fixture, log):
+                    orig_hits, orig_result, last_flow, max_idx = parse_original_log(log)
+                    reader_hits = []
+                    for line in reader_lines:
+                        parts = line.split(",")
+                        if len(parts) == 5 and parts[0] == "hit":
+                            grade = {"Perfect": 3, "Great": 2, "Good": 1, "Miss": 0}.get(parts[4], -1)
+                            reader_hits.append((int(parts[1]), int(parts[2]),
+                                                int(parts[3]), grade))
+                    reader_window = [h for h in reader_hits if h[0] <= max_idx]
+                    if orig_hits != reader_window:
+                        original_ok = False
+                    if orig_result is not None and orig_result != final.get("result"):
+                        original_ok = False
+                    if last_flow is not None:
+                        if int(last_flow.get("skip", 0)) != final.get("skip"):
+                            original_ok = False
+                        if int(last_flow.get("gauge", 0)) != final.get("gauge"):
+                            original_ok = False
+                        if int(last_flow.get("score", 0)) != final.get("score"):
+                            original_ok = False
+                    original_note = (
+                        f" orig_hits={len(orig_hits)} orig_result={orig_result}")
+                else:
+                    original_ok = False
+                    original_note = " orig_run_failed"
+            ok = same and not mismatch_fields and original_ok
             if not ok:
                 failures += 1
             status = "ok" if ok else "FAIL"
@@ -247,15 +348,16 @@ def main() -> int:
                 detail += f" reader-replay-diff"
             if mismatch_fields:
                 detail += f" bad_fields={mismatch_fields}"
+            detail += original_note
             print(f"=== {path}/{name}: {status} {detail}")
             results.append((path, name, len(reader_lines), final.get("phase", ""),
                             final.get("result", -1), final.get("gauge", -1),
                             final.get("score", -1), final.get("skip", -1),
-                            int(same), status))
+                            int(same), int(original_ok), status))
 
     with (OUT / "results.csv").open("w", encoding="utf-8") as out:
         out.write("path,variant,reader_lines,final_phase,result,gauge,score,skip,"
-                  "reader_replay_same,status\n")
+                  "reader_replay_same,original_same,status\n")
         for row in results:
             out.write(",".join(str(v) for v in row) + "\n")
     print(f"wrote {OUT / 'results.csv'} cases={len(results)} failures={failures}")
