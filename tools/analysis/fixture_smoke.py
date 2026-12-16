@@ -108,13 +108,60 @@ def make_abort():
     return write_fixture("abort", frames, inputs)
 
 
+def load_draw_categories(path: Path):
+    categories: dict[int, set[str]] = {}
+    if not path.exists():
+        return categories
+    with path.open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            frame = int(row["frame"])
+            texture = row["texture"].replace("\\", "/").lower()
+            name = texture.rsplit("/", 1)[-1]
+            if row["op"] == "fill":
+                cat = "fill"
+            elif "curtain" in name:
+                cat = "curtain"
+            elif "/bg/" in texture:
+                cat = "background"
+            elif name == "sheet.png":
+                cat = "sheet"
+            elif name == "score_frame.png":
+                cat = "score_frame"
+            elif name == "score_digits.png":
+                cat = "score_digits"
+            elif name == "gauge_big.png":
+                cat = "gauge_big"
+            elif name == "gauge_small.png":
+                cat = "gauge_small"
+            elif name == "note.png":
+                cat = "note"
+            elif name == "alphabet.png":
+                cat = "alphabet"
+            elif name == "clef.png":
+                cat = "clef"
+            elif name == "hit_lamp.png":
+                cat = "hit_lamp"
+            elif name.startswith("frame_"):
+                cat = "frame"
+            elif name.startswith("caption_"):
+                cat = "caption"
+            elif name.startswith("continue_"):
+                cat = "overlay"
+            else:
+                cat = "other"
+            categories.setdefault(frame, set()).add(cat)
+    return categories
+
+
 def run_fixture(exe: Path, directory: Path, reader: bool):
+    draw_path = directory / "draw.csv"
     if reader:
         cmd = [
             str(exe), "--song", str(SONG),
             "--fixture", str(directory / "frames.csv"),
             "--fixture-inputs", str(directory / "inputs.csv"),
             "--difficulty", "hard", "--input-offset-ms", "0",
+            "--draw-trace", str(draw_path),
         ]
     else:
         cmd = [
@@ -147,22 +194,29 @@ def run_fixture(exe: Path, directory: Path, reader: bool):
                     "score": int(parts[5]),
                     "skip": int(parts[6]),
                 }
-    return lines, hits, final
+    draws = load_draw_categories(draw_path) if reader else {}
+    return lines, hits, final, draws
 
 
 def main() -> int:
     cases = [
         ("play_fail", make_play_fail(),
-         {"phase": "Done", "result": 1, "gauge": 23, "score": 260, "skip": 0}, 4),
+         {"phase": "Done", "result": 1, "gauge": 23, "score": 260, "skip": 0}, 4,
+         {"note", "overlay", "sheet", "score_frame",
+          "score_digits", "clef", "frame"}),
         ("retry", make_retry(),
-         {"phase": "Play", "gauge": 20, "score": 0}, 0),
+         {"phase": "Play", "gauge": 20, "score": 0}, 0,
+         {"note", "overlay", "sheet", "score_frame",
+          "score_digits", "clef", "frame"}),
         ("abort", make_abort(),
-         {"phase": "Done", "result": 2, "gauge": 20, "score": 0, "skip": 1}, 0),
+         {"phase": "Done", "result": 2, "gauge": 20, "score": 0, "skip": 1}, 0,
+         {"sheet", "score_frame", "score_digits", "clef", "frame"}),
     ]
     failures = 0
-    for name, directory, expected, min_hits in cases:
-        reader_lines, hits, final = run_fixture(READER, directory, True)
-        replay_lines, replay_hits, replay_final = run_fixture(REPLAY, directory, False)
+    for name, directory, expected, min_hits, required_draws in cases:
+        reader_lines, hits, final, draws = run_fixture(READER, directory, True)
+        replay_lines, replay_hits, replay_final, _ = run_fixture(
+            REPLAY, directory, False)
         problems = []
         if reader_lines != replay_lines:
             problems.append("reader/replay output differs")
@@ -173,11 +227,25 @@ def main() -> int:
         for key, want in expected.items():
             if final.get(key) != want:
                 problems.append(f"{key} want {want} got {final.get(key)}")
+        frame_count = max(draws) + 1 if draws else 0
+        missing_common = [
+            cat for cat in ("sheet", "score_frame", "score_digits", "clef")
+            if not all(cat in draws.get(i, set()) for i in range(frame_count))
+        ]
+        if missing_common:
+            problems.append(f"missing per-frame draw categories {missing_common}")
+        seen = set().union(*draws.values()) if draws else set()
+        missing_seen = sorted(required_draws - seen)
+        if missing_seen:
+            problems.append(f"missing draw categories {missing_seen}")
+        if name == "abort" and "overlay" in seen:
+            problems.append("abort should not draw continue overlay")
         ok = not problems
         if not ok:
             failures += 1
         print(f"=== {name}: {'OK' if ok else 'FAIL'} "
-              f"lines={len(reader_lines)} hits={hits} final={final}"
+              f"lines={len(reader_lines)} hits={hits} final={final} "
+              f"draw_frames={frame_count} draw_cats={len(seen)}"
               + (f" problems={problems}" if problems else ""))
     print(f"fixture smoke: cases={len(cases)} failures={failures}")
     return 0 if failures == 0 else 1

@@ -117,6 +117,7 @@
 | D-2026-12-16-04 | 2026-12-16 | Fixture jitter 矩阵 | 完成（13 变体 0 mismatch） | tools/analysis、tasks/freeplay-flow |
 | D-2026-12-16-05 | 2026-12-16 | Reader headless fixture | 完成（20 用例 0 失败；Esc/Fade off-by-one 修正） | src/reader、src/core、src/game、tools/analysis、tasks/freeplay-flow |
 | D-2026-12-16-06 | 2026-12-16 | Fixture 尾帧、四路径矩阵与 headless smoke | 完成（jitter 17 变体 0 mismatch；路径矩阵 38 变体 0 失败；smoke 3/3） | tools/analysis、tasks/freeplay-flow |
+| D-2026-12-16-07 | 2026-12-16 | Headless drawReader 与 draw cue trace | 完成（draw trace 确定；render 5 用例 0 失败；smoke 3/3） | src/render、src/reader、tools/analysis、tasks/freeplay-flow |
 
 ## 追加规则
 

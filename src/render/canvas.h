@@ -2,12 +2,31 @@
 
 #include <SDL.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace sr::render {
 
 class Texture;
+
+enum class DrawOpKind {
+    FillRect,
+    Copy,
+};
+
+struct DrawOp {
+    std::uint64_t sequence = 0;
+    DrawOpKind kind = DrawOpKind::FillRect;
+    std::string texture;
+    bool hasSrc = false;
+    SDL_Rect src{0, 0, 0, 0};
+    SDL_Rect dst{0, 0, 0, 0};
+    SDL_Color color{255, 255, 255, 255};
+    bool hasClip = false;
+    SDL_Rect clip{0, 0, 0, 0};
+};
 
 // Minimal drawing surface used by the reader. The SDL implementation wraps
 // SDL_Renderer; the OpenGL implementation batches textured quads.
@@ -37,6 +56,26 @@ public:
 
 private:
     SDL_Renderer* renderer_ = nullptr;
+};
+
+// Records draw calls without touching SDL or OpenGL. Used by the headless
+// fixture reader to execute the real drawReader path and emit draw cues.
+class HeadlessCanvas : public Canvas {
+public:
+    void fillRect(const SDL_Rect& rect, SDL_Color color) override;
+    void copy(const Texture& texture, const SDL_Rect* src, const SDL_Rect& dst,
+              SDL_Color color) override;
+    void setClipRect(const SDL_Rect* rect) override;
+    void flush() override {}
+
+    const std::vector<DrawOp>& ops() const { return ops_; }
+    void clear();
+
+private:
+    std::vector<DrawOp> ops_;
+    std::uint64_t nextSequence_ = 0;
+    bool hasClip_ = false;
+    SDL_Rect clip_{0, 0, 0, 0};
 };
 
 // OpenGL 3.3 sprite batch. Logical coordinates are 1280x720 with the origin at

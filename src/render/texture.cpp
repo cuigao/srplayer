@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
 #include <mutex>
 #include <stdexcept>
 #include <utility>
@@ -14,6 +15,50 @@
 
 namespace sr::render {
 namespace {
+
+std::uint32_t readBe32(const unsigned char* p) {
+    return (static_cast<std::uint32_t>(p[0]) << 24) |
+           (static_cast<std::uint32_t>(p[1]) << 16) |
+           (static_cast<std::uint32_t>(p[2]) << 8) |
+           static_cast<std::uint32_t>(p[3]);
+}
+
+bool readImageSize(const std::filesystem::path& path, int* width, int* height) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return false;
+    }
+    unsigned char header[32] = {};
+    in.read(reinterpret_cast<char*>(header), sizeof(header));
+    const auto bytes = static_cast<std::size_t>(in.gcount());
+    static constexpr unsigned char kPng[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    if (bytes >= 24 && std::memcmp(header, kPng, 8) == 0) {
+        *width = static_cast<int>(readBe32(header + 16));
+        *height = static_cast<int>(readBe32(header + 20));
+        return *width > 0 && *height > 0;
+    }
+    if (bytes >= 26 && header[0] == 'B' && header[1] == 'M') {
+        std::uint32_t w = 0;
+        std::uint32_t h = 0;
+        in.clear();
+        in.seekg(18, std::ios::beg);
+        in.read(reinterpret_cast<char*>(&w), 4);
+        in.read(reinterpret_cast<char*>(&h), 4);
+        if (!in) {
+            return false;
+        }
+        *width = static_cast<int>(static_cast<std::int32_t>(w));
+        const auto sh = static_cast<std::int32_t>(h);
+        *height = sh < 0 ? -sh : sh;
+        return *width > 0 && *height > 0;
+    }
+    if (bytes >= 10 && header[0] == 'G' && header[1] == 'I' && header[2] == 'F') {
+        *width = static_cast<int>(header[6] | (header[7] << 8));
+        *height = static_cast<int>(header[8] | (header[9] << 8));
+        return *width > 0 && *height > 0;
+    }
+    return false;
+}
 
 void ensureImageSupport() {
     static std::once_flag once;
@@ -39,6 +84,8 @@ void Texture::release() {
         glTexture_ = 0;
     }
     gl_ = false;
+    headless_ = false;
+    source_.clear();
 }
 
 Texture::~Texture() {
@@ -49,8 +96,10 @@ Texture::Texture(Texture&& other) noexcept
     : texture_(std::exchange(other.texture_, nullptr)),
       glTexture_(std::exchange(other.glTexture_, 0)),
       gl_(std::exchange(other.gl_, false)),
+      headless_(std::exchange(other.headless_, false)),
       width_(std::exchange(other.width_, 0)),
-      height_(std::exchange(other.height_, 0)) {}
+      height_(std::exchange(other.height_, 0)),
+      source_(std::move(other.source_)) {}
 
 Texture& Texture::operator=(Texture&& other) noexcept {
     if (this != &other) {
@@ -58,8 +107,10 @@ Texture& Texture::operator=(Texture&& other) noexcept {
         texture_ = std::exchange(other.texture_, nullptr);
         glTexture_ = std::exchange(other.glTexture_, 0);
         gl_ = std::exchange(other.gl_, false);
+        headless_ = std::exchange(other.headless_, false);
         width_ = std::exchange(other.width_, 0);
         height_ = std::exchange(other.height_, 0);
+        source_ = std::move(other.source_);
     }
     return *this;
 }
@@ -68,6 +119,15 @@ Texture Texture::load(Backend backend, SDL_Renderer* renderer,
                       const std::filesystem::path& path, bool grayscale,
                       bool transparentBlack, bool maskPanelBackground,
                       bool transparentGreen) {
+    if (backend == Backend::Headless) {
+        Texture result;
+        if (!readImageSize(path, &result.width_, &result.height_)) {
+            throw std::runtime_error("texture: cannot read image size " + path.string());
+        }
+        result.headless_ = true;
+        result.source_ = path.generic_string();
+        return result;
+    }
     if (backend == Backend::Sdl && renderer == nullptr) {
         throw std::runtime_error("texture: null renderer");
     }
@@ -142,6 +202,7 @@ Texture Texture::load(Backend backend, SDL_Renderer* renderer,
     Texture result;
     result.width_ = surface->w;
     result.height_ = surface->h;
+    result.source_ = path.generic_string();
 
     if (backend == Backend::Gl) {
         gl::Api* api = gl::api();

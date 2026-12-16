@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace sr::render {
@@ -37,6 +38,48 @@ void SdlCanvas::copy(const Texture& texture, const SDL_Rect* src, const SDL_Rect
 void SdlCanvas::setClipRect(const SDL_Rect* rect) {
     if (renderer_ != nullptr) {
         SDL_RenderSetClipRect(renderer_, rect);
+    }
+}
+
+void HeadlessCanvas::clear() {
+    ops_.clear();
+    nextSequence_ = 0;
+}
+
+void HeadlessCanvas::fillRect(const SDL_Rect& rect, SDL_Color color) {
+    DrawOp op;
+    op.sequence = nextSequence_++;
+    op.kind = DrawOpKind::FillRect;
+    op.dst = rect;
+    op.color = color;
+    op.hasClip = hasClip_;
+    op.clip = clip_;
+    ops_.push_back(std::move(op));
+}
+
+void HeadlessCanvas::copy(const Texture& texture, const SDL_Rect* src,
+                          const SDL_Rect& dst, SDL_Color color) {
+    DrawOp op;
+    op.sequence = nextSequence_++;
+    op.kind = DrawOpKind::Copy;
+    op.texture = texture.source();
+    op.hasSrc = src != nullptr;
+    if (src != nullptr) {
+        op.src = *src;
+    }
+    op.dst = dst;
+    op.color = color;
+    op.hasClip = hasClip_;
+    op.clip = clip_;
+    ops_.push_back(std::move(op));
+}
+
+void HeadlessCanvas::setClipRect(const SDL_Rect* rect) {
+    if (rect == nullptr) {
+        hasClip_ = false;
+    } else {
+        hasClip_ = true;
+        clip_ = *rect;
     }
 }
 

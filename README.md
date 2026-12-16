@@ -131,6 +131,7 @@ Z X C V B N M , . /
 --fixture-inputs <csv>  fixture DInput 事件
 --fixture-trace <csv>   同时写出 fixture frame/hit 轨迹
 --render-trace <csv>    headless 渲染状态轨迹
+--draw-trace <csv>      headless drawReader draw cue 轨迹
 --fixture-fps <hz>      fixture 合成时钟（默认 60）
 --auto-free <0|1|2>       0=off，1=Auto，2=Demo（任意键中止）
 --anime <on|off>     BGA/角色动画开关（默认 on）

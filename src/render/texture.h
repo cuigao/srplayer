@@ -8,7 +8,7 @@
 
 namespace sr::render {
 
-enum class Backend { Sdl, Gl };
+enum class Backend { Sdl, Gl, Headless };
 
 class Texture {
 public:
@@ -29,9 +29,13 @@ public:
     SDL_Texture* get() const { return texture_; }
     unsigned int glId() const { return glTexture_; }
     bool isGl() const { return gl_; }
+    bool isHeadless() const { return headless_; }
+    const std::string& source() const { return source_; }
     int width() const { return width_; }
     int height() const { return height_; }
-    explicit operator bool() const { return texture_ != nullptr || glTexture_ != 0; }
+    explicit operator bool() const {
+        return texture_ != nullptr || glTexture_ != 0 || headless_;
+    }
 
 private:
     void release();
@@ -39,8 +43,10 @@ private:
     SDL_Texture* texture_ = nullptr;
     unsigned int glTexture_ = 0;
     bool gl_ = false;
+    bool headless_ = false;
     int width_ = 0;
     int height_ = 0;
+    std::string source_;
 };
 
 class TextureCache {

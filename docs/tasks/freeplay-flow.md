@@ -361,7 +361,7 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 - [x] Reader headless fixture（真主循环）：
   - `srreader --fixture <frames.csv> [--fixture-inputs <csv>]`
     跳过 SDL/音频/ImGui/绘制但走真实 reader 主循环；
-  - `--fixture-trace` / `--flow-trace` / `--judge-trace` / `--render-trace`；
+  - `--fixture-trace` / `--flow-trace` / `--judge-trace` / `--render-trace` / `--draw-trace`；
   - `fixture_reader_compare.py`：base/rate/fail/clear/retry/abort + jitter
     13 变体共 20 用例 0 失败；
   - 修正 Esc >30 tick、Fade >21 tick 两处 off-by-one，abort fixture 对齐。
@@ -379,6 +379,14 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     play_fail / retry / abort 3 用例 0 失败；
   - `fixture_reader_compare.py` 去掉 result 窗口外例外，改为比较 final。
     见 `devlog/2026-12-16-06-fixture-tail-and-path-matrix.md`。
+- [x] Headless 渲染 / draw cue trace：
+  - `Backend::Headless` 纹理元数据 + `HeadlessCanvas`（不触碰 SDL/GL）；
+  - fixture 模式每帧真实执行 `drawReader`，新增 `--draw-trace <csv>`；
+  - `fixture_render_compare.py`：draw/render 帧集合、overlay/caption/lamp、
+    sheet/score/clef/frame 不变量与两次运行确定性，5 用例 0 失败；
+  - `fixture_smoke.py` 增加 draw cue 断言，3 用例 0 失败；
+  - `srheadless_test` 新增，12 个 C++ 测试全过。
+    见 `devlog/2026-12-16-07-headless-draw-trace.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

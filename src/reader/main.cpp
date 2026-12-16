@@ -100,6 +100,7 @@ struct Options {
     std::filesystem::path fixtureInputs;
     std::filesystem::path fixtureTrace;
     std::filesystem::path renderTrace;
+    std::filesystem::path drawTrace;
     int fixtureFps = 60;
 };
 
@@ -138,6 +139,7 @@ void printUsage() {
         << "  --fixture-inputs <csv>   fixture DInput events\n"
         << "  --fixture-trace <csv>    tee fixture frame/hit trace to a file\n"
         << "  --render-trace <csv>     headless render-state trace (fixture mode)\n"
+        << "  --draw-trace <csv>       headless drawReader op trace (fixture mode)\n"
         << "  --fixture-fps <hz>       fixture synthetic clock rate (default 60)\n"
         << "  --auto-free <0|1|2>    0=off, 1=Auto, 2=Demo (default: 0)\n"
         << "  --audio-clock <write|play>  audio clock source (default: write)\n"
@@ -312,6 +314,8 @@ Options parseOptions(int argc, char** argv) {
             options.fixtureTrace = value("--fixture-trace");
         } else if (arg == "--render-trace") {
             options.renderTrace = value("--render-trace");
+        } else if (arg == "--draw-trace") {
+            options.drawTrace = value("--draw-trace");
         } else if (arg == "--fixture-fps") {
             options.fixtureFps = std::clamp(std::stoi(value("--fixture-fps")), 1, 240);
         } else if (arg == "--auto-free") {
@@ -889,11 +893,17 @@ int main(int argc, char** argv) {
             }
         }
 
-        sr::render::TextureCache textures(
-            options.useOpenGl ? sr::render::Backend::Gl : sr::render::Backend::Sdl, renderer);
+        const sr::render::Backend textureBackend =
+            fixtureMode ? sr::render::Backend::Headless
+                        : (options.useOpenGl ? sr::render::Backend::Gl
+                                             : sr::render::Backend::Sdl);
+        sr::render::TextureCache textures(textureBackend, renderer);
         sr::render::SdlCanvas sdlCanvas(renderer);
+        sr::render::HeadlessCanvas headlessCanvas;
         sr::render::Canvas& canvas =
-            options.useOpenGl ? static_cast<sr::render::Canvas&>(*glCanvas) : sdlCanvas;
+            fixtureMode
+                ? static_cast<sr::render::Canvas&>(headlessCanvas)
+                : (options.useOpenGl ? static_cast<sr::render::Canvas&>(*glCanvas) : sdlCanvas);
         sr::render::ReaderView view;
         view.song = &song;
         view.ui = &uiPack;
@@ -1078,6 +1088,18 @@ int main(int argc, char** argv) {
                        "gauge,clef_level,clef_counter\n";
             } else {
                 std::cerr << "cannot open render trace: " << options.renderTrace << "\n";
+            }
+        }
+        std::ofstream drawTrace;
+        if (fixtureMode && !options.drawTrace.empty()) {
+            drawTrace.open(options.drawTrace, std::ios::binary | std::ios::trunc);
+            if (drawTrace) {
+                drawTrace
+                    << "frame,seq,op,texture,src_x,src_y,src_w,src_h,"
+                       "dst_x,dst_y,dst_w,dst_h,color_r,color_g,color_b,color_a,"
+                       "clip_x,clip_y,clip_w,clip_h\n";
+            } else {
+                std::cerr << "cannot open draw trace: " << options.drawTrace << "\n";
             }
         }
 
@@ -1729,6 +1751,30 @@ int main(int argc, char** argv) {
             }
 
             if (fixtureMode) {
+                headlessCanvas.clear();
+                if (!calibrateMode) {
+                    sr::render::drawReader(headlessCanvas, view, clef);
+                }
+                if (drawTrace) {
+                    for (const auto& op : headlessCanvas.ops()) {
+                        drawTrace
+                            << fixtureIndex << ',' << op.sequence << ','
+                            << (op.kind == sr::render::DrawOpKind::Copy ? "copy" : "fill")
+                            << ',' << op.texture << ','
+                            << op.src.x << ',' << op.src.y << ','
+                            << op.src.w << ',' << op.src.h << ','
+                            << op.dst.x << ',' << op.dst.y << ','
+                            << op.dst.w << ',' << op.dst.h << ','
+                            << static_cast<int>(op.color.r) << ','
+                            << static_cast<int>(op.color.g) << ','
+                            << static_cast<int>(op.color.b) << ','
+                            << static_cast<int>(op.color.a) << ','
+                            << (op.hasClip ? op.clip.x : -1) << ','
+                            << (op.hasClip ? op.clip.y : -1) << ','
+                            << (op.hasClip ? op.clip.w : -1) << ','
+                            << (op.hasClip ? op.clip.h : -1) << '\n';
+                    }
+                }
                 if (renderTrace) {
                     renderTrace << fixtureIndex << ','
                                 << sr::game::phaseName(flow.phase()) << ','
