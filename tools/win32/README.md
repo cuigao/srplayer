@@ -328,6 +328,9 @@ $env:SRHOOK_FIXTURE_FPS = '30'   # 可选：Present 节拍 30/60/144（144 本�
 - `SRHOOK_FIXTURE_RENDER=1`：fixture active 期间把每个核心 blit 写成
   `render.blit`（含 fixture index 和 `a=[dstX,dstY,w,h,...]`），用于
   `fixture_render_compare.py` 对照 headless draw cue。
+- `SRHOOK_FIXTURE_NOPRESENT=1`：fixture 模式下跳过真实 D3D9 Present，
+  仅保留 QPC 节拍；用于突破窗口 DWM ~60 FPS cap、实测真正 144 FPS
+  fixture（不交换 backbuffer，不用于截图）。
 - clone 侧回放：
 
 ```powershell

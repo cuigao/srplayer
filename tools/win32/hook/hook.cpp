@@ -81,6 +81,7 @@ void* g_fixtureKeyboardDevice = nullptr;
 void* g_fixtureStreamVtable = nullptr;
 int g_fixtureFps = 0;
 bool g_fixtureRenderTrace = false;
+bool g_fixtureNoPresent = false;
 HANDLE g_flowPollThread = nullptr;
 int g_frame = 0;
 void SampleClockAtPresent();
@@ -2057,8 +2058,14 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
         }
     }
     SampleClockAtPresent();
-    const HRESULT hr =
-        g_realPresent != nullptr ? g_realPresent(self, src, dst, window, dirty) : E_FAIL;
+    HRESULT hr = E_FAIL;
+    if (g_fixture && g_fixtureNoPresent) {
+        hr = D3D_OK;
+    } else {
+        hr = g_realPresent != nullptr
+                 ? g_realPresent(self, src, dst, window, dirty)
+                 : E_FAIL;
+    }
     // Arm/disarm after Present so the D3D9 driver's own access to the locked
     // texture is not mistaken for the software compositor.
     if (f10Pressed) {
@@ -4026,6 +4033,13 @@ void InstallHooks() {
     g_fixtureRenderTrace = fixtureRender[0] == '1';
     if (g_fixtureRenderTrace) {
         LogRaw("{\"frame\":0,\"op\":\"fixture.render\",\"on\":1}");
+    }
+    char fixtureNoPresent[8]{};
+    GetEnvironmentVariableA("SRHOOK_FIXTURE_NOPRESENT", fixtureNoPresent,
+                            sizeof(fixtureNoPresent));
+    g_fixtureNoPresent = fixtureNoPresent[0] == '1';
+    if (g_fixtureNoPresent) {
+        LogRaw("{\"frame\":0,\"op\":\"fixture.nopresent\",\"on\":1}");
     }
 
     char tickWatch[8]{};

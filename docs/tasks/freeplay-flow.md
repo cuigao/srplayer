@@ -400,6 +400,11 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     全部 `Done/2/skip1/g20/s0`，与 reader 一致；
   - `original_fixture_run.py --wait-result` / `--variant` 单变体支持。
     见 `devlog/2026-12-16-09-abort-path-original-matrix.md`。
+- [x] 真实 144 FPS fixture：
+  - hook `SRHOOK_FIXTURE_NOPRESENT=1` 跳过 `realPresent`，保留 QPC gate；
+  - 原版 30 s 144 fixture 实测 `144.00 FPS`，14 hits / score 830；
+  - 与 headless reader 逐 hit 0 mismatch、score 830 一致；
+  - 新增 `fixture_144_check.py`。见 `devlog/2026-12-16-10-true-144fps-fixture.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

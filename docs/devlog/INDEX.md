@@ -120,6 +120,7 @@
 | D-2026-12-16-07 | 2026-12-16 | Headless drawReader 与 draw cue trace | 完成（draw trace 确定；render 5 用例 0 失败；smoke 3/3） | src/render、src/reader、tools/analysis、tasks/freeplay-flow |
 | D-2026-12-16-08 | 2026-12-16 | 原版 fixture 帧完整 blit render trace | 完成（4895/4895 note blit 匹配；render 6 用例 0 失败） | tools/win32、tools/analysis、tasks/freeplay-flow |
 | D-2026-12-16-09 | 2026-12-16 | ABORT 路径变体原版逐项验证 | 完成（10/10 变体原版一致；路径矩阵 38 变体回归 0 失败） | tools/analysis、tasks/freeplay-flow |
+| D-2026-12-16-10 | 2026-12-16 | 真实 144 FPS fixture（跳过 Present 阻塞） | 完成（实测 144.00 FPS；14 hits/score 830 与 reader 0 mismatch） | tools/win32、tools/analysis、tasks/freeplay-flow |
 
 ## 追加规则
 
