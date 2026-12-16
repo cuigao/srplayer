@@ -51,11 +51,17 @@ def sr_pid() -> int:
     out = subprocess.check_output(
         ["tasklist", "/FI", "IMAGENAME eq SR.exe", "/FO", "CSV", "/NH"],
         text=True, errors="replace")
+    pids = []
     for line in out.splitlines():
         parts = [p.strip('"') for p in line.split('","')]
         if parts and parts[0].lower() == "sr.exe":
-            return int(parts[1])
-    return 0
+            try:
+                pids.append(int(parts[1]))
+            except ValueError:
+                pass
+    # Prefer the newest live SR.exe (a killed previous run may leave a
+    # terminating/zombie entry at the top of tasklist).
+    return pids[-1] if pids else 0
 
 
 def find_window(pid: int) -> int:
@@ -77,23 +83,31 @@ def find_window(pid: int) -> int:
 
 
 def focus(hwnd: int) -> None:
+    user32.ShowWindow(hwnd, 9)
+    user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0040)
     user32.keybd_event(VK_MENU, 0, 0, 0)
-    time.sleep(0.12)
+    time.sleep(0.20)
     user32.SetForegroundWindow(hwnd)
+    user32.BringWindowToTop(hwnd)
+    time.sleep(0.15)
     user32.keybd_event(VK_MENU, 0, 2, 0)
-    time.sleep(0.6)
+    time.sleep(0.8)
 
 
 def click_rel(hwnd: int, fx: float, fy: float) -> None:
+    saved = wt.POINT()
+    user32.GetCursorPos(ctypes.byref(saved))
     r = RECT()
     user32.GetWindowRect(hwnd, ctypes.byref(r))
     x = int(r.left + (r.right - r.left) * fx)
     y = int(r.top + (r.bottom - r.top) * fy)
     user32.SetCursorPos(x, y)
-    time.sleep(0.12)
+    time.sleep(0.25)
     user32.mouse_event(0x0002, 0, 0, 0, 0)
-    time.sleep(0.06)
+    time.sleep(0.25)
     user32.mouse_event(0x0004, 0, 0, 0, 0)
+    time.sleep(0.20)
+    user32.SetCursorPos(saved.x, saved.y)
 
 
 def read_tail(path: Path, n: int = 64 * 1024) -> str:
@@ -117,19 +131,23 @@ def wait_state3(log: Path, timeout: float) -> bool:
 
 
 def navigate(log: Path) -> bool:
-    for attempt in range(3):
+    for attempt in range(5):
         pid = sr_pid()
         hwnd = find_window(pid) if pid else 0
         if not hwnd:
-            time.sleep(1.0)
+            time.sleep(2.0)
             continue
         focus(hwnd)
         click_rel(hwnd, 0.5, 0.40)  # title
-        time.sleep(1.5)
+        time.sleep(2.2)
         click_rel(hwnd, 0.177, 0.457)  # Free Play
-        time.sleep(1.5)
+        time.sleep(3.0)  # wait for Free Play transition
         click_rel(hwnd, 0.5, 0.929)  # PLAY
-        if wait_state3(log, 10):
+        if wait_state3(log, 8):
+            return True
+        time.sleep(0.8)
+        click_rel(hwnd, 0.5, 0.929)
+        if wait_state3(log, 6):
             return True
         print(f"  nav attempt {attempt + 1} did not reach state 3")
     return False
@@ -218,7 +236,8 @@ def run_original(fixture: Path, log: Path):
     try:
         startup_deadline = time.time() + 60
         while time.time() < startup_deadline:
-            if sr_pid() != 0:
+            pid = sr_pid()
+            if pid != 0 and find_window(pid) != 0:
                 break
             time.sleep(0.5)
         time.sleep(2.0)

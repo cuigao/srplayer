@@ -645,7 +645,9 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
                                     *flag = 0;
                                     VirtualProtect(flag, 1, oldProtect, &oldProtect);
                                 }
-                            } else if (frame.state == 3) {
+                            } else {
+                                // Keep Play alive (also after a fixture retry
+                                // where the state column still repeats 6).
                                 auto* flag = reinterpret_cast<unsigned char*>(stream + 4);
                                 DWORD oldProtect = 0;
                                 if (VirtualProtect(flag, 1, PAGE_READWRITE, &oldProtect)) {
@@ -3412,6 +3414,11 @@ HRESULT STDMETHODCALLTYPE HookedDIGetDeviceData(void* self, DWORD size,
         }
         *count = filled;
         g_fixtureInputServed = true;
+        if (filled > 0) {
+            LogRaw("{\"frame\":%d,\"op\":\"fixture.input\",\"index\":%lu,\"count\":%lu}",
+                   g_frame, static_cast<unsigned long>(g_fixtureIndex),
+                   static_cast<unsigned long>(filled));
+        }
         return DI_OK;
     }
     const HRESULT hr = g_realDIGetDeviceData != nullptr

@@ -186,11 +186,18 @@ def fixture_lines(exe: Path, fixture: Path, extra: list[str], reader: bool):
     return lines
 
 
+STATE_PHASE = {
+    0: "Done", 1: "Intro", 2: "Track1", 3: "Play", 4: "Track3",
+    5: "Fade", 6: "RetryWait", 7: "Done", -1: "Idle",
+}
+
+
 def parse_original_log(log: Path):
     frames = {}
     hits = []
     results = []
     flows = []
+    phases = {}
     with log.open("r", encoding="utf-8", errors="replace") as handle:
         for line in handle:
             if not line.startswith("{"):
@@ -207,6 +214,9 @@ def parse_original_log(log: Path):
                              int(item["noteTime"]), int(item["grade"])))
             elif op == "flow.trace":
                 flows.append(item)
+                frame = int(item.get("frame", -1))
+                if frame in frames and "state" in item:
+                    phases[frames[frame]] = STATE_PHASE.get(int(item["state"]), "?")
             elif op == "flow.result":
                 results.append(item)
     max_idx = max(frames.values()) if frames else 0
@@ -217,7 +227,7 @@ def parse_original_log(log: Path):
         if last_frame is not None and int(item.get("frame", -1)) <= last_frame:
             last_flow = item
     result = int(results[-1]["result"]) if results else None
-    return orig_hits, result, last_flow, max_idx
+    return orig_hits, result, last_flow, max_idx, phases
 
 
 def run_original(path: str, fixture: Path, log: Path) -> bool:
@@ -227,14 +237,19 @@ def run_original(path: str, fixture: Path, log: Path) -> bool:
         "--auto-free", "1" if path == "clear" else "0",
         "--settle", "1",
     ]
-    if path in ("fail", "clear", "abort"):
+    last = 0
+    with (fixture / "frames.csv").open(encoding="utf-8") as handle:
+        for line in handle:
+            if line and line[0].isdigit():
+                last = int(line.split(",", 1)[0])
+    if path == "clear":
+        # result 0 is the initial value and emits no flow.result; the retail
+        # fixture frames stop at the last recorded state-5 row (8 appended
+        # tail frames are not consumed by the original).
+        cmd += ["--wait-index", str(max(0, last - 8))]
+    elif path in ("fail", "abort"):
         cmd.append("--wait-result")
     else:
-        last = 0
-        with (fixture / "frames.csv").open(encoding="utf-8") as handle:
-            for line in handle:
-                if line and line[0].isdigit():
-                    last = int(line.split(",", 1)[0])
         cmd += ["--wait-index", str(last)]
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     if result.returncode != 0:
@@ -316,16 +331,30 @@ def main() -> int:
             if args.original:
                 log = ROOT / "out" / "game-run" / f"path_matrix_{path}_{name}{suffix}.log"
                 if run_original(path, fixture, log):
-                    orig_hits, orig_result, last_flow, max_idx = parse_original_log(log)
+                    (orig_hits, orig_result, last_flow, max_idx,
+                     orig_phases) = parse_original_log(log)
                     reader_hits = []
+                    reader_rows = {}
+                    reader_phases = {}
                     for line in reader_lines:
                         parts = line.split(",")
                         if len(parts) == 5 and parts[0] == "hit":
                             grade = {"Perfect": 3, "Great": 2, "Good": 1, "Miss": 0}.get(parts[4], -1)
                             reader_hits.append((int(parts[1]), int(parts[2]),
                                                 int(parts[3]), grade))
+                        elif len(parts) == 9 and parts[0].isdigit():
+                            reader_rows[int(parts[0])] = parts[1]
                     reader_window = [h for h in reader_hits if h[0] <= max_idx]
                     if orig_hits != reader_window:
+                        original_ok = False
+                    phase_mismatch = 0
+                    phase_total = 0
+                    for idx, want in orig_phases.items():
+                        if idx in reader_rows:
+                            phase_total += 1
+                            if reader_rows[idx] != want:
+                                phase_mismatch += 1
+                    if phase_mismatch:
                         original_ok = False
                     if orig_result is not None and orig_result != final.get("result"):
                         original_ok = False
@@ -337,7 +366,8 @@ def main() -> int:
                         if int(last_flow.get("score", 0)) != final.get("score"):
                             original_ok = False
                     original_note = (
-                        f" orig_hits={len(orig_hits)} orig_result={orig_result}")
+                        f" orig_hits={len(orig_hits)} orig_result={orig_result} "
+                        f"orig_phases={phase_total-phase_mismatch}/{phase_total}")
                 else:
                     original_ok = False
                     original_note = " orig_run_failed"

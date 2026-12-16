@@ -37,15 +37,29 @@ class RECT(ctypes.Structure):
     ]
 
 
-def sr_pid() -> int:
+CURRENT_PID = 0
+
+
+def sr_pids() -> list[int]:
     out = subprocess.check_output(
         ["tasklist", "/FI", "IMAGENAME eq SR.exe", "/FO", "CSV", "/NH"],
         text=True, errors="replace")
+    pids = []
     for line in out.splitlines():
         parts = [p.strip('"') for p in line.split('","')]
         if parts and parts[0].lower() == "sr.exe":
-            return int(parts[1])
-    return 0
+            try:
+                pids.append(int(parts[1]))
+            except ValueError:
+                pass
+    return pids
+
+
+def sr_pid() -> int:
+    if CURRENT_PID != 0:
+        return CURRENT_PID
+    pids = sr_pids()
+    return pids[-1] if pids else 0
 
 
 def find_window(pid: int) -> int:
@@ -67,23 +81,47 @@ def find_window(pid: int) -> int:
 
 
 def focus(hwnd: int) -> None:
+    # Keep the game on top during navigation so concurrent desktop use does
+    # not steal the clicks; the process is killed at the end of each run.
+    HWND_TOPMOST = -1
+    SWP_NOMOVE = 0x0002
+    SWP_NOSIZE = 0x0001
+    SWP_SHOWWINDOW = 0x0040
+    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
     user32.keybd_event(VK_MENU, 0, 0, 0)
-    time.sleep(0.12)
+    time.sleep(0.20)
     user32.SetForegroundWindow(hwnd)
+    user32.BringWindowToTop(hwnd)
+    time.sleep(0.15)
     user32.keybd_event(VK_MENU, 0, 2, 0)
-    time.sleep(0.6)
+    time.sleep(0.8)
+
+
+WM_MOUSEMOVE = 0x0200
+WM_LBUTTONDOWN = 0x0201
+WM_LBUTTONUP = 0x0202
+MK_LBUTTON = 0x0001
 
 
 def click_rel(hwnd: int, fx: float, fy: float) -> None:
+    # The retail menu polls the real OS cursor/DInput state (posting window
+    # messages is ignored), so move the cursor for the click and restore it.
+    saved = wt.POINT()
+    user32.GetCursorPos(ctypes.byref(saved))
     r = RECT()
     user32.GetWindowRect(hwnd, ctypes.byref(r))
     x = int(r.left + (r.right - r.left) * fx)
     y = int(r.top + (r.bottom - r.top) * fy)
     user32.SetCursorPos(x, y)
-    time.sleep(0.12)
+    time.sleep(0.25)
     user32.mouse_event(0x0002, 0, 0, 0, 0)
-    time.sleep(0.06)
+    # Hold long enough for the retail frame/message loop to observe the click.
+    time.sleep(0.25)
     user32.mouse_event(0x0004, 0, 0, 0, 0)
+    time.sleep(0.20)
+    user32.SetCursorPos(saved.x, saved.y)
 
 
 def read_tail(path: Path, n: int = 128 * 1024) -> str:
@@ -115,12 +153,19 @@ def navigate(log: Path) -> bool:
             time.sleep(2.0)
             continue
         focus(hwnd)
-        click_rel(hwnd, 0.5, 0.40)
-        time.sleep(1.5)
-        click_rel(hwnd, 0.177, 0.457)
-        time.sleep(1.5)
+        click_rel(hwnd, 0.5, 0.40)       # Title -> menu
+        time.sleep(2.2)
+        click_rel(hwnd, 0.177, 0.457)    # Free Play
+        # Free Play screen has a short transition; clicking PLAY before it
+        # settles is ignored by the retail message loop.
+        time.sleep(3.0)
+        click_rel(hwnd, 0.5, 0.929)      # PLAY
+        if wait_state3(log, 8):
+            return True
+        # One extra PLAY click in case the first landed during the transition.
+        time.sleep(0.8)
         click_rel(hwnd, 0.5, 0.929)
-        if wait_state3(log, 10):
+        if wait_state3(log, 6):
             return True
         print(f"  nav attempt {attempt + 1} did not reach state 3")
     return False
@@ -148,13 +193,11 @@ def main() -> int:
 
     args.log.parent.mkdir(parents=True, exist_ok=True)
     args.log.unlink(missing_ok=True)
-    # Wait for a previous SR.exe (e.g. sequential matrix runs) to finish
-    # exiting before launching the next one.
-    cleanup_deadline = time.time() + 5.0
-    while sr_pid() != 0 and time.time() < cleanup_deadline:
-        time.sleep(0.25)
-    if sr_pid() != 0:
-        kill_game()
+    # Clean up any live game left by an interrupted previous run, then
+    # remember remaining (possibly unkillable/zombie) PIDs so we can identify
+    # the newly launched process.
+    kill_game()
+    existing = set(sr_pids())
     env = os.environ.copy()
     env.pop("SRHOOK_DINPUT_TRACE", None)
     env["SRHOOK_FIXTURE_FRAMES"] = str((args.fixture / "frames.csv").resolve())
@@ -179,18 +222,24 @@ def main() -> int:
          "--log", str(args.log), "--cwd", str(GAMEDIR), str(GAME)],
         env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
+        global CURRENT_PID
         startup_deadline = time.time() + 60
         while time.time() < startup_deadline:
-            if sr_pid() != 0:
+            fresh = [p for p in sr_pids() if p not in existing]
+            if fresh:
+                CURRENT_PID = fresh[-1]
                 break
-            time.sleep(0.5)
+            time.sleep(0.25)
+        if CURRENT_PID == 0:
+            print("original run failed to start SR.exe")
+            return 1
         window_deadline = time.time() + 90
         while time.time() < window_deadline:
             pid = sr_pid()
             if pid != 0 and find_window(pid) != 0:
                 break
             time.sleep(0.5)
-        time.sleep(1.0)
+        time.sleep(2.0)
         if not navigate(args.log):
             print("original run failed to enter Play")
             return 1

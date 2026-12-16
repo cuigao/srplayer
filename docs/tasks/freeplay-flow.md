@@ -417,6 +417,15 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     `srreplay` 补齐 anyKeyPressed 与 autoFree lane 门控；
   - 12 测试、reader_compare 24、render 6、smoke 9、path 40 全过。
     见 `devlog/2026-12-16-11-p0-p3-fixture-completion.md`。
+- [x] 原版短矩阵 / render trace / 整曲 144：
+  - 自动导航加长点击、等待 FreePlay 转场、按新 PID 忽略 zombie SR.exe；
+  - 28 短变体原版逐项一致：FAIL 5、CLEAR 5、RETRY 10、ABORT 8；
+  - 修正 Track3 零 delta 完成（`FreePlayFlow::tick`）及 retry 后 stream
+    flag 复位；
+  - render compare 扩到 12 用例：短 FAIL/CLEAR/RETRY + rate 30/60/144；
+  - 整曲 60 s 144 fixture 实测 144.00 FPS、43 hits / score 2165 一致；
+  - 新增 `fixture_verify.py` 统一回归入口，默认套件 overall OK。
+    见 `devlog/2026-12-17-01-fixture-original-short-and-render.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

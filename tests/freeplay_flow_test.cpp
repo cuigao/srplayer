@@ -363,6 +363,22 @@ int main() {
                "AutoFree does not abort on any key");
     }
 
+    // --- Zero-delta stream end and Track3 completion ----------------------
+    {
+        sr::game::FreePlayFlow flow;
+        flow.startAtPlay(config);
+        auto input = makeInput();
+        input.deltaTicks = 0;
+        input.streamEnded = true;
+        flow.tick(input);
+        expect(flow.phase() == sr::game::FreePlayPhase::Track3,
+               "zero-delta stream end enters Track3");
+        input.streamEnded = false;
+        flow.tick(input);
+        expect(flow.phase() == sr::game::FreePlayPhase::RetryWait,
+               "next zero-delta update completes Track3");
+    }
+
     // --- Large delta ------------------------------------------------------
     {
         sr::game::FreePlayFlow flow;

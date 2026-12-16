@@ -325,6 +325,9 @@ $env:SRHOOK_FIXTURE_FPS = '30'   # 可选：Present 节拍 30/60/144（144 本�
 - hook 在 state 3 每个 update 用 fixture 的 audio/delta，替换流对象的
   `vtable+0x18` 返回 fixture 位置，并用 `GetDeviceData` 注入按键事件；
 - fixture 模式会自动启用 DInput 安全 detour；每个 update 只服务一次事件。
+- `frames.csv` 第 4 列 `state` 用于虚拟化 stream-end：hook 在 update 前把
+  `[stream+4]` 置 0/1，并在 `state==3 && next.state==4` 的 update 触发
+  `Play→Track3`，不再依赖真实音频时长。
 - `SRHOOK_FIXTURE_RENDER=1`：fixture active 期间把每个核心 blit 写成
   `render.blit`（含 fixture index 和 `a=[dstX,dstY,w,h,...]`），用于
   `fixture_render_compare.py` 对照 headless draw cue。

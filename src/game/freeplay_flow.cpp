@@ -197,11 +197,19 @@ void FreePlayFlow::tick(const FreePlayTickInput& input) {
         }
     }
 
-    // The retail stream-end check is not gated by the logic delta; it can
-    // transition Play -> Track3 on a zero-delta update. The step loop below
-    // only runs on delta ticks, so handle that edge here.
+    // The retail stream-end check and Track3 completion are not gated by the
+    // logic delta; a zero-delta update can transition Play -> Track3 and a
+    // following zero-delta update can evaluate Track3 -> Fade/RetryWait.
+    // The step loop below only runs on delta ticks, so handle those edges
+    // here without advancing Track3 in the same update that entered it.
     if (delta == 0 && status_.phase == FreePlayPhase::Play && input.streamEnded) {
         status_.phase = FreePlayPhase::Track3;
+    } else if (delta == 0 && status_.phase == FreePlayPhase::Track3) {
+        if (input.gauge >= config_.clearGauge) {
+            enterFade(true, false, false);
+        } else {
+            enterRetryWait();
+        }
     }
 
     for (int i = 0; i < delta; ++i) {

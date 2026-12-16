@@ -174,10 +174,11 @@ $GameDir = "<GAME_DIR>"
 # 无窗口判定回放
 .\build\srreplay.exe --song data\songs\demo --difficulty hard --input replay.csv
 
-# Reader headless fixture 回放 / 无外部依赖 smoke
+# Reader headless fixture 回放 / 统一回归
 .\build\srreader.exe --song data\songs\demo --fixture out\fixture\frames.csv --fixture-inputs out\fixture\inputs.csv
-python tools\analysis\fixture_smoke.py
-python tools\analysis\fixture_path_matrix.py
+python tools\analysis\fixture_verify.py
+# 有原版环境时追加原版矩阵（需要本地游戏资产/日志）
+python tools\analysis\fixture_verify.py --with-original
 
 # 列出 pak 内容
 .\build\srchart.exe list "$GameDir\Song\SR01\Song.pak"

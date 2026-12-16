@@ -32,6 +32,15 @@ CASES = [
     ("abort_render", "fixture_abort", "flow_fixture_abort_render.log", []),
     ("jitter_render", "fixture_jitter/a+0ms_i+0f",
      "flow_fixture_jitter_render.log", []),
+    ("short_fail_render", "fixture_path_matrix/fail_a+0ms_short60",
+     "render_short_fail.log", []),
+    ("short_clear_render", "fixture_path_matrix/clear_a+0ms_short60",
+     "render_short_clear.log", ["--auto-free", "1"]),
+    ("short_retry_render", "fixture_path_matrix/retry_a+0ms_short60",
+     "render_short_retry.log", []),
+    ("rate30_render", "fixture_rate10_30", "render_rate10_30.log", []),
+    ("rate60_render", "fixture_rate10_60", "render_rate10_60.log", []),
+    ("rate144_render", "fixture_rate10_144", "render_rate10_144.log", []),
 ]
 
 

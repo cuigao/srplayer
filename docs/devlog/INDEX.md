@@ -122,6 +122,7 @@
 | D-2026-12-16-09 | 2026-12-16 | ABORT 路径变体原版逐项验证 | 完成（10/10 变体原版一致；路径矩阵 38 变体回归 0 失败） | tools/analysis、tasks/freeplay-flow |
 | D-2026-12-16-10 | 2026-12-16 | 真实 144 FPS fixture（跳过 Present 阻塞） | 完成（实测 144.00 FPS；14 hits/score 830 与 reader 0 mismatch） | tools/win32、tools/analysis、tasks/freeplay-flow |
 | D-2026-12-16-11 | 2026-12-16 | Fixture P0–P3 收尾：stream-end/相位/Fade 幕布/模式覆盖 | 完成（phase 12876/12876；路径矩阵 40 变体 0 失败；smoke 9/9） | tools/win32、src/game、src/render、src/reader、tools/analysis、tasks/freeplay-flow |
+| D-2026-12-17-01 | 2026-12-17 | 原版短矩阵、导航修复与 render trace 扩展 | 完成（28 短变体原版一致；render 12 用例；整曲 144 FPS 43 hits/score2165） | tools/analysis、tools/win32、src/game、tasks/freeplay-flow |
 
 ## 追加规则
 
