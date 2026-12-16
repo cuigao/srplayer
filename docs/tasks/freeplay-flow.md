@@ -180,7 +180,7 @@ gauge >= 40      → 0
 - [x] `FreePlayPhase` + `start/tick/queueAction/result`
 - [x] 81 tick 开场（81 tick → Track1，下一 tick → Play）
 - [x] 14 s 倒计时帧
-- [x] Esc 长按 30 tick
+- [x] Esc 长按 >30 tick（第 31 个累计 tick abort）
 - [x] 结果码
 - [x] 单元测试
 
@@ -291,9 +291,9 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 | CLEAR | 气槽 40，流结束 | result 0，无覆盖层 |
 | FAIL | 气槽 <40，流结束 | 帧 0 → 60 → 9..0 → 11 → 420 tick → result 1 |
 | 重试 | 帧 0/5 按 Y | 回 Play，计数清零 |
-| 继续 | 帧 0/5 按 N | Fade 21 tick → result 1 |
+| 继续 | 帧 0/5 按 N | Fade >21 tick（22 tick）→ result 1 |
 | GAME OVER 后按键 | 帧 11 按 Y | 无效，继续倒计时 |
-| Esc 长按 | 演奏中 30 tick | abort → result 2 |
+| Esc 长按 | 演奏中 >30 tick（第 31 tick） | abort → result 2 |
 | Esc 短按 | 演奏中 29 tick 松开 | 不 abort |
 | Demo | `+26C==2` 任意键 | abort |
 | AutoFree | 演奏中按 lane | 不判定 |
@@ -358,6 +358,14 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - jitter 矩阵（30 s/60 FPS，13 变体）：audio ±1/2/5/10 ms、
     input ±1/2 帧，原版/clone 逐 hit + score 全部 0 mismatch。
     见 `devlog/2026-12-16-04-fixture-jitter-matrix.md`。
+- [x] Reader headless fixture（真主循环）：
+  - `srreader --fixture <frames.csv> [--fixture-inputs <csv>]`
+    跳过 SDL/音频/ImGui/绘制但走真实 reader 主循环；
+  - `--fixture-trace` / `--flow-trace` / `--judge-trace` / `--render-trace`；
+  - `fixture_reader_compare.py`：base/rate/fail/clear/retry/abort + jitter
+    13 变体共 20 用例 0 失败；
+  - 修正 Esc >30 tick、Fade >21 tick 两处 off-by-one，abort fixture 对齐。
+    见 `devlog/2026-12-16-05-reader-headless-fixture.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

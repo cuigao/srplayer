@@ -227,12 +227,14 @@ int main() {
         expect(flow.phase() == sr::game::FreePlayPhase::Fade, "gauge 40 enters Fade");
         expect(flow.status().clear, "clear flag set");
         expect(!flow.status().overlayVisible, "clear has no overlay");
-        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kFadeTicks - 1; ++i) {
+        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kFadeTicks; ++i) {
             flow.tick(input);
         }
-        expect(flow.phase() == sr::game::FreePlayPhase::Fade, "fade lasts 21 ticks");
+        expect(flow.phase() == sr::game::FreePlayPhase::Fade,
+               "fade does not end at 21 ticks");
         flow.tick(input);
-        expect(flow.phase() == sr::game::FreePlayPhase::Done, "fade ends");
+        expect(flow.phase() == sr::game::FreePlayPhase::Done,
+               "fade ends after 22 ticks");
         expect(flow.status().resultCode == 0, "clear result code 0");
     }
 
@@ -304,7 +306,7 @@ int main() {
         }
         expect(flow.phase() == sr::game::FreePlayPhase::Fade,
                "420 ticks enter Fade");
-        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kFadeTicks; ++i) {
+        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kFadeTicks + 1; ++i) {
             flow.tick(input);
         }
         expect(flow.status().resultCode == 1, "timeout result code 1");
@@ -329,10 +331,13 @@ int main() {
         expect(flow.phase() == sr::game::FreePlayPhase::Play,
                "hold counter resets after release");
         flow.tick(input);
+        expect(flow.phase() == sr::game::FreePlayPhase::Play,
+               "30 tick Esc hold does not abort");
+        flow.tick(input);
         expect(flow.phase() == sr::game::FreePlayPhase::Fade,
-               "30 tick Esc hold aborts");
+               "31 tick Esc hold aborts");
         expect(flow.takeAbortRequested(), "abort request is one-shot");
-        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kFadeTicks; ++i) {
+        for (int i = 0; i < sr::game::FreePlayFlow::Constants::kFadeTicks + 1; ++i) {
             flow.tick(makeInput());
         }
         expect(flow.status().resultCode == 2, "abort result code 2");
@@ -384,7 +389,7 @@ int main() {
         escIntro.start(config);
         auto input = makeInput();
         input.escHeld = true;
-        input.deltaTicks = sr::game::FreePlayFlow::Constants::kEscHoldTicks;
+        input.deltaTicks = sr::game::FreePlayFlow::Constants::kEscHoldTicks + 1;
         escIntro.tick(input);
         expect(escIntro.phase() == sr::game::FreePlayPhase::Done,
                "Esc hold during Intro aborts immediately");

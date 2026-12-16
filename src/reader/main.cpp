@@ -10,6 +10,7 @@
 #include "app/config.h"
 #include "audio/audio_clock.h"
 #include "core/chart.h"
+#include "core/fixture.h"
 #include "game/clef_animation.h"
 #include "game/freeplay_flow.h"
 #include "game/heartbeat_clock.h"
@@ -93,6 +94,13 @@ struct Options {
     bool visualProvided = false;
     std::filesystem::path flowTrace;
     std::filesystem::path judgeTrace;
+    // Headless fixture replay: drive the reader main loop from recorded
+    // audio/delta/input frames without SDL, audio device or rendering.
+    std::filesystem::path fixtureFrames;
+    std::filesystem::path fixtureInputs;
+    std::filesystem::path fixtureTrace;
+    std::filesystem::path renderTrace;
+    int fixtureFps = 60;
 };
 
 void printUsage() {
@@ -126,6 +134,11 @@ void printUsage() {
         << "  --output-latency-ms <ms>  precise output latency compensation\n"
         << "  --flow-trace <csv>    write per-frame Free Play trace\n"
         << "  --judge-trace <csv>   write per-note judgement records\n"
+        << "  --fixture <frames.csv>  headless fixture replay (no window/audio/render)\n"
+        << "  --fixture-inputs <csv>   fixture DInput events\n"
+        << "  --fixture-trace <csv>    tee fixture frame/hit trace to a file\n"
+        << "  --render-trace <csv>     headless render-state trace (fixture mode)\n"
+        << "  --fixture-fps <hz>       fixture synthetic clock rate (default 60)\n"
         << "  --auto-free <0|1|2>    0=off, 1=Auto, 2=Demo (default: 0)\n"
         << "  --audio-clock <write|play>  audio clock source (default: write)\n"
         << "  --anime <on|off>       BGA/character animation (default: on)\n"
@@ -291,6 +304,16 @@ Options parseOptions(int argc, char** argv) {
             options.flowTrace = value("--flow-trace");
         } else if (arg == "--judge-trace") {
             options.judgeTrace = value("--judge-trace");
+        } else if (arg == "--fixture") {
+            options.fixtureFrames = value("--fixture");
+        } else if (arg == "--fixture-inputs") {
+            options.fixtureInputs = value("--fixture-inputs");
+        } else if (arg == "--fixture-trace") {
+            options.fixtureTrace = value("--fixture-trace");
+        } else if (arg == "--render-trace") {
+            options.renderTrace = value("--render-trace");
+        } else if (arg == "--fixture-fps") {
+            options.fixtureFps = std::clamp(std::stoi(value("--fixture-fps")), 1, 240);
         } else if (arg == "--auto-free") {
             options.autoFree = std::clamp(std::stoi(value("--auto-free")), 0, 2);
         } else if (arg == "--audio-clock") {
@@ -487,6 +510,46 @@ int laneForScancode(SDL_Scancode code) {
     }
 }
 
+// Maps a fixture DIK to the SDL key event the interactive reader consumes.
+bool fixtureKey(int dik, SDL_Keycode& sym, SDL_Scancode& scancode) {
+    switch (dik) {
+    case 0x01: sym = SDLK_ESCAPE; scancode = SDL_SCANCODE_ESCAPE; return true;
+    case 0x1C: sym = SDLK_RETURN; scancode = SDL_SCANCODE_RETURN; return true;
+    case 0x39: sym = SDLK_SPACE; scancode = SDL_SCANCODE_SPACE; return true;
+    case 0x15: sym = SDLK_y; scancode = SDL_SCANCODE_Y; return true;
+    case 0x31: sym = SDLK_n; scancode = SDL_SCANCODE_N; return true;
+    case 0x1E: sym = SDLK_a; scancode = SDL_SCANCODE_A; return true;
+    case 0x1F: sym = SDLK_s; scancode = SDL_SCANCODE_S; return true;
+    case 0x20: sym = SDLK_d; scancode = SDL_SCANCODE_D; return true;
+    case 0x21: sym = SDLK_f; scancode = SDL_SCANCODE_F; return true;
+    case 0x22: sym = SDLK_g; scancode = SDL_SCANCODE_G; return true;
+    case 0x23: sym = SDLK_h; scancode = SDL_SCANCODE_H; return true;
+    case 0x24: sym = SDLK_j; scancode = SDL_SCANCODE_J; return true;
+    case 0x25: sym = SDLK_k; scancode = SDL_SCANCODE_K; return true;
+    case 0x26: sym = SDLK_l; scancode = SDL_SCANCODE_L; return true;
+    case 0x27: sym = SDLK_SEMICOLON; scancode = SDL_SCANCODE_SEMICOLON; return true;
+    case 0x10: sym = SDLK_q; scancode = SDL_SCANCODE_Q; return true;
+    case 0x11: sym = SDLK_w; scancode = SDL_SCANCODE_W; return true;
+    case 0x12: sym = SDLK_e; scancode = SDL_SCANCODE_E; return true;
+    case 0x13: sym = SDLK_r; scancode = SDL_SCANCODE_R; return true;
+    case 0x14: sym = SDLK_t; scancode = SDL_SCANCODE_T; return true;
+    case 0x16: sym = SDLK_u; scancode = SDL_SCANCODE_U; return true;
+    case 0x17: sym = SDLK_i; scancode = SDL_SCANCODE_I; return true;
+    case 0x18: sym = SDLK_o; scancode = SDL_SCANCODE_O; return true;
+    case 0x19: sym = SDLK_p; scancode = SDL_SCANCODE_P; return true;
+    case 0x2C: sym = SDLK_z; scancode = SDL_SCANCODE_Z; return true;
+    case 0x2D: sym = SDLK_x; scancode = SDL_SCANCODE_X; return true;
+    case 0x2E: sym = SDLK_c; scancode = SDL_SCANCODE_C; return true;
+    case 0x2F: sym = SDLK_v; scancode = SDL_SCANCODE_V; return true;
+    case 0x30: sym = SDLK_b; scancode = SDL_SCANCODE_B; return true;
+    case 0x32: sym = SDLK_m; scancode = SDL_SCANCODE_M; return true;
+    case 0x33: sym = SDLK_COMMA; scancode = SDL_SCANCODE_COMMA; return true;
+    case 0x34: sym = SDLK_PERIOD; scancode = SDL_SCANCODE_PERIOD; return true;
+    case 0x35: sym = SDLK_SLASH; scancode = SDL_SCANCODE_SLASH; return true;
+    default: return false;
+    }
+}
+
 std::filesystem::path findLyricFont(const std::filesystem::path& requested) {
     if (!requested.empty()) {
         return requested;
@@ -665,6 +728,20 @@ int main(int argc, char** argv) {
             std::cout << "input offset: " << savedInputOffsetMs << " ms" << std::endl;
         }
 
+        const bool fixtureMode = !options.fixtureFrames.empty();
+        std::vector<sr::fixture::Frame> fixtureFrames;
+        std::vector<sr::fixture::Input> fixtureInputs;
+        if (fixtureMode) {
+            // Headless replay has no drawable surface or audio device.
+            options.useOpenGl = false;
+            fixtureFrames = sr::fixture::loadFrames(options.fixtureFrames);
+            if (!options.fixtureInputs.empty()) {
+                fixtureInputs = sr::fixture::loadInputs(options.fixtureInputs);
+            }
+            std::cout << "fixture: " << fixtureFrames.size() << " frames, "
+                      << fixtureInputs.size() << " inputs" << std::endl;
+        }
+
         const sr::format::SongPackage song =
             sr::format::loadSongPackage(options.song, options.language);
         sr::ui::UiPack uiPack = sr::ui::loadUiPack(options.ui);
@@ -687,7 +764,7 @@ int main(int argc, char** argv) {
         // The opening curtain pre-roll only runs when starting the song from the
         // very beginning in interactive mode. Everything that starts the clock
         // (audio init, intro countdown) keys off this single decision.
-        const bool introWillRun = !screenshotMode && !calibrateMode &&
+        const bool introWillRun = !fixtureMode && !screenshotMode && !calibrateMode &&
                                   options.introSeconds > 0.0 && options.time <= 0.0;
         if (introWillRun) {
             std::cout << "intro: " << options.introSeconds << " s pre-roll" << std::endl;
@@ -717,7 +794,8 @@ int main(int argc, char** argv) {
             if (!calibrationAudioReady) {
                 std::cerr << "calibration audio disabled: " << error << "\n";
             }
-        } else if (!screenshotMode && !options.noAudio && !song.audioFile.empty()) {
+        } else if (!fixtureMode && !screenshotMode && !options.noAudio &&
+                   !song.audioFile.empty()) {
             std::string error;
             try {
                 const auto audioPath = sr::format::resolveInside(song.root, song.audioFile);
@@ -745,64 +823,70 @@ int main(int argc, char** argv) {
             }
         }
 
-        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
-        SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");
-
-        if (SDL_Init(SDL_INIT_VIDEO) != 0) {
-            throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
-        }
-
-        Uint32 windowFlags = SDL_WINDOW_RESIZABLE;
-        if (options.useOpenGl) {
-            windowFlags |= SDL_WINDOW_OPENGL;
-        }
-        SDL_Window* window = SDL_CreateWindow(
-            "Symphonic Rain Reader", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-            sr::ui::kCanvasWidth, sr::ui::kCanvasHeight, windowFlags);
-        if (window == nullptr) {
-            throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
-        }
-
+        SDL_Window* window = nullptr;
         SDL_Renderer* renderer = nullptr;
         sr::render::gl::Api glApi{};
         std::unique_ptr<sr::render::GlCanvas> glCanvas;
-        if (options.useOpenGl) {
-            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-            SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-            SDL_GLContext context = SDL_GL_CreateContext(window);
-            if (context == nullptr) {
-                throw std::runtime_error(std::string("SDL_GL_CreateContext failed: ") +
-                                         SDL_GetError());
-            }
-            std::string glError;
-            if (!sr::render::gl::load(glApi, &glError)) {
-                throw std::runtime_error("OpenGL loader: " + glError);
-            }
-            sr::render::gl::setApi(&glApi);
-            SDL_GL_SetSwapInterval(options.frameCapHz > 0 ? 0 : 1);
-            glCanvas = std::make_unique<sr::render::GlCanvas>();
-            if (!glCanvas->init(&glError)) {
-                throw std::runtime_error("OpenGL canvas: " + glError);
-            }
-            std::cout << "renderer: OpenGL 3.3" << std::endl;
+        if (fixtureMode) {
+            std::cout << "renderer: headless fixture" << std::endl;
         } else {
-            renderer = SDL_CreateRenderer(window, -1,
-                                          SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-            if (renderer == nullptr) {
-                renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+            SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+            SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");
+
+            if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+                throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
             }
-            if (renderer == nullptr) {
-                throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") +
+
+            Uint32 windowFlags = SDL_WINDOW_RESIZABLE;
+            if (options.useOpenGl) {
+                windowFlags |= SDL_WINDOW_OPENGL;
+            }
+            window = SDL_CreateWindow(
+                "Symphonic Rain Reader", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                sr::ui::kCanvasWidth, sr::ui::kCanvasHeight, windowFlags);
+            if (window == nullptr) {
+                throw std::runtime_error(std::string("SDL_CreateWindow failed: ") +
                                          SDL_GetError());
             }
-            SDL_RenderSetLogicalSize(renderer, sr::ui::kCanvasWidth, sr::ui::kCanvasHeight);
-            if (options.frameCapHz > 0) {
-                SDL_RenderSetVSync(renderer, 0);
-                std::cout << "frame cap: " << options.frameCapHz << " Hz" << std::endl;
+
+            if (options.useOpenGl) {
+                SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+                SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+                SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+                SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+                SDL_GLContext context = SDL_GL_CreateContext(window);
+                if (context == nullptr) {
+                    throw std::runtime_error(std::string("SDL_GL_CreateContext failed: ") +
+                                             SDL_GetError());
+                }
+                std::string glError;
+                if (!sr::render::gl::load(glApi, &glError)) {
+                    throw std::runtime_error("OpenGL loader: " + glError);
+                }
+                sr::render::gl::setApi(&glApi);
+                SDL_GL_SetSwapInterval(options.frameCapHz > 0 ? 0 : 1);
+                glCanvas = std::make_unique<sr::render::GlCanvas>();
+                if (!glCanvas->init(&glError)) {
+                    throw std::runtime_error("OpenGL canvas: " + glError);
+                }
+                std::cout << "renderer: OpenGL 3.3" << std::endl;
+            } else {
+                renderer = SDL_CreateRenderer(
+                    window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+                if (renderer == nullptr) {
+                    renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+                }
+                if (renderer == nullptr) {
+                    throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") +
+                                             SDL_GetError());
+                }
+                SDL_RenderSetLogicalSize(renderer, sr::ui::kCanvasWidth, sr::ui::kCanvasHeight);
+                if (options.frameCapHz > 0) {
+                    SDL_RenderSetVSync(renderer, 0);
+                    std::cout << "frame cap: " << options.frameCapHz << " Hz" << std::endl;
+                }
+                std::cout << "renderer: SDL" << std::endl;
             }
-            std::cout << "renderer: SDL" << std::endl;
         }
 
         sr::render::TextureCache textures(
@@ -864,42 +948,44 @@ int main(int argc, char** argv) {
             view.gauge = judge.gauge();
         }
 
-        IMGUI_CHECKVERSION();
-        ImGui::CreateContext();
-        ImGui::StyleColorsDark();
-
         ImFont* lyricFont = nullptr;
-        const std::filesystem::path fontPath = findLyricFont(options.font);
-        if (!fontPath.empty() && std::filesystem::exists(fontPath)) {
-            ImFontConfig fontConfig;
-            fontConfig.OversampleH = 1;
-            fontConfig.OversampleV = 1;
-            fontConfig.PixelSnapH = true;
-            lyricFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(
-                fontPath.string().c_str(), 26.0f, &fontConfig,
-                ImGui::GetIO().Fonts->GetGlyphRangesChineseFull());
-        }
-        if (lyricFont == nullptr) {
-            lyricFont = ImGui::GetIO().Fonts->AddFontDefault();
-        }
+        const bool imguiReady = !fixtureMode;
+        if (imguiReady) {
+            IMGUI_CHECKVERSION();
+            ImGui::CreateContext();
+            ImGui::StyleColorsDark();
 
-        if (options.useOpenGl) {
-            if (!ImGui_ImplSDL2_InitForOpenGL(window, SDL_GL_GetCurrentContext())) {
-                throw std::runtime_error("ImGui SDL2 backend init failed");
+            const std::filesystem::path fontPath = findLyricFont(options.font);
+            if (!fontPath.empty() && std::filesystem::exists(fontPath)) {
+                ImFontConfig fontConfig;
+                fontConfig.OversampleH = 1;
+                fontConfig.OversampleV = 1;
+                fontConfig.PixelSnapH = true;
+                lyricFont = ImGui::GetIO().Fonts->AddFontFromFileTTF(
+                    fontPath.string().c_str(), 26.0f, &fontConfig,
+                    ImGui::GetIO().Fonts->GetGlyphRangesChineseFull());
             }
-            if (!ImGui_ImplOpenGL3_Init("#version 330 core")) {
-                throw std::runtime_error("ImGui OpenGL3 backend init failed");
+            if (lyricFont == nullptr) {
+                lyricFont = ImGui::GetIO().Fonts->AddFontDefault();
             }
-        } else {
-            if (!ImGui_ImplSDL2_InitForSDLRenderer(window, renderer)) {
-                throw std::runtime_error("ImGui SDL2 backend init failed");
-            }
-            if (!ImGui_ImplSDLRenderer2_Init(renderer)) {
-                throw std::runtime_error("ImGui SDL_Renderer backend init failed");
+
+            if (options.useOpenGl) {
+                if (!ImGui_ImplSDL2_InitForOpenGL(window, SDL_GL_GetCurrentContext())) {
+                    throw std::runtime_error("ImGui SDL2 backend init failed");
+                }
+                if (!ImGui_ImplOpenGL3_Init("#version 330 core")) {
+                    throw std::runtime_error("ImGui OpenGL3 backend init failed");
+                }
+            } else {
+                if (!ImGui_ImplSDL2_InitForSDLRenderer(window, renderer)) {
+                    throw std::runtime_error("ImGui SDL2 backend init failed");
+                }
+                if (!ImGui_ImplSDLRenderer2_Init(renderer)) {
+                    throw std::runtime_error("ImGui SDL_Renderer backend init failed");
+                }
             }
         }
-        const bool imguiReady = true;
-        const bool showDebugPanel = !screenshotMode;
+        const bool showDebugPanel = !screenshotMode && !fixtureMode;
 
         double duration = 10.0;
         for (const auto& note : song.notes) {
@@ -927,8 +1013,10 @@ int main(int argc, char** argv) {
             std::cerr << "timer source 'os' unavailable for this heartbeat; using sim\n";
             heartbeat.setTimerSource(sr::game::TimerSource::Simulated);
         }
-        const auto monotonicNow = [] {
-            return static_cast<double>(SDL_GetTicks64()) / 1000.0;
+        double fixtureFrameNow = 0.0;
+        const auto monotonicNow = [&] {
+            return fixtureMode ? fixtureFrameNow
+                               : static_cast<double>(SDL_GetTicks64()) / 1000.0;
         };
         heartbeat.reset(monotonicNow());
         std::int64_t audioAnchorWords = 0;
@@ -956,7 +1044,44 @@ int main(int argc, char** argv) {
         }
         sr::game::FreePlayPhase lastFlowPhase = sr::game::FreePlayPhase::Idle;
 
-        bool playing = options.play;
+        std::size_t fixtureIndex = 0;
+        std::size_t fixtureInputPos = 0;
+        bool fixtureEscHeld = false;
+        std::int64_t fixtureFrameRaw = 0;
+        int fixtureDeltaTicks = 0;
+        int fixtureState = 3;
+        std::int64_t fixtureCurrentIndex = -1;
+        std::ofstream fixtureTrace;
+        if (fixtureMode && !options.fixtureTrace.empty()) {
+            fixtureTrace.open(options.fixtureTrace, std::ios::binary | std::ios::trunc);
+            if (fixtureTrace) {
+                fixtureTrace << "index,phase,overlay,result,gauge,score,now,delta,skip\n";
+            } else {
+                std::cerr << "cannot open fixture trace: " << options.fixtureTrace << "\n";
+            }
+        }
+        const auto emitFixtureLine = [&](const std::string& line) {
+            if (fixtureMode) {
+                std::cout << line << '\n';
+                if (fixtureTrace) {
+                    fixtureTrace << line << '\n';
+                }
+            }
+        };
+        std::ofstream renderTrace;
+        if (fixtureMode && !options.renderTrace.empty()) {
+            renderTrace.open(options.renderTrace, std::ios::binary | std::ios::trunc);
+            if (renderTrace) {
+                renderTrace
+                    << "index,phase,overlay_visible,overlay_frame,caption_mode,"
+                       "caption_frame,lamp_visible,time_ms,visual_time_ms,score,"
+                       "gauge,clef_level,clef_counter\n";
+            } else {
+                std::cerr << "cannot open render trace: " << options.renderTrace << "\n";
+            }
+        }
+
+        bool playing = fixtureMode ? true : options.play;
         if (flowEnabled) {
             if (introWillRun) {
                 flow.start(flowConfig);
@@ -1028,6 +1153,9 @@ int main(int argc, char** argv) {
         };
 
         const auto currentRawWords = [&]() -> std::int64_t {
+            if (fixtureMode) {
+                return fixtureFrameRaw;
+            }
             if (audioReady) {
                 const auto words =
                     options.playPositionClock
@@ -1120,6 +1248,14 @@ int main(int argc, char** argv) {
                     }
                     view.score = judge.score();
                     view.gauge = judge.gauge();
+                    if (fixtureMode && !judge.hitRecords().empty()) {
+                        const auto& record = judge.hitRecords().back();
+                        emitFixtureLine(
+                            "hit," + std::to_string(fixtureCurrentIndex) + "," +
+                            std::to_string(record.lane) + "," +
+                            std::to_string(record.noteTick) + "," +
+                            sr::game::gradeName(record.grade));
+                    }
                 }
             };
 
@@ -1137,120 +1273,179 @@ int main(int argc, char** argv) {
                 judge.handleKeyWindow(lane, loWords - offsetTicks, hiWords - offsetTicks));
         };
 
+        const auto handleKeyDown = [&](SDL_Keycode sym, SDL_Scancode scancode,
+                                       bool repeat, double timestampMs) {
+            if (!repeat) {
+                anyKeyPressed = true;
+            }
+            if (calibrateMode && sym == SDLK_r) {
+                calibrationOffsets.clear();
+                calibrationLastTapBeat = -1;
+                inputOffsetMs = static_cast<float>(savedInputOffsetMs);
+            } else if (calibrateMode && calibrationAudioReady && !repeat) {
+                const double time = audio.positionSeconds();
+                const int beat = static_cast<int>(std::floor(time / kCalibrationBeat));
+                if (beat >= 2 && beat != calibrationLastTapBeat &&
+                    calibrationOffsets.size() < 64) {
+                    calibrationLastTapBeat = beat;
+                    double phase = std::fmod(time, kCalibrationBeat);
+                    if (phase > kCalibrationBeat * 0.5) {
+                        phase -= kCalibrationBeat;
+                    }
+                    calibrationOffsets.push_back(phase * 1000.0);
+                }
+            } else if (flowEnabled &&
+                       flow.phase() == sr::game::FreePlayPhase::RetryWait) {
+                if (sym == SDLK_ESCAPE || sym == SDLK_n) {
+                    flow.queueAction(sr::game::FreePlayAction::Continue);
+                } else if (sym == SDLK_y || sym == SDLK_SPACE || sym == SDLK_RETURN) {
+                    flow.queueAction(sr::game::FreePlayAction::Retry);
+                }
+            } else if (sym == SDLK_ESCAPE) {
+                // During play Esc is a hold-to-abort input; the flow reads
+                // the key level each tick. Elsewhere it exits the reader.
+                if (!(flowEnabled &&
+                      flow.phase() == sr::game::FreePlayPhase::Play)) {
+                    running = false;
+                }
+            } else if (sym == SDLK_F12) {
+                if (!fixtureMode) {
+                    saveScreenshot(renderer, "reader.bmp");
+                }
+            } else if (sym == SDLK_SPACE && !calibrateMode) {
+                if (!fixtureMode) {
+                    playing = !playing;
+                }
+            } else if (!screenshotMode && !calibrateMode && !repeat) {
+                const int lane = laneForScancode(scancode);
+                const bool canJudge =
+                    playing &&
+                    (!flowEnabled ||
+                     flow.phase() == sr::game::FreePlayPhase::Play);
+                if (lane >= 0 && canJudge && options.autoFree == 0) {
+                    const auto nowWords = currentRawWords();
+                    if (flowEnabled &&
+                        options.clockMode == sr::game::ClockMode::Original) {
+                        pendingLanes.push_back(PendingLaneKey{lane, 0});
+                    } else if (options.clockMode == sr::game::ClockMode::Precise) {
+                        const double now = monotonicNow();
+                        double eventSeconds = timestampMs / 1000.0;
+                        if (eventSeconds <= 0.0 || eventSeconds > now) {
+                            eventSeconds = now;
+                        }
+                        const auto latencyWords = static_cast<std::int64_t>(
+                            std::llround(options.outputLatencyMs *
+                                         static_cast<double>(song.tickRate) /
+                                         1000.0));
+                        const auto words = std::max<std::int64_t>(
+                            0,
+                            sr::game::TimelineClock::wordsAt(
+                                audioAnchorWords, audioAnchorSeconds,
+                                eventSeconds,
+                                static_cast<int>(song.tickRate), nowWords) -
+                                latencyWords);
+                        pendingLanes.push_back(PendingLaneKey{lane, words});
+                    } else {
+                        judgeLane(lane, nowWords);
+                    }
+                }
+            }
+        };
+
         updateLamp();
 
         Uint64 lastCounter = SDL_GetPerformanceCounter();
         const Uint64 frequency = SDL_GetPerformanceFrequency();
 
         while (running) {
-            const Uint64 nowCounter = SDL_GetPerformanceCounter();
-            double dt = static_cast<double>(nowCounter - lastCounter) /
-                        static_cast<double>(frequency);
-            lastCounter = nowCounter;
-            dt = std::min(dt, 0.1);
-            audio.setMusicVolume(musicVolume);
-            audio.setSampleVolume(sampleVolume);
-            audio.setPlaybackRate(speed);
+            Uint64 nowCounter = 0;
+            double dt = 0.0;
+            if (fixtureMode) {
+                if (fixtureIndex >= fixtureFrames.size()) {
+                    break;
+                }
+                const auto& frame = fixtureFrames[fixtureIndex];
+                fixtureCurrentIndex = static_cast<std::int64_t>(fixtureIndex);
+                fixtureFrameRaw = frame.audio;
+                fixtureDeltaTicks = frame.delta;
+                fixtureState = frame.state;
+                fixtureFrameNow =
+                    static_cast<double>(fixtureIndex) / static_cast<double>(options.fixtureFps);
+                dt = 1.0 / static_cast<double>(options.fixtureFps);
 
-            if (calibrateMode && calibrationAudioReady) {
-                const double time = audio.positionSeconds();
-                const int beat = static_cast<int>(std::floor(time / kCalibrationBeat));
-                if (beat != calibrationLastBeat) {
-                    calibrationLastBeat = beat;
-                    if (beat >= 2) {
-                        audio.playSample("click1");
+                const auto& flowBefore = flow.status();
+                const auto windowBefore = timeline.window();
+                emitFixtureLine(
+                    std::to_string(fixtureIndex) + "," +
+                    sr::game::phaseName(flow.phase()) + "," +
+                    std::to_string(flowBefore.overlayFrame) + "," +
+                    std::to_string(flowBefore.resultCode) + "," +
+                    std::to_string(judge.gauge()) + "," +
+                    std::to_string(judge.score()) + "," +
+                    std::to_string(windowBefore.nowWords) + "," +
+                    std::to_string(fixtureDeltaTicks) + "," +
+                    (flowBefore.skip ? "1" : "0"));
+
+                while (fixtureInputPos < fixtureInputs.size() &&
+                       fixtureInputs[fixtureInputPos].index ==
+                           static_cast<int>(fixtureIndex)) {
+                    const int dik = fixtureInputs[fixtureInputPos].dik;
+                    const bool down = (fixtureInputs[fixtureInputPos].value & 0x80) != 0;
+                    if (dik == 0x01) {
+                        fixtureEscHeld = down;
+                    }
+                    if (down) {
+                        SDL_Keycode sym = SDLK_UNKNOWN;
+                        SDL_Scancode scancode = SDL_SCANCODE_UNKNOWN;
+                        if (fixtureKey(dik, sym, scancode)) {
+                            handleKeyDown(sym, scancode, false, fixtureFrameNow * 1000.0);
+                        }
+                    }
+                    ++fixtureInputPos;
+                }
+            } else {
+                nowCounter = SDL_GetPerformanceCounter();
+                dt = static_cast<double>(nowCounter - lastCounter) /
+                     static_cast<double>(frequency);
+                lastCounter = nowCounter;
+                dt = std::min(dt, 0.1);
+                audio.setMusicVolume(musicVolume);
+                audio.setSampleVolume(sampleVolume);
+                audio.setPlaybackRate(speed);
+
+                if (calibrateMode && calibrationAudioReady) {
+                    const double time = audio.positionSeconds();
+                    const int beat = static_cast<int>(std::floor(time / kCalibrationBeat));
+                    if (beat != calibrationLastBeat) {
+                        calibrationLastBeat = beat;
+                        if (beat >= 2) {
+                            audio.playSample("click1");
+                        }
                     }
                 }
-            }
 
-            SDL_Event event;
-            while (SDL_PollEvent(&event) != 0) {
-                if (imguiReady) {
-                    ImGui_ImplSDL2_ProcessEvent(&event);
-                }
-                if (event.type == SDL_QUIT) {
-                    running = false;
-                } else if (event.type == SDL_KEYDOWN &&
-                           !(imguiReady && ImGui::GetIO().WantCaptureKeyboard)) {
-                    const auto sym = event.key.keysym.sym;
-                    if (!event.key.repeat) {
-                        anyKeyPressed = true;
+                SDL_Event event;
+                while (SDL_PollEvent(&event) != 0) {
+                    if (imguiReady) {
+                        ImGui_ImplSDL2_ProcessEvent(&event);
                     }
-                    if (calibrateMode && sym == SDLK_r) {
-                        calibrationOffsets.clear();
-                        calibrationLastTapBeat = -1;
-                        inputOffsetMs = static_cast<float>(savedInputOffsetMs);
-                    } else if (calibrateMode && calibrationAudioReady && !event.key.repeat) {
-                        const double time = audio.positionSeconds();
-                        const int beat = static_cast<int>(std::floor(time / kCalibrationBeat));
-                        if (beat >= 2 && beat != calibrationLastTapBeat &&
-                            calibrationOffsets.size() < 64) {
-                            calibrationLastTapBeat = beat;
-                            double phase = std::fmod(time, kCalibrationBeat);
-                            if (phase > kCalibrationBeat * 0.5) {
-                                phase -= kCalibrationBeat;
-                            }
-                            calibrationOffsets.push_back(phase * 1000.0);
-                        }
-                    } else if (flowEnabled &&
-                               flow.phase() == sr::game::FreePlayPhase::RetryWait) {
-                        if (sym == SDLK_ESCAPE || sym == SDLK_n) {
-                            flow.queueAction(sr::game::FreePlayAction::Continue);
-                        } else if (sym == SDLK_y || sym == SDLK_SPACE || sym == SDLK_RETURN) {
-                            flow.queueAction(sr::game::FreePlayAction::Retry);
-                        }
-                    } else if (sym == SDLK_ESCAPE) {
-                        // During play Esc is a hold-to-abort input; the flow reads
-                        // the key level each tick. Elsewhere it exits the reader.
-                        if (!(flowEnabled &&
-                              flow.phase() == sr::game::FreePlayPhase::Play)) {
-                            running = false;
-                        }
-                    } else if (sym == SDLK_F12) {
-                        saveScreenshot(renderer, "reader.bmp");
-                    } else if (sym == SDLK_SPACE && !calibrateMode) {
-                        playing = !playing;
-                    } else if (!screenshotMode && !calibrateMode && !event.key.repeat) {
-                        const int lane = laneForScancode(event.key.keysym.scancode);
-                        const bool canJudge =
-                            playing &&
-                            (!flowEnabled ||
-                             flow.phase() == sr::game::FreePlayPhase::Play);
-                        if (lane >= 0 && canJudge && options.autoFree == 0) {
-                            const auto nowWords = currentRawWords();
-                            if (flowEnabled &&
-                                options.clockMode == sr::game::ClockMode::Original) {
-                                pendingLanes.push_back(PendingLaneKey{lane, 0});
-                            } else if (options.clockMode == sr::game::ClockMode::Precise) {
-                                const double now = monotonicNow();
-                                double eventSeconds =
-                                    static_cast<double>(event.key.timestamp) / 1000.0;
-                                if (eventSeconds <= 0.0 || eventSeconds > now) {
-                                    eventSeconds = now;
-                                }
-                                const auto latencyWords = static_cast<std::int64_t>(
-                                    std::llround(options.outputLatencyMs *
-                                                 static_cast<double>(song.tickRate) /
-                                                 1000.0));
-                                const auto words = std::max<std::int64_t>(
-                                    0,
-                                    sr::game::TimelineClock::wordsAt(
-                                        audioAnchorWords, audioAnchorSeconds,
-                                        eventSeconds,
-                                        static_cast<int>(song.tickRate), nowWords) -
-                                        latencyWords);
-                                pendingLanes.push_back(PendingLaneKey{lane, words});
-                            } else {
-                                judgeLane(lane, nowWords);
-                            }
-                        }
+                    if (event.type == SDL_QUIT) {
+                        running = false;
+                    } else if (event.type == SDL_KEYDOWN &&
+                               !(imguiReady && ImGui::GetIO().WantCaptureKeyboard)) {
+                        handleKeyDown(event.key.keysym.sym, event.key.keysym.scancode,
+                                      event.key.repeat != 0,
+                                      static_cast<double>(event.key.timestamp));
                     }
                 }
             }
 
             const bool introActive =
                 flowEnabled && flow.phase() == sr::game::FreePlayPhase::Intro;
-            if (introActive) {
+            if (fixtureMode) {
+                view.timeSeconds =
+                    static_cast<double>(fixtureFrameRaw) / static_cast<double>(song.tickRate);
+            } else if (introActive) {
                 const int remainingTicks = std::max(
                     0, sr::game::FreePlayFlow::Constants::kIntroTicks -
                            flow.status().introTicks);
@@ -1316,7 +1511,8 @@ int main(int argc, char** argv) {
             // on the 30Hz delta.
             if (!calibrateMode) {
                 const double frameNow = monotonicNow();
-                const int deltaTicks = heartbeat.advance(frameNow, dt);
+                const int deltaTicks =
+                    fixtureMode ? fixtureDeltaTicks : heartbeat.advance(frameNow, dt);
                 flowLogicTick += static_cast<std::uint64_t>(std::max(0, deltaTicks));
 
                 const auto frameRawWords = currentRawWords();
@@ -1404,9 +1600,12 @@ int main(int argc, char** argv) {
                         flowInput.judgeWords = judgeWords;
                         flowInput.gauge = judge.gauge();
                         flowInput.streamEnded =
-                            view.timeSeconds >= duration - 0.001;
+                            fixtureMode ? (fixtureState == 4)
+                                        : (view.timeSeconds >= duration - 0.001);
                         flowInput.escHeld =
-                            SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_ESCAPE] != 0;
+                            fixtureMode
+                                ? fixtureEscHeld
+                                : (SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_ESCAPE] != 0);
                         flowInput.anyKeyPressed = anyKeyForFlow;
                         flow.tick(flowInput);
                         if (flow.phase() != lastFlowPhase) {
@@ -1529,6 +1728,21 @@ int main(int argc, char** argv) {
                 }
             }
 
+            if (fixtureMode) {
+                if (renderTrace) {
+                    renderTrace << fixtureIndex << ','
+                                << sr::game::phaseName(flow.phase()) << ','
+                                << (view.overlayVisible ? 1 : 0) << ','
+                                << view.overlayFrame << ',' << view.captionMode << ','
+                                << view.captionFrame << ','
+                                << (view.lampVisible ? 1 : 0) << ','
+                                << (view.timeSeconds * 1000.0) << ','
+                                << (view.visualTimeSeconds * 1000.0) << ','
+                                << view.score << ',' << view.gauge << ','
+                                << clef.level() << ',' << clef.counter() << '\n';
+                }
+                ++fixtureIndex;
+            } else {
             if (options.useOpenGl) {
                 ImGui_ImplOpenGL3_NewFrame();
             } else {
@@ -1954,6 +2168,27 @@ int main(int argc, char** argv) {
                     }
                 }
             }
+            }
+        }
+
+        if (fixtureMode) {
+            const auto& finalStatus = flow.status();
+            emitFixtureLine(
+                "final," + std::string(sr::game::phaseName(finalStatus.phase)) + "," +
+                std::to_string(finalStatus.overlayFrame) + "," +
+                std::to_string(finalStatus.resultCode) + "," +
+                std::to_string(judge.gauge()) + "," +
+                std::to_string(judge.score()) + "," +
+                (finalStatus.skip ? "1" : "0"));
+            emitFixtureLine(
+                "summary,notes=" + std::to_string(judge.noteCount()) +
+                ",judged=" + std::to_string(judge.judgedCount()) +
+                ",score=" + std::to_string(judge.score()) +
+                ",gauge=" + std::to_string(judge.gauge()) +
+                ",perfect=" + std::to_string(judge.gradeCount(sr::game::Grade::Perfect)) +
+                ",great=" + std::to_string(judge.gradeCount(sr::game::Grade::Great)) +
+                ",good=" + std::to_string(judge.gradeCount(sr::game::Grade::Good)) +
+                ",miss=" + std::to_string(judge.gradeCount(sr::game::Grade::Miss)));
         }
 
         if (!options.judgeTrace.empty() && !screenshotMode && !calibrateMode) {
@@ -1969,18 +2204,20 @@ int main(int argc, char** argv) {
             }
         }
 
-        if (imguiReady) {
-            if (options.useOpenGl) {
-            ImGui_ImplOpenGL3_Shutdown();
-        } else {
-            ImGui_ImplSDLRenderer2_Shutdown();
+        if (!fixtureMode) {
+            if (imguiReady) {
+                if (options.useOpenGl) {
+                    ImGui_ImplOpenGL3_Shutdown();
+                } else {
+                    ImGui_ImplSDLRenderer2_Shutdown();
+                }
+                ImGui_ImplSDL2_Shutdown();
+                ImGui::DestroyContext();
+            }
+            SDL_DestroyRenderer(renderer);
+            SDL_DestroyWindow(window);
+            SDL_Quit();
         }
-            ImGui_ImplSDL2_Shutdown();
-            ImGui::DestroyContext();
-        }
-        SDL_DestroyRenderer(renderer);
-        SDL_DestroyWindow(window);
-        SDL_Quit();
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "srreader: " << e.what() << "\n";

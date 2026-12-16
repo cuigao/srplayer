@@ -174,7 +174,9 @@ void FreePlayFlow::tick(const FreePlayTickInput& input) {
         }
         if (input.escHeld) {
             escHoldTicks_ += delta;
-            if (escHoldTicks_ >= Constants::kEscHoldTicks) {
+            // Retail checks `+2D68 > 0x1E` (strictly greater than 30): the
+            // hold aborts on the 31st accumulated tick, not the 30th.
+            if (escHoldTicks_ > Constants::kEscHoldTicks) {
                 abort = true;
             }
         } else {
@@ -241,7 +243,9 @@ void FreePlayFlow::step(const FreePlayTickInput& input) {
 
     case FreePlayPhase::Fade:
         ++status_.fadeTicks;
-        if (status_.fadeTicks >= Constants::kFadeTicks) {
+        // Retail state 5 exits on `+140 > 0x15` (strictly greater than 21),
+        // i.e. after the 22nd fade tick.
+        if (status_.fadeTicks > Constants::kFadeTicks) {
             finish();
         }
         break;

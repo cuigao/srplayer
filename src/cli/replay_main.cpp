@@ -1,4 +1,5 @@
 #include "core/chart.h"
+#include "core/fixture.h"
 #include "format/song_package.h"
 #include "game/freeplay_flow.h"
 #include "game/rhythm_judge.h"
@@ -24,121 +25,6 @@ struct InputEvent {
     bool hasWindow = false;
     std::int64_t loTick = 0;
 };
-
-struct FixtureFrame {
-    std::int64_t audio = 0;
-    int delta = 0;
-    int state = 3;
-};
-
-struct FixtureInput {
-    int index = 0;
-    int dik = 0;
-    int value = 0;
-};
-
-int laneForDik(int dik) {
-    switch (dik) {
-    case 0x1E: return 0;
-    case 0x1F: return 1;
-    case 0x20: return 2;
-    case 0x21: return 3;
-    case 0x22: return 8;
-    case 0x23: return 9;
-    case 0x24: return 4;
-    case 0x25: return 5;
-    case 0x26: return 6;
-    case 0x27: return 7;
-    case 0x10: return 10;
-    case 0x11: return 11;
-    case 0x12: return 12;
-    case 0x13: return 13;
-    case 0x14: return 18;
-    case 0x15: return 19;
-    case 0x16: return 14;
-    case 0x17: return 15;
-    case 0x18: return 16;
-    case 0x19: return 17;
-    case 0x2C: return 20;
-    case 0x2D: return 21;
-    case 0x2E: return 22;
-    case 0x2F: return 23;
-    case 0x30: return 28;
-    case 0x31: return 29;
-    case 0x32: return 24;
-    default: return -1;
-    }
-}
-
-std::vector<FixtureFrame> loadFixtureFrames(const std::filesystem::path& path) {
-    std::ifstream in(path);
-    if (!in) {
-        throw std::runtime_error("cannot open fixture frames " + path.string());
-    }
-    std::vector<FixtureFrame> frames;
-    std::string line;
-    while (std::getline(in, line)) {
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (line.empty() || line[0] == '#') {
-            continue;
-        }
-        std::vector<std::string> fields;
-        std::string field;
-        std::istringstream row(line);
-        while (std::getline(row, field, ',')) {
-            fields.push_back(field);
-        }
-        if (fields.size() < 3 || fields[0] == "index") {
-            continue;
-        }
-        FixtureFrame frame;
-        frame.audio = std::stoll(fields[1]);
-        frame.delta = std::stoi(fields[2]);
-        frame.state = fields.size() >= 4 ? std::stoi(fields[3]) : 3;
-        frames.push_back(frame);
-    }
-    return frames;
-}
-
-std::vector<FixtureInput> loadFixtureInputs(const std::filesystem::path& path) {
-    std::ifstream in(path);
-    if (!in) {
-        throw std::runtime_error("cannot open fixture inputs " + path.string());
-    }
-    std::vector<FixtureInput> inputs;
-    std::string line;
-    while (std::getline(in, line)) {
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
-        if (line.empty() || line[0] == '#') {
-            continue;
-        }
-        std::vector<std::string> fields;
-        std::string field;
-        std::istringstream row(line);
-        while (std::getline(row, field, ',')) {
-            fields.push_back(field);
-        }
-        if (fields.size() < 3 || fields[0] == "index") {
-            continue;
-        }
-        FixtureInput input;
-        input.index = std::stoi(fields[0]);
-        input.dik = std::stoi(fields[1]);
-        input.value = std::stoi(fields[2]);
-        if (input.dik >= 0 && input.dik < 0x100) {
-            inputs.push_back(input);
-        }
-    }
-    std::sort(inputs.begin(), inputs.end(),
-              [](const FixtureInput& a, const FixtureInput& b) {
-                  return a.index < b.index;
-              });
-    return inputs;
-}
 
 void usage() {
     std::cout
@@ -237,10 +123,10 @@ int main(int argc, char** argv) {
         judge.load(package, difficulty);
 
         if (!framesPath.empty()) {
-            const auto frames = loadFixtureFrames(framesPath);
+            const auto frames = sr::fixture::loadFrames(framesPath);
             const auto fixtureInputs = fixtureInputsPath.empty()
-                ? std::vector<FixtureInput>{}
-                : loadFixtureInputs(fixtureInputsPath);
+                ? std::vector<sr::fixture::Input>{}
+                : sr::fixture::loadInputs(fixtureInputsPath);
             if (autoFree != 0) {
                 judge.setAllAuto(true);
             }
@@ -284,7 +170,7 @@ int main(int argc, char** argv) {
                                 flow.queueAction(sr::game::FreePlayAction::Continue);
                             }
                         } else if (before.phase == sr::game::FreePlayPhase::Play) {
-                            const int lane = laneForDik(dik);
+                            const int lane = sr::fixture::laneForDik(dik);
                             if (lane >= 0) {
                                 pending.push_back(lane);
                             }
