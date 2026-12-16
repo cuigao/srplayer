@@ -80,6 +80,7 @@ std::array<unsigned char, 256> g_fixtureKeys{};
 void* g_fixtureKeyboardDevice = nullptr;
 void* g_fixtureStreamVtable = nullptr;
 int g_fixtureFps = 0;
+bool g_fixtureRenderTrace = false;
 HANDLE g_flowPollThread = nullptr;
 int g_frame = 0;
 void SampleClockAtPresent();
@@ -3576,6 +3577,17 @@ void __fastcall HookedBlit(void* self, void* /*edx*/, int a1, int a2, int a3, in
         kind = 4;  // full-width lyrics strip (y=408, 1280x42)
     }
     record.kind = kind;
+    if (g_fixture && g_fixtureActive && g_fixtureRenderTrace) {
+        LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"render.blit\",\"fixture\":%lu,"
+               "\"kind\":%u,\"caller\":\"%s\",\"self\":\"%p\","
+               "\"a\":[%d,%d,%d,%d,%d,%d,%d,%d],\"idx\":%u,\"special\":%u,"
+               "\"dest\":\"%p\",\"pitch\":%u}",
+               g_frame, record.t, static_cast<unsigned long>(g_fixtureIndex), kind,
+               ModuleTag(record.caller).c_str(), record.self,
+               record.a[0], record.a[1], record.a[2], record.a[3],
+               record.a[4], record.a[5], record.a[6], record.a[7],
+               record.idx, record.special, record.dest, record.pitch);
+    }
     g_blitRing.push_back(record);
     while (g_blitRing.size() > 14000) {
         g_blitRing.pop_front();
@@ -4008,6 +4020,12 @@ void InstallHooks() {
     if (fixtureFps[0] != '\0') {
         g_fixtureFps = std::clamp(std::atoi(fixtureFps), 0, 240);
         LogRaw("{\"frame\":0,\"op\":\"fixture.fps\",\"fps\":%d}", g_fixtureFps);
+    }
+    char fixtureRender[8]{};
+    GetEnvironmentVariableA("SRHOOK_FIXTURE_RENDER", fixtureRender, sizeof(fixtureRender));
+    g_fixtureRenderTrace = fixtureRender[0] == '1';
+    if (g_fixtureRenderTrace) {
+        LogRaw("{\"frame\":0,\"op\":\"fixture.render\",\"on\":1}");
     }
 
     char tickWatch[8]{};

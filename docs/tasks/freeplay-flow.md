@@ -387,6 +387,13 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - `fixture_smoke.py` 增加 draw cue 断言，3 用例 0 失败；
   - `srheadless_test` 新增，12 个 C++ 测试全过。
     见 `devlog/2026-12-16-07-headless-draw-trace.md`。
+- [x] 原版 fixture 帧完整 render trace：
+  - hook `SRHOOK_FIXTURE_RENDER=1` 输出 `render.blit`（fixture index/kind/a）；
+  - `fixture_render_compare.py` 对照原版 note blit（y 容差 12、x 区间重叠）
+    与背景/sheet dst；
+  - abort 103 帧：orig_bg 1/1、orig_sheet 1/1；
+  - 30 s jitter：orig_notes 4895/4895、orig_bg 4/4；
+  - render 6 用例 0 失败。见 `devlog/2026-12-16-08-fixture-render-blit-trace.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

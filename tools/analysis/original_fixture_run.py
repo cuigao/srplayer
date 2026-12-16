@@ -138,6 +138,7 @@ def main() -> int:
     parser.add_argument("log", type=Path)
     parser.add_argument("--fps", type=int, default=0)
     parser.add_argument("--auto-free", type=int, choices=(0, 1, 2), default=0)
+    parser.add_argument("--render-trace", action="store_true")
     parser.add_argument("--wait-index", type=int, default=-1)
     parser.add_argument("--settle", type=float, default=2.0)
     parser.add_argument("--max-wait", type=float, default=600.0)
@@ -152,6 +153,10 @@ def main() -> int:
     if args.fps > 0:
         env["SRHOOK_FIXTURE_FPS"] = str(args.fps)
     env["SRHOOK_AUTOFREE"] = str(args.auto_free)
+    if args.render_trace:
+        env["SRHOOK_FIXTURE_RENDER"] = "1"
+    else:
+        env.pop("SRHOOK_FIXTURE_RENDER", None)
     env["SRHOOK_FLOW_WATCH"] = "1"
     env["SRHOOK_FLOW_DETOUR"] = "1"
     env["SRHOOK_JUDGE_WATCH"] = "1"

@@ -29,7 +29,9 @@ CASES = [
     ("fail", "fixture_fail", "flow_fixture_fail_tail.log", []),
     ("clear", "fixture_clear", "flow_fixture_clear.log", ["--auto-free", "1"]),
     ("retry", "fixture_retry4_enter", "flow_fixture_retry.log", []),
-    ("abort", "fixture_abort", "flow_fixture_abort.log", []),
+    ("abort_render", "fixture_abort", "flow_fixture_abort_render.log", []),
+    ("jitter_render", "fixture_jitter/a+0ms_i+0f",
+     "flow_fixture_jitter_render.log", []),
 ]
 
 
@@ -90,6 +92,7 @@ def run_reader(fixture: Path, extra: list[str], tag: str):
 
 def load_draw(path: Path):
     frames: dict[int, dict] = {}
+    rects: dict[int, list[tuple]] = {}
     total = 0
     with path.open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
@@ -98,8 +101,14 @@ def load_draw(path: Path):
             cat = classify(row["texture"]) if op == "copy" else "fill"
             bucket = frames.setdefault(frame, {})
             bucket[cat] = bucket.get(cat, 0) + 1
+            if op == "copy":
+                rects.setdefault(frame, []).append((
+                    cat,
+                    int(row["dst_x"]), int(row["dst_y"]),
+                    int(row["dst_w"]), int(row["dst_h"]),
+                ))
             total += 1
-    return frames, total
+    return frames, rects, total
 
 
 def load_render(path: Path):
@@ -114,8 +123,9 @@ def parse_original(log: Path):
     frames = {}
     bg_frames = set()
     draw_frames = set()
+    render_blits: dict[int, set[tuple]] = {}
     if not log.exists():
-        return frames, bg_frames, draw_frames
+        return frames, bg_frames, draw_frames, render_blits
     with log.open("r", encoding="utf-8", errors="replace") as handle:
         for line in handle:
             if not line.startswith("{"):
@@ -134,7 +144,14 @@ def parse_original(log: Path):
                     bg_frames.add(int(item.get("frame", -1)))
             elif op == "d3d9.draw_up":
                 draw_frames.add(int(item.get("frame", -1)))
-    return frames, bg_frames, draw_frames
+            elif op == "render.blit":
+                a = item.get("a") or []
+                if len(a) >= 4:
+                    fixture = int(item.get("fixture", -1))
+                    render_blits.setdefault(fixture, set()).add(
+                        (int(item.get("kind", 0)), int(a[0]), int(a[1]),
+                         int(a[2]), int(a[3])))
+    return frames, bg_frames, draw_frames, render_blits
 
 
 def check_case(name: str, fixture: Path, log: Path, extra: list[str]):
@@ -146,7 +163,7 @@ def check_case(name: str, fixture: Path, log: Path, extra: list[str]):
     if r1.read_bytes() != r2.read_bytes():
         problems.append("render trace is not deterministic")
 
-    draws, total_ops = load_draw(d1)
+    draws, draw_rects, total_ops = load_draw(d1)
     renders = load_render(r1)
     max_frame = max(renders) if renders else -1
     if sorted(draws) != sorted(renders):
@@ -183,7 +200,7 @@ def check_case(name: str, fixture: Path, log: Path, extra: list[str]):
             problems.append(f"frame {frame}: lamp cue mismatch")
             break
 
-    frames_map, bg_frames, draw_frames = parse_original(log)
+    frames_map, bg_frames, draw_frames, render_blits = parse_original(log)
     checked_bg = 0
     bg_mismatch = 0
     for main_frame in bg_frames:
@@ -205,10 +222,57 @@ def check_case(name: str, fixture: Path, log: Path, extra: list[str]):
     if checked_draw == 0 and log.exists():
         problems.append("no original d3d9.draw_up frames mapped to fixture")
 
+    note_checked = 0
+    note_matched = 0
+    full_bg_checked = 0
+    full_bg_mismatch = 0
+    sheet_checked = 0
+    sheet_mismatch = 0
+    for idx, blits in render_blits.items():
+        if idx > max_frame:
+            continue
+        reader_ops = draw_rects.get(idx, [])
+        for kind, x, y, w, h in blits:
+            if kind == 2:
+                note_checked += 1
+                matched = False
+                for cat, rx, ry, rw, rh in reader_ops:
+                    if cat != "note":
+                        continue
+                    if abs(ry - y) <= 12 and rx < x + w and x < rx + rw:
+                        matched = True
+                        break
+                if matched:
+                    note_matched += 1
+            elif kind == 3 and w == 1280 and h == 454:
+                full_bg_checked += 1
+                if not any(cat == "background" and rx == x and ry == y and
+                           rw == w and rh == h
+                           for cat, rx, ry, rw, rh in reader_ops):
+                    full_bg_mismatch += 1
+            elif kind == 3 and x == 267 and y == 450 and w == 1013 and h == 270:
+                sheet_checked += 1
+                if not any(cat == "sheet" and rx == x and ry == y and
+                           rw == w and rh == h
+                           for cat, rx, ry, rw, rh in reader_ops):
+                    sheet_mismatch += 1
+    if note_matched != note_checked:
+        problems.append(
+            f"original note cues matched {note_matched}/{note_checked}")
+    if full_bg_mismatch:
+        problems.append(
+            f"original full-bg cues mismatch {full_bg_mismatch}/{full_bg_checked}")
+    if sheet_mismatch:
+        problems.append(
+            f"original sheet cues mismatch {sheet_mismatch}/{sheet_checked}")
+
     ok = not problems
     detail = (
         f"frames={len(renders)} ops={total_ops} "
-        f"bg_checked={checked_bg} draw_frames={checked_draw}"
+        f"bg_checked={checked_bg} draw_frames={checked_draw} "
+        f"orig_notes={note_matched}/{note_checked} "
+        f"orig_bg={full_bg_checked-full_bg_mismatch}/{full_bg_checked} "
+        f"orig_sheet={sheet_checked-sheet_mismatch}/{sheet_checked}"
     )
     if problems:
         detail += " problems=" + "; ".join(problems[:4])
