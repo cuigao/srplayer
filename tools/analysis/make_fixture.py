@@ -15,6 +15,10 @@ excluded.
 Usage:
   python tools/analysis/make_fixture.py <hook.log> <out-dir>
       [audio_shift] [input_shift] [retry_offset] [abort_offset] [tail_frames]
+      [play_tail_frames]
+
+`play_tail_frames > 0` keeps only the last N state-3 frames before state 4
+for fast original FAIL/CLEAR/RETRY fixture validation.
 
 FAIL/CLEAR/ABORT fixtures that end on a state-5 frame get a short deterministic
 Fade tail (default 8 frames, delta 1) so the Done/result transition is inside
@@ -36,6 +40,7 @@ def main() -> int:
     retry_offset = int(sys.argv[5]) if len(sys.argv) > 5 else -1
     abort_offset = int(sys.argv[6]) if len(sys.argv) > 6 else -1
     tail_frames = int(sys.argv[7]) if len(sys.argv) > 7 else 8
+    play_tail_frames = int(sys.argv[8]) if len(sys.argv) > 8 else 0
     os.makedirs(out_dir, exist_ok=True)
 
     traces = []
@@ -75,10 +80,17 @@ def main() -> int:
     if not segment:
         print("no state 3 segment")
         return 1
-
     # Older traces may not have now/lo. Reconstruct the audio cursor from the
-    # game-time `t` relative to the first Play frame (88,200 words/s).
+    # game-time `t` relative to the original first Play frame (88,200 words/s).
     start_t = segment[0]["t"]
+
+    # Optional short Play lead-in for faster original validation: keep only
+    # the last N state-3 frames before the first state-4 transition.
+    if play_tail_frames > 0:
+        first4 = next((i for i, t in enumerate(segment) if t.get("state") == 4),
+                      None)
+        if first4 is not None and first4 > play_tail_frames:
+            segment = segment[first4 - play_tail_frames:]
 
     def audio_of(t):
         if "now" in t:

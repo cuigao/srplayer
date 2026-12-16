@@ -228,6 +228,11 @@ def check_case(name: str, fixture: Path, log: Path, extra: list[str]):
     full_bg_mismatch = 0
     sheet_checked = 0
     sheet_mismatch = 0
+    fade_curtain_checked = 0
+    fade_curtain_frames = set()
+    fade_bottom: dict[int, int] = {}
+    cursor_checked = 0
+    text_checked = 0
     for idx, blits in render_blits.items():
         if idx > max_frame:
             continue
@@ -256,6 +261,15 @@ def check_case(name: str, fixture: Path, log: Path, extra: list[str]):
                            rw == w and rh == h
                            for cat, rx, ry, rw, rh in reader_ops):
                     sheet_mismatch += 1
+            elif kind == 0 and w == 1280 and h <= 72 and y >= 0 and y <= 450:
+                fade_curtain_checked += 1
+                fade_curtain_frames.add(idx)
+                fade_bottom[idx] = max(fade_bottom.get(idx, 0),
+                                       min(450, y + h))
+            elif kind == 1:
+                cursor_checked += 1
+            elif kind == 4:
+                text_checked += 1
     if note_matched != note_checked:
         problems.append(
             f"original note cues matched {note_matched}/{note_checked}")
@@ -265,6 +279,22 @@ def check_case(name: str, fixture: Path, log: Path, extra: list[str]):
     if sheet_mismatch:
         problems.append(
             f"original sheet cues mismatch {sheet_mismatch}/{sheet_checked}")
+    fade_curtain_mismatch = 0
+    for idx in fade_curtain_frames:
+        if idx > max_frame:
+            continue
+        curtain_ops = [(ry, rh) for cat, rx, ry, rw, rh
+                       in draw_rects.get(idx, []) if cat == "curtain"]
+        if not curtain_ops:
+            fade_curtain_mismatch += 1
+            continue
+        reader_bottom = max(ry + rh for ry, rh in curtain_ops)
+        if reader_bottom != fade_bottom.get(idx):
+            fade_curtain_mismatch += 1
+    if fade_curtain_mismatch:
+        problems.append(
+            f"original fade curtain cues mismatch "
+            f"{fade_curtain_mismatch}/{len(fade_curtain_frames)}")
 
     ok = not problems
     detail = (
@@ -272,7 +302,9 @@ def check_case(name: str, fixture: Path, log: Path, extra: list[str]):
         f"bg_checked={checked_bg} draw_frames={checked_draw} "
         f"orig_notes={note_matched}/{note_checked} "
         f"orig_bg={full_bg_checked-full_bg_mismatch}/{full_bg_checked} "
-        f"orig_sheet={sheet_checked-sheet_mismatch}/{sheet_checked}"
+        f"orig_sheet={sheet_checked-sheet_mismatch}/{sheet_checked} "
+        f"orig_fade={fade_curtain_checked} orig_cursor={cursor_checked} "
+        f"orig_text={text_checked}"
     )
     if problems:
         detail += " problems=" + "; ".join(problems[:4])

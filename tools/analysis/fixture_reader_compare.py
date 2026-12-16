@@ -43,15 +43,53 @@ BASE_CASES = [
      {"phase": "Play", "score": 5022}),
     ("fps60", "fixture_fps60", "flow_fixture_fps60_present2.log", [],
      {"phase": "Play", "score": 3609}),
-    ("fail", "fixture_fail", "flow_fixture_fail_tail.log", [],
+    ("fail", "fixture_fail", "flow_fixture_fail_stream.log", [],
      {"phase": "Done", "result": 1, "gauge": 0, "score": 0, "skip": 0}),
     ("clear", "fixture_clear", "flow_fixture_clear.log", ["--auto-free", "1"],
-     {"phase": "Done", "result": 0, "gauge": 59, "score": 0, "skip": 0}),
+     {"phase": "Done", "result": 0, "gauge": 59, "score": 0, "skip": 0,
+      "phase_source": "flow_clear1.log"}),
     ("retry", "fixture_retry4_enter", "flow_fixture_retry.log", [],
-     {"phase": "Play", "gauge": 20, "score": 0, "skip": 0}),
+     {"phase": "Play", "gauge": 20, "score": 0, "skip": 0,
+      "phase_source": "flow_retry4.log", "phase_limit": 11991 + 9}),
     ("abort", "fixture_abort", "flow_fixture_abort.log", [],
      {"phase": "Done", "result": 2, "gauge": 20, "score": 0, "skip": 1}),
 ]
+
+
+def load_source_states(log_path: Path) -> dict[int, int]:
+    traces = []
+    with log_path.open("r", encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            if not line.startswith("{"):
+                continue
+            try:
+                item = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if item.get("op") == "flow.trace":
+                traces.append(item)
+    traces.sort(key=lambda o: o["frame"])
+    segment = []
+    started = False
+    in_play = True
+    for t in traces:
+        state = t.get("state")
+        if not started:
+            if state == 3:
+                started = True
+                segment.append(t)
+            continue
+        if state == 3:
+            if in_play:
+                segment.append(t)
+                continue
+            break
+        if state in (4, 6, 5):
+            in_play = False
+            segment.append(t)
+            continue
+        break
+    return {i: int(t.get("state", 3)) for i, t in enumerate(segment)}
 
 
 def parse_original(log_path: Path):
@@ -59,6 +97,7 @@ def parse_original(log_path: Path):
     hits_raw: list[tuple[int, int, int, int]] = []
     flow: list[dict] = []
     results: list[dict] = []
+    states_by_index: dict[int, int] = {}
     with log_path.open("r", encoding="utf-8", errors="replace") as handle:
         for line in handle:
             if not line.startswith("{"):
@@ -79,6 +118,9 @@ def parse_original(log_path: Path):
                 ))
             elif op == "flow.trace":
                 flow.append(item)
+                frame = int(item.get("frame", -1))
+                if frame in frames_by_frame and "state" in item:
+                    states_by_index[frames_by_frame[frame]] = int(item["state"])
             elif op == "flow.result":
                 results.append(item)
     hits = []
@@ -102,6 +144,7 @@ def parse_original(log_path: Path):
         "score": score,
         "last_flow": last_flow,
         "result": result,
+        "states": states_by_index,
     }
 
 
@@ -181,14 +224,41 @@ def compare_case(name: str, fixture_dir: Path, log_path: Path,
     if reader_score != orig["score"]:
         problems.append(f"score orig={orig['score']} reader={reader_score}")
 
+    rows_by_index = {row["index"]: row for row in rows}
+    state_total = 0
+    state_mismatch = 0
+    first_state_mismatch = None
+    states = orig["states"]
+    if "phase_source" in expected:
+        state_path = ROOT / "out" / "game-run" / expected["phase_source"]
+        if state_path.exists():
+            states = load_source_states(state_path)
+    phase_limit = expected.get("phase_limit", 10**12)
+    for idx, state in sorted(states.items()):
+        if idx > max_idx or idx > phase_limit or idx not in rows_by_index:
+            continue
+        state_total += 1
+        want = STATE_PHASE.get(state, "?")
+        got = rows_by_index[idx]["phase"]
+        if want != got:
+            state_mismatch += 1
+            if first_state_mismatch is None:
+                first_state_mismatch = (idx, want, got)
+    if state_mismatch:
+        problems.append(
+            f"phase frames mismatch={state_mismatch}/{state_total} "
+            f"first={first_state_mismatch}")
+
     if final is None:
         problems.append("reader has no final row")
     for key, want in expected.items():
+        if key in ("phase_source", "phase_limit"):
+            continue
         if final is None or final.get(key) != want:
             problems.append(
                 f"final.{key} want={want} got={None if final is None else final.get(key)}"
             )
-    if orig["result"] is not None and expected.get("result") != orig["result"]:
+    if "result" in expected and orig["result"] is not None and expected.get("result") != orig["result"]:
         problems.append(
             f"expected result={expected.get('result')} orig={orig['result']}"
         )
@@ -196,7 +266,7 @@ def compare_case(name: str, fixture_dir: Path, log_path: Path,
     ok = not problems
     detail = (
         f"orig_hits={len(orig_hits)} reader_hits={len(clone_hits)} "
-        f"score={reader_score}"
+        f"score={reader_score} phases={state_total-state_mismatch}/{state_total}"
         + (f" final={final['phase']}/{final['result']}/skip={final['skip']}"
            if final is not None else "")
     )

@@ -405,6 +405,18 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - 原版 30 s 144 fixture 实测 `144.00 FPS`，14 hits / score 830；
   - 与 headless reader 逐 hit 0 mismatch、score 830 一致；
   - 新增 `fixture_144_check.py`。见 `devlog/2026-12-16-10-true-144fps-fixture.md`。
+- [x] Fixture P0–P3 收尾：
+  - hook 解析 fixture state 列并虚拟化 `[stream+4]` stream-end；
+  - reader/srreplay 使用 lookahead `state3→next4`，逐帧 phase 对照：
+    FAIL 原版新日志 12876/12876；CLEAR 源 phase 12011/12011；RETRY 到
+    合成输入前 12001/12001；
+  - `make_fixture.py play_tail_frames` + `fixture_path_matrix --short-play`
+    短 fixture；路径矩阵 audio ms 单位修正 + 组合变体，40 变体 0 失败；
+  - Fade 幕布 `drawFadeCurtain`；abort 原版 `kind0` fade 20 帧 bottom 对齐；
+  - smoke 扩展 9 用例（Hard/Normal/Easy/Auto/Demo/多键/Precise/Retry/Abort），
+    `srreplay` 补齐 anyKeyPressed 与 autoFree lane 门控；
+  - 12 测试、reader_compare 24、render 6、smoke 9、path 40 全过。
+    见 `devlog/2026-12-16-11-p0-p3-fixture-completion.md`。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

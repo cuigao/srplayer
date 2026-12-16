@@ -153,8 +153,29 @@ def load_draw_categories(path: Path):
     return categories
 
 
-def run_fixture(exe: Path, directory: Path, reader: bool):
-    draw_path = directory / "draw.csv"
+def make_multi_input():
+    source = make_play_fail()
+    target = OUT / "multi_input"
+    target.mkdir(parents=True, exist_ok=True)
+    (target / "frames.csv").write_bytes((source / "frames.csv").read_bytes())
+    rows = []
+    with (source / "inputs.csv").open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            rows.append((int(row["index"]), int(row["dik"]), int(row["value"])))
+    # Add a second simultaneous key-down at the same fixture index (S=0x1F).
+    rows.append((60, 0x1F, 0x80))
+    rows.append((61, 0x1F, 0))
+    rows.sort()
+    with (target / "inputs.csv").open("w", encoding="utf-8") as out:
+        out.write("index,dik,value\n")
+        for idx, dik, value in rows:
+            out.write(f"{idx},{dik},{value}\n")
+    return target
+
+
+def run_fixture(exe: Path, directory: Path, reader: bool, tag: str,
+                extra: list[str]):
+    draw_path = directory / f"draw_{tag}.csv"
     if reader:
         cmd = [
             str(exe), "--song", str(SONG),
@@ -162,6 +183,7 @@ def run_fixture(exe: Path, directory: Path, reader: bool):
             "--fixture-inputs", str(directory / "inputs.csv"),
             "--difficulty", "hard", "--input-offset-ms", "0",
             "--draw-trace", str(draw_path),
+            *extra,
         ]
     else:
         cmd = [
@@ -169,6 +191,7 @@ def run_fixture(exe: Path, directory: Path, reader: bool):
             "--frames", str(directory / "frames.csv"),
             "--fixture-inputs", str(directory / "inputs.csv"),
             "--difficulty", "hard",
+            *extra,
         ]
     result = subprocess.run(cmd, capture_output=True, timeout=60)
     if result.returncode != 0:
@@ -199,29 +222,59 @@ def run_fixture(exe: Path, directory: Path, reader: bool):
 
 
 def main() -> int:
+    play_fail = make_play_fail()
+    base_draws = {"note", "sheet", "score_frame", "score_digits", "clef", "frame"}
     cases = [
-        ("play_fail", make_play_fail(),
+        ("play_fail", play_fail,
          {"phase": "Done", "result": 1, "gauge": 23, "score": 260, "skip": 0}, 4,
-         {"note", "overlay", "sheet", "score_frame",
-          "score_digits", "clef", "frame"}),
+         base_draws | {"overlay"}, [], False),
+        ("play_fail_normal", play_fail,
+         {"phase": "Done", "result": 1, "gauge": 23, "score": 260, "skip": 0}, 4,
+         base_draws, ["--difficulty", "normal"], False),
+        ("play_fail_easy", play_fail,
+         {"phase": "Done", "result": 1, "gauge": 23, "score": 90, "skip": 0}, 2,
+         base_draws, ["--difficulty", "easy"], False),
+        ("play_fail_auto1", play_fail,
+         {"phase": "Done", "result": 1, "gauge": 25, "score": 0, "skip": 0}, 0,
+         base_draws | {"caption", "overlay"}, ["--auto-free", "1"], False),
+        ("play_fail_auto2", play_fail,
+         {"phase": "Done", "result": 2, "gauge": 20, "score": 0, "skip": 1}, 0,
+         base_draws, ["--auto-free", "2"], False),
+        ("play_fail_multi", make_multi_input(),
+         {"phase": "Done", "result": 1, "gauge": 23, "score": 260, "skip": 0}, 4,
+         base_draws | {"overlay"}, [], False),
+        ("play_fail_precise", play_fail,
+         {"phase": "Done", "result": 1, "gauge": 23, "score": 260, "skip": 0}, 4,
+         base_draws, ["--timing", "precise", "--clock", "precise"], True),
         ("retry", make_retry(),
          {"phase": "Play", "gauge": 20, "score": 0}, 0,
-         {"note", "overlay", "sheet", "score_frame",
-          "score_digits", "clef", "frame"}),
+         base_draws | {"overlay"}, [], False),
         ("abort", make_abort(),
          {"phase": "Done", "result": 2, "gauge": 20, "score": 0, "skip": 1}, 0,
-         {"sheet", "score_frame", "score_digits", "clef", "frame"}),
+         {"sheet", "score_frame", "score_digits", "clef", "frame",
+          "curtain"}, [], False),
     ]
     failures = 0
-    for name, directory, expected, min_hits, required_draws in cases:
-        reader_lines, hits, final, draws = run_fixture(READER, directory, True)
-        replay_lines, replay_hits, replay_final, _ = run_fixture(
-            REPLAY, directory, False)
+    for name, directory, expected, min_hits, required_draws, extra, reader_only in cases:
+        reader_lines, hits, final, draws = run_fixture(
+            READER, directory, True, name, extra)
         problems = []
-        if reader_lines != replay_lines:
-            problems.append("reader/replay output differs")
-        if hits != replay_hits or final != replay_final:
-            problems.append("reader/replay summary differs")
+        if reader_only:
+            reader_lines2, hits2, final2, draws2 = run_fixture(
+                READER, directory, True, f"{name}_b", extra)
+            if reader_lines != reader_lines2 or hits != hits2 or final != final2:
+                problems.append("reader output is not deterministic")
+            if (directory / "draw_play_fail_precise.csv").read_bytes() != (
+                    directory / "draw_play_fail_precise_b.csv").read_bytes():
+                problems.append("precise draw trace is not deterministic")
+            replay_hits, replay_final = hits, final
+        else:
+            replay_lines, replay_hits, replay_final, _ = run_fixture(
+                REPLAY, directory, False, name, extra)
+            if reader_lines != replay_lines:
+                problems.append("reader/replay output differs")
+            if hits != replay_hits or final != replay_final:
+                problems.append("reader/replay summary differs")
         if hits < min_hits:
             problems.append(f"expected >= {min_hits} hits, got {hits}")
         for key, want in expected.items():
@@ -238,7 +291,7 @@ def main() -> int:
         missing_seen = sorted(required_draws - seen)
         if missing_seen:
             problems.append(f"missing draw categories {missing_seen}")
-        if name == "abort" and "overlay" in seen:
+        if name in ("abort", "play_fail_auto2") and "overlay" in seen:
             problems.append("abort should not draw continue overlay")
         ok = not problems
         if not ok:

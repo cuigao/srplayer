@@ -108,11 +108,11 @@ def wait_state3(log: Path, timeout: float) -> bool:
 
 
 def navigate(log: Path) -> bool:
-    for attempt in range(3):
+    for attempt in range(5):
         pid = sr_pid()
         hwnd = find_window(pid) if pid else 0
         if not hwnd:
-            time.sleep(1.0)
+            time.sleep(2.0)
             continue
         focus(hwnd)
         click_rel(hwnd, 0.5, 0.40)
@@ -148,6 +148,13 @@ def main() -> int:
 
     args.log.parent.mkdir(parents=True, exist_ok=True)
     args.log.unlink(missing_ok=True)
+    # Wait for a previous SR.exe (e.g. sequential matrix runs) to finish
+    # exiting before launching the next one.
+    cleanup_deadline = time.time() + 5.0
+    while sr_pid() != 0 and time.time() < cleanup_deadline:
+        time.sleep(0.25)
+    if sr_pid() != 0:
+        kill_game()
     env = os.environ.copy()
     env.pop("SRHOOK_DINPUT_TRACE", None)
     env["SRHOOK_FIXTURE_FRAMES"] = str((args.fixture / "frames.csv").resolve())
@@ -177,7 +184,13 @@ def main() -> int:
             if sr_pid() != 0:
                 break
             time.sleep(0.5)
-        time.sleep(2.0)
+        window_deadline = time.time() + 90
+        while time.time() < window_deadline:
+            pid = sr_pid()
+            if pid != 0 and find_window(pid) != 0:
+                break
+            time.sleep(0.5)
+        time.sleep(1.0)
         if not navigate(args.log):
             print("original run failed to enter Play")
             return 1

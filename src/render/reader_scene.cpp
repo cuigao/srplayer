@@ -361,6 +361,36 @@ void drawCurtain(Canvas& canvas, const ReaderView& view) {
     }
 }
 
+// State-5 closing curtain: mirror of the opening animation. Each fade tick
+// closes one 24 px strip from the top; the trim edge follows one strip behind.
+void drawFadeCurtain(Canvas& canvas, const ReaderView& view) {
+    if (!view.fadeCurtain || view.fadeTicks <= 0 || view.song == nullptr ||
+        view.ui == nullptr) {
+        return;
+    }
+    const auto strip = view.ui->sprites.find("curtain");
+    if (strip == view.ui->sprites.end()) {
+        return;
+    }
+    const Texture* curtain = view.textures->get(view.ui->root / strip->second.file);
+    if (curtain == nullptr) {
+        return;
+    }
+    const SDL_Rect bgRect{0, 0, 1280, 450};
+    const int bottom = std::min(450, view.fadeTicks * 24);
+    canvas.setClipRect(&bgRect);
+    for (int y = 0; y < bottom - 52; y += 24) {
+        const int height = std::min(24, bottom - 52 - y);
+        const SDL_Rect bodySrc{0, 0, 1280, height};
+        const SDL_Rect bodyDst{0, y, 1280, height};
+        canvas.copy(*curtain, &bodySrc, bodyDst, SDL_Color{255, 255, 255, 255});
+    }
+    const SDL_Rect edgeSrc{0, 20, 1280, 52};
+    const SDL_Rect edgeDst{0, bottom - 52, 1280, 52};
+    canvas.copy(*curtain, &edgeSrc, edgeDst, SDL_Color{255, 255, 255, 255});
+    canvas.setClipRect(nullptr);
+}
+
 void drawScore(Canvas& canvas, const ReaderView& view) {
     if (!view.drawScore || view.ui == nullptr) {
         return;
@@ -496,6 +526,7 @@ void drawReader(Canvas& canvas, const ReaderView& view,
 
     drawBackground(canvas, view);
     drawCharacter(canvas, view);
+    drawFadeCurtain(canvas, view);
     drawCurtain(canvas, view);
 
     drawNamed(canvas, view, "sheet", toRect(view.ui->sheet));

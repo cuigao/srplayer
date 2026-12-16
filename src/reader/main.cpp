@@ -1252,6 +1252,8 @@ int main(int argc, char** argv) {
                 view.overlayFrame = -1;
                 view.captionMode = 0;
                 view.captionFrame = 0;
+                view.fadeCurtain = false;
+                view.fadeTicks = 0;
             }
             gaugeHistory.clear();
             if (audioReady) {
@@ -1622,8 +1624,11 @@ int main(int argc, char** argv) {
                         flowInput.judgeWords = judgeWords;
                         flowInput.gauge = judge.gauge();
                         flowInput.streamEnded =
-                            fixtureMode ? (fixtureState == 4)
-                                        : (view.timeSeconds >= duration - 0.001);
+                            fixtureMode
+                                ? (fixtureState == 3 &&
+                                   fixtureIndex + 1 < fixtureFrames.size() &&
+                                   fixtureFrames[fixtureIndex + 1].state == 4)
+                                : (view.timeSeconds >= duration - 0.001);
                         flowInput.escHeld =
                             fixtureMode
                                 ? fixtureEscHeld
@@ -1691,6 +1696,9 @@ int main(int argc, char** argv) {
                 if (flowEnabled) {
                     view.overlayVisible = flow.status().overlayVisible;
                     view.overlayFrame = flow.status().overlayFrame;
+                    view.fadeCurtain =
+                        flow.phase() == sr::game::FreePlayPhase::Fade;
+                    view.fadeTicks = flow.status().fadeTicks;
 
                     const bool captionPhase =
                         flow.phase() == sr::game::FreePlayPhase::Intro ||
@@ -1712,6 +1720,8 @@ int main(int argc, char** argv) {
                     view.overlayFrame = -1;
                     view.captionMode = 0;
                     view.captionFrame = 0;
+                    view.fadeCurtain = false;
+                    view.fadeTicks = 0;
                 }
 
                 if (flowEnabled && flowTrace) {

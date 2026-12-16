@@ -56,11 +56,12 @@ PATHS = {
 
 
 def generate_jitter_fixture(source_log: Path, out_dir: Path, audio_shift: int,
-                            retry_offset: int, abort_offset: int) -> None:
+                            retry_offset: int, abort_offset: int,
+                            play_tail_frames: int = 0) -> None:
     subprocess.run(
         [PY, str(ROOT / "tools" / "analysis" / "make_fixture.py"),
          str(source_log), str(out_dir), str(audio_shift), "0",
-         str(retry_offset), str(abort_offset)],
+         str(retry_offset), str(abort_offset), "8", str(play_tail_frames)],
         check=True, capture_output=True, text=True)
 
 
@@ -263,6 +264,7 @@ def main() -> int:
     parser.add_argument("--path", choices=sorted(PATHS), action="append")
     parser.add_argument("--skip-rate", action="store_true")
     parser.add_argument("--original", action="store_true")
+    parser.add_argument("--short-play", type=int, default=0)
     parser.add_argument("--variant")
     args = parser.parse_args()
     selected = args.path or sorted(PATHS)
@@ -275,15 +277,17 @@ def main() -> int:
         variants = []
         default_retry = 10 if path == "retry" else -1
         default_abort = 0 if path == "abort" else -1
-        for audio_shift in (-40, -20, 0, 20, 40):
-            variants.append((f"a{audio_shift:+d}", audio_shift,
+        for audio_ms in (-40, -20, 0, 20, 40):
+            variants.append((f"a{audio_ms:+d}ms", int(round(audio_ms * 88.2)),
                              default_retry, default_abort))
         if path == "retry":
             for retry_offset in (2, 4, 10, 16):
                 variants.append((f"retry{retry_offset}", 0, retry_offset, -1))
+            variants.append(("combo_a+20ms_r4", int(round(20 * 88.2)), 4, -1))
         if path == "abort":
             for abort_offset in (4, 8):
                 variants.append((f"abort{abort_offset}", 0, -1, abort_offset))
+            variants.append(("combo_a+20ms_o4", int(round(20 * 88.2)), -1, 4))
         if not args.skip_rate:
             for fps in (30, 60, 144):
                 variants.append((f"fps{fps}", None, None, None))
@@ -291,12 +295,14 @@ def main() -> int:
         for name, audio_shift, retry_offset, abort_offset in variants:
             if args.variant and args.variant != name:
                 continue
-            fixture = OUT / f"{path}_{name}"
+            suffix = f"_short{args.short_play}" if args.short_play else ""
+            fixture = OUT / f"{path}_{name}{suffix}"
             if audio_shift is None:
                 generate_rate_fixture(source, fixture, int(name[3:]), path)
             else:
                 generate_jitter_fixture(source, fixture, audio_shift,
-                                        retry_offset, abort_offset)
+                                        retry_offset, abort_offset,
+                                        args.short_play)
             reader_lines = fixture_lines(READER, fixture, cfg["extra"], True)
             replay_lines = fixture_lines(REPLAY, fixture, cfg["extra"], False)
             same = reader_lines == replay_lines
@@ -308,7 +314,7 @@ def main() -> int:
             original_note = ""
             original_ok = True
             if args.original:
-                log = ROOT / "out" / "game-run" / f"path_matrix_{path}_{name}.log"
+                log = ROOT / "out" / "game-run" / f"path_matrix_{path}_{name}{suffix}.log"
                 if run_original(path, fixture, log):
                     orig_hits, orig_result, last_flow, max_idx = parse_original_log(log)
                     reader_hits = []

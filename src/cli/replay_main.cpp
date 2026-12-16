@@ -142,6 +142,7 @@ int main(int argc, char** argv) {
             std::size_t inputPos = 0;
             std::vector<int> pending;
             bool escHeld = false;
+            bool anyKeyPressed = false;
             std::map<sr::game::Grade, int> counts;
             std::cout << "index,phase,overlay,result,gauge,score,now,delta,skip\n";
             for (std::size_t i = 0; i < frames.size(); ++i) {
@@ -163,13 +164,15 @@ int main(int argc, char** argv) {
                         escHeld = down;
                     }
                     if (down) {
+                        anyKeyPressed = true;
                         if (before.phase == sr::game::FreePlayPhase::RetryWait) {
                             if (dik == 0x1C || dik == 0x15 || dik == 0x39) {
                                 flow.queueAction(sr::game::FreePlayAction::Retry);
                             } else if (dik == 0x31 || dik == 0x01) {
                                 flow.queueAction(sr::game::FreePlayAction::Continue);
                             }
-                        } else if (before.phase == sr::game::FreePlayPhase::Play) {
+                        } else if (before.phase == sr::game::FreePlayPhase::Play &&
+                                   autoFree == 0) {
                             const int lane = sr::fixture::laneForDik(dik);
                             if (lane >= 0) {
                                 pending.push_back(lane);
@@ -213,10 +216,16 @@ int main(int argc, char** argv) {
                 tick.deltaTicks = delta;
                 tick.judgeWords = window.nowWords;
                 tick.gauge = judge.gauge();
+                // The fixture state column is the retail state before the
+                // update; the update before the first state-4 row is the one
+                // whose stream-end check enters Track3.
                 tick.streamEnded =
-                    frames[i].state == 4 &&
+                    frames[i].state == 3 && i + 1 < frames.size() &&
+                    frames[i + 1].state == 4 &&
                     before.phase == sr::game::FreePlayPhase::Play;
                 tick.escHeld = escHeld;
+                tick.anyKeyPressed = anyKeyPressed;
+                anyKeyPressed = false;
                 flow.tick(tick);
                 if (flow.takeRetryRequested()) {
                     judge.load(package, difficulty);

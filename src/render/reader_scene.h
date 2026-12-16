@@ -32,6 +32,9 @@ struct ReaderView {
     double bganimFadeSeconds = 0.0;
     // Opening curtain: active only while timeSeconds is negative (pre-roll).
     double introSeconds = 0.0;
+    // State-5 closing curtain (Free Play Fade).
+    bool fadeCurtain = false;
+    int fadeTicks = 0;
     std::string language = "en";
     Difficulty difficulty = Difficulty::Hard;
     bool anime = true;

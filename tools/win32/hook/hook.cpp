@@ -61,6 +61,7 @@ DWORD g_lastFlowResult = 0xFFFFFFFF;
 struct FixtureFrame {
     std::uint32_t audio = 0;  // stream position in words
     int delta = 0;
+    int state = 3;            // recorded retail state (3=Play, 4=Track3, ...)
 };
 struct FixtureInput {
     std::uint32_t update = 0;
@@ -619,6 +620,41 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
                     g_fixtureDelta = frame.delta;
                     effectiveDelta = frame.delta;
                     g_fixtureInputServed = false;
+                    // Virtualize the retail state-3 stream-end test
+                    // (0x44EAAF checks stream wrapper +4 == 0). The fixture
+                    // state column tells us exactly which Play update ends
+                    // the song; real audio duration must not decide it.
+                    if (fixtureState == 3) {
+                        DWORD stream = 0;
+                        if (SafeDword(reinterpret_cast<uintptr_t>(self) + 0x1B2C,
+                                      stream) &&
+                            stream != 0) {
+                            // The state column records the retail state before
+                            // each update: the update before the first state-4
+                            // row is the one whose stream-end check transitions
+                            // Play -> Track3. Look ahead one frame instead of
+                            // waiting for the next row.
+                            const bool nextIsTrack3 =
+                                frame.state == 3 &&
+                                g_fixtureIndex + 1 < g_fixtureFrames.size() &&
+                                g_fixtureFrames[g_fixtureIndex + 1].state == 4;
+                            if (nextIsTrack3) {
+                                auto* flag = reinterpret_cast<unsigned char*>(stream + 4);
+                                DWORD oldProtect = 0;
+                                if (VirtualProtect(flag, 1, PAGE_READWRITE, &oldProtect)) {
+                                    *flag = 0;
+                                    VirtualProtect(flag, 1, oldProtect, &oldProtect);
+                                }
+                            } else if (frame.state == 3) {
+                                auto* flag = reinterpret_cast<unsigned char*>(stream + 4);
+                                DWORD oldProtect = 0;
+                                if (VirtualProtect(flag, 1, PAGE_READWRITE, &oldProtect)) {
+                                    *flag = 1;
+                                    VirtualProtect(flag, 1, oldProtect, &oldProtect);
+                                }
+                            }
+                        }
+                    }
                     for (const auto& input : g_fixtureInputs) {
                         if (input.update != g_fixtureIndex) {
                             continue;
@@ -3925,11 +3961,14 @@ void LoadFixtureFrames(const char* path) {
         unsigned index = 0;
         unsigned audio = 0;
         int delta = 0;
-        if (std::sscanf(line, "%u,%u,%d", &index, &audio, &delta) != 3) {
+        unsigned state = 3;
+        const int fields = std::sscanf(line, "%u,%u,%d,%u", &index, &audio, &delta, &state);
+        if (fields < 3) {
             continue;
         }
         (void)index;
-        g_fixtureFrames.push_back(FixtureFrame{audio, delta});
+        g_fixtureFrames.push_back(FixtureFrame{
+            audio, delta, fields >= 4 ? static_cast<int>(state) : 3});
     }
     std::fclose(file);
 }
