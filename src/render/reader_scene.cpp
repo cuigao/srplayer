@@ -1,6 +1,7 @@
 #include "render/reader_scene.h"
 
 #include "render/canvas.h"
+#include "render/lyrics.h"
 
 #include "core/chart.h"
 
@@ -123,29 +124,42 @@ std::filesystem::path backgroundImageForCue(const ReaderView& view, const format
 struct CueFade {
     double seconds = 0.0;
     int steps = 0; // 0 = smooth ramp, > 0 = discrete steps
+    // Transition 3 advances one step every 3 update ticks (30 Hz), i.e. it is
+    // driven by the integer delta accumulator rather than a wall clock.
+    bool tickSteps = false;
 };
 
 CueFade fadeForTransition(int transition) {
     switch (transition) {
     case 1:
-        return CueFade{0.50, 0};
+        return CueFade{0.50, 0, false};
+    case 3:
+        return CueFade{1.6, 16, true};
     case 4:
-        return CueFade{2.133, 16};
+        return CueFade{2.133, 16, false};
     default:
-        return CueFade{0.0, 0};
+        return CueFade{0.0, 0, false};
     }
 }
 
 double cueAlpha(const ReaderView& view, const format::AnimeCue& cue, double elapsed) {
     CueFade fade = fadeForTransition(cue.transition);
     if (view.bganimFadeSeconds > 0.0) {
-        fade = CueFade{view.bganimFadeSeconds, 0};
+        fade = CueFade{view.bganimFadeSeconds, 0, false};
     }
     if (fade.seconds <= 0.0 || elapsed >= fade.seconds) {
         return 1.0;
     }
     if (elapsed <= 0.0) {
         return 0.0;
+    }
+    if (fade.tickSteps && fade.steps > 0) {
+        // Measured from SR01 original framebuffer captures: transition 3 has
+        // 16 steps, each lasting 3 ticks at 30 Hz (1.6 s total):
+        //   alpha = min(16, floor(round(elapsed*30) / 3)) / 16
+        const long ticks = std::lround(elapsed * 30.0);
+        const int step = std::clamp(static_cast<int>(ticks / 3), 0, fade.steps);
+        return static_cast<double>(step) / static_cast<double>(fade.steps);
     }
     if (fade.steps > 0) {
         const double step = fade.seconds / fade.steps;
@@ -161,9 +175,9 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
 
     std::filesystem::path path = view.backgroundPath;
     double alpha = 1.0;
+    const format::AnimeCue* active = nullptr;
+    const format::AnimeCue* previous = nullptr;
     if (path.empty() && !view.song->anime.empty()) {
-        const format::AnimeCue* active = nullptr;
-        const format::AnimeCue* previous = nullptr;
         for (const auto& cue : view.song->anime) {
             if (cue.time <= view.visualTimeSeconds) {
                 previous = active;
@@ -172,8 +186,11 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
         }
         if (active != nullptr) {
             const double elapsed = view.visualTimeSeconds - active->time;
+            // Tick-based transitions (type 3) are driven by the audio/update
+            // clock, while BGA/character animation uses the visual clock.
+            const double fadeElapsed = view.timeSeconds - active->time;
             path = backgroundImageForCue(view, *active, view.anime ? elapsed : 0.0);
-            const double fade = view.anime ? cueAlpha(view, *active, elapsed) : 1.0;
+            const double fade = view.anime ? cueAlpha(view, *active, fadeElapsed) : 1.0;
             if (view.anime && previous != nullptr && fade < 1.0) {
                 const std::filesystem::path previousPath =
                     backgroundImageForCue(view, *previous, view.visualTimeSeconds - previous->time);
@@ -199,7 +216,23 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
 
     const Texture* texture = view.textures->get(path);
     if (texture != nullptr) {
-        const auto level = static_cast<Uint8>(std::clamp(alpha, 0.0, 1.0) * 255.0);
+        // Stepped transitions (3/4) store alpha as step*16 (clamped to 255),
+        // matching the original /256 software blend exactly. Continuous
+        // transitions keep the byte ramp.
+        const bool stepped =
+            view.bganimFadeSeconds <= 0.0 && active != nullptr &&
+            (active->transition == 3 || active->transition == 4);
+        Uint8 level = static_cast<Uint8>(std::clamp(alpha, 0.0, 1.0) * 255.0);
+        if (stepped) {
+            if (alpha >= 1.0) {
+                level = 255;
+            } else {
+                const int step = std::clamp(
+                    static_cast<int>(std::lround(std::clamp(alpha, 0.0, 1.0) * 16.0)),
+                    0, 16);
+                level = static_cast<Uint8>(std::clamp(step * 16, 0, 255));
+            }
+        }
         drawTexture(canvas, texture, SDL_Rect{0, 0, texture->width(), texture->height()},
                     nullptr, SDL_Color{255, 255, 255, level});
     }
@@ -402,31 +435,40 @@ void drawScore(Canvas& canvas, const ReaderView& view) {
     for (int value = score; value >= 10; value /= 10) {
         ++significant;
     }
-    const SDL_Color dim = SDL_Color{110, 110, 110, 255};
-    for (std::size_t i = 0; i < view.ui->scoreDigits.size() && i < 9; ++i) {
+    // SongScoreFrame.png already carries the dim leading-zero placeholders;
+    // the engine only draws digits from the least significant up to the first
+    // significant digit (opaque key-color cells, no tint).
+    for (std::size_t i = 0;
+         i < view.ui->scoreDigits.size() && i < 9 &&
+         static_cast<int>(i) < significant;
+         ++i) {
         const ui::Point& point = view.ui->scoreDigits[i];
         const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
                            view.ui->scoreFrame.y + point.y, 18, 29};
-        const bool leading = static_cast<int>(i) >= significant;
-        drawCell(canvas, view, "score_digits", remaining % 10, dst,
-                 leading ? dim : SDL_Color{255, 255, 255, 255}, leading, false, true);
+        drawCell(canvas, view, "score_digits", remaining % 10, dst);
         remaining /= 10;
     }
 
     const int gauge = std::clamp(view.gauge, 0, 59);
     const int big = gauge / 10;
     const int small = gauge % 10;
+    // 0x4516AF..0x4516DB: when gauge < 40 lit slots use frames 1/2; at
+    // >= 40 the big gauge loops through 3 animation frames (1,3,5 for slots
+    // 0..2 and 2,4,6 for slots 3..4). State 3 maps to 1 (0x4516BE).
+    const int effAnim = view.gaugeAnim == 3 ? 1 : view.gaugeAnim;
     for (int i = 0; i < static_cast<int>(view.ui->gaugeBig.size()); ++i) {
         const ui::Point& point = view.ui->gaugeBig[i];
         const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
                            view.ui->scoreFrame.y + point.y, 34, 38};
-        drawCell(canvas, view, "gauge_big", i < big ? 1 : 0, dst);
+        const int base = i >= 3 ? 2 : 1;
+        const int frame = i < big ? (gauge >= 40 ? base + effAnim * 2 : base) : 0;
+        drawCell(canvas, view, "gauge_big", frame, dst);
     }
     for (int i = 0; i < static_cast<int>(view.ui->gaugeSmall.size()); ++i) {
         const ui::Point& point = view.ui->gaugeSmall[i];
         const SDL_Rect dst{view.ui->scoreFrame.x + point.x,
                            view.ui->scoreFrame.y + point.y, 15, 17};
-        drawCell(canvas, view, "gauge_small", i < small ? 1 : 0, dst);
+        drawCell(canvas, view, "gauge_small", i <= small ? 1 : 0, dst);
     }
 }
 
@@ -435,13 +477,24 @@ void drawNotes(Canvas& canvas, const ReaderView& view) {
         return;
     }
 
+    // Re-declare vector include friendliness: noteTimers is parallel to
+    // view.song->notes (package note order).
     const SDL_Rect sheet = toRect(view.ui->sheet);
-    canvas.setClipRect(&sheet);
+    // Original 0x44F370 intersects note sprites with the local playfield
+    // rect {11, 0, 1013, 270}, i.e. the sheet's 11px left border is not
+    // part of the note viewport (0x483F10 intersection, then 0x493AA0).
+    const SDL_Rect noteClip{sheet.x + 11, sheet.y, std::max(0, sheet.w - 11),
+                            sheet.h};
+    canvas.setClipRect(&noteClip);
 
     const double currentTick = view.timeSeconds * static_cast<double>(view.song->tickRate);
     const SDL_Color autoTint = parseHexColor(view.ui->autoTint, SDL_Color{138, 138, 138, 255});
 
+    std::size_t noteIndex = 0;
     for (const format::PackageNote& note : view.song->notes) {
+        const int timer =
+            noteIndex < view.noteTimers.size() ? view.noteTimers[noteIndex] : 1;
+        ++noteIndex;
         int lane = note.lane;
         if (lane < 0 && !note.key.empty()) {
             lane = sr::laneForChar(note.key.front());
@@ -458,12 +511,16 @@ void drawNotes(Canvas& canvas, const ReaderView& view) {
         const int laneIndex = displayLane % static_cast<int>(view.ui->noteY.size());
 
         const double offset = (static_cast<double>(note.tick) - currentTick) / 294.0;
-        const int x = view.ui->sheet.x + view.ui->hitLineX + static_cast<int>(std::lround(offset));
+        // Original engine truncates toward -inf (floor): notes at positive
+        // fractional offsets sit one pixel further left than lround would put them.
+        const int x = view.ui->sheet.x + view.ui->hitLineX +
+                      static_cast<int>(std::floor(offset));
         if (x > view.ui->sheet.x + view.ui->sheet.w || x + 41 < view.ui->sheet.x) {
             continue;
         }
 
-        const int y = view.ui->sheet.y + view.ui->noteY[laneIndex];
+        const int hitOffsetY = timer > 1 ? (timer - 1) * 4 : 0;
+        const int y = view.ui->sheet.y + view.ui->noteY[laneIndex] + hitOffsetY;
         const SDL_Rect dst{x, y, 41, 99};
         const int spriteIndex = view.ui->noteSprite[laneIndex];
         const bool autoNote = note.autoPlay ||
@@ -474,7 +531,7 @@ void drawNotes(Canvas& canvas, const ReaderView& view) {
 
         // Atlas rows are two note orientations: 0..4 head at the bottom,
         // 5..9 head at the top. The letter follows the head, not the stem.
-        const int letterY = spriteIndex >= 5 ? 0 : 59;
+        const int letterY = spriteIndex >= 5 ? 0 : 64;
         const int alphabetLane =
             view.difficulty == Difficulty::Hard ? lane : displayLane;
         drawCell(canvas, view, "alphabet", alphabetLane,
@@ -488,13 +545,12 @@ void drawFrames(Canvas& canvas, const ReaderView& view) {
     drawNamed(canvas, view, "frame_top", toRect(view.ui->frameTop));
     drawNamed(canvas, view, "frame_left", toRect(view.ui->frameLeft));
     drawNamed(canvas, view, "frame_right", toRect(view.ui->frameRight));
-    if (view.ui->frameBottom.w > 0 && view.ui->frameBottom.h > 0) {
-        if (view.ui->sprites.find("frame_bottom") != view.ui->sprites.end()) {
-            drawNamed(canvas, view, "frame_bottom", toRect(view.ui->frameBottom));
-        } else {
-            fillRect(canvas, toRect(view.ui->frameBottom),
-                     SDL_Color{24, 30, 44, 230});
-        }
+    // The original UI pack has no separate bottom-frame texture and the
+    // framebuffer shows the background there (D-2026-10-18-10). Only draw it
+    // when a UI pack actually provides one (e.g. assets/ui/default).
+    if (view.ui->frameBottom.w > 0 && view.ui->frameBottom.h > 0 &&
+        view.ui->sprites.find("frame_bottom") != view.ui->sprites.end()) {
+        drawNamed(canvas, view, "frame_bottom", toRect(view.ui->frameBottom));
     }
 }
 
@@ -505,6 +561,22 @@ void drawCaption(Canvas& canvas, const ReaderView& view) {
     drawCell(canvas, view,
              view.captionMode == 1 ? "caption_auto" : "caption_demo",
              view.captionFrame, toRect(view.ui->captionPanel));
+}
+
+void drawLyricsLayer(Canvas& canvas, const ReaderView& view) {
+    if (view.wordMode == 0 || view.song == nullptr || view.ui == nullptr) {
+        return;
+    }
+    LyricOverlay overlay;
+    if (!buildLyricOverlay(*view.song, view.language, view.visualTimeSeconds, &overlay)) {
+        return;
+    }
+    // The 1152x38 WordP surface sits 12px below the neutral layout panel top
+    // (original screen y=387 for layout y=375) and is vertically flipped.
+    overlay.x = view.ui->wordPanel.x;
+    overlay.y = view.ui->wordPanel.y + 12;
+    canvas.drawLyricOverlay(overlay.base.data(), overlay.outline.data(),
+                            overlay.width, overlay.height, overlay.x, overlay.y, true);
 }
 
 void drawContinueOverlay(Canvas& canvas, const ReaderView& view) {
@@ -528,6 +600,7 @@ void drawReader(Canvas& canvas, const ReaderView& view,
     drawCharacter(canvas, view);
     drawFadeCurtain(canvas, view);
     drawCurtain(canvas, view);
+    drawLyricsLayer(canvas, view);
 
     drawNamed(canvas, view, "sheet", toRect(view.ui->sheet));
     drawNamed(canvas, view, "score_frame", toRect(view.ui->scoreFrame));

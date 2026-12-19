@@ -5,7 +5,9 @@
 #include <SDL_image.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <mutex>
@@ -99,7 +101,8 @@ Texture::Texture(Texture&& other) noexcept
       headless_(std::exchange(other.headless_, false)),
       width_(std::exchange(other.width_, 0)),
       height_(std::exchange(other.height_, 0)),
-      source_(std::move(other.source_)) {}
+      source_(std::move(other.source_)),
+      pixels_(std::move(other.pixels_)) {}
 
 Texture& Texture::operator=(Texture&& other) noexcept {
     if (this != &other) {
@@ -111,6 +114,7 @@ Texture& Texture::operator=(Texture&& other) noexcept {
         width_ = std::exchange(other.width_, 0);
         height_ = std::exchange(other.height_, 0);
         source_ = std::move(other.source_);
+        pixels_ = std::move(other.pixels_);
     }
     return *this;
 }
@@ -120,12 +124,73 @@ Texture Texture::load(Backend backend, SDL_Renderer* renderer,
                       bool transparentBlack, bool maskPanelBackground,
                       bool transparentGreen) {
     if (backend == Backend::Headless) {
-        Texture result;
-        if (!readImageSize(path, &result.width_, &result.height_)) {
-            throw std::runtime_error("texture: cannot read image size " + path.string());
+        ensureImageSupport();
+        SDL_Surface* loaded = IMG_Load(path.string().c_str());
+        if (loaded == nullptr) {
+            throw std::runtime_error("cannot load image " + path.string() + ": " +
+                                     IMG_GetError());
         }
+        SDL_Surface* rgba = SDL_ConvertSurfaceFormat(loaded, SDL_PIXELFORMAT_ABGR8888, 0);
+        SDL_FreeSurface(loaded);
+        if (rgba == nullptr) {
+            throw std::runtime_error("cannot convert image " + path.string() + ": " +
+                                     SDL_GetError());
+        }
+        Texture result;
+        result.width_ = rgba->w;
+        result.height_ = rgba->h;
         result.headless_ = true;
         result.source_ = path.generic_string();
+        result.pixels_.resize(static_cast<std::size_t>(rgba->w) * rgba->h * 4);
+        for (int y = 0; y < rgba->h; ++y) {
+            std::memcpy(result.pixels_.data() + static_cast<std::size_t>(y) * rgba->w * 4,
+                        static_cast<const std::uint8_t*>(rgba->pixels) +
+                            static_cast<std::size_t>(y) * rgba->pitch,
+                        static_cast<std::size_t>(rgba->w) * 4);
+        }
+        SDL_FreeSurface(rgba);
+        if (grayscale || transparentBlack || maskPanelBackground || transparentGreen) {
+            std::uint8_t keyR = 0;
+            std::uint8_t keyG = 0;
+            std::uint8_t keyB = 0;
+            if (!result.pixels_.empty()) {
+                keyR = result.pixels_[0];
+                keyG = result.pixels_[1];
+                keyB = result.pixels_[2];
+            }
+            for (std::size_t i = 0; i + 3 < result.pixels_.size(); i += 4) {
+                std::uint8_t& r = result.pixels_[i + 0];
+                std::uint8_t& g = result.pixels_[i + 1];
+                std::uint8_t& b = result.pixels_[i + 2];
+                std::uint8_t& a = result.pixels_[i + 3];
+                std::uint8_t outR = r;
+                std::uint8_t outG = g;
+                std::uint8_t outB = b;
+                if (grayscale) {
+                    const std::uint8_t y8 = static_cast<std::uint8_t>(
+                        (static_cast<int>(r) * 30 + static_cast<int>(g) * 59 +
+                         static_cast<int>(b) * 11) / 100);
+                    outR = y8;
+                    outG = y8;
+                    outB = y8;
+                }
+                if (transparentBlack && outR == 0 && outG == 0 && outB == 0) {
+                    a = 0;
+                }
+                if (maskPanelBackground) {
+                    const int diff = std::max({std::abs(static_cast<int>(outR) - keyR),
+                                               std::abs(static_cast<int>(outG) - keyG),
+                                               std::abs(static_cast<int>(outB) - keyB)});
+                    a = static_cast<std::uint8_t>(std::clamp(diff * 4, 0, 255));
+                }
+                if (transparentGreen && outG > 200 && outR < 60 && outB < 60) {
+                    a = 0;
+                }
+                r = outR;
+                g = outG;
+                b = outB;
+            }
+        }
         return result;
     }
     if (backend == Backend::Sdl && renderer == nullptr) {

@@ -423,21 +423,49 @@ ImportResult importSong(const ImportOptions& options) {
     result.songDir = out;
 
     std::map<std::string, std::ostringstream> lyricStreams;
+    // `@` with empty language and text (`@,,`) is the retail global lyric
+    // clear event: 0x451A8B calls 0x450B00 with the default empty entry,
+    // which hides WordP for every language. Collect the languages first so
+    // the clear row is emitted into each stream in chronological order.
+    std::set<std::string> lyricLanguages;
     for (const auto& event : chart.events) {
-        if (event.isLyric) {
-            std::string language = event.sample;
-            if (!language.empty() && language.front() == '@') {
-                language.erase(language.begin());
-            }
-            language = lower(language);
-            if (language.empty() || event.lyric.empty()) {
+        if (!event.isLyric) {
+            continue;
+        }
+        std::string language = event.sample;
+        if (!language.empty() && language.front() == '@') {
+            language.erase(language.begin());
+        }
+        language = lower(language);
+        if (!language.empty()) {
+            lyricLanguages.insert(language);
+        }
+    }
+    for (const auto& event : chart.events) {
+        if (!event.isLyric) {
+            continue;
+        }
+        std::string language = event.sample;
+        if (!language.empty() && language.front() == '@') {
+            language.erase(language.begin());
+        }
+        language = lower(language);
+        const std::string row =
+            std::to_string(event.timeWords) + "," +
+            formatSeconds(static_cast<double>(event.timeWords) / 88200.0) + ",";
+        if (language.empty()) {
+            if (!event.lyric.empty()) {
                 continue;
             }
-            lyricStreams[language] << event.timeWords << ','
-                                   << formatSeconds(static_cast<double>(event.timeWords) / 88200.0) << ','
-                                   << csvEscape(event.lyric) << '\n';
-            ++result.lyrics;
+            for (const auto& lang : lyricLanguages) {
+                lyricStreams[lang] << row << csvEscape(event.lyric) << '\n';
+                ++result.lyrics;
+            }
+            continue;
         }
+        // Keep empty per-language lyric events too (e.g. @CN,,).
+        lyricStreams[language] << row << csvEscape(event.lyric) << '\n';
+        ++result.lyrics;
     }
 
     std::ostringstream chartOut;

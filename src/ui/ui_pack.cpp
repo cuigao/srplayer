@@ -316,6 +316,20 @@ UiPack loadUiPack(const std::filesystem::path& root) {
     for (const auto& [name, value] : sprites->object) {
         pack.sprites[name] = parseSprite(name, value);
     }
+    // Caption strips are 1x2 cells of 256x72 (frame 0 text, frame 1 blank).
+    // Older original-pack descriptors omitted cell/grid; keep them working
+    // instead of stretching the 256x144 atlas into the 256x72 panel.
+    for (const char* captionName : {"caption_auto", "caption_demo"}) {
+        auto it = pack.sprites.find(captionName);
+        if (it != pack.sprites.end() && it->second.cellW <= 0 &&
+            it->second.cellH <= 0) {
+            it->second.cellW = 256;
+            it->second.cellH = 72;
+            it->second.cols = 1;
+            it->second.rows = 2;
+            it->second.hasGrid = true;
+        }
+    }
     parseScreens(pack.manifest, pack.screens);
 
     const auto* noteGeometry = pack.manifest.find("note_geometry");

@@ -54,7 +54,8 @@ void RhythmJudge::load(const format::SongPackage& package, Difficulty difficulty
     hitOffsets_.clear();
     hitRecords_.clear();
 
-    for (const auto& note : package.notes) {
+    for (std::size_t noteIndex = 0; noteIndex < package.notes.size(); ++noteIndex) {
+        const auto& note = package.notes[noteIndex];
         const int lane = noteLane(note, difficulty);
         if (lane < 0) {
             continue;
@@ -64,6 +65,7 @@ void RhythmJudge::load(const format::SongPackage& package, Difficulty difficulty
         state.lane = lane;
         state.sample = note.sample;
         state.autoPlay = noteAuto(note, difficulty);
+        state.index = noteIndex;
         notes_.push_back(state);
     }
 }
@@ -134,9 +136,10 @@ std::optional<Judgement> RhythmJudge::handleKeyWindow(int lane, std::int64_t loT
     ++judgedCount_;
     const std::int64_t offset = best->tick - hiTick;
     hitOffsets_.push_back(offset);
-    hitRecords_.push_back(HitRecord{best->tick, best->lane, grade, offset, best->sample, false});
+    hitRecords_.push_back(HitRecord{best->tick, best->lane, grade, offset, best->sample, false,
+                                    best->index});
     applyGrade(grade);
-    return Judgement{grade, best->sample, false};
+    return Judgement{grade, best->sample, false, best->index};
 }
 
 std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick,
@@ -151,14 +154,15 @@ std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick,
             ++judgedCount_;
             applyAuto();
             hitRecords_.push_back(HitRecord{note.tick, note.lane, Grade::Perfect, 0,
-                                            note.sample, true});
-            events.push_back(Judgement{Grade::Perfect, note.sample, true});
+                                            note.sample, true, note.index});
+            events.push_back(Judgement{Grade::Perfect, note.sample, true, note.index});
         } else if (!note.autoPlay && nowTick > note.tick + kGoodWords + missGraceWords) {
             note.judged = true;
             ++judgedCount_;
             applyGrade(Grade::Miss);
-            hitRecords_.push_back(HitRecord{note.tick, note.lane, Grade::Miss, 0, {}, false});
-            events.push_back(Judgement{Grade::Miss, {}, false});
+            hitRecords_.push_back(HitRecord{note.tick, note.lane, Grade::Miss, 0, {}, false,
+                                            note.index});
+            events.push_back(Judgement{Grade::Miss, {}, false, note.index});
         }
     }
     return events;

@@ -39,6 +39,18 @@ public:
                       SDL_Color color) = 0;
     virtual void setClipRect(const SDL_Rect* rect) = 0;
 
+    // Original lyric band compositing:
+    //   dst = sat_add(sat_sub(dst, outline), base)
+    // applied per pixel; base/outline are w*h bottom-up 8-bit surfaces and are
+    // flipped vertically when flipY is true. Backends without exact support
+    // may leave this as a no-op.
+    virtual void drawLyricOverlay(const std::uint8_t* base,
+                                  const std::uint8_t* outline,
+                                  int width, int height, int x, int y, bool flipY) {
+        (void)base; (void)outline; (void)width; (void)height;
+        (void)x; (void)y; (void)flipY;
+    }
+
     // Flushes pending geometry. No-op for immediate backends.
     virtual void flush() {}
 };
@@ -46,16 +58,22 @@ public:
 class SdlCanvas : public Canvas {
 public:
     explicit SdlCanvas(SDL_Renderer* renderer) : renderer_(renderer) {}
+    ~SdlCanvas() override;
 
     void fillRect(const SDL_Rect& rect, SDL_Color color) override;
     void copy(const Texture& texture, const SDL_Rect* src, const SDL_Rect& dst,
               SDL_Color color) override;
     void setClipRect(const SDL_Rect* rect) override;
+    void drawLyricOverlay(const std::uint8_t* base, const std::uint8_t* outline,
+                          int width, int height, int x, int y, bool flipY) override;
 
     SDL_Renderer* renderer() const { return renderer_; }
 
 private:
     SDL_Renderer* renderer_ = nullptr;
+    SDL_Texture* lyricTexture_ = nullptr;
+    int lyricTexW_ = 0;
+    int lyricTexH_ = 0;
 };
 
 // Records draw calls without touching SDL or OpenGL. Used by the headless
@@ -74,6 +92,39 @@ public:
 private:
     std::vector<DrawOp> ops_;
     std::uint64_t nextSequence_ = 0;
+    bool hasClip_ = false;
+    SDL_Rect clip_{0, 0, 0, 0};
+};
+
+// Software 1280x720 pixel surface used for headless visual verification. It
+// mirrors the clone's drawReader path with integer pixel compositing and
+// produces BGRA frames in the same byte layout as the original framebuffer
+// dump (SRHOOK_FB_DUMP). Alpha in the exported buffer is forced to 0, matching
+// the original A8R8G8B8 scene texture which is consumed as X8R8G8B8.
+class PixelCanvas : public Canvas {
+public:
+    PixelCanvas(int width = 1280, int height = 720);
+
+    void fillRect(const SDL_Rect& rect, SDL_Color color) override;
+    void copy(const Texture& texture, const SDL_Rect* src, const SDL_Rect& dst,
+              SDL_Color color) override;
+    void setClipRect(const SDL_Rect* rect) override;
+    void drawLyricOverlay(const std::uint8_t* base, const std::uint8_t* outline,
+                          int width, int height, int x, int y, bool flipY) override;
+
+    void clear();
+    int width() const { return width_; }
+    int height() const { return height_; }
+    const std::vector<std::uint8_t>& bgra() const { return pixels_; }
+    void saveRaw(const std::string& path) const;
+
+private:
+    void blendPixel(int x, int y, std::uint8_t r, std::uint8_t g, std::uint8_t b,
+                    std::uint8_t a);
+
+    int width_ = 1280;
+    int height_ = 720;
+    std::vector<std::uint8_t> pixels_;
     bool hasClip_ = false;
     SDL_Rect clip_{0, 0, 0, 0};
 };
@@ -98,6 +149,8 @@ public:
     void copy(const Texture& texture, const SDL_Rect* src, const SDL_Rect& dst,
               SDL_Color color) override;
     void setClipRect(const SDL_Rect* rect) override;
+    void drawLyricOverlay(const std::uint8_t* base, const std::uint8_t* outline,
+                          int width, int height, int x, int y, bool flipY) override;
     void flush() override;
 
 private:

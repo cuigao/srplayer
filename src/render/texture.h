@@ -2,9 +2,11 @@
 
 #include <SDL.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace sr::render {
 
@@ -33,6 +35,10 @@ public:
     const std::string& source() const { return source_; }
     int width() const { return width_; }
     int height() const { return height_; }
+    // RGBA8 pixels (R,G,B,A byte order) are only populated by the Headless
+    // backend so PixelCanvas can reproduce UI-pack blits without a renderer.
+    bool hasPixels() const { return !pixels_.empty(); }
+    const std::vector<std::uint8_t>& pixels() const { return pixels_; }
     explicit operator bool() const {
         return texture_ != nullptr || glTexture_ != 0 || headless_;
     }
@@ -47,6 +53,7 @@ private:
     int width_ = 0;
     int height_ = 0;
     std::string source_;
+    std::vector<std::uint8_t> pixels_;
 };
 
 class TextureCache {

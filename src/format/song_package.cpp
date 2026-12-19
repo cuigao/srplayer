@@ -425,6 +425,46 @@ std::filesystem::path resolveInside(const std::filesystem::path& root, const std
     return (root / path).lexically_normal();
 }
 
+std::string localizeImageName(const std::filesystem::path& root,
+                              const std::string& image,
+                              const std::string& language) {
+    if (image.empty() || language.empty()) {
+        return image;
+    }
+    const std::string want = lower(language);
+    if (want != "en" && want != "ja" && want != "zh" && want != "cn") {
+        return image;
+    }
+    const auto slash = image.find_last_of("/\\");
+    const std::string dir = slash == std::string::npos ? std::string{}
+                                                        : image.substr(0, slash + 1);
+    const std::string file = slash == std::string::npos ? image
+                                                         : image.substr(slash + 1);
+    const auto dot = file.find_last_of('.');
+    if (dot == std::string::npos) {
+        return image;
+    }
+    const std::string stem = file.substr(0, dot);
+    const std::string ext = file.substr(dot);
+    const auto underscore = stem.find_last_of('_');
+    if (underscore == std::string::npos) {
+        return image;
+    }
+    const std::string suffix = lower(stem.substr(underscore + 1));
+    if (suffix != "en" && suffix != "ja" && suffix != "zh" && suffix != "cn") {
+        return image;
+    }
+    if (suffix == want) {
+        return image;
+    }
+    const std::string localized = dir + stem.substr(0, underscore + 1) + want + ext;
+    std::error_code ec;
+    if (std::filesystem::exists(root / localized, ec) && !ec) {
+        return localized;
+    }
+    return image;
+}
+
 SongPackage loadSongPackage(const std::filesystem::path& root, const std::string& language) {
     SongPackage package;
     package.root = root;
@@ -485,6 +525,20 @@ SongPackage loadSongPackage(const std::filesystem::path& root, const std::string
         package.animeFile = optionalString(*background, "anime", "");
         if (!package.animeFile.empty()) {
             loadAnimeInto(resolveInside(root, package.animeFile), package);
+        }
+        package.backgroundBase =
+            localizeImageName(root, package.backgroundBase, language);
+        for (auto& cue : package.anime) {
+            cue.image = localizeImageName(root, cue.image, language);
+        }
+        for (auto& group : package.backgroundGroups) {
+            for (auto& imageName : group.images) {
+                const std::string localized =
+                    localizeImageName(root, "bg/" + imageName, language);
+                if (localized != "bg/" + imageName) {
+                    imageName = localized.substr(3);
+                }
+            }
         }
     }
 

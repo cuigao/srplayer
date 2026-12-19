@@ -111,6 +111,7 @@ if (SR_READER_DEPS_READY)
     add_library(sr_render
         src/render/canvas.cpp
         src/render/gl_api.cpp
+        src/render/lyrics.cpp
         src/render/texture.cpp
         src/render/reader_scene.cpp
     )
@@ -123,7 +124,7 @@ if (SR_READER_DEPS_READY)
         SDL2::SDL2_image
     )
     if (WIN32)
-        target_link_libraries(sr_render PUBLIC opengl32)
+        target_link_libraries(sr_render PUBLIC opengl32 gdi32)
     elseif (UNIX)
         find_package(OpenGL REQUIRED)
         target_link_libraries(sr_render PUBLIC OpenGL::GL)

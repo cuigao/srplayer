@@ -20,6 +20,7 @@
 #include "render/canvas.h"
 #include "ui/layout_bridge.h"
 #include "render/gl_api.h"
+#include "render/lyrics.h"
 #include "render/reader_scene.h"
 #include "render/texture.h"
 #include "ui/ui_pack.h"
@@ -28,6 +29,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -102,6 +104,11 @@ struct Options {
     std::filesystem::path renderTrace;
     std::filesystem::path drawTrace;
     int fixtureFps = 60;
+    // Pixel-level visual verification: software render of drawReader at chosen
+    // fixture indices (raw BGRA frames, same layout as SRHOOK_FB_DUMP).
+    std::filesystem::path pixelDump;
+    std::string pixelIndices;
+    int pixelEvery = 0;
 };
 
 void printUsage() {
@@ -140,6 +147,9 @@ void printUsage() {
         << "  --fixture-trace <csv>    tee fixture frame/hit trace to a file\n"
         << "  --render-trace <csv>     headless render-state trace (fixture mode)\n"
         << "  --draw-trace <csv>       headless drawReader op trace (fixture mode)\n"
+        << "  --pixel-dump <dir>       write software BGRA frames (fixture mode)\n"
+        << "  --pixel-indices <list>   comma-separated fixture indices to pixel-dump\n"
+        << "  --pixel-every <n>        pixel-dump every nth fixture frame\n"
         << "  --fixture-fps <hz>       fixture synthetic clock rate (default 60)\n"
         << "  --auto-free <0|1|2>    0=off, 1=Auto, 2=Demo (default: 0)\n"
         << "  --audio-clock <write|play>  audio clock source (default: write)\n"
@@ -316,6 +326,12 @@ Options parseOptions(int argc, char** argv) {
             options.renderTrace = value("--render-trace");
         } else if (arg == "--draw-trace") {
             options.drawTrace = value("--draw-trace");
+        } else if (arg == "--pixel-dump") {
+            options.pixelDump = value("--pixel-dump");
+        } else if (arg == "--pixel-indices") {
+            options.pixelIndices = value("--pixel-indices");
+        } else if (arg == "--pixel-every") {
+            options.pixelEvery = std::max(0, std::stoi(value("--pixel-every")));
         } else if (arg == "--fixture-fps") {
             options.fixtureFps = std::clamp(std::stoi(value("--fixture-fps")), 1, 240);
         } else if (arg == "--auto-free") {
@@ -900,6 +916,42 @@ int main(int argc, char** argv) {
         sr::render::TextureCache textures(textureBackend, renderer);
         sr::render::SdlCanvas sdlCanvas(renderer);
         sr::render::HeadlessCanvas headlessCanvas;
+        std::optional<sr::render::PixelCanvas> pixelCanvas;
+        const bool pixelDumpEnabled = fixtureMode && !options.pixelDump.empty();
+        std::vector<int> pixelIndicesList;
+        if (pixelDumpEnabled) {
+            std::filesystem::create_directories(options.pixelDump);
+            if (!options.pixelIndices.empty()) {
+                const char* p = options.pixelIndices.c_str();
+                while (*p != '\0') {
+                    while (*p == ' ' || *p == ',' || *p == ';') {
+                        ++p;
+                    }
+                    if (*p == '\0') {
+                        break;
+                    }
+                    char* end = nullptr;
+                    const long v = std::strtol(p, &end, 10);
+                    if (end == p) {
+                        break;
+                    }
+                    pixelIndicesList.push_back(static_cast<int>(v));
+                    p = end;
+                }
+            }
+            pixelCanvas.emplace(sr::ui::kCanvasWidth, sr::ui::kCanvasHeight);
+        }
+        std::ofstream pixelTrace;
+        if (pixelDumpEnabled) {
+            pixelTrace.open(options.pixelDump / "pixel_trace.csv",
+                            std::ios::binary | std::ios::trunc);
+            if (pixelTrace) {
+                pixelTrace << "index,file,phase,overlay_visible,overlay_frame,"
+                              "caption_mode,caption_frame,lamp_visible,time_ms,"
+                              "visual_time_ms,score,gauge,clef_level,clef_counter,"
+                              "difficulty,language,anime\n";
+            }
+        }
         sr::render::Canvas& canvas =
             fixtureMode
                 ? static_cast<sr::render::Canvas&>(headlessCanvas)
@@ -936,6 +988,7 @@ int main(int argc, char** argv) {
         view.bganimFadeSeconds = options.bganimFadeMs / 1000.0;
         view.introSeconds = options.introSeconds;
         view.language = options.language;
+        view.wordMode = options.wordMode;
         view.score = options.score;
         view.gauge = options.gauge;
 
@@ -956,6 +1009,7 @@ int main(int argc, char** argv) {
             judge.skipBefore(startTick);
             view.score = judge.score();
             view.gauge = judge.gauge();
+            view.noteTimers.assign(song.notes.size(), 1);
         }
 
         ImFont* lyricFont = nullptr;
@@ -1061,6 +1115,7 @@ int main(int argc, char** argv) {
         int fixtureDeltaTicks = 0;
         int fixtureState = 3;
         std::int64_t fixtureCurrentIndex = -1;
+        int frameVisualDelta = 0;
         std::ofstream fixtureTrace;
         if (fixtureMode && !options.fixtureTrace.empty()) {
             fixtureTrace.open(options.fixtureTrace, std::ios::binary | std::ios::trunc);
@@ -1115,6 +1170,17 @@ int main(int argc, char** argv) {
         } else {
             view.introSeconds = 0.0;
         }
+        if (fixtureMode && options.autoFree != 0) {
+            // Retail fixture replay reaches state 3 after the pre-Play
+            // states/loading accumulated 83 delta ticks (state 1 = 81 ticks
+            // plus 2 music-unit pre-state updates). The caption timer and
+            // blink frame carry over into Play (0x44EEAE); fixture mode skips
+            // those pre-Play phases, so seed the equivalent phase here:
+            // 83 ticks -> 5 toggles (frame 1) and timer 8.
+            captionBlinkTicks = 8;
+            view.captionFrame = 1;
+            view.captionMode = options.autoFree;
+        }
         timeline.reset();
         lastFlowPhase = flowEnabled ? flow.phase() : sr::game::FreePlayPhase::Idle;
         float speed = options.speed;
@@ -1132,6 +1198,10 @@ int main(int argc, char** argv) {
             }
         };
         int lampCountdown = 0;
+        std::int64_t lampStoredTick = 0;  // original [esi+0x1b30]
+        std::int64_t lampPrevTick = 0;    // original [esi+0x1b38] (updated on delta > 0)
+        int gaugeAnimTick = 0;            // original [music+0x2b54]
+        int gaugeAnimState = 0;           // original [music+0x2b50]
         std::vector<double> calibrationOffsets;
         int calibrationLastBeat = -1;
         int calibrationLastTapBeat = -1;
@@ -1203,24 +1273,50 @@ int main(int argc, char** argv) {
                 std::llround(view.timeSeconds * static_cast<double>(song.tickRate)));
         };
 
-        const auto updateLamp = [&] {
+        const auto updateLamp = [&](int deltaTicks) {
             const auto tick = currentRawWords();
+            // Original 0x4518D5: when delta == 0 and the clock tick has not
+            // advanced, 0x451870 returns early without touching the lamp.
+            if (deltaTicks == 0 && lampStoredTick == tick) {
+                return;
+            }
             bool nearNote = false;
             for (const auto& note : song.notes) {
                 if (note.sample.empty()) {
                     continue;
                 }
-                if (std::llabs(note.tick - tick) <= 0x498) {
+                // 0x4519E2..0x451A11: distance uses the previous committed
+                // tick (0x1b38) as the low edge and the current tick as the
+                // high edge; ticks inside that window count as distance 0.
+                std::int64_t distance = 0;
+                if (note.tick <= lampPrevTick) {
+                    distance = lampPrevTick - note.tick + 1;
+                } else if (note.tick > tick) {
+                    distance = note.tick - tick;
+                }
+                if (distance <= 0x498) {
                     nearNote = true;
                     break;
                 }
             }
             if (nearNote) {
                 lampCountdown = 3;
-            } else if (lampCountdown > 0) {
-                --lampCountdown;
             }
-            view.lampVisible = lampCountdown > 0;
+            // Original 0x451F64..0x451F8E: visibility follows the countdown
+            // value *before* the decrement, then the countdown drops by one.
+            // The lamp therefore stays visible on the update that reaches 0
+            // and is hidden on the following update.
+            if (lampCountdown > 0) {
+                view.lampVisible = true;
+                --lampCountdown;
+            } else {
+                view.lampVisible = false;
+            }
+            // 0x451FCD..0x451FE7: commit the clock snapshot at the end.
+            if (deltaTicks > 0) {
+                lampPrevTick = tick;
+            }
+            lampStoredTick = tick;
         };
 
         const auto resetTo = [&](double time) {
@@ -1232,6 +1328,7 @@ int main(int argc, char** argv) {
             const auto tick = static_cast<std::int64_t>(
                 std::llround(time * static_cast<double>(song.tickRate)));
             judge.skipBefore(tick);
+            view.noteTimers.assign(song.notes.size(), 1);
             view.difficulty = options.difficulty;
             view.timeSeconds = time;
             view.score = judge.score();
@@ -1240,6 +1337,11 @@ int main(int argc, char** argv) {
             clef.setLevel(options.clefLevel);
             heartbeat.reset(monotonicNow());
             lampCountdown = 0;
+            lampStoredTick = 0;
+            lampPrevTick = 0;
+            gaugeAnimTick = 0;
+            gaugeAnimState = 0;
+            view.gaugeAnim = 0;
             if (flowEnabled) {
                 flow.startAtPlay(flowConfig);
                 flowDoneLogged = false;
@@ -1266,6 +1368,9 @@ int main(int argc, char** argv) {
         const auto applyJudgement =
             [&](const std::optional<sr::game::Judgement>& judgement) {
                 if (judgement.has_value()) {
+                    if (judgement->noteIndex < view.noteTimers.size()) {
+                        view.noteTimers[judgement->noteIndex] = 5;
+                    }
                     triggerClef(clef, judgement->grade);
                     if (audioReady) {
                         audio.playSample(judgement->sample);
@@ -1376,7 +1481,7 @@ int main(int argc, char** argv) {
             }
         };
 
-        updateLamp();
+        updateLamp(0);
 
         Uint64 lastCounter = SDL_GetPerformanceCounter();
         const Uint64 frequency = SDL_GetPerformanceFrequency();
@@ -1537,8 +1642,7 @@ int main(int argc, char** argv) {
                 const double frameNow = monotonicNow();
                 const int deltaTicks =
                     fixtureMode ? fixtureDeltaTicks : heartbeat.advance(frameNow, dt);
-                flowLogicTick += static_cast<std::uint64_t>(std::max(0, deltaTicks));
-
+                frameVisualDelta = deltaTicks;
                 const auto frameRawWords = currentRawWords();
                 const auto clockWindow = timeline.window();
                 const bool clockUpdate = timeline.needsUpdate(frameRawWords, deltaTicks);
@@ -1547,6 +1651,12 @@ int main(int argc, char** argv) {
                                  static_cast<double>(song.tickRate) / 1000.0));
                 std::int64_t judgeWords =
                     flowEnabled ? clockWindow.nowWords : frameRawWords;
+                // Auto mode (SRHOOK_AUTOFREE / --auto-free 1) processes every
+                // auto note up to the current stream position; 0x451870
+                // windows auto notes through [oldTick, currentTick].
+                if (options.autoFree == 1) {
+                    judgeWords = frameRawWords;
+                }
                 if (options.clockMode == sr::game::ClockMode::Precise) {
                     judgeWords = std::max<std::int64_t>(0, frameRawWords - latencyWords);
                 }
@@ -1562,6 +1672,19 @@ int main(int argc, char** argv) {
                     !flowEnabled ||
                     options.clockMode == sr::game::ClockMode::Precise ||
                     clockUpdate;
+                // Original update order in TMusicUnit::Update (0x44E730):
+                // clef decay (0x44F250, once per delta tick) runs before the
+                // note/input pass (0x451870). The hit lamp is ticked once per
+                // update call inside 0x451870, even when delta is 0.
+                for (int i = 0; i < deltaTicks; ++i) {
+                    clef.update(1);
+                }
+                if (judgeActive) {
+                    updateLamp(deltaTicks);
+                } else {
+                    view.lampVisible = false;
+                }
+                flowLogicTick += static_cast<std::uint64_t>(std::max(0, deltaTicks));
                 if (judgeActive && shouldScan) {
                     if (flowEnabled &&
                         options.clockMode == sr::game::ClockMode::Original) {
@@ -1591,6 +1714,10 @@ int main(int argc, char** argv) {
                             ? graceWords
                             : 0;
                     for (const auto& judgement : judge.update(judgeWords, grace)) {
+                        if (judgement.noteIndex < view.noteTimers.size()) {
+                            view.noteTimers[judgement.noteIndex] =
+                                judgement.grade == sr::game::Grade::Miss ? 1 : 5;
+                        }
                         if (!judgement.autoPlay) {
                             triggerClef(clef, judgement.grade);
                         }
@@ -1708,9 +1835,14 @@ int main(int argc, char** argv) {
                         flow.phase() == sr::game::FreePlayPhase::Fade ||
                         flow.phase() == sr::game::FreePlayPhase::RetryWait;
                     if (options.autoFree != 0 && captionPhase) {
-                        captionBlinkTicks += deltaTicks;
                         view.captionMode = options.autoFree;
-                        view.captionFrame = (captionBlinkTicks / 15) & 1;
+                        // Original 0x44EEAE..0x44EEE4: timer += delta; when
+                        // timer > 15 subtract 15 and toggle the caption frame.
+                        captionBlinkTicks += deltaTicks;
+                        while (captionBlinkTicks > 15) {
+                            captionBlinkTicks -= 15;
+                            view.captionFrame ^= 1;
+                        }
                     } else {
                         view.captionMode = 0;
                         view.captionFrame = 0;
@@ -1746,18 +1878,27 @@ int main(int argc, char** argv) {
                             gaugeHistory.erase(gaugeHistory.begin());
                         }
                     }
-                    if (judgeActive) {
-                        updateLamp();
-                    } else {
-                        view.lampVisible = false;
-                    }
-                    clef.update(1);
                 }
 
                 if (!screenshotMode) {
                     view.score = judge.score();
                     view.gauge = judge.gauge();
                 }
+                // Original 0x44F04D..0x44F0C5 (called from 0x44EF10 after the
+                // judge update): while gauge >= 40, timer increments every
+                // update and animation advances every 8 updates (0..3, 3
+                // wraps via >3 to 0).
+                if (view.gauge >= 40) {
+                    ++gaugeAnimTick;
+                    if (gaugeAnimTick >= 8) {
+                        gaugeAnimTick = 0;
+                        ++gaugeAnimState;
+                        if (gaugeAnimState > 3) {
+                            gaugeAnimState = 0;
+                        }
+                    }
+                }
+                view.gaugeAnim = gaugeAnimState;
             }
 
             if (fixtureMode) {
@@ -1796,6 +1937,45 @@ int main(int argc, char** argv) {
                                 << (view.visualTimeSeconds * 1000.0) << ','
                                 << view.score << ',' << view.gauge << ','
                                 << clef.level() << ',' << clef.counter() << '\n';
+                }
+                if (pixelCanvas.has_value() && !calibrateMode) {
+                    bool selected = pixelIndicesList.empty();
+                    for (int target : pixelIndicesList) {
+                        if (target == static_cast<int>(fixtureIndex)) {
+                            selected = true;
+                            break;
+                        }
+                    }
+                    if (selected && options.pixelEvery > 0 &&
+                        (fixtureIndex % static_cast<std::size_t>(options.pixelEvery)) != 0) {
+                        selected = false;
+                    }
+                    if (selected) {
+                        pixelCanvas->clear();
+                        sr::render::drawReader(*pixelCanvas, view, clef);
+                        char filename[64]{};
+                        std::snprintf(filename, sizeof(filename), "fb_%06zu.raw",
+                                      fixtureIndex);
+                        const std::filesystem::path outPath =
+                            options.pixelDump / filename;
+                        pixelCanvas->saveRaw(outPath.string());
+                        if (pixelTrace) {
+                            pixelTrace
+                                << fixtureIndex << ',' << filename << ','
+                                << sr::game::phaseName(flow.phase()) << ','
+                                << (view.overlayVisible ? 1 : 0) << ','
+                                << view.overlayFrame << ',' << view.captionMode << ','
+                                << view.captionFrame << ','
+                                << (view.lampVisible ? 1 : 0) << ','
+                                << (view.timeSeconds * 1000.0) << ','
+                                << (view.visualTimeSeconds * 1000.0) << ','
+                                << view.score << ',' << view.gauge << ','
+                                << clef.level() << ',' << clef.counter() << ','
+                                << sr::difficultyName(view.difficulty) << ','
+                                << view.language << ','
+                                << (view.anime ? 1 : 0) << '\n';
+                        }
+                    }
                 }
                 ++fixtureIndex;
             } else {
@@ -1866,11 +2046,17 @@ int main(int argc, char** argv) {
                     }
                     judge.setInitial(options.score, options.gauge);
                     judge.skipBefore(currentRawWords());
+                    view.noteTimers.assign(song.notes.size(), 1);
                     view.score = judge.score();
                     view.gauge = judge.gauge();
                     clef.setLevel(options.clefLevel);
                     heartbeat.reset(monotonicNow());
                     lampCountdown = 0;
+                    lampStoredTick = 0;
+                    lampPrevTick = 0;
+                    gaugeAnimTick = 0;
+                    gaugeAnimState = 0;
+                    view.gaugeAnim = 0;
                     view.lampVisible = false;
                     if (flowEnabled) {
                         flow.startAtPlay(flowConfig);
@@ -2169,8 +2355,10 @@ int main(int argc, char** argv) {
                 if (!options.lyricSizeProvided) {
                     lyricSize = options.wordMode == 2 ? 72.0f : 36.0f;
                 }
-                drawLyrics(song, uiPack, view.visualTimeSeconds, options.language,
-                           options.wordMode, lyricFont, lyricSize, options.lyricY);
+                if (!sr::render::nativeLyricsSupported()) {
+                    drawLyrics(song, uiPack, view.visualTimeSeconds, options.language,
+                               options.wordMode, lyricFont, lyricSize, options.lyricY);
+                }
             }
             drawContinueFallback(uiPack, view);
             ImGui::Render();
@@ -2224,6 +2412,16 @@ int main(int argc, char** argv) {
                     }
                 }
             }
+            }
+            // Original 0x451870 builds the visual entry with the current
+            // hit_effect_timer and decrements it at the end of the update, so
+            // the frame rendered after the hit still uses timer=5.
+            if (!calibrateMode && frameVisualDelta > 0) {
+                for (int& timer : view.noteTimers) {
+                    if (timer > 1) {
+                        timer = std::max(1, timer - frameVisualDelta);
+                    }
+                }
             }
         }
 

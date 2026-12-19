@@ -24,6 +24,7 @@ struct Judgement {
     Grade grade = Grade::Miss;
     std::string sample;
     bool autoPlay = false;
+    std::size_t noteIndex = static_cast<std::size_t>(-1);
 };
 
 struct HitRecord {
@@ -33,6 +34,7 @@ struct HitRecord {
     std::int64_t offsetWords = 0;
     std::string sample;
     bool autoPlay = false;
+    std::size_t noteIndex = static_cast<std::size_t>(-1);
 };
 
 class RhythmJudge {
@@ -73,6 +75,7 @@ private:
         std::string sample;
         bool autoPlay = false;
         bool judged = false;
+        std::size_t index = 0;
     };
 
     void applyGrade(Grade grade);

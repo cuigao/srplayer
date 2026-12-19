@@ -41,6 +41,114 @@ void SdlCanvas::setClipRect(const SDL_Rect* rect) {
     }
 }
 
+namespace {
+inline std::uint8_t applyLyricChannel(std::uint8_t value, int outline, int base) {
+    int v = static_cast<int>(value);
+    v = std::max(0, v - outline);
+    v = std::min(255, v + base);
+    return static_cast<std::uint8_t>(v);
+}
+} // namespace
+
+SdlCanvas::~SdlCanvas() {
+    if (lyricTexture_ != nullptr) {
+        SDL_DestroyTexture(lyricTexture_);
+        lyricTexture_ = nullptr;
+    }
+}
+
+void SdlCanvas::drawLyricOverlay(const std::uint8_t* base,
+                                 const std::uint8_t* outline,
+                                 int width, int height, int x, int y, bool flipY) {
+    if (renderer_ == nullptr || base == nullptr || outline == nullptr ||
+        width <= 0 || height <= 0) {
+        return;
+    }
+    int outputW = 0;
+    int outputH = 0;
+    if (SDL_GetRendererOutputSize(renderer_, &outputW, &outputH) != 0 ||
+        outputW <= 0 || outputH <= 0) {
+        return;
+    }
+    // SDL logical size keeps the 16:9 scene centered (letterboxed). The
+    // readback rect is in render target pixels; the overlay texture is at
+    // logical 1152x38 so the renderer scales it together with the scene.
+    const double scale = std::min(static_cast<double>(outputW) / 1280.0,
+                                  static_cast<double>(outputH) / 720.0);
+    const double offsetX = (static_cast<double>(outputW) - 1280.0 * scale) * 0.5;
+    const double offsetY = (static_cast<double>(outputH) - 720.0 * scale) * 0.5;
+    const int px = static_cast<int>(std::floor(offsetX + x * scale));
+    const int py = static_cast<int>(std::floor(offsetY + y * scale));
+    int pw = static_cast<int>(std::ceil(offsetX + (x + width) * scale)) - px;
+    int ph = static_cast<int>(std::ceil(offsetY + (y + height) * scale)) - py;
+    pw = std::max(1, pw);
+    ph = std::max(1, ph);
+    SDL_Rect readRect{px, py, pw, ph};
+    const SDL_Rect target{0, 0, outputW, outputH};
+    if (readRect.x < 0 || readRect.y < 0 ||
+        readRect.x + readRect.w > target.w ||
+        readRect.y + readRect.h > target.h) {
+        SDL_Rect clipped{
+            std::max(0, readRect.x),
+            std::max(0, readRect.y),
+            std::max(0, std::min(target.w, readRect.x + readRect.w) - std::max(0, readRect.x)),
+            std::max(0, std::min(target.h, readRect.y + readRect.h) - std::max(0, readRect.y)),
+        };
+        if (clipped.w <= 0 || clipped.h <= 0) {
+            return;
+        }
+        readRect = clipped;
+    }
+    std::vector<std::uint8_t> physical(
+        static_cast<std::size_t>(readRect.w) * readRect.h * 4, 0);
+    if (SDL_RenderReadPixels(renderer_, &readRect, SDL_PIXELFORMAT_ARGB8888,
+                             physical.data(), readRect.w * 4) != 0) {
+        return;
+    }
+    std::vector<std::uint8_t> logical(
+        static_cast<std::size_t>(width) * height * 4, 255);
+    for (int ly = 0; ly < height; ++ly) {
+        const int rawRow = flipY ? (height - 1 - ly) : ly;
+        const std::uint8_t* baseRow =
+            base + static_cast<std::size_t>(rawRow) * width;
+        const std::uint8_t* outlineRow =
+            outline + static_cast<std::size_t>(rawRow) * width;
+        const int sampleY = std::clamp(
+            static_cast<int>((ly + 0.5) * static_cast<double>(readRect.h) / height),
+            0, readRect.h - 1);
+        for (int lx = 0; lx < width; ++lx) {
+            const int sampleX = std::clamp(
+                static_cast<int>((lx + 0.5) * static_cast<double>(readRect.w) / width),
+                0, readRect.w - 1);
+            const std::uint8_t* src =
+                physical.data() +
+                (static_cast<std::size_t>(sampleY) * readRect.w + sampleX) * 4;
+            std::uint8_t* dst =
+                logical.data() + (static_cast<std::size_t>(ly) * width + lx) * 4;
+            dst[0] = applyLyricChannel(src[0], outlineRow[lx], baseRow[lx]);
+            dst[1] = applyLyricChannel(src[1], outlineRow[lx], baseRow[lx]);
+            dst[2] = applyLyricChannel(src[2], outlineRow[lx], baseRow[lx]);
+            dst[3] = 255;
+        }
+    }
+    if (lyricTexture_ == nullptr || lyricTexW_ != width || lyricTexH_ != height) {
+        if (lyricTexture_ != nullptr) {
+            SDL_DestroyTexture(lyricTexture_);
+        }
+        lyricTexture_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888,
+                                          SDL_TEXTUREACCESS_STREAMING, width, height);
+        lyricTexW_ = width;
+        lyricTexH_ = height;
+        if (lyricTexture_ == nullptr) {
+            return;
+        }
+        SDL_SetTextureBlendMode(lyricTexture_, SDL_BLENDMODE_NONE);
+    }
+    SDL_UpdateTexture(lyricTexture_, nullptr, logical.data(), width * 4);
+    SDL_Rect dstRect{x, y, width, height};
+    SDL_RenderCopy(renderer_, lyricTexture_, nullptr, &dstRect);
+}
+
 void HeadlessCanvas::clear() {
     ops_.clear();
     nextSequence_ = 0;
@@ -80,6 +188,181 @@ void HeadlessCanvas::setClipRect(const SDL_Rect* rect) {
     } else {
         hasClip_ = true;
         clip_ = *rect;
+    }
+}
+
+PixelCanvas::PixelCanvas(int width, int height)
+    : width_(std::max(1, width)),
+      height_(std::max(1, height)),
+      pixels_(static_cast<std::size_t>(width_) * height_ * 4, 0) {}
+
+void PixelCanvas::clear() {
+    std::fill(pixels_.begin(), pixels_.end(), static_cast<std::uint8_t>(0));
+}
+
+void PixelCanvas::saveRaw(const std::string& path) const {
+    FILE* file = std::fopen(path.c_str(), "wb");
+    if (file == nullptr) {
+        return;
+    }
+    std::fwrite(pixels_.data(), 1, pixels_.size(), file);
+    std::fclose(file);
+}
+
+void PixelCanvas::setClipRect(const SDL_Rect* rect) {
+    if (rect == nullptr) {
+        hasClip_ = false;
+    } else {
+        hasClip_ = true;
+        clip_ = *rect;
+    }
+}
+
+void PixelCanvas::blendPixel(int x, int y, std::uint8_t r, std::uint8_t g,
+                             std::uint8_t b, std::uint8_t a) {
+    if (x < 0 || y < 0 || x >= width_ || y >= height_) {
+        return;
+    }
+    std::uint8_t* dst = pixels_.data() + (static_cast<std::size_t>(y) * width_ + x) * 4;
+    if (a == 0) {
+        return;
+    }
+    if (a == 255) {
+        dst[0] = b;
+        dst[1] = g;
+        dst[2] = r;
+        dst[3] = 0;
+        return;
+    }
+    const int ia = a;
+    const int inv = 256 - ia;
+    dst[0] = static_cast<std::uint8_t>((b * ia + dst[0] * inv) >> 8);
+    dst[1] = static_cast<std::uint8_t>((g * ia + dst[1] * inv) >> 8);
+    dst[2] = static_cast<std::uint8_t>((r * ia + dst[2] * inv) >> 8);
+    dst[3] = 0;
+}
+
+void PixelCanvas::fillRect(const SDL_Rect& rect, SDL_Color color) {
+    SDL_Rect area = rect;
+    if (hasClip_) {
+        const int x0 = std::max(area.x, clip_.x);
+        const int y0 = std::max(area.y, clip_.y);
+        const int x1 = std::min(area.x + area.w, clip_.x + clip_.w);
+        const int y1 = std::min(area.y + area.h, clip_.y + clip_.h);
+        area = SDL_Rect{x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+    }
+    const int x0 = std::max(0, area.x);
+    const int y0 = std::max(0, area.y);
+    const int x1 = std::min(width_, area.x + area.w);
+    const int y1 = std::min(height_, area.y + area.h);
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            blendPixel(x, y, color.r, color.g, color.b, color.a);
+        }
+    }
+}
+
+void PixelCanvas::drawLyricOverlay(const std::uint8_t* base,
+                                   const std::uint8_t* outline,
+                                   int width, int height, int x, int y, bool flipY) {
+    if (base == nullptr || outline == nullptr || width <= 0 || height <= 0) {
+        return;
+    }
+    for (int sy = 0; sy < height; ++sy) {
+        const int dy = y + sy;
+        if (dy < 0 || dy >= height_) {
+            continue;
+        }
+        const int rawRow = flipY ? (height - 1 - sy) : sy;
+        const std::uint8_t* bRow = base + static_cast<std::size_t>(rawRow) * width;
+        const std::uint8_t* aRow = outline + static_cast<std::size_t>(rawRow) * width;
+        for (int sx = 0; sx < width; ++sx) {
+            const int dx = x + sx;
+            if (dx < 0 || dx >= width_) {
+                continue;
+            }
+            const int a = aRow[sx];
+            const int b = bRow[sx];
+            if (a == 0 && b == 0) {
+                continue;
+            }
+            std::uint8_t* dst =
+                pixels_.data() + (static_cast<std::size_t>(dy) * width_ + dx) * 4;
+            for (int c = 0; c < 3; ++c) {
+                int value = dst[c];
+                value = std::max(0, value - a);
+                value = std::min(255, value + b);
+                dst[c] = static_cast<std::uint8_t>(value);
+            }
+        }
+    }
+}
+
+void PixelCanvas::copy(const Texture& texture, const SDL_Rect* src, const SDL_Rect& dst,
+                       SDL_Color color) {
+    if (!texture.hasPixels() || dst.w <= 0 || dst.h <= 0) {
+        return;
+    }
+    const int tw = texture.width();
+    const int th = texture.height();
+    SDL_Rect s = src != nullptr ? *src : SDL_Rect{0, 0, tw, th};
+    if (s.w <= 0 || s.h <= 0) {
+        return;
+    }
+    SDL_Rect clipped = dst;
+    if (hasClip_) {
+        const int x0 = std::max(clipped.x, clip_.x);
+        const int y0 = std::max(clipped.y, clip_.y);
+        const int x1 = std::min(clipped.x + clipped.w, clip_.x + clip_.w);
+        const int y1 = std::min(clipped.y + clipped.h, clip_.y + clip_.h);
+        clipped = SDL_Rect{x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+    }
+    const int x0 = std::max(0, clipped.x);
+    const int y0 = std::max(0, clipped.y);
+    const int x1 = std::min(width_, clipped.x + clipped.w);
+    const int y1 = std::min(height_, clipped.y + clipped.h);
+    if (x0 >= x1 || y0 >= y1) {
+        return;
+    }
+    const std::uint8_t* pixels = texture.pixels().data();
+    const bool oneToOne = (s.w == dst.w && s.h == dst.h);
+    for (int dy = y0; dy < y1; ++dy) {
+        int sy = 0;
+        if (oneToOne) {
+            sy = s.y + (dy - dst.y);
+        } else if (dst.h >= s.h) {
+            sy = s.y + ((dy - dst.y) * s.h) / dst.h;
+        } else {
+            sy = s.y + (((dy - dst.y + 1) * s.h) - 1) / dst.h;
+        }
+        if (sy < 0 || sy >= th) {
+            continue;
+        }
+        for (int dx = x0; dx < x1; ++dx) {
+            int sx = 0;
+            if (oneToOne) {
+                sx = s.x + (dx - dst.x);
+            } else if (dst.w >= s.w) {
+                sx = s.x + ((dx - dst.x) * s.w) / dst.w;
+            } else {
+                sx = s.x + (((dx - dst.x + 1) * s.w) - 1) / dst.w;
+            }
+            if (sx < 0 || sx >= tw) {
+                continue;
+            }
+            const std::uint8_t* p =
+                pixels + (static_cast<std::size_t>(sy) * tw + sx) * 4;
+            const int r = p[0] * color.r / 255;
+            const int g = p[1] * color.g / 255;
+            const int b = p[2] * color.b / 255;
+            const int a = p[3] * color.a / 255;
+            if (a == 0) {
+                continue;
+            }
+            blendPixel(dx, dy, static_cast<std::uint8_t>(r),
+                       static_cast<std::uint8_t>(g), static_cast<std::uint8_t>(b),
+                       static_cast<std::uint8_t>(a));
+        }
     }
 }
 
@@ -142,6 +425,7 @@ struct GlCanvas::Impl {
     float viewportHeight = 0.0f;
     int drawableWidth = 0;
     int drawableHeight = 0;
+    unsigned int lyricTexture = 0;
 };
 
 GlCanvas::GlCanvas() : impl_(new Impl()) {}
@@ -154,6 +438,9 @@ GlCanvas::~GlCanvas() {
         gl::Api* api = impl_->api;
         if (impl_->whiteTexture != 0) {
             api->DeleteTextures(1, &impl_->whiteTexture);
+        }
+        if (impl_->lyricTexture != 0) {
+            api->DeleteTextures(1, &impl_->lyricTexture);
         }
         if (impl_->vbo != 0) {
             api->DeleteBuffers(1, &impl_->vbo);
@@ -392,6 +679,92 @@ void GlCanvas::copy(const Texture& texture, const SDL_Rect* src, const SDL_Rect&
     impl_->vertices.push_back(Vertex{x, y, u0, v0, r, g, b, a});
     impl_->vertices.push_back(Vertex{x + w, y + h, u1, v1, r, g, b, a});
     impl_->vertices.push_back(Vertex{x, y + h, u0, v1, r, g, b, a});
+}
+
+void GlCanvas::drawLyricOverlay(const std::uint8_t* base,
+                                const std::uint8_t* outline,
+                                int width, int height, int x, int y, bool flipY) {
+    if (impl_ == nullptr || impl_->api == nullptr || base == nullptr ||
+        outline == nullptr || width <= 0 || height <= 0) {
+        return;
+    }
+    gl::Api* api = impl_->api;
+    flush();
+    // Convert the logical 1152x38 band into framebuffer pixels.
+    const float scale = std::min(impl_->viewportWidth / kLogicalWidth,
+                                 impl_->viewportHeight / kLogicalHeight);
+    const float viewLeft = impl_->viewportX;
+    const float viewTop = static_cast<float>(impl_->drawableHeight) -
+                          (impl_->viewportY + impl_->viewportHeight);
+    int px = static_cast<int>(std::floor(viewLeft + x * scale));
+    int pyTop = static_cast<int>(std::floor(viewTop + y * scale));
+    int pw = static_cast<int>(std::ceil(viewLeft + (x + width) * scale)) - px;
+    int ph = static_cast<int>(std::ceil(viewTop + (y + height) * scale)) - pyTop;
+    pw = std::max(1, pw);
+    ph = std::max(1, ph);
+    if (px < 0) { pw += px; px = 0; }
+    if (pyTop < 0) { ph += pyTop; pyTop = 0; }
+    pw = std::min(pw, impl_->drawableWidth - px);
+    ph = std::min(ph, impl_->drawableHeight - pyTop);
+    if (pw <= 0 || ph <= 0) {
+        return;
+    }
+    const int glY = impl_->drawableHeight - (pyTop + ph);
+    std::vector<std::uint8_t> physical(
+        static_cast<std::size_t>(pw) * ph * 4, 0);
+    api->ReadPixels(px, glY, pw, ph, GL_RGBA, GL_UNSIGNED_BYTE,
+                    physical.data());
+    std::vector<std::uint8_t> logical(
+        static_cast<std::size_t>(width) * height * 4, 255);
+    for (int ly = 0; ly < height; ++ly) {
+        const int rawRow = flipY ? (height - 1 - ly) : ly;
+        const std::uint8_t* baseRow =
+            base + static_cast<std::size_t>(rawRow) * width;
+        const std::uint8_t* outlineRow =
+            outline + static_cast<std::size_t>(rawRow) * width;
+        const int sampleY = std::clamp(
+            static_cast<int>((ly + 0.5) * static_cast<double>(ph) / height),
+            0, ph - 1);
+        const int bufRow = ph - 1 - sampleY;
+        for (int lx = 0; lx < width; ++lx) {
+            const int sampleX = std::clamp(
+                static_cast<int>((lx + 0.5) * static_cast<double>(pw) / width),
+                0, pw - 1);
+            const std::uint8_t* src =
+                physical.data() +
+                (static_cast<std::size_t>(bufRow) * pw + sampleX) * 4;
+            std::uint8_t* dst =
+                logical.data() + (static_cast<std::size_t>(ly) * width + lx) * 4;
+            dst[0] = applyLyricChannel(src[0], outlineRow[lx], baseRow[lx]);
+            dst[1] = applyLyricChannel(src[1], outlineRow[lx], baseRow[lx]);
+            dst[2] = applyLyricChannel(src[2], outlineRow[lx], baseRow[lx]);
+            dst[3] = 255;
+        }
+    }
+    if (impl_->lyricTexture == 0) {
+        api->GenTextures(1, &impl_->lyricTexture);
+        api->BindTexture(GL_TEXTURE_2D, impl_->lyricTexture);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    api->ActiveTexture(GL_TEXTURE0);
+    api->BindTexture(GL_TEXTURE_2D, impl_->lyricTexture);
+    api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    api->PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    api->TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
+                    GL_UNSIGNED_BYTE, logical.data());
+    impl_->boundTexture = impl_->lyricTexture;
+    const float x0 = static_cast<float>(x);
+    const float y0 = static_cast<float>(y);
+    const float x1 = x0 + static_cast<float>(width);
+    const float y1 = y0 + static_cast<float>(height);
+    impl_->vertices.push_back(Vertex{x0, y0, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+    impl_->vertices.push_back(Vertex{x1, y0, 1.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+    impl_->vertices.push_back(Vertex{x1, y1, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+    impl_->vertices.push_back(Vertex{x0, y0, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+    impl_->vertices.push_back(Vertex{x1, y1, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+    impl_->vertices.push_back(Vertex{x0, y1, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f});
 }
 
 void GlCanvas::fillRect(const SDL_Rect& rect, SDL_Color color) {
