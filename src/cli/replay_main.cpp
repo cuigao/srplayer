@@ -184,6 +184,7 @@ int main(int argc, char** argv) {
                 const bool judgeActive =
                     before.phase == sr::game::FreePlayPhase::Play;
                 if (judgeActive && timeline.needsUpdate(raw, delta)) {
+                    judge.beginInputFrame();
                     if (delta > 0) {
                         for (const int lane : pending) {
                             const auto result =

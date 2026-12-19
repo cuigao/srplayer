@@ -198,7 +198,17 @@ int main() {
     judge.load(boundaryPackage, sr::Difficulty::Hard);
     judge.setInitial(0, 20);
     const auto missEdge = judge.handleKey(4, 50000 - 9409);
-    expect(!missEdge.has_value(), "dist == 9409 consumes no note (Miss window)");
+    expect(missEdge.has_value() && missEdge->grade == sr::game::Grade::Miss &&
+               missEdge->noteIndex == static_cast<std::size_t>(-1),
+           "dist == 9409 consumes no note but is an empty-key Miss");
+    expect(judge.gauge() == 19 && judge.score() == 0 &&
+               judge.judgedCount() == 0,
+           "empty-key Miss lowers gauge only");
+    expect(!judge.hitRecords().empty() && judge.hitRecords().back().noteTick == 0 &&
+               judge.hitRecords().back().lane == 4 &&
+               judge.hitRecords().back().noteIndex ==
+                   static_cast<std::size_t>(-1),
+           "empty-key Miss records noteTick 0 and no note index");
 
     sr::format::SongPackage clockPackage;
     sr::format::PackageNote clockNote;
@@ -236,6 +246,104 @@ int main() {
            "auto note triggers on auto clock even with delta==0");
     expect(judge.score() == 0 && judge.gauge() == 21,
            "auto note leaves score 0 and adds one gauge");
+
+    sr::format::SongPackage emptyPackage;
+    sr::format::PackageNote futureNote;
+    futureNote.tick = 50000;
+    futureNote.lane = 4;
+    futureNote.sample = "j";
+    emptyPackage.notes.push_back(futureNote);
+    judge.load(emptyPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto emptyMiss = judge.handleKey(0, 1000);
+    expect(emptyMiss.has_value() &&
+               emptyMiss->grade == sr::game::Grade::Miss &&
+               emptyMiss->noteIndex == static_cast<std::size_t>(-1) &&
+               emptyMiss->sample.empty() && !emptyMiss->autoPlay,
+           "empty key before any note is Miss");
+    expect(judge.score() == 0 && judge.gauge() == 19 &&
+               judge.judgedCount() == 0,
+           "empty key before any note: score/judged unchanged, gauge-1");
+    const auto laterPerfect = judge.handleKey(4, 50000);
+    expect(laterPerfect.has_value() &&
+               laterPerfect->grade == sr::game::Grade::Perfect &&
+               judge.score() == 35 && judge.gauge() == 20,
+           "empty key does not consume a future note");
+
+    sr::format::SongPackage wrongLanePackage;
+    sr::format::PackageNote laneZero;
+    laneZero.tick = 10000;
+    laneZero.lane = 0;
+    laneZero.sample = "a";
+    wrongLanePackage.notes.push_back(laneZero);
+    judge.load(wrongLanePackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto wrongLane = judge.handleKey(1, 10000);
+    expect(wrongLane.has_value() &&
+               wrongLane->grade == sr::game::Grade::Miss &&
+               judge.gauge() == 19 && judge.score() == 0,
+           "wrong lane at a note tick is an empty-key Miss");
+    const auto rightLane = judge.handleKey(0, 10000);
+    expect(rightLane.has_value() &&
+               rightLane->grade == sr::game::Grade::Perfect &&
+               judge.score() == 35 && judge.gauge() == 20 &&
+               judge.judgedCount() == 1,
+           "correct lane in the same scan still hits after wrong-lane Miss");
+
+    judge.load(emptyPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto emptyFirst = judge.handleKey(2, 1000);
+    expect(emptyFirst.has_value() &&
+               emptyFirst->grade == sr::game::Grade::Miss &&
+               judge.gauge() == 19,
+           "first empty key in a scan is Miss");
+    const auto emptyRepeat = judge.handleKey(2, 1000);
+    expect(!emptyRepeat.has_value() && judge.gauge() == 19 &&
+               judge.score() == 0,
+           "same lane key-down in one scan is ignored");
+    const auto emptyOtherLane = judge.handleKey(3, 1000);
+    expect(emptyOtherLane.has_value() &&
+               emptyOtherLane->grade == sr::game::Grade::Miss &&
+               judge.gauge() == 18,
+           "other lane in the same scan still gets its own empty-key Miss");
+    judge.beginInputFrame();
+    const auto emptyNextScan = judge.handleKey(2, 1000);
+    expect(emptyNextScan.has_value() &&
+               emptyNextScan->grade == sr::game::Grade::Miss &&
+               judge.gauge() == 17,
+           "same lane is judged again on the next input scan");
+
+    sr::format::SongPackage autoLanePackage;
+    sr::format::PackageNote autoLane;
+    autoLane.tick = 10000;
+    autoLane.lane = 0;
+    autoLane.sample = "a";
+    autoLane.hasAuto = true;
+    autoLane.autoPlay = true;
+    autoLanePackage.notes.push_back(autoLane);
+    judge.load(autoLanePackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    const auto autoLaneKey = judge.handleKey(0, 10000);
+    expect(autoLaneKey.has_value() &&
+               autoLaneKey->grade == sr::game::Grade::Miss &&
+               judge.gauge() == 19 && judge.judgedCount() == 0,
+           "key-down on an auto note's lane is an empty-key Miss");
+    const auto autoLaneEvents = judge.updateWithClock(10000, 0, 0);
+    expect(autoLaneEvents.size() == 1 && autoLaneEvents.front().autoPlay &&
+               judge.gauge() == 20 && judge.score() == 0 &&
+               judge.autoCount() == 1,
+           "auto note still fires after the lane key-down penalty");
+
+    sr::format::SongPackage filterPackage;
+    sr::format::PackageNote filterNote;
+    filterNote.tick = 1000;
+    filterNote.lane = 8;
+    filterNote.sample = "g";
+    filterPackage.notes.push_back(filterNote);
+    judge.load(filterPackage, sr::Difficulty::Normal);
+    judge.setInitial(0, 20);
+    expect(!judge.handleKey(8, 1000).has_value() && judge.gauge() == 20,
+           "filtered physical lane is ignored without an empty-key penalty");
 
     if (failures == 0) {
         std::cout << "rhythm_judge_test: ok\n";

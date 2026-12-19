@@ -44,12 +44,20 @@ public:
     void setAllAuto(bool enabled);
     void skipBefore(std::int64_t tick);
 
-    // Returns the note consumed by this key, if any.
+    // Returns the note consumed by this key, if any. A valid key-down with
+    // no matching note is still a Miss in the original 0x452000 path: it
+    // consumes the lane for this input scan, clears the Perfect streak and
+    // removes one gauge point without touching the score or any note.
     // handleKey is the single-tick form (Precise / trainer); the Original mode
     // judges against the [lo, hi] audio window of the scan frame.
     std::optional<Judgement> handleKey(int lane, std::int64_t nowTick);
     std::optional<Judgement> handleKeyWindow(int lane, std::int64_t loTick,
                                              std::int64_t hiTick);
+
+    // Retail 0x451870 resets the per-lane pending slots once per scan and
+    // 0x452000 marks a lane consumed (grade=-1) after its first key-down.
+    // Call once before processing the buffered keys of an update.
+    void beginInputFrame();
 
     // Processes auto notes and automatic misses. missGraceWords delays the
     // automatic miss so timestamped input can still reach notes that are
@@ -99,6 +107,10 @@ private:
     int autoCount_ = 0;
     std::vector<std::int64_t> hitOffsets_;
     std::vector<HitRecord> hitRecords_;
+    std::array<bool, 30> laneConsumed_{};
+    std::int64_t lastWindowLo_ = 0;
+    std::int64_t lastWindowHi_ = 0;
+    bool windowValid_ = false;
 };
 
 } // namespace sr::game

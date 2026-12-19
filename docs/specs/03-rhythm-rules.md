@@ -87,19 +87,30 @@ Good / Miss:
 
 ## 输入
 
-- 只处理 key-down。
-- 按键时查该轨道当前已进入窗口的 Note。
-- 无 Note / 未入窗口：忽略按键（**待修正**：`D-2026-12-19-03` 动态捕获显示
-  SR09 在无 note 时按 keydown 仍会使气槽 -1，例如 fixture 592/606/618/656
-  的空按使 gauge 20→16、score 保持 0；当前 `RhythmJudge::handleKeyWindow`
-  仍未扣气槽，精确空按/多按规则待下一阶段实现）。
-- 命中后按时间差给 Perfect/Great/Good，播放样本，更新分数/气槽。
+- 只处理 key-down；长按不重复。
+- 难度过滤在判定入口之前：Hard 接受全部 30 lane；Normal/Easy 拒绝物理
+  lane 8/9，Easy 另只接受折叠后的 2..5；被过滤的键**不扣槽**。
+- 每次 `0x451870` 扫描把 30 个 lane 的 pending grade 重置为 0、候选 index
+  重置为 -1；扫完窗口内 Note 后，每个 keydown 调 `0x452000(lane)`。
+  `0x452000` 处理后把该 lane pending grade 置 -1，因此**同一扫描同一 lane
+  只消费第一次 keydown**；不同 lane 独立。
+- pending grade >0（当前窗口内可命中的 Note）：按时间差给
+  Perfect/Great/Good，消费该 Note，播放样本，更新分数/气槽/谱号。
+- pending grade 保持初始 0（无 Note、未入窗、已过 Good 窗口、Note 已被判过、
+  Note 为 Auto）：仍进入 `0x45208A` 的 **Miss** 路径：
+  - `gauge = max(0, gauge - 1)`，`perfect_streak = 0`；
+  - `score` 不变、不消费 Note、不写 Note timer、不播放样本；
+  - 触发谱号 Miss（`+0x218=0`；本来已是 0 时不重置 `+0x2B4C` counter）；
+  - 原版 `judge.hit` 记录 `grade=0 / noteIdx=-1 / noteTime=0`；
+  - 下一次扫描 pending grade 重新初始化，后续 keydown 可再次扣槽。
 - 超过 Good 窗口：自动 Miss，气槽 -1，Perfect 连击清零。
 - 自动 Miss 时序（`D-2026-12-19-02`）：`0x451870` 自动路径只在
   `deltaTicks>0` 时扫描；比较上一提交窗口 `committedTick`（`loWords`）：
   `committedTick - note.tick >= 9408 + grace`。Auto 音符仍按 `autoTick`
   在任意帧触发。`srreader`（flow + Original 时钟）与 `srreplay` 使用
   `RhythmJudge::updateWithClock`。
+- 空按精确规则与证据见 `D-2026-12-20-01`；`RhythmJudge::beginInputFrame()`
+  对应一次扫描的 per-lane consumed 重置。
 
 ## 参考实现伪代码
 

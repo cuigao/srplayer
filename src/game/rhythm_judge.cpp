@@ -53,6 +53,10 @@ void RhythmJudge::load(const format::SongPackage& package, Difficulty difficulty
     autoCount_ = 0;
     hitOffsets_.clear();
     hitRecords_.clear();
+    laneConsumed_.fill(false);
+    lastWindowLo_ = 0;
+    lastWindowHi_ = 0;
+    windowValid_ = false;
 
     for (std::size_t noteIndex = 0; noteIndex < package.notes.size(); ++noteIndex) {
         const auto& note = package.notes[noteIndex];
@@ -93,10 +97,24 @@ std::optional<Judgement> RhythmJudge::handleKey(int lane, std::int64_t nowTick) 
     return handleKeyWindow(lane, nowTick, nowTick);
 }
 
+void RhythmJudge::beginInputFrame() {
+    laneConsumed_.fill(false);
+    windowValid_ = false;
+}
+
 std::optional<Judgement> RhythmJudge::handleKeyWindow(int lane, std::int64_t loTick,
                                                       std::int64_t hiTick) {
+    if (lane < 0) {
+        return std::nullopt;
+    }
     if (loTick > hiTick) {
         std::swap(loTick, hiTick);
+    }
+    if (!windowValid_ || loTick != lastWindowLo_ || hiTick != lastWindowHi_) {
+        laneConsumed_.fill(false);
+        windowValid_ = true;
+        lastWindowLo_ = loTick;
+        lastWindowHi_ = hiTick;
     }
     const int physical = lane % 10;
     if (difficulty_ != Difficulty::Hard) {
@@ -108,6 +126,16 @@ std::optional<Judgement> RhythmJudge::handleKeyWindow(int lane, std::int64_t loT
         }
     }
     lane = collapseLane(lane, difficulty_);
+    if (lane < 0 || lane >= static_cast<int>(laneConsumed_.size())) {
+        return std::nullopt;
+    }
+    // 0x452000 sets [music + lane*4 + 0x2BD0] = -1 after consuming the
+    // lane's pending grade. A second key-down on the same lane in the same
+    // scan returns immediately; other lanes still process independently.
+    if (laneConsumed_[lane]) {
+        return std::nullopt;
+    }
+    laneConsumed_[lane] = true;
 
     NoteState* best = nullptr;
     std::int64_t bestDistance = kGoodWords + 1;
@@ -126,7 +154,14 @@ std::optional<Judgement> RhythmJudge::handleKeyWindow(int lane, std::int64_t loT
     }
 
     if (best == nullptr) {
-        return std::nullopt;
+        // The pending grade array is reset to 0 for every lane, so an
+        // unmatched key-down enters 0x45208A as a Miss even when the best
+        // note index is -1. It lowers gauge and clears the Perfect streak;
+        // score, judged-note count and the note timers are untouched.
+        applyGrade(Grade::Miss);
+        hitRecords_.push_back(HitRecord{0, lane, Grade::Miss, 0, {}, false,
+                                        static_cast<std::size_t>(-1)});
+        return Judgement{Grade::Miss, {}, false, static_cast<std::size_t>(-1)};
     }
 
     const Grade grade = bestDistance <= kPerfectWords ? Grade::Perfect

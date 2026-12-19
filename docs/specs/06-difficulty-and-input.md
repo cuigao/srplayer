@@ -97,7 +97,12 @@ else:
 ## 输入行为
 
 - 只处理 key-down；长按不重复。
-- 无 Note 或未进入窗口：忽略，不惩罚。
+- 被难度过滤的物理键忽略，不惩罚。
+- 通过过滤的 keydown 若当前窗口没有可命中的 Note（无 Note、未入窗、超过
+  Good 窗口、Note 已被判过或该 Note 是 Auto）：仍按 `0x45208A` 的 Miss
+  处理，气槽 -1、Perfect 连击清零、触发谱号 Miss；score 不变、不消费 Note、
+  不播放样本。每个扫描同一 lane 只处理第一次 keydown，不同 lane 独立；
+  下一次扫描可再次扣槽（`D-2026-12-20-01`）。
 - 进入窗口后按键：命中并消费该 Note。
 - 超过 Good 窗口：自动 Miss。
 

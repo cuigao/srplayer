@@ -241,7 +241,7 @@ def main() -> int:
          {"phase": "Done", "result": 2, "gauge": 20, "score": 0, "skip": 1}, 0,
          base_draws, ["--auto-free", "2"], False),
         ("play_fail_multi", make_multi_input(),
-         {"phase": "Done", "result": 1, "gauge": 23, "score": 260, "skip": 0}, 4,
+         {"phase": "Done", "result": 1, "gauge": 22, "score": 200, "skip": 0}, 5,
          base_draws | {"overlay"}, [], False),
         ("play_fail_precise", play_fail,
          {"phase": "Done", "result": 1, "gauge": 23, "score": 260, "skip": 0}, 4,

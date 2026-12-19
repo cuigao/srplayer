@@ -152,6 +152,16 @@ ORIGINAL_CASES = {
         "tolerance": 1,
         "allow_columns": [1279],
     },
+    "sr09_empty_press": {
+        "song": "SR09",
+        "fixture": TRACE_FIXTURE,
+        "log": ROOT / "out" / "game-run" / "flow_probe_sr09g1.log",
+        "dir": ROOT / "out" / "game-run" / "fb_probe_sr09g1",
+        "extra": [],
+        "word": "normal",
+        "tolerance": 1,
+        "allow_columns": [1279],
+    },
     "sr09_bganim_early": {
         "song": "SR09",
         "fixture": ROOT / "out" / "fixture_trace2_nokey",

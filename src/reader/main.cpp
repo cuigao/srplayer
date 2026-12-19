@@ -1391,7 +1391,7 @@ int main(int argc, char** argv) {
                         view.noteTimers[judgement->noteIndex] = 5;
                     }
                     triggerClef(clef, judgement->grade);
-                    if (audioReady) {
+                    if (audioReady && !judgement->sample.empty()) {
                         audio.playSample(judgement->sample);
                     }
                     view.score = judge.score();
@@ -1825,6 +1825,7 @@ int main(int argc, char** argv) {
                 }
                 flowLogicTick += static_cast<std::uint64_t>(std::max(0, deltaTicks));
                 if (judgeActive && shouldScan) {
+                    judge.beginInputFrame();
                     if (flowEnabled &&
                         options.clockMode == sr::game::ClockMode::Original) {
                         // Retail consumes buffered key events only on a delta

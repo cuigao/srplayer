@@ -78,3 +78,9 @@
     全局空歌词；Kuchi 绿幕 `(0,200,0)` 透明与角色 cue 严格时序修正；
   - 新发现待办：无 note 时 keydown 原版会使气槽 -1（当前 clone 尚未实现，
     见 D-03 §6）；后续进入时钟/判定阶段处理。
+- [x] 第四轮判定规则（D-2026-12-20-01）：空按/错 lane/未入窗/已判 Note/
+      Auto 轨道的 keydown 实现为 `0x45208A` Miss（gauge-1、连击清零、谱号
+      Miss，不消费 Note/不加分）；同扫描同 lane 只消费一次，不同 lane 独立；
+      难度过滤键不扣槽。新增 `sr09_empty_press` 原版像素捕获 30 帧 0 差异，
+      SR09 trace2 输入 75/75 hit 与 6597 帧状态 0 mismatch；`srjudge_test`
+      覆盖全部边界，`fixture_smoke` 多重按键期望按新规则更新。
