@@ -52,6 +52,12 @@ struct ReaderView {
     // accumulator; -1 keeps the time-based fallback (e.g. screenshot mode).
     bool backgroundTransitionTicksValid = false;
     int backgroundTransitionStep = 16;
+    // Scene tick clock (30Hz delta accumulator) used by BGANIM/character
+    // layers; the retail engine updates these on delta>0 scene ticks while
+    // BGPIC transitions use the visual clock.
+    double sceneTimeSeconds = 0.0;
+    bool backgroundGroupTicksValid = false;
+    int backgroundGroupFrame = 0;
     // Free Play result overlay (continue_count/continue_info) and Auto/Demo caption.
     bool overlayVisible = false;
     int overlayFrame = -1;

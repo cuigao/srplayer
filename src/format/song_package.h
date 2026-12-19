@@ -38,8 +38,9 @@ struct AnimeCue {
 struct BackgroundFrameGroup {
     int id = 0;
     std::vector<std::string> images;
-    // Extra BGANIM arguments (SR09 group 3 uses `..., 40, 30`). Meaning unknown;
-    // kept so the original data is not lost.
+    // Extra BGANIM arguments are per-frame durations in 30Hz delta ticks
+    // (SR09 group 3 `40, 30`: bg06 40 ticks, bg07 30 ticks, measured from
+    // original framebuffer captures). Kept raw for groups/songs without it.
     std::vector<int> extra;
 };
 

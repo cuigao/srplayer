@@ -183,7 +183,7 @@ Texture Texture::load(Backend backend, SDL_Renderer* renderer,
                                                std::abs(static_cast<int>(outB) - keyB)});
                     a = static_cast<std::uint8_t>(std::clamp(diff * 4, 0, 255));
                 }
-                if (transparentGreen && outG > 200 && outR < 60 && outB < 60) {
+                if (transparentGreen && outG >= 200 && outR < 60 && outB < 60) {
                     a = 0;
                 }
                 r = outR;
@@ -252,7 +252,7 @@ Texture Texture::load(Backend backend, SDL_Renderer* renderer,
                     static_cast<std::uint8_t>(std::clamp(diff * 4, 0, 255));
                 alpha = static_cast<std::uint32_t>(maskAlpha) << 24;
             }
-            if (transparentGreen && outG > 200 && outR < 60 && outB < 60) {
+            if (transparentGreen && outG >= 200 && outR < 60 && outB < 60) {
                 alpha = 0;
             }
             pixels[i] = alpha |

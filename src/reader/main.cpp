@@ -1204,6 +1204,11 @@ int main(int argc, char** argv) {
         int bgCueIndex = -1;
         std::int64_t bgTransitionTicks = 0;
         bool bgTransitionInitialized = false;
+        std::int64_t sceneTimelineTicks = 0;
+        bool sceneTimelineInitialized = false;
+        int bgGroupCueIndex = -1;
+        int bgGroupFrame = 0;
+        std::int64_t bgGroupTimer = 0;
         std::vector<double> calibrationOffsets;
         int calibrationLastBeat = -1;
         int calibrationLastTapBeat = -1;
@@ -1348,6 +1353,14 @@ int main(int argc, char** argv) {
             bgTransitionTicks = 0;
             bgTransitionInitialized = false;
             view.backgroundTransitionTicksValid = false;
+            sceneTimelineTicks = 0;
+            sceneTimelineInitialized = false;
+            bgGroupCueIndex = -1;
+            bgGroupFrame = 0;
+            bgGroupTimer = 0;
+            view.sceneTimeSeconds = 0.0;
+            view.backgroundGroupTicksValid = false;
+            view.backgroundGroupFrame = 0;
             if (flowEnabled) {
                 flow.startAtPlay(flowConfig);
                 flowDoneLogged = false;
@@ -1649,6 +1662,77 @@ int main(int argc, char** argv) {
                 const int deltaTicks =
                     fixtureMode ? fixtureDeltaTicks : heartbeat.advance(frameNow, dt);
                 frameVisualDelta = deltaTicks;
+                // BGANIM/character layers are scene-tick layers: the retail
+                // 0x450320/0x4505B0 updates run on the 30Hz delta accumulator.
+                // Event time for the current frame is the cumulative tick
+                // count before this frame's delta; animation timers consume
+                // subsequent frames' deltas.
+                if (!screenshotMode) {
+                    if (!sceneTimelineInitialized) {
+                        sceneTimelineInitialized = true;
+                        sceneTimelineTicks = static_cast<std::int64_t>(
+                            std::llround(view.visualTimeSeconds * 30.0));
+                    }
+                    view.sceneTimeSeconds =
+                        static_cast<double>(sceneTimelineTicks) / 30.0;
+                    view.backgroundGroupTicksValid = true;
+                    int activeGroupCue = -1;
+                    for (std::size_t cueIndex = 0; cueIndex < song.anime.size(); ++cueIndex) {
+                        const auto& cue = song.anime[cueIndex];
+                        if (cue.group >= 0 && cue.time <= view.sceneTimeSeconds + 1e-9) {
+                            activeGroupCue = static_cast<int>(cueIndex);
+                        }
+                    }
+                    if (activeGroupCue != bgGroupCueIndex) {
+                        bgGroupCueIndex = activeGroupCue;
+                        bgGroupFrame = 0;
+                        bgGroupTimer = 0;
+                    } else if (activeGroupCue >= 0) {
+                        const auto& cue = song.anime[static_cast<std::size_t>(activeGroupCue)];
+                        const auto group = std::find_if(
+                            song.backgroundGroups.begin(), song.backgroundGroups.end(),
+                            [&](const sr::format::BackgroundFrameGroup& item) {
+                                return item.id == cue.group;
+                            });
+                        const std::size_t count =
+                            group != song.backgroundGroups.end() ? group->images.size() : 0;
+                        bool timed = count > 1 && group->extra.size() >= count;
+                        if (timed) {
+                            for (std::size_t i = 0; i < count; ++i) {
+                                if (group->extra[i] <= 0) {
+                                    timed = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if (timed) {
+                            bgGroupTimer += std::max(0, deltaTicks);
+                            int guard = 0;
+                            while (guard < 128) {
+                                const int duration = group->extra[static_cast<std::size_t>(
+                                    bgGroupFrame) % count];
+                                if (bgGroupTimer <= duration) {
+                                    break;
+                                }
+                                bgGroupTimer -= duration;
+                                bgGroupFrame = static_cast<int>(
+                                    (static_cast<std::size_t>(bgGroupFrame) + 1) % count);
+                                ++guard;
+                            }
+                        } else {
+                            bgGroupFrame = 0;
+                            bgGroupTimer = 0;
+                        }
+                    } else {
+                        bgGroupFrame = 0;
+                        bgGroupTimer = 0;
+                    }
+                    view.backgroundGroupFrame = bgGroupFrame;
+                    sceneTimelineTicks += std::max(0, deltaTicks);
+                } else {
+                    view.backgroundGroupTicksValid = false;
+                    view.backgroundGroupFrame = 0;
+                }
                 // Retail BGPANEL transitions (kinds 1..4) are 16-level
                 // staircases advancing every 1/2/3/4 delta ticks. The frame
                 // that first crosses a cue starts the counter at 0 without
@@ -2124,6 +2208,14 @@ int main(int argc, char** argv) {
                     bgTransitionTicks = 0;
                     bgTransitionInitialized = false;
                     view.backgroundTransitionTicksValid = false;
+                    sceneTimelineTicks = 0;
+                    sceneTimelineInitialized = false;
+                    bgGroupCueIndex = -1;
+                    bgGroupFrame = 0;
+                    bgGroupTimer = 0;
+                    view.sceneTimeSeconds = 0.0;
+                    view.backgroundGroupTicksValid = false;
+                    view.backgroundGroupFrame = 0;
                     view.lampVisible = false;
                     if (flowEnabled) {
                         flow.startAtPlay(flowConfig);

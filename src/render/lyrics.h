@@ -24,10 +24,12 @@ struct LyricOverlay {
 };
 
 // Selects the active lyric line for the visual clock and rasterizes it.
-// Returns false when there is no active text or software text rendering is
-// unavailable on this platform.
+// wordMode: 1 = WordNormal (36px non-antialiased GDI + 0x44 4-neighbor
+// outline), 2 = WordHiQuality (72px anti-aliased 2x mask + 2x2 box +
+// four-shift outline). Returns false when there is no active text or software
+// text rendering is unavailable on this platform.
 bool buildLyricOverlay(const format::SongPackage& song, const std::string& language,
-                       double timeSeconds, LyricOverlay* out);
+                       double timeSeconds, int wordMode, LyricOverlay* out);
 
 // True when buildLyricOverlay can rasterize the retail GDI lyric layer on
 // this platform (Windows). Other platforms fall back to the ImGui lyric text.

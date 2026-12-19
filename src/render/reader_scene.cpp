@@ -90,14 +90,16 @@ void drawCell(Canvas& canvas, const ReaderView& view, const std::string& name,
 }
 
 std::filesystem::path backgroundImageForCue(const ReaderView& view, const format::AnimeCue& cue,
-                                            double elapsed) {
+                                            double elapsed, int frameOverride = -1) {
     if (cue.group >= 0) {
         const auto group = std::find_if(
             view.song->backgroundGroups.begin(), view.song->backgroundGroups.end(),
             [&](const format::BackgroundFrameGroup& item) { return item.id == cue.group; });
         if (group != view.song->backgroundGroups.end() && !group->images.empty()) {
             std::size_t index = 0;
-            if (view.bganimFrameMs > 0.0 && group->images.size() > 1) {
+            if (view.anime && frameOverride >= 0 && group->images.size() > 1) {
+                index = static_cast<std::size_t>(frameOverride) % group->images.size();
+            } else if (view.anime && view.bganimFrameMs > 0.0 && group->images.size() > 1) {
                 const double step = std::floor(elapsed * 1000.0 / view.bganimFrameMs);
                 if (step > 0.0) {
                     index = static_cast<std::size_t>(step) % group->images.size();
@@ -180,7 +182,17 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
     const format::AnimeCue* previous = nullptr;
     if (path.empty() && !view.song->anime.empty()) {
         for (const auto& cue : view.song->anime) {
-            if (cue.time <= view.visualTimeSeconds) {
+            // BGANIM/character layers are driven by the 30Hz scene delta
+            // accumulator; BGPIC transitions stay on the visual clock.
+            // Measured SR09 captures: transitioned BGANIM groups (11.45 etc.)
+            // enter on the visual clock, while the out-of-order T98.000 group
+            // after T98.300 CHAR00 enters on the scene tick clock at 98.30.
+            const bool reached =
+                cue.group >= 0 && view.backgroundGroupTicksValid &&
+                        cue.transition == 0
+                    ? cue.time <= view.sceneTimeSeconds + 1e-9
+                    : cue.time <= view.visualTimeSeconds + 1e-9;
+            if (reached) {
                 previous = active;
                 active = &cue;
             }
@@ -191,7 +203,11 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
             // delta accumulator; character animation still uses the visual
             // clock.
             const double fadeElapsed = view.timeSeconds - active->time;
-            path = backgroundImageForCue(view, *active, view.anime ? elapsed : 0.0);
+            path = backgroundImageForCue(
+                view, *active, view.anime ? elapsed : 0.0,
+                active->group >= 0 && view.backgroundGroupTicksValid
+                    ? view.backgroundGroupFrame
+                    : -1);
             const bool tickDriven =
                 view.anime && view.backgroundTransitionTicksValid &&
                 view.bganimFadeSeconds <= 0.0 &&
@@ -259,9 +275,12 @@ void drawCharacter(Canvas& canvas, const ReaderView& view) {
         return;
     }
 
+    const double characterTime = view.visualTimeSeconds;
     const format::CharacterCue* active = nullptr;
     for (const auto& cue : view.song->characterCues) {
-        if (cue.time <= view.visualTimeSeconds) {
+        // Strict comparison: a cue whose time equals the quantized visual
+        // tick activates on the next advancing tick (measured SR09 11.60).
+        if (cue.time < characterTime) {
             active = &cue;
         }
     }
@@ -283,7 +302,7 @@ void drawCharacter(Canvas& canvas, const ReaderView& view) {
     };
 
     const double elapsed = std::max(
-        0.0, view.visualTimeSeconds - active->time + view.mouthStartOffsetMs / 1000.0);
+        0.0, characterTime - active->time + view.mouthStartOffsetMs / 1000.0);
     std::size_t frameIndex = 0;
     if (view.anime) {
         if (mouth->loop) {
@@ -506,7 +525,11 @@ void drawNotes(Canvas& canvas, const ReaderView& view) {
                             sheet.h};
     canvas.setClipRect(&noteClip);
 
-    const double currentTick = view.timeSeconds * static_cast<double>(view.song->tickRate);
+    // The retail 0x4518C2 path snapshots the stream position as integer
+    // milliseconds (floor(words*1000/88200)) before computing the note x.
+    // Compare note seconds on that same millisecond grid in integer-scaled
+    // form to avoid binary-float values like 347.999999 flooring to 347.
+    const double currentMs = std::floor(view.timeSeconds * 1000.0);
     const SDL_Color autoTint = parseHexColor(view.ui->autoTint, SDL_Color{138, 138, 138, 255});
 
     std::size_t noteIndex = 0;
@@ -529,8 +552,9 @@ void drawNotes(Canvas& canvas, const ReaderView& view) {
         }
         const int laneIndex = displayLane % static_cast<int>(view.ui->noteY.size());
 
-        const double offset = (static_cast<double>(note.tick) - currentTick) / 294.0;
-        // Original engine truncates toward -inf (floor): notes at positive
+        const double offset =
+            ((note.time * 1000.0 - currentMs) * 3.0) / 10.0;
+        // Original engine truncates toward -inf: notes at positive
         // fractional offsets sit one pixel further left than lround would put them.
         const int x = view.ui->sheet.x + view.ui->hitLineX +
                       static_cast<int>(std::floor(offset));
@@ -587,7 +611,8 @@ void drawLyricsLayer(Canvas& canvas, const ReaderView& view) {
         return;
     }
     LyricOverlay overlay;
-    if (!buildLyricOverlay(*view.song, view.language, view.visualTimeSeconds, &overlay)) {
+    if (!buildLyricOverlay(*view.song, view.language, view.visualTimeSeconds,
+                           view.wordMode, &overlay)) {
         return;
     }
     // The 1152x38 WordP surface sits 12px below the neutral layout panel top
