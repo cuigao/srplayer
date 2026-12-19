@@ -47,6 +47,18 @@ public:
     double outputLatencySeconds() const;
     double playPositionSeconds() const;
     std::int64_t playPositionTicks(int tickRate = 88200) const;
+
+    // Explicit clock-chain names. "submitted" is the cursor handed to the
+    // audio device; "audible" subtracts the device buffer estimate.
+    double submittedSeconds() const { return positionSeconds(); }
+    std::int64_t submittedTicks(int tickRate = 88200) const {
+        return positionTicks(tickRate);
+    }
+    double audibleSeconds() const { return playPositionSeconds(); }
+    std::int64_t audibleTicks(int tickRate = 88200) const {
+        return playPositionTicks(tickRate);
+    }
+    double bufferLatencySeconds() const { return outputLatencySeconds(); }
     std::uint32_t sampleRate() const;
     std::size_t sampleCount() const;
 

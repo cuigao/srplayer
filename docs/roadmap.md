@@ -154,7 +154,9 @@
 - 输入延迟补偿的绝对值；音频缓冲已确定（4×1 s / 705600 B）。
 - 原版 Free Play CLEAR/ABORT trace（失败路径已完成，见 `D-2026-12-15-01`）。
 - 歌词字体、颜色、淡入淡出；Word 多行布局（当前谱面为单行）。
-- 真实时间运行时输入→判定→输出延迟链的实测闭环（现有帧量化规则已确认）。
+- 输出延迟绝对值的游戏 loopback 对齐（当前实测输入→判定中位15ms；clone 提供
+  submitted/audible/buffer 估算与默认0补偿）。
+- `MusicTimingMode` WAVE/TIMER 分支与 AVG 粒子特效时钟归属。
 - 非 US 键盘布局下原版的物理键位行为。
 
 ## 最近闭合
@@ -182,3 +184,7 @@
 - 动态视觉全周期闭合：SR09 全部 BGANIM/CHAR00 事件 225 帧、SR03 口型循环
   172 帧、SR03 空歌词 WordNormal/HQ 各24 帧全部 0 差异；BGANIM 门控/角色
   上一帧时钟/音符两遍层序/Kuchi 色键/alpha254 覆盖度修正（`D-2026-12-20-02`）。
+- 真实运行时时钟链闭合：输入→判定中位 15ms（0/15/16/31/32ms 分布）、
+  `now` 恒为 882k+2、30/60/144 fixture offset 与 grade 逐项0差、实时面板
+  submitted/audible/buffer/jitter/last-judgment 与 FIXED60 复核
+  （`D-2026-12-20-03`）。

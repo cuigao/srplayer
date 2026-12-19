@@ -843,6 +843,10 @@ int main(int argc, char** argv) {
             }
         }
 
+        if (options.fixed60) {
+            std::cout << "fixed60: enabled (60Hz frame pacing)" << std::endl;
+        }
+
         SDL_Window* window = nullptr;
         SDL_Renderer* renderer = nullptr;
         sr::render::gl::Api glApi{};
@@ -1209,6 +1213,14 @@ int main(int argc, char** argv) {
         // Stored stream clock visible to scene/character updates before the
         // music update refreshes it for the current frame.
         double previousFrameTimeSeconds = 0.0;
+        // Live debug metrics (clock-chain panel; fixture mode leaves them 0).
+        double lastFrameDtMs = 0.0;
+        double tickJitterEwmaMs = 0.0;
+        bool tickJitterInitialized = false;
+        double lastInputEventLatencyMs = 0.0;
+        bool haveInputEventLatency = false;
+        double lastJudgmentWallSeconds = -1.0;
+        double lastJudgmentAudioSeconds = -1.0;
         int bgGroupCueIndex = -1;
         int bgGroupFrame = 0;
         std::int64_t bgGroupTimer = 0;
@@ -1367,6 +1379,10 @@ int main(int argc, char** argv) {
             view.characterTimeSeconds = time;
             view.characterVisualTimeSeconds = time;
             previousFrameTimeSeconds = time;
+            lastJudgmentWallSeconds = -1.0;
+            lastJudgmentAudioSeconds = -1.0;
+            haveInputEventLatency = false;
+            tickJitterInitialized = false;
             if (flowEnabled) {
                 flow.startAtPlay(flowConfig);
                 flowDoneLogged = false;
@@ -1393,6 +1409,8 @@ int main(int argc, char** argv) {
         const auto applyJudgement =
             [&](const std::optional<sr::game::Judgement>& judgement) {
                 if (judgement.has_value()) {
+                    lastJudgmentWallSeconds = monotonicNow();
+                    lastJudgmentAudioSeconds = view.timeSeconds;
                     if (judgement->noteIndex < view.noteTimers.size()) {
                         view.noteTimers[judgement->noteIndex] = 5;
                     }
@@ -1431,6 +1449,11 @@ int main(int argc, char** argv) {
                                        bool repeat, double timestampMs) {
             if (!repeat) {
                 anyKeyPressed = true;
+            }
+            if (!fixtureMode && !repeat && timestampMs > 0.0) {
+                const double nowMs = monotonicNow() * 1000.0;
+                lastInputEventLatencyMs = std::max(0.0, nowMs - timestampMs);
+                haveInputEventLatency = true;
             }
             if (calibrateMode && sym == SDLK_r) {
                 calibrationOffsets.clear();
@@ -1674,6 +1697,20 @@ int main(int argc, char** argv) {
                 const int deltaTicks =
                     fixtureMode ? fixtureDeltaTicks : heartbeat.advance(frameNow, dt);
                 frameVisualDelta = deltaTicks;
+                if (!fixtureMode) {
+                    lastFrameDtMs = dt * 1000.0;
+                    if (deltaTicks > 0) {
+                        const double perTickMs =
+                            dt * 1000.0 / static_cast<double>(deltaTicks);
+                        const double jitter = std::abs(perTickMs - 1000.0 / 30.0);
+                        if (!tickJitterInitialized) {
+                            tickJitterEwmaMs = jitter;
+                            tickJitterInitialized = true;
+                        } else {
+                            tickJitterEwmaMs += (jitter - tickJitterEwmaMs) * 0.1;
+                        }
+                    }
+                }
                 // BGANIM/character layers are scene-tick layers: the retail
                 // 0x450320/0x4505B0 updates run on the 30Hz delta accumulator.
                 // Event time for the current frame is the cumulative tick
@@ -1885,6 +1922,8 @@ int main(int argc, char** argv) {
                         autoJudgements = judge.update(judgeWords, grace);
                     }
                     for (const auto& judgement : autoJudgements) {
+                        lastJudgmentWallSeconds = monotonicNow();
+                        lastJudgmentAudioSeconds = view.timeSeconds;
                         if (judgement.noteIndex < view.noteTimers.size()) {
                             view.noteTimers[judgement.noteIndex] =
                                 judgement.grade == sr::game::Grade::Miss ? 1 : 5;
@@ -2197,7 +2236,7 @@ int main(int argc, char** argv) {
 
             if (showDebugPanel && !calibrateMode) {
                 ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
-                ImGui::SetNextWindowSize(ImVec2(390, 560), ImGuiCond_FirstUseEver);
+                ImGui::SetNextWindowSize(ImVec2(390, 650), ImGuiCond_FirstUseEver);
                 ImGui::Begin("Reader");
                 ImGui::Text("Song: %s", song.id.c_str());
                 if (flowEnabled) {
@@ -2323,10 +2362,40 @@ int main(int argc, char** argv) {
                     }
                 }
                 if (audioReady) {
+                    const double submitted = audio.submittedSeconds();
+                    const double audible = audio.audibleSeconds();
+                    const double bufferMs = audio.bufferLatencySeconds() * 1000.0;
                     ImGui::Text("Audio: %.0f Hz, %.2f s", audio.sampleRate(),
                                 audio.durationSeconds());
+                    ImGui::Text("Clock: submitted=%.3fs audible=%.3fs",
+                                submitted, audible);
+                    ImGui::Text("Buffer latency: %.1f ms", bufferMs);
                 } else {
                     ImGui::TextUnformatted("Audio: disabled");
+                    ImGui::Text("Clock: time=%.3fs (no audio)", view.timeSeconds);
+                }
+                ImGui::Text("Frame dt: %.2f ms  Tick jitter: %.2f ms",
+                            lastFrameDtMs, tickJitterEwmaMs);
+                if (haveInputEventLatency) {
+                    ImGui::Text("Last key event age: %.1f ms",
+                                lastInputEventLatencyMs);
+                } else {
+                    ImGui::TextUnformatted("Last key event age: --");
+                }
+                ImGui::Text("Input offset: %.1f ms  Output latency opt: %.1f ms",
+                            inputOffsetMs, options.outputLatencyMs);
+                if (lastJudgmentWallSeconds >= 0.0) {
+                    const double wallAgo =
+                        std::max(0.0, (monotonicNow() - lastJudgmentWallSeconds) * 1000.0);
+                    const double audioAgo =
+                        std::max(0.0, (view.timeSeconds - lastJudgmentAudioSeconds) * 1000.0);
+                    ImGui::Text("Last judgment: %.1f ms ago (audio %.1f ms)",
+                                wallAgo, audioAgo);
+                } else {
+                    ImGui::TextUnformatted("Last judgment: --");
+                }
+                if (options.fixed60) {
+                    ImGui::TextUnformatted("Mode: FIXED60 (60Hz training pacing)");
                 }
 
                 float time = static_cast<float>(view.timeSeconds);

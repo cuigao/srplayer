@@ -1,7 +1,7 @@
 # 时钟链待办与验收（Clock Chain Tasks）
 
-- 关联：`D-2026-12-09-15`、`specs/04`、`specs/17`、`specs/18`
-- 状态：进行中
+- 关联：`D-2026-12-09-15`、`D-2026-12-20-03`、`specs/04`、`specs/17`、`specs/18`
+- 状态：核心时钟链完成（D-2026-12-20-03）；硬件绝对输出延迟、MusicTimingMode、AVG 特效归属单列
 - 图例：`[x]` 完成 / `[~]` 部分或阻塞 / `[ ]` 待办
 - 证据：`D-YYYY-MM-DD-NN`、`specs/xx`、`SR.exe+RVA`
 
@@ -56,33 +56,43 @@
 - [x] `timeGetTime` 每帧（中位 17ms），caller `0x41B81B`
 - [x] 曲目流 4.0s、菜单流 1.0s
 - [x] C2 驱动：心跳 5/10ms + 主循环 `delta = +318 - +31C`；扫描约 10ms、反馈约 30Hz — D-2026-12-09-16
-- [~] `now` vs `streamPos` 逐帧对齐（阻塞：需一次有效按键设置 `TMusicUnit`）
+- [x] `now` vs `streamPos` 逐帧对齐：`clock_pos1.log` 1404 个活跃 sample，
+  `now-streamPos/2` 1276×0、82×-882、43×-3528、2×-1764、1×-2646；`now` 全部
+  `882k+2`，差异为 Present 采样与上次缓存窗口的量子滞后（D-2026-12-20-03）
 - [~] DSound play/write 直接对比（阻塞：`PRIOLEVELNEEDED 0x88780046`）
-- [~] 输入事件 → 判定延迟（输入排空 5ms 已静态确认，动态分布未测）
-- [~] tick 间隔直方图（Present vs timer；`clock.tick` 在定时器线程上未命中）
+- [x] 输入事件 → 判定延迟：`clock_pos1.log` 23 次 0/15/16/32ms，中位 15ms；
+  `dinput_trace2.log` 75 次 0/15/16/31ms，中位 15ms、p95 31ms
+  （DInput 缓冲事件下一次 30Hz 更新消费；D-2026-12-20-03）
+- [~] tick 间隔直方图：`clock_pos1.log` Present gap 中位 16ms p95 31ms max32，
+  `flow.trace` state3 delta 0/1（各约半）+1 次2；timer 线程 `clock.tick` 仍未命中
 
 ### A4 交叉验证
 
-- [ ] 30 / 60 / 144Hz 各跑一段
-- [ ] 每个动画标 `clock = song | tick30 | render`
+- [x] 30 / 60 / 144Hz 各跑一段：fixture 30/60/144 原版 log 与 clone judge
+  逐 hit 0 差异（64/58/14），offset 分布一致（D-2026-12-20-03）
+- [x] 每个动画标 `clock = song | tick30 | render`（BGA/角色/歌词/灯/谱号
+  分层的 D-2026-12-19/20 捕获与 `specs/18`）
 - [ ] `MusicTimingMode` WAVE/TIMER 行为差异
 - [ ] 水波/Halo/雪/雨归属（AVG vs 节奏画面）
 
 ### A5 验收标准
 
 - [x] C1–C8 总览表 + `timeline-overview` 图 — D-2026-12-14-05
-- [ ] 能回答 `now` 来源、tick 周期、输入映射、输出延迟
-- [ ] 同一谱面原版 vs 复刻的 `now - noteTime` 分布可比
-- [ ] `specs/04` 不再有「待实现：时钟来源」
+- [~] 能回答 `now` 来源、tick 周期、输入映射、输出延迟：前三项已闭合；
+  原版绝对输出延迟仍为环境/硬件相关，clone 提供缓冲估计与 0 默认补偿
+- [x] 同一谱面原版 vs 复刻的 `now - noteTime` 分布可比：30/60/144 fixture
+  的 key hit offset 逐项 0 words 差（D-2026-12-20-03）
+- [x] `specs/04` 不再有「待实现：时钟来源」
 
 ## B. 运行时实现（复刻）
 
 ### B1 时钟接口
 
-- [~] `AudioClock` 暴露 `submittedSeconds`；audible/anchor 在 reader
+- [x] `AudioClock` 暴露 `submittedSeconds` / `audibleSeconds` /
+  `bufferLatencySeconds`（并保留 `position`/`playPosition` 兼容）
 - [x] 判定/音符/视觉分层：音频 words + `visualTimeSeconds`
 - [x] `--timing` 决定 legacy/precise，`--visual` 决定 refresh/smooth30
-- [x] 输出延迟默认 0；precise 下可选
+- [x] 输出延迟默认 0；precise 下可选；现提供 `--audio-clock write|play`
 
 ### B2 输入时间
 
@@ -100,7 +110,8 @@
 
 ### B4 调试与测试
 
-- [ ] 面板：submitted/audible、buffer、输入延迟、tick 抖动、`now-lastJudgment`
+- [x] 面板：submitted/audible、buffer、输入事件年龄、输入/输出偏移、frame dt、
+  tick jitter、last judgment（实时/音频时间）
 - [x] 时钟映射单测（heartbeat / wordsAt / miss grace）
 - [~] 回放对比测试（clone CSV + flow_compare.py 已就绪，原版实跑待做）
 - [x] 30/60/144Hz 回放回归

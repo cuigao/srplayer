@@ -1,7 +1,7 @@
 ---
-status: verified (clock) / draft (latency)
-confidence: high (静态/主时钟) / medium (输入/延迟)
-evidence: [D-2026-10-18-05, D-2026-12-09-15]
+status: verified (clock chain) / environment-dependent (hardware output latency)
+confidence: high (静态/主时钟/输入判定) / medium (输出延迟绝对值)
+evidence: [D-2026-10-18-05, D-2026-12-09-15, D-2026-12-20-03]
 ---
 
 # 04 音频、时钟与帧率
@@ -213,11 +213,77 @@ id 4     705600 B  44100 Hz  stereo 16-bit   4.0 s   曲目流
 - 本机 WDM-KS loopback 基线约 135ms，但包含 loopback 设备/流启动
   偏移，不是原版 DSound 输出延迟，不能直接用于判定补偿。
 
+## 时钟链实测闭环（D-2026-12-20-03）
+
+### 输入事件 → 判定
+
+`clock_pos1.log`（23 个 `judge.hit` / 24 个 key-down）：
+
+```text
+DInput keydown.dwTimeStamp -> judge.hit 处理 tms:
+  0ms ×4, 15ms ×8, 16ms ×7, 32ms ×4；中位15ms，p95 32ms，max32ms
+dinput_trace2.log（75 hit / 75 down）:
+  0ms ×22, 15ms ×23, 16ms ×24, 31ms ×6；中位15ms，p95 31ms
+```
+
+结论：DInput 缓冲事件在下一次 30Hz delta 更新消费；同帧/排空及时为0ms，
+典型一个16.7ms帧，hitch时最多两个更新（31/32ms）。事件时间戳不参与分级，
+分级只使用扫描窗口；空按/错 lane 也在这次更新中进入 `0x45208A`。
+
+### 音频窗口与 tick
+
+`clock_pos1.log` 1404 个活跃 `clock.sample`：
+
+```text
+now % 882 = 2 (全部)
+now - streamPos/2 = 0×1276, -882×82, -3528×43, -1764×2, -2646×1
+now - lo = 0×681, 882×233, 1764×490
+Present gap: 中位16ms, p95 31ms, max32ms
+flow.trace state3 delta: 0×975, 1×977, 2×1
+```
+
+`now` 始终是 `882k+2`；`clock.sample` 在 Present 采样到的缓存窗口与当前
+`streamPos` 最多差几个10ms量子（hitch/Present相位），不是判定误差。
+`srreader` live 面板新增：
+
+- `AudioClock::submittedSeconds/audibleSeconds/bufferLatencySeconds`
+  （兼容旧 `positionSeconds/playPositionSeconds`）；
+- `submitted` / `audible` 与 buffer ms；
+- frame dt、30Hz tick jitter（EWMA）；
+- 最近 keydown 事件年龄、输入偏移、输出延迟选项；
+- last judgment 的墙钟/音频时间差；`FIXED60` 模式显式显示与启动行
+  `fixed60: enabled (60Hz frame pacing)`。
+
+输出延迟绝对值依赖驱动/硬件；`--output-latency-ms` 默认仍为0，`--audio-clock
+write|play` 可选 audible 估算；本机 WDM-KS loopback 约135ms仅作环境基线，
+不作为原版补偿。`srreader` 实时模式、`srreplay` 回放和 `--fixed60`
+（60Hz 渲染/输入节拍，音频主时钟与30Hz判定不变）已复核。
+
+### 30 / 60 / 144Hz offset 分布
+
+`tools/analysis/clock_chain_report.py` 用 fixture 行音频重建原版扫描器 hi
+（`judge.hit.now` 是 `0x452000` 断点处尚未刷新的旧 `1B30` 缓存，不是扫描
+clock），再与 clone `--judge-trace` 的 `offset_words = note - hi` 比较：
+
+```text
+fps30  n=64  原版/克隆 offset_diffs=0 grade_mismatch=0
+  中位 -25.99ms  p5 -47.40  p95 -10.18  range -51.53..-0.29
+fps60  n=58  原版/克隆 offset_diffs=0 grade_mismatch=0
+  中位 -13.12ms  p5 -38.85  p95 -10.18  range -38.92..-0.29
+fps144 n=14  原版/克隆 offset_diffs=0 grade_mismatch=0
+  中位 -18.00ms  p5 -25.88  p95 -10.17  range -25.91..-10.16
+```
+
+同一谱面在三档回放的 key hit offset 逐项0 words差、grade全同；可接受容差
+定为**扫描窗口分级一致、offset 0 words差**，窗口本身 ±2 words 内由模型
+量化；输入事件时间与判定窗口不同源。
+
 ## 仍未确定
 
-- 原版 `now` 与流对象位置的逐帧对齐（需要先让一次键按下把 `TMusicUnit`
-  指针暴露给 hook；工具已就绪）。
-- 输入事件是否真的每帧轮询（静态 `0x451570/0x451D05` 倾向每帧；
-  DInput8 hook 已加，待一次有效按键 trace）。
-- 原版输出延迟的绝对值（需游戏脉冲 + 同一时钟的 loopback 对齐）。
-- `FULL` 在 60/120/144Hz 下的表现（需改刷新率实测）。
+- 原版输出延迟的绝对值（需游戏脉冲 + 同一时钟的 loopback 对齐；clone 已
+  提供缓冲估算与输出延迟选项）。
+- `MusicTimingMode` WAVE/TIMER 读取/分支与静态调用点（原版未改动的时钟
+  选择路径，不影响现有 fixture/判定闭环）。
+- `FULL` 在实际显示器 60/120/144Hz 下的 live 表现（fixture 30/60/144 与
+  回放分布已覆盖；DInput 事件时间戳本身不受刷新率影响）。
+- 水波/Halo/雪/雨等 AVG 特效的时钟归属。
