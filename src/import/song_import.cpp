@@ -295,31 +295,38 @@ json::Value buildAnime(const std::vector<AnimeEvent>& events, const HyPack& pack
 
     json::Value array = json::Value::makeArray();
     json::Value characterEvents = json::Value::makeArray();
+    // The retail script consumes timed commands as a single cursor in file
+    // order. An out-of-order line (e.g. SR09 `T98.000 BGANIM,3,0` after
+    // `T98.300 CHAR00,0`) therefore cannot fire until the cursor passes the
+    // later preceding line. Normalize exported trigger times accordingly.
+    double orderedTime = 0.0;
     for (const auto& event : events) {
         if (!event.hasTime) {
             continue;
         }
+        orderedTime = std::max(orderedTime, event.time);
+        const double effectiveTime = orderedTime;
         if (event.command == "BGPIC" && event.args.size() >= 2) {
             const auto image = images.find(event.args[0]);
             if (image == images.end()) {
                 continue;
             }
             json::Value cue = json::Value::makeObject();
-            cue["time"] = json::Value::makeNumber(event.time);
+            cue["time"] = json::Value::makeNumber(effectiveTime);
             cue["type"] = json::Value::makeString("bgpic");
             cue["image"] = json::Value::makeString("bg/" + image->second);
             cue["transition"] = json::Value::makeNumber(std::stoi(event.args[1]));
             array.array.push_back(std::move(cue));
         } else if (event.command == "BGANIM" && event.args.size() >= 2) {
             json::Value cue = json::Value::makeObject();
-            cue["time"] = json::Value::makeNumber(event.time);
+            cue["time"] = json::Value::makeNumber(effectiveTime);
             cue["type"] = json::Value::makeString("bganim");
             cue["group"] = json::Value::makeNumber(std::stoi(event.args[0]));
             cue["transition"] = json::Value::makeNumber(std::stoi(event.args[1]));
             array.array.push_back(std::move(cue));
         } else if (event.command == "CHAR00" && !event.args.empty()) {
             json::Value cue = json::Value::makeObject();
-            cue["time"] = json::Value::makeNumber(event.time);
+            cue["time"] = json::Value::makeNumber(effectiveTime);
             cue["group"] = json::Value::makeNumber(std::stoi(event.args[0]));
             cue["transition"] = json::Value::makeNumber(
                 event.args.size() >= 2 ? std::stoi(event.args[1]) : 0);
