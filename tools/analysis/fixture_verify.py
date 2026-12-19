@@ -11,6 +11,12 @@ Default (no original game required):
 Optional --with-original also runs:
   fixture_path_matrix.py --original --path abort
   fixture_path_matrix.py --original --short-play 60 --skip-rate --path fail --path clear --path retry
+
+Pixel options:
+  --pixel                  run fixture_pixel_verify.py (offline default-UI A/B
+                           + baseline SHA-256; no retail assets needed)
+  --pixel-original         also compare local out/game-run/fb_pixel_* captures
+  --pixel-update-baseline  rewrite tools/analysis/pixel_baseline.json
 """
 
 from __future__ import annotations
@@ -36,6 +42,11 @@ def run(label: str, args: list[str]) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--with-original", action="store_true")
+    parser.add_argument("--pixel", action="store_true",
+                        help="run offline default-UI deterministic pixel verify")
+    parser.add_argument("--pixel-original", action="store_true",
+                        help="also run saved retail original pixel captures")
+    parser.add_argument("--pixel-update-baseline", action="store_true")
     args = parser.parse_args()
     steps = [
         ("smoke", [str(TOOLS / "fixture_smoke.py")]),
@@ -44,6 +55,13 @@ def main() -> int:
         ("path_matrix", [str(TOOLS / "fixture_path_matrix.py")]),
         ("jitter_offline", [str(TOOLS / "fixture_jitter_matrix.py"), "--offline"]),
     ]
+    if args.pixel or args.pixel_original or args.pixel_update_baseline:
+        pixel = [str(TOOLS / "fixture_pixel_verify.py")]
+        if args.pixel_update_baseline:
+            pixel.append("--update-baseline")
+        elif args.pixel_original:
+            pixel.append("--original")
+        steps.append(("pixel", pixel))
     ok = True
     for label, cmd in steps:
         ok = run(label, cmd) and ok

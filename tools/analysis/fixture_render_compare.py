@@ -156,10 +156,15 @@ def parse_original(log: Path):
             elif op == "render.blit":
                 a = item.get("a") or []
                 if len(a) >= 4:
-                    fixture = int(item.get("fixture", -1))
-                    render_blits.setdefault(fixture, set()).add(
-                        (int(item.get("kind", 0)), int(a[0]), int(a[1]),
-                         int(a[2]), int(a[3])))
+                    # The hook increments g_fixtureIndex right after the
+                    # music update, before the scene renders, so blits are
+                    # tagged with the *next* fixture index. Map them back to
+                    # the update/frame that produced the rendered state.
+                    fixture = int(item.get("fixture", -1)) - 1
+                    if fixture >= 0:
+                        render_blits.setdefault(fixture, set()).add(
+                            (int(item.get("kind", 0)), int(a[0]), int(a[1]),
+                             int(a[2]), int(a[3])))
     return frames, bg_frames, draw_frames, render_blits
 
 

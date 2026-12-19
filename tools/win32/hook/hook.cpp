@@ -1558,6 +1558,43 @@ SceneLock g_scene;
 char g_fbDumpDir[MAX_PATH]{};
 int g_fbEvery = 60;
 int g_fbDumpCount = 0;
+bool g_fbFixtureOnly = false;
+int g_fbIndices[512]{};
+int g_fbIndexCount = 0;
+int g_lastFbFixture = -1;
+bool g_fbDumpedAny = false;
+int g_fbMaxDumps = 32;
+
+bool ParseFbIndices(const char* text) {
+    int count = 0;
+    const char* p = text;
+    while (*p != '\0' && count < 512) {
+        while (*p == ' ' || *p == ',' || *p == ';') {
+            ++p;
+        }
+        if (*p == '\0') {
+            break;
+        }
+        char* end = nullptr;
+        const long value = std::strtol(p, &end, 10);
+        if (end == p) {
+            break;
+        }
+        g_fbIndices[count++] = static_cast<int>(value);
+        p = end;
+    }
+    g_fbIndexCount = count;
+    return count > 0;
+}
+
+bool FbIndexSelected(int fixtureIndex) {
+    for (int i = 0; i < g_fbIndexCount; ++i) {
+        if (g_fbIndices[i] == fixtureIndex) {
+            return true;
+        }
+    }
+    return false;
+}
 
 unsigned HashBytes(const void* data, size_t size) {
     const auto* bytes = static_cast<const unsigned char*>(data);
@@ -1571,8 +1608,25 @@ unsigned HashBytes(const void* data, size_t size) {
 
 void DumpSceneFrame() {
     if (!g_scene.locked || g_scene.bits == nullptr || g_scene.pitch <= 0 ||
-        g_fbDumpDir[0] == '\0' || g_fbDumpCount >= 32 || g_fbEvery <= 0 ||
-        (g_frame % g_fbEvery) != 0) {
+        g_fbDumpDir[0] == '\0') {
+        return;
+    }
+    const bool fixtureFrame = g_fixture && g_fixtureActive && g_fixtureIndex > 0;
+    const int presentedFixture = fixtureFrame ? static_cast<int>(g_fixtureIndex - 1) : -1;
+    if (g_fbFixtureOnly && !fixtureFrame) {
+        return;
+    }
+    if (g_fbIndexCount > 0) {
+        if (!fixtureFrame || !FbIndexSelected(presentedFixture)) {
+            return;
+        }
+        if (fixtureFrame && presentedFixture == g_lastFbFixture) {
+            return;
+        }
+    } else if (g_fbEvery <= 0 || (g_frame % g_fbEvery) != 0) {
+        return;
+    }
+    if (g_fbDumpCount >= g_fbMaxDumps) {
         return;
     }
     char path[MAX_PATH]{};
@@ -1585,9 +1639,14 @@ void DumpSceneFrame() {
     std::fwrite(g_scene.bits, 1, bytes, file);
     std::fclose(file);
     ++g_fbDumpCount;
+    if (fixtureFrame) {
+        g_lastFbFixture = presentedFixture;
+    }
+    g_fbDumpedAny = true;
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"fb_dump\",\"path\":\"%s\","
-           "\"w\":1280,\"h\":%u,\"pitch\":%d}",
-           g_frame, NowSeconds(), path, g_scene.height, g_scene.pitch);
+           "\"w\":1280,\"h\":%u,\"pitch\":%d,\"fixture\":%d}",
+           g_frame, NowSeconds(), path, g_scene.height, g_scene.pitch,
+           presentedFixture);
 }
 
 void ArmWatch() {
@@ -4168,8 +4227,29 @@ void InstallHooks() {
     if (dumpEvery[0] != '\0') {
         g_fbEvery = std::max(1, std::atoi(dumpEvery));
     }
+    char dumpFixtureOnly[8]{};
+    GetEnvironmentVariableA("SRHOOK_FB_FIXTURE_ONLY", dumpFixtureOnly,
+                            sizeof(dumpFixtureOnly));
+    g_fbFixtureOnly = dumpFixtureOnly[0] == '1';
+    char dumpIndices[2048]{};
+    GetEnvironmentVariableA("SRHOOK_FB_INDICES", dumpIndices, sizeof(dumpIndices));
+    if (dumpIndices[0] != '\0') {
+        ParseFbIndices(dumpIndices);
+    }
+    char dumpMax[16]{};
+    GetEnvironmentVariableA("SRHOOK_FB_MAX", dumpMax, sizeof(dumpMax));
+    if (dumpMax[0] != '\0') {
+        g_fbMaxDumps = std::max(1, std::atoi(dumpMax));
+    } else if (g_fbIndexCount > 0) {
+        g_fbMaxDumps = g_fbIndexCount;
+    } else if (g_fbFixtureOnly) {
+        g_fbMaxDumps = 4096;
+    }
     if (g_fbDumpDir[0] != '\0') {
         CreateDirectoryA(g_fbDumpDir, nullptr);
+        LogRaw("{\"frame\":0,\"op\":\"fb.config\",\"every\":%d,\"fixture_only\":%d,"
+               "\"indices\":%d,\"max\":%d}",
+               g_fbEvery, g_fbFixtureOnly ? 1 : 0, g_fbIndexCount, g_fbMaxDumps);
     }
 
     for (auto& hook : g_hooks) {
