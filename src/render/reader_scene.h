@@ -24,6 +24,12 @@ struct ReaderView {
     // Visual-only clock for BGA/character/lyrics. In smooth30 mode it is
     // quantized to 1/30s; note positions still use timeSeconds.
     double visualTimeSeconds = 0.0;
+    // Character cue clock: the commercial build's scene/character update runs
+    // before the music update refreshes the stored stream clock, so character
+    // groups select against the previous update's raw audio time, while mouth
+    // frame phase uses that previous time quantized to 30Hz.
+    double characterTimeSeconds = 0.0;
+    double characterVisualTimeSeconds = 0.0;
     double mouthUnitMs = 233.333;
     double mouthStartOffsetMs = 30.0;
     // BGANIM group playback. Zero keeps the first frame / instant switch, which

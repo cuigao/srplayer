@@ -1206,6 +1206,9 @@ int main(int argc, char** argv) {
         bool bgTransitionInitialized = false;
         std::int64_t sceneTimelineTicks = 0;
         bool sceneTimelineInitialized = false;
+        // Stored stream clock visible to scene/character updates before the
+        // music update refreshes it for the current frame.
+        double previousFrameTimeSeconds = 0.0;
         int bgGroupCueIndex = -1;
         int bgGroupFrame = 0;
         std::int64_t bgGroupTimer = 0;
@@ -1361,6 +1364,9 @@ int main(int argc, char** argv) {
             view.sceneTimeSeconds = 0.0;
             view.backgroundGroupTicksValid = false;
             view.backgroundGroupFrame = 0;
+            view.characterTimeSeconds = time;
+            view.characterVisualTimeSeconds = time;
+            previousFrameTimeSeconds = time;
             if (flowEnabled) {
                 flow.startAtPlay(flowConfig);
                 flowDoneLogged = false;
@@ -1652,6 +1658,12 @@ int main(int argc, char** argv) {
                 view.visualTimeSeconds =
                     std::floor(view.visualTimeSeconds * 30.0) / 30.0;
             }
+            view.characterTimeSeconds = previousFrameTimeSeconds;
+            view.characterVisualTimeSeconds = previousFrameTimeSeconds;
+            if (options.visualMode == Options::VisualMode::Smooth30) {
+                view.characterVisualTimeSeconds =
+                    std::floor(view.characterVisualTimeSeconds * 30.0) / 30.0;
+            }
 
             // Original feedback/judgement updates are 30Hz; rendering stays at
             // display rate. Input/judgement sampling follows the audio scan
@@ -1740,7 +1752,14 @@ int main(int argc, char** argv) {
                 if (!screenshotMode && song.anime.size() > 0) {
                     int activeCue = -1;
                     for (std::size_t cueIndex = 0; cueIndex < song.anime.size(); ++cueIndex) {
-                        if (song.anime[cueIndex].time <= view.visualTimeSeconds) {
+                        const auto& cue = song.anime[cueIndex];
+                        // Transitioned BGANIM groups gate on raw audio time;
+                        // BGPIC/BGPANEL and transition0 keep the visual clock.
+                        const double cueClock =
+                            cue.group >= 0 && cue.transition != 0
+                                ? view.timeSeconds
+                                : view.visualTimeSeconds;
+                        if (cue.time <= cueClock + 1e-9) {
                             activeCue = static_cast<int>(cueIndex);
                         }
                     }
@@ -1751,12 +1770,16 @@ int main(int argc, char** argv) {
                         if (activeCue >= 0) {
                             const auto& cue =
                                 song.anime[static_cast<std::size_t>(activeCue)];
+                            const double cueClock =
+                                cue.group >= 0 && cue.transition != 0
+                                    ? view.timeSeconds
+                                    : view.visualTimeSeconds;
                             // Fixture slices/seek may start after a cue became
                             // active; approximate the already elapsed 30Hz
                             // delta ticks instead of restarting its fade.
-                            if (cue.time < view.visualTimeSeconds - 1e-9) {
+                            if (cue.time < cueClock - 1e-9) {
                                 const auto elapsedTicks = static_cast<std::int64_t>(
-                                    std::floor((view.visualTimeSeconds - cue.time) * 30.0));
+                                    std::floor((cueClock - cue.time) * 30.0));
                                 bgTransitionTicks = std::max<std::int64_t>(0, elapsedTicks);
                             }
                         }
@@ -2583,6 +2606,7 @@ int main(int argc, char** argv) {
                     }
                 }
             }
+            previousFrameTimeSeconds = view.timeSeconds;
         }
 
         if (fixtureMode) {

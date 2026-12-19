@@ -170,6 +170,19 @@ double cueAlpha(const ReaderView& view, const format::AnimeCue& cue, double elap
     return elapsed / fade.seconds;
 }
 
+bool backgroundCueReached(const ReaderView& view, const format::AnimeCue& cue) {
+    if (cue.group >= 0 && view.backgroundGroupTicksValid) {
+        if (cue.transition == 0) {
+            return cue.time <= view.sceneTimeSeconds + 1e-9;
+        }
+        // BGANIM groups with a transition gate on the current raw audio time.
+        // Their 16-step fade still consumes delta ticks; only the entry gate
+        // is unquantized (SR09 1.001/11.45/35.62/51/83.575/135.5 captures).
+        return cue.time <= view.timeSeconds + 1e-9;
+    }
+    return cue.time <= view.visualTimeSeconds + 1e-9;
+}
+
 void drawBackground(Canvas& canvas, const ReaderView& view) {
     if (view.song == nullptr) {
         return;
@@ -184,15 +197,9 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
         for (const auto& cue : view.song->anime) {
             // BGANIM/character layers are driven by the 30Hz scene delta
             // accumulator; BGPIC transitions stay on the visual clock.
-            // Measured SR09 captures: transitioned BGANIM groups (11.45 etc.)
-            // enter on the visual clock, while the out-of-order T98.000 group
-            // after T98.300 CHAR00 enters on the scene tick clock at 98.30.
-            const bool reached =
-                cue.group >= 0 && view.backgroundGroupTicksValid &&
-                        cue.transition == 0
-                    ? cue.time <= view.sceneTimeSeconds + 1e-9
-                    : cue.time <= view.visualTimeSeconds + 1e-9;
-            if (reached) {
+            // transition0 BGANIM uses the scene tick clock; transitioned
+            // BGANIM uses current audio time to gate group entry.
+            if (backgroundCueReached(view, cue)) {
                 previous = active;
                 active = &cue;
             }
@@ -275,11 +282,9 @@ void drawCharacter(Canvas& canvas, const ReaderView& view) {
         return;
     }
 
-    const double characterTime = view.visualTimeSeconds;
+    const double characterTime = view.characterTimeSeconds;
     const format::CharacterCue* active = nullptr;
     for (const auto& cue : view.song->characterCues) {
-        // Strict comparison: a cue whose time equals the quantized visual
-        // tick activates on the next advancing tick (measured SR09 11.60).
         if (cue.time < characterTime) {
             active = &cue;
         }
@@ -302,7 +307,8 @@ void drawCharacter(Canvas& canvas, const ReaderView& view) {
     };
 
     const double elapsed = std::max(
-        0.0, characterTime - active->time + view.mouthStartOffsetMs / 1000.0);
+        0.0, view.characterVisualTimeSeconds - active->time +
+                 view.mouthStartOffsetMs / 1000.0);
     std::size_t frameIndex = 0;
     if (view.anime) {
         if (mouth->loop) {
@@ -532,6 +538,16 @@ void drawNotes(Canvas& canvas, const ReaderView& view) {
     const double currentMs = std::floor(view.timeSeconds * 1000.0);
     const SDL_Color autoTint = parseHexColor(view.ui->autoTint, SDL_Color{138, 138, 138, 255});
 
+    struct VisibleNote {
+        int x = 0;
+        int y = 0;
+        int lane = 0;
+        int displayLane = 0;
+        int spriteIndex = 0;
+        SDL_Color color{255, 255, 255, 255};
+    };
+    std::vector<VisibleNote> visible;
+    visible.reserve(16);
     std::size_t noteIndex = 0;
     for (const format::PackageNote& note : view.song->notes) {
         const int timer =
@@ -564,21 +580,29 @@ void drawNotes(Canvas& canvas, const ReaderView& view) {
 
         const int hitOffsetY = timer > 1 ? (timer - 1) * 4 : 0;
         const int y = view.ui->sheet.y + view.ui->noteY[laneIndex] + hitOffsetY;
-        const SDL_Rect dst{x, y, 41, 99};
         const int spriteIndex = view.ui->noteSprite[laneIndex];
         const bool autoNote = note.autoPlay ||
                               (view.difficulty == Difficulty::Easy &&
                                (displayLane < 2 || displayLane > 5));
         const SDL_Color color = autoNote ? autoTint : SDL_Color{255, 255, 255, 255};
-        drawCell(canvas, view, "note", spriteIndex, dst, color);
-
+        visible.push_back(VisibleNote{x, y, lane, displayLane, spriteIndex, color});
+    }
+    // Retail draws the complete stem/head pass first and the alphabet pass
+    // second. For overlapping chord notes this matters where a following
+    // note's semi-transparent edge crosses the previous note's letter
+    // (SR09 137.003 U + D chord; 4 pixels differ if interleaved per note).
+    for (const auto& item : visible) {
+        drawCell(canvas, view, "note", item.spriteIndex,
+                 SDL_Rect{item.x, item.y, 41, 99}, item.color);
+    }
+    for (const auto& item : visible) {
         // Atlas rows are two note orientations: 0..4 head at the bottom,
         // 5..9 head at the top. The letter follows the head, not the stem.
-        const int letterY = spriteIndex >= 5 ? 0 : 64;
+        const int letterY = item.spriteIndex >= 5 ? 0 : 64;
         const int alphabetLane =
-            view.difficulty == Difficulty::Hard ? lane : displayLane;
+            view.difficulty == Difficulty::Hard ? item.lane : item.displayLane;
         drawCell(canvas, view, "alphabet", alphabetLane,
-                 SDL_Rect{x, y + letterY, 41, 35});
+                 SDL_Rect{item.x, item.y + letterY, 41, 35});
     }
 
     canvas.setClipRect(nullptr);

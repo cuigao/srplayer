@@ -72,7 +72,9 @@ y = 63, 95, 127, 159, 191
 行3（轨道 20..29）：Z X C V M < > ? B N
 ```
 
-音符绘制时，先画 `SongNote.png` 的彩色符头，再把对应轨道的字母叠在符头上。  
+音符绘制时，先画全部 `SongNote.png` 符头，再画全部对应轨道字母
+（两遍绘制；同一和弦/重叠音符处顺序可见，SR09 137.003s `U`+`D` 捕获
+`D-2026-12-20-02`）。  
 字母是白色字形，颜色来自音符贴图。
 
 音符图集有两排方向：
@@ -288,8 +290,10 @@ level 2 -> 6 -> 5 -> 4 -> 3 -> 2
     （SR03/05/07 的重复帧组本身无视觉差别）；
   - `--bganim-frame-ms <ms>` 仍保留为实验覆盖（时间公式），默认关闭。
   - 切组：`transition==0` 的 BGANIM 组（SR09 98.30、106.50）在 30Hz scene
-    tick 时钟上生效；带 transition 的组（如 11.45）在 30Hz 量化的 visual
-    时钟上生效；`transition 1..4` 仍用 §背景转场 的 16 步 tick 阶梯。
+    tick 时钟上生效；带 transition 的 BGANIM 组（1.001、11.45、35.62、51、
+    83.575、135.5）用当前帧原始音频 `timeSeconds` 与 `cue.time` 比较门控
+    （`D-2026-12-20-02`；不是 floor 30Hz visual 时钟）；进入后
+    `transition 1..4` 仍用 §背景转场 的 16 步 delta tick 阶梯。
   - `anime.json` 的 `groups[].extra` 原样保存这些参数。
 - 各组帧是否真的不同（用 SHA-256 比对实际资源）：
 
@@ -302,10 +306,17 @@ SR09  8 张 / 5 个不同   （group 3 的 bg06/bg07 不同，是唯一真正会
 
 因此 SR03/05/07 里"只画第一帧"与"循环播放"没有视觉差别；SR09 才有区别。
 - `ECHAR00` / `CHAR00` 定义人物口型帧组和状态时间轴；位置来自 `POS00`。
-  - `Kuchi*.bmp` 的绿色透明键有 `(0,255,0)` 与 `(0,200,0)` 两种；透明判定
-    为 `G>=200 && R<60 && B<60`（原本 `>` 漏掉 SR09 的 200）。
-  - 角色组切换使用 30Hz 量化的 visual 时钟，且严格 `cue.time < time`
-    （等时刻在下一量化 tick 生效）；口型帧仍按 `233.333ms` + 30ms 偏移。
+  - Kuchi 色键同时支持两路：与左上角像素色精确相等，或绿幕条件
+    `G>=200 && R<60 && B<60`（兼容 `(0,255,0)`、`(0,200,0)`；SR03
+    `Kuchi01` 左上角为 `(255,250,228)`，见 `D-2026-12-20-02`）。
+  - 角色时钟（`D-2026-12-20-02`）：主循环 scene/character 更新早于 music
+    update 刷新流位置，因此组选择用**上一帧已存原始音频时间**
+    `charRawTime`，严格 `cue.time < charRawTime`；口型相位用
+    `floor(charRawTime*30)/30`，`elapsed = max(0, charVisualTime - active.time
+    + 30ms)`，帧长 `233.333ms`。
+  - 原实现使用当前帧 floor visual 时钟会在 SR09 2088/2140/5018/6458、
+    SR03 8154 等边界帧差一帧；新规则经 `sr09_cycle` 225 帧与 `sr03_echar`
+    172 帧捕获验证。
 - `Kuchi01` 的 10 帧循环形状为 4 张口 / 2 闭口 / 2 张口 / 2 闭口；
   60Hz 录屏帧数为 `56 / 28 / 28 / 28`，即每个 `S266` 约 `233.333ms`。
   读谱器默认使用 `233.333ms` + `30ms` 起始偏移。
@@ -364,6 +375,9 @@ transition 1..4 ticks = 激活帧之后累计的 deltaTicks（激活帧自身 de
 ```text
 type1 ≈ 0.533 s    type2 ≈ 1.067 s    type3 ≈ 1.600 s    type4 ≈ 2.133 s
 ```
+
+BGANIM 的 `transition!=0` 切组门控用当前原始音频 `timeSeconds`（见上节），
+BGPIC/BGPANEL 仍走 visual 时钟；`transition==0` BGANIM 走 scene tick 时钟。
 
 捕获证据：65.5s（type1）ticks 1→16、2→32、…、15→240；89.8s（type2）
 ticks 2→16、4→32、…、32→255；111.5s（type2）激活帧 `delta=1` 不累计。
@@ -486,10 +500,12 @@ titleY     = 137 - clamp((tickIndex + 2) * 24, 0, 480)
     背景裁剪区裁掉超出部分（不把 bottom 截到 450）。
 - 原版像素容差（`fixture_pixel_verify.py --original`）：
   - 默认 tolerance=1；只有
-    `hit/trans/trans12_full2/trans4/lyrics/lyricend/sr09_bganim*`
-    允许 `x=1279` 单列 ≤2（`sheet.png` alpha=254 的脏矩形历史）；
+    `hit/trans/trans12_full2/trans4/lyrics/lyricend/sr09_bganim*`、
+    `sr09_cycle/sr09_empty_press/sr03_echar/sr03_lyric_empty*` 允许
+    `x=1279` 单列 ≤2（`sheet.png` alpha=254 历史残差）；
   - `clear/capdemo/fail/fail_overlay/retry/abort` 全部 ≤1，连 x=1279 也
     不允许 2；
   - 不再使用全局 tolerance=2。
-- 回归入口：`fixture_pixel_verify.py`（离线 default UI A/B+基线；15 个
-  `--original` 本地捕获用例）；`fixture_verify.py --pixel[/--pixel-original]`。
+- 回归入口：`fixture_pixel_verify.py`（离线 default UI A/B+基线；20 个
+  `--original` 本地捕获用例，含 SR09 全周期 225 帧、SR03 口型 172 帧、
+  SR03 空歌词 WordNormal/HQ 各24 帧）；`fixture_verify.py --pixel[/--pixel-original]`。

@@ -234,7 +234,10 @@ void PixelCanvas::blendPixel(int x, int y, std::uint8_t r, std::uint8_t g,
         dst[3] = 0;
         return;
     }
-    const int ia = a;
+    // Original software coverage table maps 254 to full 255 coverage
+    // (SR03 sheet right border alpha=254 over the cleared framebuffer
+    // resolves to src-1, not the src-2 produced by raw a=254 >> 8).
+    const int ia = (a == 254) ? 255 : a;
     const int inv = 256 - ia;
     dst[0] = static_cast<std::uint8_t>((b * ia + dst[0] * inv) >> 8);
     dst[1] = static_cast<std::uint8_t>((g * ia + dst[1] * inv) >> 8);

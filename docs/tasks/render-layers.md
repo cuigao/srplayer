@@ -84,3 +84,15 @@
       难度过滤键不扣槽。新增 `sr09_empty_press` 原版像素捕获 30 帧 0 差异，
       SR09 trace2 输入 75/75 hit 与 6597 帧状态 0 mismatch；`srjudge_test`
       覆盖全部边界，`fixture_smoke` 多重按键期望按新规则更新。
+- [x] 第五轮动态视觉全周期（D-2026-12-20-02）：
+  - 新增 `sr09_cycle` 225 帧覆盖全部 BGANIM/CHAR00 事件，`sr03_echar`
+    172 帧覆盖 SR03 口型循环与 BGANIM transition4/1；
+  - BGANIM transition!=0 门控改为当前原始音频时间（transitions 1..4 的
+    16 步 delta tick 阶梯不变）；CHAR00 组选择用上一帧已存音频时间，
+    口型相位用上一帧量化 30Hz 时间；
+  - `drawNotes` 改为两遍绘制（全部 note 后全部 alphabet），修复重叠和弦
+    4px 差异；
+  - Kuchi 透明键同时覆盖左上角像素色（SR03 `(255,250,228)`）与绿幕阈值；
+  - alpha=254 覆盖度按 255 处理，`x=1279` 残差降到 ≤2（默认容差不变）；
+  - 新增 SR03 空歌词 WordNormal/HQ 捕获各 24 帧；20 个原版像素用例、
+    离线 A/B+更新后基线、fixture 全套与 12 个 C++ 测试全部通过。

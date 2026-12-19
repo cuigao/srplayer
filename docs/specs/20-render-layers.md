@@ -441,14 +441,19 @@ HitLamp 是单张 39×45 图，3 个显示 tick。
 - **BGANIM 组内帧**：`groups[].extra` 是每帧 30Hz delta tick 时长；
   激活帧 timer=0 且不计 delta，后续 `timer > duration[frame]` 时切换并减；
   SR09 group 3 `[40,30]` 已验证。没有合法 extra 的组静态第一帧。
-- **角色口型**：Kuchi 绿幕透明判定 `G>=200 && R<60 && B<60`；角色 cue 用
-  量化 visual 时钟并严格 `cue.time < time`。
-- **Alpha / 历史残差**：整体按 `>>8` 整数混合模型复刻；原版 framebuffer
-  脏矩形历史会在 `sheet.png` 右列 `alpha=254`（x=1279）留下最多 2 LSB
-  差，其余捕获差异 ≤1 LSB。原版对照容差：默认 tolerance=1；仅
-  `hit/trans/trans12_full2/trans4/lyrics/lyricend/sr09_bganim*` 允许 x=1279
-  单列 ≤2；`clear/capdemo/fail/fail_overlay/retry/abort` 全部 ≤1（不再用全局
-  tolerance=2；`fixture_pixel_verify.py --original`，现 15 个用例）。
+- **角色口型**：Kuchi 透明键同时支持左上角像素色精确匹配与绿幕阈值
+  `G>=200 && R<60 && B<60`（SR03 `Kuchi01` 左上角 `(255,250,228)`）；角色
+  cue 用上一帧已存原始音频时间，严格 `cue.time < charRawTime`；口型相位用
+  `floor(charRawTime*30)/30` + `233.333ms` + 30ms 偏移（`D-2026-12-20-02`）。
+- **音符层序**：先绘制全部 note 符头，再绘制全部 alphabet 字母；重叠和弦
+  不会让后一个 note 半透明边缘盖住前一个音符字母。
+- **Alpha / 历史残差**：整体按 `>>8` 整数混合模型复刻，alpha=254 按 255
+  覆盖度处理（`ia=(a==254)?255:a`）；`sheet.png` 右列 `alpha=254` 的
+  原版历史残差被压到最多 1~2 LSB。原版对照容差：默认 tolerance=1；仅
+  `hit/trans/trans12_full2/trans4/lyrics/lyricend/sr09_bganim*/sr09_cycle/
+  sr09_empty_press/sr03_echar/sr03_lyric_empty*` 允许 x=1279 单列 ≤2；
+  `clear/capdemo/fail/fail_overlay/retry/abort` 全部 ≤1（不恢复全局
+  tolerance=2；`fixture_pixel_verify.py --original`，现 20 个用例）。
 - **生产歌词层**：SDL/GL 后端实现 `drawLyricOverlay`（CPU 读回 + 精确
   sat_sub/sat_add 合成）；Windows 关闭 ImGui 近似歌词，非 Windows 保留
   fallback。GDI/DIB 初始化失败时 `nativeLyricsSupported()` 返回 false，

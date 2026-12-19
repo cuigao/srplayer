@@ -127,6 +127,7 @@
 | D-2026-12-19-02 | 2026-12-19 | 背景转场 tick 化、Caption 相位、Continue 全帧与回归收尾 | 完成（13 原版捕获 0 差异；trans1/2/4、capdemo 91 帧、fail_overlay 12 帧接入；全量回归 OK） | specs/03、05、20、21、tasks/render-layers、tasks/freeplay-flow |
 | D-2026-12-19-03 | 2026-12-19 | BGANIM 帧时长实测、WordNormal/HighQuality 区分与音符像素对齐 | 完成（SR09 BGANIM 121 帧 + WordNormal/HighQuality 各 10 帧 0 差异；离线基线更新） | specs/03、05、08、20、tasks/render-layers、roadmap |
 | D-2026-12-20-01 | 2026-12-20 | 空按扣气槽规则：每扫描 lane 消费与 0x45208A Miss | 完成（反汇编+单测；SR09 75/75 hit、6597 帧状态 0 mismatch；`sr09_empty_press` 30 帧 0 差异） | specs/03、06、src/game、src/reader、src/cli、tools/analysis、roadmap |
+| D-2026-12-20-02 | 2026-12-20 | 动态视觉全周期：BGANIM 切组门控、角色时钟、音符层序与 Kuchi 色键 | 完成（新增 sr09_cycle 225 / sr03_echar 172 / SR03 空歌词 WordNormal+HQ 各24 帧全 0 差异；20 个原版用例全过） | specs/05、20、src/render、src/reader、tools/analysis、roadmap |
 
 ## 追加规则
 
