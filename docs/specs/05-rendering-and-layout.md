@@ -278,12 +278,19 @@ level 2 -> 6 -> 5 -> 4 -> 3 -> 2
 - 背景帧 `01.png`~`30.png`，1280×?，由 `Anime_xx.txt` 的 BGPIC 切换。
 - `songbg_xx.png` 为基础背景。
 - `BGANIM` 定义背景帧组（如 `bg0[0-1].png`），由时间轴切组。
-  组内可以循环播放：`elapsed_ms / frame_ms % images.size()`。
-  - `frame_ms` 的原值尚未测出；读谱器默认 `0`（等同旧行为：只画第一帧），
-    `--bganim-frame-ms <ms>` 可开启；
-  - 组切换可做交叉淡入，默认 `0`（瞬时切换），`--bganim-fade-ms <ms>` 可开启。
-- `BGANIM` 可以带额外参数，如 SR09 的 `BGANIM, 3, bg0[6-7].png, 40, 30`。
-  含义未定，导入时原样保存在 `anime.json` 的 `groups[].extra`。
+  组内循环按 `extra` 中每个帧的 **30Hz delta tick 时长** 驱动
+  （`D-2026-12-19-03`）：
+  - 激活帧把 timer 置 0 且不消耗该帧 delta；后续每帧
+    `timer += deltaTicks`，当 `timer > duration[current]` 时
+    `timer -= duration[current]` 并前进到下一帧；
+  - SR09 group 3 `extra=[40,30]`：`bg06` 40 ticks、`bg07` 30 ticks；
+  - 没有合法 `extra`（数量不足或非正）的组保持第一帧静态
+    （SR03/05/07 的重复帧组本身无视觉差别）；
+  - `--bganim-frame-ms <ms>` 仍保留为实验覆盖（时间公式），默认关闭。
+  - 切组：`transition==0` 的 BGANIM 组（SR09 98.30、106.50）在 30Hz scene
+    tick 时钟上生效；带 transition 的组（如 11.45）在 30Hz 量化的 visual
+    时钟上生效；`transition 1..4` 仍用 §背景转场 的 16 步 tick 阶梯。
+  - `anime.json` 的 `groups[].extra` 原样保存这些参数。
 - 各组帧是否真的不同（用 SHA-256 比对实际资源）：
 
 ```text
@@ -295,6 +302,10 @@ SR09  8 张 / 5 个不同   （group 3 的 bg06/bg07 不同，是唯一真正会
 
 因此 SR03/05/07 里"只画第一帧"与"循环播放"没有视觉差别；SR09 才有区别。
 - `ECHAR00` / `CHAR00` 定义人物口型帧组和状态时间轴；位置来自 `POS00`。
+  - `Kuchi*.bmp` 的绿色透明键有 `(0,255,0)` 与 `(0,200,0)` 两种；透明判定
+    为 `G>=200 && R<60 && B<60`（原本 `>` 漏掉 SR09 的 200）。
+  - 角色组切换使用 30Hz 量化的 visual 时钟，且严格 `cue.time < time`
+    （等时刻在下一量化 tick 生效）；口型帧仍按 `233.333ms` + 30ms 偏移。
 - `Kuchi01` 的 10 帧循环形状为 4 张口 / 2 闭口 / 2 张口 / 2 闭口；
   60Hz 录屏帧数为 `56 / 28 / 28 / 28`，即每个 `S266` 约 `233.333ms`。
   读谱器默认使用 `233.333ms` + `30ms` 起始偏移。
@@ -437,32 +448,48 @@ titleY     = 137 - clamp((tickIndex + 2) * 24, 0, 480)
 - alpha 混合模式：整体 `(src*a + dst*(256-a)) >> 8` 模型，`sheet` 右列
   历史残差与 1-LSB 细节见 `D-2026-12-19-01` §3。
 - 音符灰色/彩色 tint 的实现。
-- BGANIM 组内帧间隔（`--bganim-frame-ms` 默认关闭）与组切换淡入时长。
-- `BGANIM` 额外参数（如 SR09 的 `40, 30`）的含义。
+- 歌词文本渲染按 Word 模式分两条 GDI 管线（`D-2026-12-19-03`）：
+  - **WordNormal (`1`)**：Microsoft YaHei 36px quality=3（非抗锯齿），
+    画到 1152×38 32bpp DIB；二值白字 + 1px 四邻域 `#444444` 不透明描边；
+  - **WordHiQuality (`2`)**：Microsoft YaHei 72px quality=4（抗锯齿），
+    2304×76 8bpp mask → 2×2 box 下采样成 1152×38 base，再做四向平移饱和加
+    描边，`sat_sub(dst,outline)+base` 合成；
+  - `WordOFF (0)` 不绘制、不加载。
+- 原版音符 x 位置使用整数毫秒快照
+  `currentMs=floor(words*1000/88200)`：
+  `x = sheet.x + hitLineX + floor((note.time*1000 - currentMs)*3/10)`；
+  直接用 raw tick/294 会在整数毫秒音符上出现 1px 浮点下溢偏差。
+- `WordP` 的视觉位置来自 `layout.word_panel`（`y=375`），合成到
+  `(x, y+12)`（原版 y=387），行高 38、宽 1152。
 - 开场左上角的「♪ 曲名」文字（引擎文本，位置约 x=62..160, y=59..90）。
 
-## 像素级验收补充（D-2026-12-19-01 / D-2026-12-19-02）
+## 像素级验收补充（D-2026-12-19-01 / 02 / 03）
 
 - 逻辑分辨率 1280×720；`PixelCanvas` 以 BGRA 输出（alpha=0），与原版
   framebuffer dump 同布局，比较只看 RGB。
 - 关键视觉规则：
   - 音符视口 `{sheet.x+11, sheet.y, sheet.w-11, sheet.h}`；
+  - 音符 x 用整数毫秒快照 `currentMs=floor(words*1000/88200)`：
+    `floor((note.time*1000-currentMs)*3/10)`；
   - HitLamp 计数窗口 `[prevTick, currentTick]`，阈值 `0x498`，显示判定
     在递减之前；
   - 气槽大段在 `gauge>=40` 时按 8 update/帧循环；
   - 谱号按等级尺寸公式缩放，最近邻采样的缩小公式带 `-1` 内缩；
   - Caption 1×2（256×72），`timer>15` 翻转；fixture 进入 state 3 前累计
     82 delta ticks，故预置 `captionBlinkTicks=7`、`captionFrame=1`；
-  - 空歌词 `@,,` 清空 WordP；
+  - 歌词清空 `@,,` 清空 WordP；WordNormal（36px 非抗锯齿 + 0x44 四邻域 opaque）
+    与 WordHiQuality（72px 抗锯齿 + 2x mask/2x2 box + 四向饱和加）分两条管线；
   - 背景 transition 1..4 为 16 步阶梯，`step=min(16, ticks/kind)`、
     `alpha=min(255, step*16)`，激活帧 delta 不计；
+  - BGANIM `extra` 为每帧 30Hz delta tick 时长（SR09 group3 [40,30]）；
   - Fade 幕布按 `bottom=fadeTicks*24` 继续推进，由 `{0,0,1280,450}`
     背景裁剪区裁掉超出部分（不把 bottom 截到 450）。
 - 原版像素容差（`fixture_pixel_verify.py --original`）：
-  - 默认 tolerance=1；只有 `hit/trans/trans12_full2/trans4/lyrics/lyricend`
+  - 默认 tolerance=1；只有
+    `hit/trans/trans12_full2/trans4/lyrics/lyricend/sr09_bganim*`
     允许 `x=1279` 单列 ≤2（`sheet.png` alpha=254 的脏矩形历史）；
   - `clear/capdemo/fail/fail_overlay/retry/abort` 全部 ≤1，连 x=1279 也
     不允许 2；
   - 不再使用全局 tolerance=2。
-- 回归入口：`fixture_pixel_verify.py`（离线 default UI A/B+基线；13 个
+- 回归入口：`fixture_pixel_verify.py`（离线 default UI A/B+基线；15 个
   `--original` 本地捕获用例）；`fixture_verify.py --pixel[/--pixel-original]`。

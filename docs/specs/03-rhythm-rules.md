@@ -89,7 +89,10 @@ Good / Miss:
 
 - 只处理 key-down。
 - 按键时查该轨道当前已进入窗口的 Note。
-- 无 Note / 未入窗口：忽略。
+- 无 Note / 未入窗口：忽略按键（**待修正**：`D-2026-12-19-03` 动态捕获显示
+  SR09 在无 note 时按 keydown 仍会使气槽 -1，例如 fixture 592/606/618/656
+  的空按使 gauge 20→16、score 保持 0；当前 `RhythmJudge::handleKeyWindow`
+  仍未扣气槽，精确空按/多按规则待下一阶段实现）。
 - 命中后按时间差给 Perfect/Great/Good，播放样本，更新分数/气槽。
 - 超过 Good 窗口：自动 Miss，气槽 -1，Perfect 连击清零。
 - 自动 Miss 时序（`D-2026-12-19-02`）：`0x451870` 自动路径只在

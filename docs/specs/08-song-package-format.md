@@ -144,6 +144,15 @@ evidence: [D-2026-10-18-09]
 
 `groups[].images` 是 `bg/` 下的帧文件名。`character.position` 来自 `POS00`，
 `mouths` 来自 `ECHAR00` / `Kuchi*.txt`，`character.events` 来自 `CHAR00`。
+`groups[].extra` 为 BGANIM 每个帧的 30Hz delta tick 时长（如 SR09
+`[40, 30]`，见 `D-2026-12-19-03`）。
+
+事件时间由 `srimport` 按原版文件的**行顺序**规范化：原版按单一游标顺序消费
+带时间事件，乱序行（SR09 `T98.000 BGANIM,3,0` 位于 `T98.300 CHAR00,0`
+之后）实际不能早于前面较晚事件生效。导入时对全部带时间事件做累计
+`orderedTime = max(orderedTime, event.time)` 并写入 `anime.json` 的 `time`
+（SR09 group 3 导出为 98.300）。本地旧歌曲包需重新 `srimport` 才能获得
+该修正及全局空歌词行。
 
 ## 谱面 CSV
 

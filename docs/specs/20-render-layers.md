@@ -430,12 +430,25 @@ HitLamp 是单张 39×45 图，3 个显示 tick。
   Miss 只在 `deltaTicks>0` 时执行，并比较上一提交时间线窗口
   `committedTick`（`loWords`）：`committedTick - note.tick >= 9408 + grace`；
   clone 用 `RhythmJudge::updateWithClock`（`D-2026-12-19-02`）。
+- **音符滚动**：x 以整数毫秒快照
+  `currentMs=floor(words*1000/88200)` 计算，
+  `x=sheet.x+hitLineX+floor((note.time*1000-currentMs)*3/10)`
+  （`D-2026-12-19-03`）。
+- **歌词 Word 模式**：`WordNormal(1)` 为 36px 非抗锯齿 GDI 32bpp DIB
+  → 二值白字 + `#444444` 四邻域描边（opaque）；`WordHiQuality(2)` 为现有
+  72px 抗锯齿 2× mask/2×2 box + 四向饱和加；API
+  `buildLyricOverlay(song, language, time, wordMode, out)`。
+- **BGANIM 组内帧**：`groups[].extra` 是每帧 30Hz delta tick 时长；
+  激活帧 timer=0 且不计 delta，后续 `timer > duration[frame]` 时切换并减；
+  SR09 group 3 `[40,30]` 已验证。没有合法 extra 的组静态第一帧。
+- **角色口型**：Kuchi 绿幕透明判定 `G>=200 && R<60 && B<60`；角色 cue 用
+  量化 visual 时钟并严格 `cue.time < time`。
 - **Alpha / 历史残差**：整体按 `>>8` 整数混合模型复刻；原版 framebuffer
   脏矩形历史会在 `sheet.png` 右列 `alpha=254`（x=1279）留下最多 2 LSB
   差，其余捕获差异 ≤1 LSB。原版对照容差：默认 tolerance=1；仅
-  `hit/trans/trans12_full2/trans4/lyrics/lyricend` 允许 x=1279 单列 ≤2；
-  `clear/capdemo/fail/fail_overlay/retry/abort` 全部 ≤1（不再用全局
-  tolerance=2；`fixture_pixel_verify.py --original`）。
+  `hit/trans/trans12_full2/trans4/lyrics/lyricend/sr09_bganim*` 允许 x=1279
+  单列 ≤2；`clear/capdemo/fail/fail_overlay/retry/abort` 全部 ≤1（不再用全局
+  tolerance=2；`fixture_pixel_verify.py --original`，现 15 个用例）。
 - **生产歌词层**：SDL/GL 后端实现 `drawLyricOverlay`（CPU 读回 + 精确
   sat_sub/sat_add 合成）；Windows 关闭 ImGui 近似歌词，非 Windows 保留
   fallback。GDI/DIB 初始化失败时 `nativeLyricsSupported()` 返回 false，

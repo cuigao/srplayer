@@ -125,6 +125,7 @@
 | D-2026-12-17-01 | 2026-12-17 | 原版短矩阵、导航修复与 render trace 扩展 | 完成（28 短变体原版一致；render 12 用例；整曲 144 FPS 43 hits/score2165） | tools/analysis、tools/win32、src/game、tasks/freeplay-flow |
 | D-2026-12-19-01 | 2026-12-19 | 读谱器像素级收尾、原生歌词层与像素回归 | 完成（原版 6 组捕获容差内 0 差异；离线 default UI A/B 0；像素基线入库；12 单测/verify 全过） | tools/analysis、src/render、src/reader、src/import、src/ui、tasks/render-layers |
 | D-2026-12-19-02 | 2026-12-19 | 背景转场 tick 化、Caption 相位、Continue 全帧与回归收尾 | 完成（13 原版捕获 0 差异；trans1/2/4、capdemo 91 帧、fail_overlay 12 帧接入；全量回归 OK） | specs/03、05、20、21、tasks/render-layers、tasks/freeplay-flow |
+| D-2026-12-19-03 | 2026-12-19 | BGANIM 帧时长实测、WordNormal/HighQuality 区分与音符像素对齐 | 完成（SR09 BGANIM 121 帧 + WordNormal/HighQuality 各 10 帧 0 差异；离线基线更新） | specs/03、05、08、20、tasks/render-layers、roadmap |
 
 ## 追加规则
 

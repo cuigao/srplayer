@@ -66,3 +66,15 @@
   - 自动 Miss 走 `updateWithClock`（delta>0 + committed loWords），新增单测；
   - 13 个 `--original` 原版捕获用例全部 0 差异；`fixture_verify.py --pixel`
     与 12 个 C++ 测试全过。
+- [x] 第三轮动态视觉与 Word 模式（D-2026-12-19-03）：
+  - BGANIM `extra` 实测为每帧 30Hz delta tick 时长（SR09 group3
+    `bg06=40, bg07=30`），组内帧循环与切组 transition0/1 均按捕获对齐；
+  - 新增 `sr09_bganim`(70 帧)、`sr09_bganim_early`(30 帧)、
+    `sr09_bganim_end`(21 帧) 原版捕获，全部 0 差异；coarse 53 帧同通过；
+  - WordNormal 36px 非抗锯齿 32bpp DIB + `#444444` 四邻域描边与
+    WordHiQuality 72px 抗锯齿 2x mask/2x2 box 双管线分离，各 10 帧捕获 0 差异；
+  - 音符 x 改整数毫秒快照公式，修复 exact-ms 音符 1px 偏差；离线基线更新；
+  - `srimport` 按原版行顺序修正乱序事件时间，重导本地 SR09 后补到 99.0s
+    全局空歌词；Kuchi 绿幕 `(0,200,0)` 透明与角色 cue 严格时序修正；
+  - 新发现待办：无 note 时 keydown 原版会使气槽 -1（当前 clone 尚未实现，
+    见 D-03 §6）；后续进入时钟/判定阶段处理。
