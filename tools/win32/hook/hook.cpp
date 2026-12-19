@@ -51,6 +51,7 @@ bool g_flowDetour = false;
 bool g_dsoundGetPos = false;  // opt-in: patch GetCurrentPosition for dsound.pos
 bool g_dsoundHook = true;
 int g_autoFreeForce = -1;  // -1 leave as-is, 0 off, 1 Auto, 2 Demo
+int g_wordModeForce = -1;  // -1 leave as-is, 0 WordOFF, 1 WordNormal, 2 WordHQ
 int g_escHoldMs = 0;
 ULONGLONG g_escStartMs = 0;
 bool g_escInjected = false;
@@ -1959,6 +1960,14 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
             LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"flow.autofree\","
                    "\"on\":%d}",
                    g_frame, NowSeconds(), g_autoFreeForce);
+        }
+    }
+    if (g_wordModeForce >= 0 && g_moduleBase != 0) {
+        *reinterpret_cast<DWORD*>(g_moduleBase + 0x2C3D04) = g_wordModeForce;
+        if (g_frame % 300 == 0) {
+            LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"flow.wordmode\","
+                   "\"mode\":%d}",
+                   g_frame, NowSeconds(), g_wordModeForce);
         }
     }
     if (g_judgeArmNow && !g_judgeArmed && g_moduleBase != 0) {
@@ -4195,6 +4204,15 @@ void InstallHooks() {
         g_autoFreeForce = 1;
     } else if (autoFree[0] == '2') {
         g_autoFreeForce = 2;
+    }
+    char wordMode[8]{};
+    GetEnvironmentVariableA("SRHOOK_WORD_MODE", wordMode, sizeof(wordMode));
+    if (wordMode[0] == '0') {
+        g_wordModeForce = 0;
+    } else if (wordMode[0] == '1') {
+        g_wordModeForce = 1;
+    } else if (wordMode[0] == '2') {
+        g_wordModeForce = 2;
     }
     if (g_tickWatch) {
         char tickSet[8]{};

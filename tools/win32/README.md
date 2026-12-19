@@ -314,6 +314,10 @@ python tools\win32\input\inject_keys.py --device 1 esc:1500   # 长按 abort
   `SRHOOK_ESC_HOLD_MS = '1500'`。
 - AutoFree：`SRHOOK_AUTOFREE=0|1|2` 每帧写 `[0x6C3D00]`（0=off、1=Auto、2=Demo）；`0` 用于把上次保存的 AutoFree 压回关闭。启动日志的 `flow.autofree` 行可用于确认取值生效。
   AutoFree 下原版自动 Perfect，气槽升到 59、分数保持 0。
+- Word：`SRHOOK_WORD_MODE=0|1|2` 每帧写 `[0x6C3D04]`（0=WordOFF、
+  1=WordNormal 36px 非抗锯齿 + 0x44 四邻域描边、2=WordHiQuality
+  72px 抗锯齿 2x mask + 2x2 box + 四向饱和描边），日志行 `flow.wordmode`
+  可确认取值。抓像素前显式设置，避免沿用原版上次保存的 Word 模式。
 - 原版正常退出时可能把 AutoFree 配置落盘；测试用 launcher 超时终止，
   避免写配置。
 

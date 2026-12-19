@@ -142,6 +142,36 @@ ORIGINAL_CASES = {
         "extra": [],
         "tolerance": 1,
     },
+    "sr09_bganim": {
+        "song": "SR09",
+        "fixture": TRACE_FIXTURE,
+        "log": ROOT / "out" / "game-run" / "flow_probe_sr09g3dense.log",
+        "dir": ROOT / "out" / "game-run" / "fb_probe_sr09g3dense",
+        "extra": [],
+        "word": "normal",
+        "tolerance": 1,
+        "allow_columns": [1279],
+    },
+    "sr09_bganim_early": {
+        "song": "SR09",
+        "fixture": ROOT / "out" / "fixture_trace2_nokey",
+        "log": ROOT / "out" / "game-run" / "flow_probe_sr09g1nokey.log",
+        "dir": ROOT / "out" / "game-run" / "fb_probe_sr09g1nokey",
+        "extra": [],
+        "word": "normal",
+        "tolerance": 1,
+        "allow_columns": [1279],
+    },
+    "sr09_bganim_end": {
+        "song": "SR09",
+        "fixture": TRACE_FIXTURE,
+        "log": ROOT / "out" / "game-run" / "flow_probe_sr09end.log",
+        "dir": ROOT / "out" / "game-run" / "fb_probe_sr09end",
+        "extra": [],
+        "word": "normal",
+        "tolerance": 1,
+        "allow_columns": [1279],
+    },
 }
 
 
@@ -338,8 +368,12 @@ def run_original(case_names: list[str]) -> bool:
             import shutil
             shutil.rmtree(dump)
         cmd = [
-            str(READER), "--song", str(SR01), "--ui", str(ORIGINAL_UI),
-            "--language", "cn", "--fixture", str(fixture / "frames.csv"),
+            str(READER),
+            "--song", str(ROOT / "data" / "songs" / case.get("song", "SR01")),
+            "--ui", str(ORIGINAL_UI),
+            "--language", "cn",
+            "--word", case.get("word", "hq"),
+            "--fixture", str(fixture / "frames.csv"),
             "--difficulty", "hard", "--input-offset-ms", "0",
         ]
         inputs = fixture / "inputs.csv"
