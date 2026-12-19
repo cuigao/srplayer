@@ -50,7 +50,7 @@ bool g_flowPoll = false;
 bool g_flowDetour = false;
 bool g_dsoundGetPos = false;  // opt-in: patch GetCurrentPosition for dsound.pos
 bool g_dsoundHook = true;
-int g_autoFreeForce = -1;  // -1 leave as-is, 0 force off, 1 force on
+int g_autoFreeForce = -1;  // -1 leave as-is, 0 off, 1 Auto, 2 Demo
 int g_escHoldMs = 0;
 ULONGLONG g_escStartMs = 0;
 bool g_escInjected = false;
@@ -1643,9 +1643,18 @@ void DumpSceneFrame() {
         g_lastFbFixture = presentedFixture;
     }
     g_fbDumpedAny = true;
+    char jsonPath[MAX_PATH * 2 + 1]{};
+    std::size_t jsonLen = 0;
+    for (const char* p = path; *p != '\0' && jsonLen + 2 < sizeof(jsonPath); ++p) {
+        if (*p == '\\' || *p == '"') {
+            jsonPath[jsonLen++] = '\\';
+        }
+        jsonPath[jsonLen++] = *p;
+    }
+    jsonPath[jsonLen] = '\0';
     LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"fb_dump\",\"path\":\"%s\","
            "\"w\":1280,\"h\":%u,\"pitch\":%d,\"fixture\":%d}",
-           g_frame, NowSeconds(), path, g_scene.height, g_scene.pitch,
+           g_frame, NowSeconds(), jsonPath, g_scene.height, g_scene.pitch,
            presentedFixture);
 }
 
@@ -4184,6 +4193,8 @@ void InstallHooks() {
         g_autoFreeForce = 0;
     } else if (autoFree[0] == '1') {
         g_autoFreeForce = 1;
+    } else if (autoFree[0] == '2') {
+        g_autoFreeForce = 2;
     }
     if (g_tickWatch) {
         char tickSet[8]{};

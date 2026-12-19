@@ -94,6 +94,7 @@ def compare_arrays(
     tolerance: int = 0,
     channels: tuple[int, int, int, int] = (0, 1, 2),
     mask_rects: list[tuple[int, int, int, int]] | None = None,
+    column_tolerances: dict[int, int] | None = None,
 ) -> dict:
     if original.shape != clone.shape:
         raise ValueError(f"frame shape mismatch: {original.shape} vs {clone.shape}")
@@ -104,19 +105,29 @@ def compare_arrays(
     if mask_rects:
         for x, y, w, h in mask_rects:
             max_diff[y : y + h, x : x + w] = 0
-    diff_mask = max_diff > tolerance
+    limit = np.full(max_diff.shape, tolerance, dtype=np.int16)
+    if column_tolerances:
+        for column, column_tolerance in column_tolerances.items():
+            if 0 <= int(column) < WIDTH:
+                limit[:, int(column)] = max(int(column_tolerance), tolerance)
+    diff_mask = max_diff > limit
+    gt1_mask = max_diff > np.maximum(1, limit)
     diff_map = np.where(diff_mask, max_diff, 0)
     ys, xs = np.where(diff_mask)
     total_channels = int(per_channel.size)
     stats = {
         "diff_pixels": int(diff_mask.sum()),
-        "gt1_pixels": int((max_diff > max(1, tolerance)).sum()),
+        "gt1_pixels": int(gt1_mask.sum()),
         "max_channel_diff": int(per_channel.max()) if total_channels else 0,
         "mean_abs_diff": float(per_channel.mean()) if total_channels else 0.0,
         "diff_bbox": None,
         "first_diff": None,
         "rois": {},
         "pixels": int(WIDTH * HEIGHT),
+        "tolerance": int(tolerance),
+        "column_tolerances": {
+            str(int(k)): int(v) for k, v in (column_tolerances or {}).items()
+        },
     }
     if len(xs):
         stats["diff_bbox"] = [
@@ -152,10 +163,11 @@ def compare_arrays(
         stats["top_diffs"] = top
     for name, (x, y, w, h) in ROIS:
         sub = max_diff[y : y + h, x : x + w]
+        sub_limit = limit[y : y + h, x : x + w]
         sub_ch = per_channel[y : y + h, x : x + w, :]
         stats["rois"][name] = {
-            "diff_pixels": int((sub > tolerance).sum()),
-            "gt1_pixels": int((sub > max(1, tolerance)).sum()),
+            "diff_pixels": int((sub > sub_limit).sum()),
+            "gt1_pixels": int((sub > np.maximum(1, sub_limit)).sum()),
             "max_channel_diff": int(sub.max()) if sub.size else 0,
             "mean_abs_diff": float(sub_ch.mean()) if sub_ch.size else 0.0,
         }
@@ -277,6 +289,10 @@ def main() -> int:
     parser.add_argument("--csv", type=Path)
     parser.add_argument("--tolerance", type=int, default=0,
                         help="per-channel difference tolerated as equal (default 0)")
+    parser.add_argument("--allow-column", type=int, action="append", default=[],
+                        help="column x allowed a larger tolerance (repeatable)")
+    parser.add_argument("--allow-column-tolerance", type=int, default=None,
+                        help="tolerance for --allow-column (default: --tolerance + 1)")
     parser.add_argument("--max-diff-pixels", type=int, default=0)
     parser.add_argument("--max-channel-diff", type=int, default=255)
     parser.add_argument("--original-pitch", type=int, default=None)
@@ -287,6 +303,15 @@ def main() -> int:
                         help="channels to compare: rgb (BGRA indices 0,1,2) or bgra")
     args = parser.parse_args()
     channels = (0, 1, 2, 3) if args.channels.lower() == "bgra" else (0, 1, 2)
+    column_tolerances: dict[int, int] = {}
+    if args.allow_column:
+        column_limit = (
+            args.allow_column_tolerance
+            if args.allow_column_tolerance is not None
+            else args.tolerance + 1
+        )
+        for column in args.allow_column:
+            column_tolerances[int(column)] = int(column_limit)
 
     jobs: list[tuple[str, Path, Path]] = []
     if args.original_dir and args.original_log and args.clone_dir:
@@ -329,6 +354,7 @@ def main() -> int:
             tolerance=args.tolerance,
             channels=channels,
             mask_rects=mask_rects,
+            column_tolerances=column_tolerances,
         )
         stats["original"] = str(original_path)
         stats["clone"] = str(clone_path)
@@ -348,6 +374,7 @@ def main() -> int:
         "gt1_pixels": sum(f["gt1_pixels"] for f in frames),
         "max_channel_diff": max((f["max_channel_diff"] for f in frames), default=0),
         "tolerance": args.tolerance,
+        "column_tolerances": {str(k): v for k, v in column_tolerances.items()},
         "max_diff_pixels": args.max_diff_pixels,
         "max_channel_diff_limit": args.max_channel_diff,
         "results": frames,

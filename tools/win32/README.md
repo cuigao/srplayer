@@ -34,9 +34,18 @@ $env:SRHOOK_VERBOSE = "0"
 - `--cwd DIR`：目标工作目录（游戏数据目录）。
 - `SRHOOK_LOG`：JSONL 输出路径；启动器也会用 `--log` 设置。
 - `SRHOOK_VERBOSE=1`：额外记录 render/sampler state。
-- `SRHOOK_FB_DUMP=<dir>` + `SRHOOK_FB_EVERY=<frames>`：在 `Present` 时把
-  锁定中的 1280x720 软件 framebuffer 写成 `fb_<frame>.raw`（BGRA，alpha 为 0，
-  按 RGB 使用）。最多 32 帧。
+- `SRHOOK_FB_DUMP=<dir>` + `SRHOOK_FB_EVERY=<frames>`（默认 60）：在
+  `Present` 时把锁定中的 1280x720 软件 framebuffer 写成 `fb_<frame>.raw`
+  （BGRA，alpha 为 0，按 RGB 使用）。默认最多 32 帧。
+- 像素捕获协议（与 clone `--pixel-dump` 对齐）：
+  - `SRHOOK_FB_FIXTURE_ONLY=1`：只在 fixture 驱动的呈现帧 dump；
+  - `SRHOOK_FB_INDICES=0,5,10`：只抓这些 fixture 下标，并把最大 dump 数
+    设为列表长度（环境变量缓冲 2048 字节，`--pixel-indices` 用同一列表）；
+  - `fb_dump` 日志中的 `fixture` 是 `presentedFixture = g_fixtureIndex - 1`，
+    与 clone 输出的 `fb_<fixture>.raw` 一一对应；`render.blit` 的 `fixture`
+    是下一帧下标（比较工具里已 `-1` 对齐）；
+  - `path` 字段的 Windows 反斜杠在 JSON 中做双反斜杠转义；解析日志时
+    用 `--original-dir --original-log --clone-dir` 交给 `pixel_compare.py`。
 
 ## 软件合成器写点（F10）
 
@@ -303,7 +312,7 @@ python tools\win32\input\inject_keys.py --device 1 esc:1500   # 长按 abort
 - 旧的 Esc hook（`SRHOOK_ESC_HOLD_MS`）仍可用，但不再需要；它直接改
   music update 的输入对象字节（`+0x19` 是 DIK Esc）：
   `SRHOOK_ESC_HOLD_MS = '1500'`。
-- AutoFree：`SRHOOK_AUTOFREE=1` 每帧写 `[0x6C3D00]`，`0` 强制关闭。
+- AutoFree：`SRHOOK_AUTOFREE=0|1|2` 每帧写 `[0x6C3D00]`（0=off、1=Auto、2=Demo）；`0` 用于把上次保存的 AutoFree 压回关闭。启动日志的 `flow.autofree` 行可用于确认取值生效。
   AutoFree 下原版自动 Perfect，气槽升到 59、分数保持 0。
 - 原版正常退出时可能把 AutoFree 配置落盘；测试用 launcher 超时终止，
   避免写配置。

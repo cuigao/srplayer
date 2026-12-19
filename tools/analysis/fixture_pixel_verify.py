@@ -12,9 +12,10 @@ Two layers of checks:
 2. Optional retail-original captures (`--original`, or `--original-case NAME`):
    runs the clone on the local fixtures used for the saved framebuffer dumps
    under `out/game-run/fb_pixel_*` and compares RGB channels through
-   `pixel_compare.py`. `hit/trans/lyrics/lyricend` allow tolerance 2 for the
-   retained-framebuffer history at sheet.png's alpha=254 right column (x=1279);
-   `clear/fail` allow the 1-LSB alpha-rounding bound.
+   `pixel_compare.py`. Outside x=1279 every frame must be <=1 LSB; the
+   sheet.png alpha=254 right column is allowed <=2 LSB because of the retail
+   dirty-rect history (`--tolerance 1 --allow-column 1279`). `clear/fail` do
+   not need the column exception.
 
 Local outputs and diff panels stay under out/pixel_verify/ (gitignored).
 """
@@ -56,28 +57,48 @@ ORIGINAL_CASES = {
         "log": ROOT / "out" / "game-run" / "flow_pixel_hit.log",
         "dir": ROOT / "out" / "game-run" / "fb_pixel_hit",
         "extra": [],
-        "tolerance": 2,
+        "tolerance": 1,
+        "allow_columns": [1279],
     },
     "trans": {
         "fixture": TRACE_FIXTURE,
         "log": ROOT / "out" / "game-run" / "flow_pixel_trans.log",
         "dir": ROOT / "out" / "game-run" / "fb_pixel_trans",
         "extra": [],
-        "tolerance": 2,
+        "tolerance": 1,
+        "allow_columns": [1279],
+    },
+    "trans12_full2": {
+        "fixture": MATRIX / "retry_a+0ms",
+        "log": ROOT / "out" / "game-run" / "flow_pixel_trans12_full2.log",
+        "dir": ROOT / "out" / "game-run" / "fb_pixel_trans12_full2",
+        "extra": [],
+        "tolerance": 1,
+        "allow_columns": [1279],
+    },
+    "trans4": {
+        "fixture": MATRIX / "retry_a+0ms",
+        "log": ROOT / "out" / "game-run" / "flow_pixel_trans4.log",
+        "dir": ROOT / "out" / "game-run" / "fb_pixel_trans4",
+        "extra": [],
+        "tolerance": 1,
+        "allow_columns": [1279],
     },
     "lyrics": {
         "fixture": TRACE_FIXTURE,
         "log": ROOT / "out" / "game-run" / "flow_pixel_lyrics.log",
         "dir": ROOT / "out" / "game-run" / "fb_pixel_lyrics",
         "extra": [],
-        "tolerance": 2,
+        "tolerance": 1,
+        "allow_columns": [1279],
     },
     "lyricend": {
         "fixture": TRACE_FIXTURE,
         "log": ROOT / "out" / "game-run" / "flow_pixel_lyricend.log",
         "dir": ROOT / "out" / "game-run" / "fb_pixel_lyricend",
         "extra": [],
-        "tolerance": 2,
+        "tolerance": 1,
+        "allow_columns": [1279],
     },
     "clear": {
         "fixture": MATRIX / "clear_a+0ms_short60",
@@ -86,10 +107,38 @@ ORIGINAL_CASES = {
         "extra": ["--auto-free", "1"],
         "tolerance": 1,
     },
+    "capdemo": {
+        "fixture": TRACE_FIXTURE,
+        "log": ROOT / "out" / "game-run" / "flow_pixel_capdemo3.log",
+        "dir": ROOT / "out" / "game-run" / "fb_pixel_capdemo3",
+        "extra": ["--auto-free", "2"],
+        "tolerance": 1,
+    },
     "fail": {
         "fixture": MATRIX / "fail_a+0ms_short60",
         "log": ROOT / "out" / "game-run" / "flow_pixel_fail.log",
         "dir": ROOT / "out" / "game-run" / "fb_pixel_fail",
+        "extra": [],
+        "tolerance": 1,
+    },
+    "fail_overlay": {
+        "fixture": MATRIX / "fail_a+0ms_short60",
+        "log": ROOT / "out" / "game-run" / "flow_pixel_fail_overlay.log",
+        "dir": ROOT / "out" / "game-run" / "fb_pixel_fail_overlay",
+        "extra": [],
+        "tolerance": 1,
+    },
+    "retry": {
+        "fixture": MATRIX / "retry_a+0ms_short60",
+        "log": ROOT / "out" / "game-run" / "flow_pixel_retry.log",
+        "dir": ROOT / "out" / "game-run" / "fb_pixel_retry",
+        "extra": [],
+        "tolerance": 1,
+    },
+    "abort": {
+        "fixture": MATRIX / "abort_a+0ms_short60",
+        "log": ROOT / "out" / "game-run" / "flow_pixel_abort.log",
+        "dir": ROOT / "out" / "game-run" / "fb_pixel_abort",
         "extra": [],
         "tolerance": 1,
     },
@@ -311,6 +360,9 @@ def run_original(case_names: list[str]) -> bool:
             "--json", str(OUT / "original" / name / "report.json"),
             "--tolerance", str(case["tolerance"]),
         ]
+        for column in case.get("allow_columns", []):
+            compare += ["--allow-column", str(column),
+                        "--allow-column-tolerance", "2"]
         result = subprocess.run(compare, cwd=ROOT, capture_output=True, text=True,
                                 errors="replace")
         log = OUT / "logs" / f"original_{name}_compare.log"
@@ -319,8 +371,12 @@ def run_original(case_names: list[str]) -> bool:
                 if line.strip()]
         tail = last[-1] if last else "(no output)"
         passed = result.returncode == 0
+        allow = case.get("allow_columns", [])
+        tolerance_text = f"tolerance={case['tolerance']}"
+        if allow:
+            tolerance_text += f" col{','.join(str(c) for c in allow)}<=2"
         print(f"original pixel {name}: frames={len(indices)} "
-              f"tolerance={case['tolerance']} {tail} -> "
+              f"{tolerance_text} {tail} -> "
               f"{'OK' if passed else 'FAIL'}")
         if not passed:
             for line in last[-10:]:

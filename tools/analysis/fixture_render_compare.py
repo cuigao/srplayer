@@ -302,7 +302,11 @@ def check_case(name: str, fixture: Path, log: Path, extra: list[str]):
         if not curtain_ops:
             fade_curtain_mismatch += 1
             continue
-        reader_bottom = max(ry + rh for ry, rh in curtain_ops)
+        # drawFadeCurtain deliberately advances past the 450px background
+        # clip at the end of the fade; render-trace records the unclipped
+        # destination rect, so compare the visible bottom like the original
+        # blit log does.
+        reader_bottom = min(450, max(ry + rh for ry, rh in curtain_ops))
         if reader_bottom != fade_bottom.get(idx):
             fade_curtain_mismatch += 1
     if fade_curtain_mismatch:
