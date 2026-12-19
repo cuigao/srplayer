@@ -175,6 +175,7 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
 
     std::filesystem::path path = view.backgroundPath;
     double alpha = 1.0;
+    int explicitStep = -1;
     const format::AnimeCue* active = nullptr;
     const format::AnimeCue* previous = nullptr;
     if (path.empty() && !view.song->anime.empty()) {
@@ -186,11 +187,20 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
         }
         if (active != nullptr) {
             const double elapsed = view.visualTimeSeconds - active->time;
-            // Tick-based transitions (type 3) are driven by the audio/update
-            // clock, while BGA/character animation uses the visual clock.
+            // Tick-based transitions (types 1..4) are driven by the integer
+            // delta accumulator; character animation still uses the visual
+            // clock.
             const double fadeElapsed = view.timeSeconds - active->time;
             path = backgroundImageForCue(view, *active, view.anime ? elapsed : 0.0);
-            const double fade = view.anime ? cueAlpha(view, *active, fadeElapsed) : 1.0;
+            const bool tickDriven =
+                view.anime && view.backgroundTransitionTicksValid &&
+                view.bganimFadeSeconds <= 0.0 &&
+                active->transition >= 1 && active->transition <= 4;
+            const double fade =
+                !view.anime ? 1.0
+                            : tickDriven
+                                  ? static_cast<double>(view.backgroundTransitionStep) / 16.0
+                                  : cueAlpha(view, *active, fadeElapsed);
             if (view.anime && previous != nullptr && fade < 1.0) {
                 const std::filesystem::path previousPath =
                     backgroundImageForCue(view, *previous, view.visualTimeSeconds - previous->time);
@@ -199,8 +209,10 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
                     drawTexture(canvas, previousTexture,
                                 SDL_Rect{0, 0, previousTexture->width(), previousTexture->height()});
                 }
-                alpha = fade;
             }
+            alpha = fade;
+            explicitStep =
+                tickDriven ? view.backgroundTransitionStep : -1;
         }
     }
     if (path.empty() && !view.song->backgroundBase.empty()) {
@@ -221,10 +233,13 @@ void drawBackground(Canvas& canvas, const ReaderView& view) {
         // transitions keep the byte ramp.
         const bool stepped =
             view.bganimFadeSeconds <= 0.0 && active != nullptr &&
-            (active->transition == 3 || active->transition == 4);
+            (explicitStep >= 0 || active->transition == 3 || active->transition == 4);
         Uint8 level = static_cast<Uint8>(std::clamp(alpha, 0.0, 1.0) * 255.0);
         if (stepped) {
-            if (alpha >= 1.0) {
+            if (explicitStep >= 0) {
+                level = static_cast<Uint8>(
+                    std::clamp(explicitStep * 16, 0, 255));
+            } else if (alpha >= 1.0) {
                 level = 255;
             } else {
                 const int step = std::clamp(
@@ -410,7 +425,11 @@ void drawFadeCurtain(Canvas& canvas, const ReaderView& view) {
         return;
     }
     const SDL_Rect bgRect{0, 0, 1280, 450};
-    const int bottom = std::min(450, view.fadeTicks * 24);
+    // Original state-5 curtain keeps advancing beyond the 450px background
+    // clip; the canvas clip trims it. Clamping the bottom at 450 would place
+    // the scalloped bottom edge on-screen at the end of the fade instead of
+    // letting the solid body fill the last rows.
+    const int bottom = view.fadeTicks * 24;
     canvas.setClipRect(&bgRect);
     for (int y = 0; y < bottom - 52; y += 24) {
         const int height = std::min(24, bottom - 52 - y);

@@ -1172,12 +1172,11 @@ int main(int argc, char** argv) {
         }
         if (fixtureMode && options.autoFree != 0) {
             // Retail fixture replay reaches state 3 after the pre-Play
-            // states/loading accumulated 83 delta ticks (state 1 = 81 ticks
-            // plus 2 music-unit pre-state updates). The caption timer and
-            // blink frame carry over into Play (0x44EEAE); fixture mode skips
-            // those pre-Play phases, so seed the equivalent phase here:
-            // 83 ticks -> 5 toggles (frame 1) and timer 8.
-            captionBlinkTicks = 8;
+            // states/loading accumulated 82 delta ticks (state 1 = 82 ticks,
+            // state 2 = 0; fixture frame 0 supplies the first state-3 delta).
+            // The caption timer and blink frame carry over into Play
+            // (0x44EEAE): 82 ticks -> 5 toggles (frame 1) and timer 7.
+            captionBlinkTicks = 7;
             view.captionFrame = 1;
             view.captionMode = options.autoFree;
         }
@@ -1202,6 +1201,9 @@ int main(int argc, char** argv) {
         std::int64_t lampPrevTick = 0;    // original [esi+0x1b38] (updated on delta > 0)
         int gaugeAnimTick = 0;            // original [music+0x2b54]
         int gaugeAnimState = 0;           // original [music+0x2b50]
+        int bgCueIndex = -1;
+        std::int64_t bgTransitionTicks = 0;
+        bool bgTransitionInitialized = false;
         std::vector<double> calibrationOffsets;
         int calibrationLastBeat = -1;
         int calibrationLastTapBeat = -1;
@@ -1342,6 +1344,10 @@ int main(int argc, char** argv) {
             gaugeAnimTick = 0;
             gaugeAnimState = 0;
             view.gaugeAnim = 0;
+            bgCueIndex = -1;
+            bgTransitionTicks = 0;
+            bgTransitionInitialized = false;
+            view.backgroundTransitionTicksValid = false;
             if (flowEnabled) {
                 flow.startAtPlay(flowConfig);
                 flowDoneLogged = false;
@@ -1643,6 +1649,55 @@ int main(int argc, char** argv) {
                 const int deltaTicks =
                     fixtureMode ? fixtureDeltaTicks : heartbeat.advance(frameNow, dt);
                 frameVisualDelta = deltaTicks;
+                // Retail BGPANEL transitions (kinds 1..4) are 16-level
+                // staircases advancing every 1/2/3/4 delta ticks. The frame
+                // that first crosses a cue starts the counter at 0 without
+                // consuming that frame's delta; later frames accumulate it.
+                if (!screenshotMode && song.anime.size() > 0) {
+                    int activeCue = -1;
+                    for (std::size_t cueIndex = 0; cueIndex < song.anime.size(); ++cueIndex) {
+                        if (song.anime[cueIndex].time <= view.visualTimeSeconds) {
+                            activeCue = static_cast<int>(cueIndex);
+                        }
+                    }
+                    if (!bgTransitionInitialized) {
+                        bgTransitionInitialized = true;
+                        bgCueIndex = activeCue;
+                        bgTransitionTicks = 0;
+                        if (activeCue >= 0) {
+                            const auto& cue =
+                                song.anime[static_cast<std::size_t>(activeCue)];
+                            // Fixture slices/seek may start after a cue became
+                            // active; approximate the already elapsed 30Hz
+                            // delta ticks instead of restarting its fade.
+                            if (cue.time < view.visualTimeSeconds - 1e-9) {
+                                const auto elapsedTicks = static_cast<std::int64_t>(
+                                    std::floor((view.visualTimeSeconds - cue.time) * 30.0));
+                                bgTransitionTicks = std::max<std::int64_t>(0, elapsedTicks);
+                            }
+                        }
+                    } else if (activeCue != bgCueIndex) {
+                        bgCueIndex = activeCue;
+                        bgTransitionTicks = 0;
+                    } else if (activeCue >= 0) {
+                        bgTransitionTicks += std::max(0, deltaTicks);
+                    }
+                    if (activeCue >= 0) {
+                        const int kind = song.anime[static_cast<std::size_t>(activeCue)].transition;
+                        if (kind >= 1 && kind <= 4) {
+                            view.backgroundTransitionStep = static_cast<int>(
+                                std::min<std::int64_t>(16, bgTransitionTicks / kind));
+                        } else {
+                            view.backgroundTransitionStep = 16;
+                        }
+                        view.backgroundTransitionTicksValid = true;
+                    } else {
+                        view.backgroundTransitionStep = 16;
+                        view.backgroundTransitionTicksValid = false;
+                    }
+                } else {
+                    view.backgroundTransitionTicksValid = false;
+                }
                 const auto frameRawWords = currentRawWords();
                 const auto clockWindow = timeline.window();
                 const bool clockUpdate = timeline.needsUpdate(frameRawWords, deltaTicks);
@@ -1713,7 +1768,15 @@ int main(int argc, char** argv) {
                         options.clockMode == sr::game::ClockMode::Precise
                             ? graceWords
                             : 0;
-                    for (const auto& judgement : judge.update(judgeWords, grace)) {
+                    std::vector<sr::game::Judgement> autoJudgements;
+                    if (flowEnabled &&
+                        options.clockMode == sr::game::ClockMode::Original) {
+                        autoJudgements = judge.updateWithClock(
+                            judgeWords, clockWindow.loWords, deltaTicks);
+                    } else {
+                        autoJudgements = judge.update(judgeWords, grace);
+                    }
+                    for (const auto& judgement : autoJudgements) {
                         if (judgement.noteIndex < view.noteTimers.size()) {
                             view.noteTimers[judgement.noteIndex] =
                                 judgement.grade == sr::game::Grade::Miss ? 1 : 5;
@@ -2057,6 +2120,10 @@ int main(int argc, char** argv) {
                     gaugeAnimTick = 0;
                     gaugeAnimState = 0;
                     view.gaugeAnim = 0;
+                    bgCueIndex = -1;
+                    bgTransitionTicks = 0;
+                    bgTransitionInitialized = false;
+                    view.backgroundTransitionTicksValid = false;
                     view.lampVisible = false;
                     if (flowEnabled) {
                         flow.startAtPlay(flowConfig);

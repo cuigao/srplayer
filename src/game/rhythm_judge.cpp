@@ -168,6 +168,35 @@ std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick,
     return events;
 }
 
+std::vector<Judgement> RhythmJudge::updateWithClock(std::int64_t autoTick,
+                                                    std::int64_t committedTick,
+                                                    int deltaTicks,
+                                                    std::int64_t missGraceWords) {
+    std::vector<Judgement> events;
+    for (auto& note : notes_) {
+        if (note.judged) {
+            continue;
+        }
+        if (note.autoPlay && note.tick <= autoTick) {
+            note.judged = true;
+            ++judgedCount_;
+            applyAuto();
+            hitRecords_.push_back(HitRecord{note.tick, note.lane, Grade::Perfect, 0,
+                                            note.sample, true, note.index});
+            events.push_back(Judgement{Grade::Perfect, note.sample, true, note.index});
+        } else if (!note.autoPlay && deltaTicks > 0 && !note.sample.empty() &&
+                   committedTick - note.tick >= kGoodWords + missGraceWords) {
+            note.judged = true;
+            ++judgedCount_;
+            applyGrade(Grade::Miss);
+            hitRecords_.push_back(HitRecord{note.tick, note.lane, Grade::Miss, 0, {}, false,
+                                            note.index});
+            events.push_back(Judgement{Grade::Miss, {}, false, note.index});
+        }
+    }
+    return events;
+}
+
 int RhythmJudge::gradeCount(Grade grade) const {
     return gradeCounts_[static_cast<std::size_t>(grade)];
 }

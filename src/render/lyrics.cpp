@@ -194,6 +194,8 @@ struct GdiLyricRenderer {
         cache.emplace(utf8, std::make_pair(*base, *outline));
         return true;
     }
+
+    bool available() const { return ready; }
 };
 
 GdiLyricRenderer& gdiRenderer() {
@@ -232,7 +234,10 @@ bool buildLyricOverlay(const format::SongPackage& song, const std::string& langu
 
 bool nativeLyricsSupported() {
 #ifdef _WIN32
-    return true;
+    // GDI/DIB init can fail (headless session, missing GDI objects, ...).
+    // When it does, keep the ImGui lyric fallback enabled instead of silently
+    // dropping the lyric layer.
+    return gdiRenderer().available();
 #else
     return false;
 #endif

@@ -200,6 +200,43 @@ int main() {
     const auto missEdge = judge.handleKey(4, 50000 - 9409);
     expect(!missEdge.has_value(), "dist == 9409 consumes no note (Miss window)");
 
+    sr::format::SongPackage clockPackage;
+    sr::format::PackageNote clockNote;
+    clockNote.tick = 10000;
+    clockNote.lane = 4;
+    clockNote.sample = "j";
+    clockPackage.notes.push_back(clockNote);
+
+    // Retail automatic miss path (0x451870): only delta>0 updates run the
+    // miss scan, and the threshold compares against the previously committed
+    // timeline tick, not the per-frame clock.
+    judge.load(clockPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    expect(judge.updateWithClock(50000, 10000 + 9408, 0).empty(),
+           "delta==0 suppresses automatic Miss");
+    expect(judge.gauge() == 20, "delta==0 Miss leaves gauge unchanged");
+    expect(judge.updateWithClock(50000, 10000 + 9407, 1).empty(),
+           "committed tick below Good window is not Miss");
+    const auto clockMiss =
+        judge.updateWithClock(50000, 10000 + 9408, 1);
+    expect(clockMiss.size() == 1 &&
+               clockMiss.front().grade == sr::game::Grade::Miss,
+           "committed tick at Good window boundary is Miss on delta>0");
+    expect(judge.gauge() == 19, "clock Miss removes one gauge");
+    expect(judge.updateWithClock(50000, 10000 + 20000, 1).empty(),
+           "judged note is not missed twice");
+
+    judge.load(clockPackage, sr::Difficulty::Hard);
+    judge.setAllAuto(true);
+    expect(judge.updateWithClock(9999, 50000, 1).empty(),
+           "auto note before its tick is not consumed");
+    const auto clockAuto = judge.updateWithClock(10000, 0, 0);
+    expect(clockAuto.size() == 1 && clockAuto.front().autoPlay &&
+               clockAuto.front().grade == sr::game::Grade::Perfect,
+           "auto note triggers on auto clock even with delta==0");
+    expect(judge.score() == 0 && judge.gauge() == 21,
+           "auto note leaves score 0 and adds one gauge");
+
     if (failures == 0) {
         std::cout << "rhythm_judge_test: ok\n";
         return 0;

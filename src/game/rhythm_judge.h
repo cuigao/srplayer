@@ -57,6 +57,14 @@ public:
     std::vector<Judgement> update(std::int64_t nowTick,
                                   std::int64_t missGraceWords = 0);
 
+    // Retail 0x451870 automatic path: misses only execute on delta>0
+    // updates and compare the note against the previous committed tick
+    // [0x1b38] (TimelineClock::Window::loWords), not the per-frame clock.
+    std::vector<Judgement> updateWithClock(std::int64_t autoTick,
+                                           std::int64_t committedTick,
+                                           int deltaTicks,
+                                           std::int64_t missGraceWords = 0);
+
     int score() const { return score_; }
     int gauge() const { return gauge_; }
     int perfectStreak() const { return perfectStreak_; }

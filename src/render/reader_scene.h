@@ -47,6 +47,11 @@ struct ReaderView {
     // Gauge-big animation state from original [music+0x2b50] (0..3; 3 is
     // displayed as 1). Only advances while gauge >= 40.
     int gaugeAnim = 0;
+    // Retail BGA transition driver: transition kinds 1..4 are 16-level
+    // staircases advancing every 1/2/3/4 delta ticks. Main updates this tick
+    // accumulator; -1 keeps the time-based fallback (e.g. screenshot mode).
+    bool backgroundTransitionTicksValid = false;
+    int backgroundTransitionStep = 16;
     // Free Play result overlay (continue_count/continue_info) and Auto/Demo caption.
     bool overlayVisible = false;
     int overlayFrame = -1;

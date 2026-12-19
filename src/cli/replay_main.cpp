@@ -200,8 +200,9 @@ int main(int argc, char** argv) {
                     // Retail drains DInput on every executed update; a key
                     // consumed on a delta==0 update is not judged later.
                     pending.clear();
-                    for (const auto& result :
-                         judge.update(autoFree == 1 ? raw : window.nowWords)) {
+                    for (const auto& result : judge.updateWithClock(
+                             autoFree == 1 ? raw : window.nowWords,
+                             window.loWords, delta)) {
                         if (!result.autoPlay) {
                             ++counts[result.grade];
                         }
