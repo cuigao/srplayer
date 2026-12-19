@@ -426,6 +426,14 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - 整曲 60 s 144 fixture 实测 144.00 FPS、43 hits / score 2165 一致；
   - 新增 `fixture_verify.py` 统一回归入口，默认套件 overall OK。
     见 `devlog/2026-12-17-01-fixture-original-short-and-render.md`。
+- [x] 背景转场 / Caption / Continue / 自动 Miss 像素收尾（D-2026-12-19-02）：
+  - transition 1..4 统一 16 步、30Hz delta tick 驱动；
+  - `SRHOOK_AUTOFREE=2` Demo 捕获，fixture 进入 state 3 前 82 ticks
+    （caption timer=7/frame=1），91 帧全过；
+  - FAIL Continue overlay 0..11 全帧（60..783）覆盖；
+  - 自动 Miss 改 `updateWithClock`（delta>0 + committed loWords）；
+  - 13 个原版像素捕获、render compare 12 用例、`fixture_verify --pixel`
+    与 12 个 C++ 测试全过。
 - [x] 14 s 倒计时与帧号一致；
   - 干净失败 trace：帧 0..11，tick 累计 60/90/…/360/420，
     跨度 13.972 s（clone 13.984 s）。

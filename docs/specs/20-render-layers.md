@@ -413,15 +413,30 @@ HitLamp 是单张 39×45 图，3 个显示 tick。
   `floor(((i+1)*src-1)/dst)`；最近邻（点采样）而非线性过滤。
 - **Caption**：`caption_auto/demo.png` 为 256×144、1×2 帧（cell 256×72）；
   `timer += delta`，`timer > 15` 时 `-=15` 并翻转 `captionFrame`。
-  UI pack 缺 `cell/grid` 时按该默认值补齐。
+  原版 fixture 进入 state 3 前累计 82 delta ticks，因此 clone 预置
+  `captionBlinkTicks=7`、`captionFrame=1`；91 帧 Demo 捕获翻转点为
+  fixture 16/46/76。UI pack 缺 `cell/grid` 时按默认值补齐。
+- **背景转场**：transition 1..4 为 16 步阶梯，
+  `step=min(16, ticks/kind)`、`alpha=min(255, step*16)`，`ticks` 从激活帧
+  之后累计，激活帧自身 delta 不计（`D-2026-12-19-02`）。切片 fixture 起点
+  已晚于 cue 时间时，按 `floor((visual - cue.time)*30)` 预置已累计 tick。
+- **Fade 幕布**：`drawFadeCurtain` 的 `bottom=fadeTicks*24` 不截到 450；
+  超出背景区的部分由 canvas `{0,0,1280,450}` clip 裁剪。render compare
+  以 `min(450, max(ry+rh))` 对齐原版日志。
 - **歌词清空**：`@,,` 是全局空歌词事件；导入保留空文本行至各语言流，
   选中空行时 WordP 不绘制（SR01 在 100.285s、178.285s）。
-- **Auto 首帧**：`autoFree==1` 时 `judge.update` 以当前 `frameRawWords`
-  扫描自动音符；`srreplay` 同规则。
+- **Auto 首帧 / 自动 Miss**：`autoFree==1` 时 `judge.update` 以当前
+  `frameRawWords` 扫描自动音符；`srreplay` 同规则。原版 `0x451870` 自动
+  Miss 只在 `deltaTicks>0` 时执行，并比较上一提交时间线窗口
+  `committedTick`（`loWords`）：`committedTick - note.tick >= 9408 + grace`；
+  clone 用 `RhythmJudge::updateWithClock`（`D-2026-12-19-02`）。
 - **Alpha / 历史残差**：整体按 `>>8` 整数混合模型复刻；原版 framebuffer
   脏矩形历史会在 `sheet.png` 右列 `alpha=254`（x=1279）留下最多 2 LSB
-  差，其余捕获差异 ≤1 LSB。原版对照容差：`hit/trans/lyrics/lyricend`
-  为 2，`clear/fail` 为 1（`fixture_pixel_verify.py --original`）。
+  差，其余捕获差异 ≤1 LSB。原版对照容差：默认 tolerance=1；仅
+  `hit/trans/trans12_full2/trans4/lyrics/lyricend` 允许 x=1279 单列 ≤2；
+  `clear/capdemo/fail/fail_overlay/retry/abort` 全部 ≤1（不再用全局
+  tolerance=2；`fixture_pixel_verify.py --original`）。
 - **生产歌词层**：SDL/GL 后端实现 `drawLyricOverlay`（CPU 读回 + 精确
   sat_sub/sat_add 合成）；Windows 关闭 ImGui 近似歌词，非 Windows 保留
-  fallback。
+  fallback。GDI/DIB 初始化失败时 `nativeLyricsSupported()` 返回 false，
+  自动回退 ImGui 文本，不会静默丢失歌词层。

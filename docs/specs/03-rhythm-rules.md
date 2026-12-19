@@ -92,6 +92,11 @@ Good / Miss:
 - 无 Note / 未入窗口：忽略。
 - 命中后按时间差给 Perfect/Great/Good，播放样本，更新分数/气槽。
 - 超过 Good 窗口：自动 Miss，气槽 -1，Perfect 连击清零。
+- 自动 Miss 时序（`D-2026-12-19-02`）：`0x451870` 自动路径只在
+  `deltaTicks>0` 时扫描；比较上一提交窗口 `committedTick`（`loWords`）：
+  `committedTick - note.tick >= 9408 + grace`。Auto 音符仍按 `autoTick`
+  在任意帧触发。`srreader`（flow + Original 时钟）与 `srreplay` 使用
+  `RhythmJudge::updateWithClock`。
 
 ## 参考实现伪代码
 

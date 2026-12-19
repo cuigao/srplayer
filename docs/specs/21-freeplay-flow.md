@@ -86,6 +86,10 @@
 6 → 5 : 继续键 / 14 s 超时
 ```
 
+- state 3 的 `0x451870` 自动 Miss 只在 `delta>0` 更新执行；阈值比较上一
+  提交时间线窗口 `committedTick`（`loWords`），Auto 音符仍按 `autoTick`
+  在任意帧触发（见 `specs/03`、`D-2026-12-19-02`）。
+
 ## 3. 开始/结算事件轨
 
 ### `0x452380`（state 2，track 1）
@@ -444,6 +448,9 @@ Auto/Demo 说明牌：
 - `[+26C]==0` → 隐藏 `[+130]`；
 - 位置 `caption`：`512, 60, 256, 72`，2 帧；
 - 非 0 时每 15 tick（0.5 s）切换一次帧 → **闪烁**。
+- 相位延续：fixture 进入 state 3 前 state 1 累计 82 delta ticks（state 2
+  为 0），故 `captionBlinkTicks=7`、`captionFrame=1`；完整运行翻转点为
+  fixture 16/46/76（`D-2026-12-19-02`）。
 
 ### 配置全局（CONFIGMENU）
 

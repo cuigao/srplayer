@@ -335,46 +335,40 @@ C:/Windows/Fonts/simsun.ttc     (宋体，衬线，明显不同)
 
 日语歌词需要 `--font C:/Windows/Fonts/msgothic.ttc`（SimHei 的假名覆盖不完整）。
 
-## 背景转场
+## 背景转场（D-2026-12-19-02 修正）
 
-`Anime_xx.txt` 的 BGPIC / BGANIM 都带一个 `transition` 参数。用 SR03 录屏逐帧测量
-（客户区 0..454 的背景区，比较与前后两张图的距离比）：
-
-```text
-transition 0   瞬时切换
-transition 1   约 0.50s 连续交叉淡入
-transition 4   16 步阶梯淡入，每步 0.1333s，总时长约 2.13s
-其它值         未测，按瞬时处理
-```
-
-`transition 4` 的实测台阶（song 18.001 触发 songbg → bg00）：
+`Anime_xx.txt` 的 BGPIC / BGANIM 都带 `transition` 参数。原版 framebuffer
+密集捕获证明 transition 1..4 共用同一套 16 步阶梯，由 **30Hz delta tick**
+驱动：
 
 ```text
-31.033  0.133      31.567  0.339      32.100  0.567      32.633  0.803
-31.167  0.181      31.700  0.395      32.233  0.626      32.767  0.859
-31.300  0.231      31.833  0.451      32.367  0.687      32.900  0.907
-31.433  0.284      31.967  0.510      32.500  0.745      33.033  0.936
+transition 0    瞬时切换
+transition 1..4 ticks = 激活帧之后累计的 deltaTicks（激活帧自身 delta 不计）
+                step  = min(16, ticks / kind)   // 整数除法
+                alpha = min(255, step * 16)     // step=16 -> 255
 ```
 
-`transition 1`（song 21.520 触发 bg00 → bg02）在 34.44→34.95 之间连续变化，
-没有可见台阶。
-
-复刻实现：`cueAlpha()` 按表取时长与步数，先画上一张（不透明），再用 alpha 叠当前张。
-`--bganim-fade-ms` 仍然可以覆盖（实验用）。
-
-与参考对比（同一时刻的"更像前一张"比例，0=完全是旧图，1=完全是新图）：
+每帧先不透明画上一张，再用 alpha 叠当前张。总时长 `16 * kind / 30 s`：
 
 ```text
-song   参考   复刻
-18.2   0.128  0.060
-18.5   0.280  0.185
-19.0   0.455  0.435
-19.5   0.685  0.686
-20.0   0.916  0.873
+type1 ≈ 0.533 s    type2 ≈ 1.067 s    type3 ≈ 1.600 s    type4 ≈ 2.133 s
 ```
 
-中后段几乎重合；前 0.3s 复刻略滞后一格，`[推测]` 与原版首步延迟或录屏 12.921s
-偏移的 ±0.1s 误差有关。
+捕获证据：65.5s（type1）ticks 1→16、2→32、…、15→240；89.8s（type2）
+ticks 2→16、4→32、…、32→255；111.5s（type2）激活帧 `delta=1` 不累计。
+97s（type4）24 帧捕获与公式逐像素一致。早期录屏把 type1 看成连续淡入，
+实际是 1 tick/步的 16 阶，录屏帧率下不易分辨。
+
+复刻实现（`drawBackground` / `ReaderView::backgroundTransitionStep`）：
+
+- 完整运行从 cue 激活帧开始累计；激活帧不消耗自己的 delta。
+- 切片 fixture 若从 cue 时间之后开始（如曲末 199s 的 clear/retry 捕获），
+  用 `floor((visualTimeSeconds - cue.time) * 30)` 估算已累计 tick，再套同一
+  公式，避免把已经结束的转场误当成第 0 步。
+- `--bganim-fade-ms` 仍可覆盖（实验用）；`bganimFadeSeconds > 0` 时走旧的
+  时间插值路径。
+- 注意：从曲中切片运行的 fixture 起始 BGA 历史固定为 `songbg_cn`，不能
+  用于推演转场；转场证据都来自 `retry_a+0ms` 从 0 开始的完整 fixture。
 
 ## 开场幕布与标题（已实现，RE 确认）
 
@@ -443,12 +437,11 @@ titleY     = 137 - clamp((tickIndex + 2) * 24, 0, 480)
 - alpha 混合模式：整体 `(src*a + dst*(256-a)) >> 8` 模型，`sheet` 右列
   历史残差与 1-LSB 细节见 `D-2026-12-19-01` §3。
 - 音符灰色/彩色 tint 的实现。
-- 背景转场 0~4 的具体效果与时长（type 3 已验证 16 步/48 tick）。
 - BGANIM 组内帧间隔（`--bganim-frame-ms` 默认关闭）与组切换淡入时长。
 - `BGANIM` 额外参数（如 SR09 的 `40, 30`）的含义。
 - 开场左上角的「♪ 曲名」文字（引擎文本，位置约 x=62..160, y=59..90）。
 
-## 像素级验收补充（D-2026-12-19-01）
+## 像素级验收补充（D-2026-12-19-01 / D-2026-12-19-02）
 
 - 逻辑分辨率 1280×720；`PixelCanvas` 以 BGRA 输出（alpha=0），与原版
   framebuffer dump 同布局，比较只看 RGB。
@@ -458,9 +451,18 @@ titleY     = 137 - clamp((tickIndex + 2) * 24, 0, 480)
     在递减之前；
   - 气槽大段在 `gauge>=40` 时按 8 update/帧循环；
   - 谱号按等级尺寸公式缩放，最近邻采样的缩小公式带 `-1` 内缩；
-  - Caption 1×2（256×72），`timer>15` 翻转；fixture auto 模式预置相位；
+  - Caption 1×2（256×72），`timer>15` 翻转；fixture 进入 state 3 前累计
+    82 delta ticks，故预置 `captionBlinkTicks=7`、`captionFrame=1`；
   - 空歌词 `@,,` 清空 WordP；
-  - SDL/GL 生产路径实现 CPU 读回的原生 GDI 歌词合成（非 Windows 回退
-    ImGui 文本）。
-- 回归入口：`fixture_pixel_verify.py`（离线 default UI A/B+基线；
-  `--original` 对照本地原版捕获）；`fixture_verify.py --pixel[/--pixel-original]`。
+  - 背景 transition 1..4 为 16 步阶梯，`step=min(16, ticks/kind)`、
+    `alpha=min(255, step*16)`，激活帧 delta 不计；
+  - Fade 幕布按 `bottom=fadeTicks*24` 继续推进，由 `{0,0,1280,450}`
+    背景裁剪区裁掉超出部分（不把 bottom 截到 450）。
+- 原版像素容差（`fixture_pixel_verify.py --original`）：
+  - 默认 tolerance=1；只有 `hit/trans/trans12_full2/trans4/lyrics/lyricend`
+    允许 `x=1279` 单列 ≤2（`sheet.png` alpha=254 的脏矩形历史）；
+  - `clear/capdemo/fail/fail_overlay/retry/abort` 全部 ≤1，连 x=1279 也
+    不允许 2；
+  - 不再使用全局 tolerance=2。
+- 回归入口：`fixture_pixel_verify.py`（离线 default UI A/B+基线；13 个
+  `--original` 本地捕获用例）；`fixture_verify.py --pixel[/--pixel-original]`。

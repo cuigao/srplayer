@@ -53,3 +53,16 @@
       Auto 模式首帧、SDL/GL 原生歌词合成（D-2026-12-19-01）
 - [x] 像素回归：`fixture_pixel_verify.py` 离线 A/B+基线、`--original` 原版对照；
       `fixture_verify.py --pixel` 接入
+- [x] 第二轮像素收尾（D-2026-12-19-02）：
+  - 背景转场 transition 1..4 改为 16 步 / delta tick 驱动
+    （`step=min(16, ticks/kind)`，激活帧 delta 不计）；新增 `trans12_full2`
+    （64 帧）与 `trans4`（24 帧）原版捕获，均 0 差异；
+  - 切片 fixture 起点按已耗时估算 tick，修复 clear/retry 曲末背景误从第 0 步开始；
+  - Fade 幕布不截 bottom 到 450，由 canvas clip 裁剪；render compare 可见
+    bottom 对齐 `min(450, ry+rh)`；
+  - hook `SRHOOK_AUTOFREE=2` 进入 Demo，Caption 预置相位修正为 82 ticks →
+    timer=7/frame=1；`capdemo` 91 帧全过；
+  - FAIL Continue 覆盖层 12 帧全覆盖（fixture 60..783，`fail_overlay`）；
+  - 自动 Miss 走 `updateWithClock`（delta>0 + committed loWords），新增单测；
+  - 13 个 `--original` 原版捕获用例全部 0 差异；`fixture_verify.py --pixel`
+    与 12 个 C++ 测试全过。
