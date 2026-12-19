@@ -1,7 +1,7 @@
 # 渲染层任务（Free Play）
 
 - 关联：`specs/20-render-layers.md`、`specs/19`、`reference/addresses.md`
-- 状态：进行中（阶段 B）
+- 状态：完成（阶段 B；像素捕获对照达文档化容差，离线像素基准入库）
 - 图例：`[x]` 完成 / `[~]` 部分 / `[ ]` 待办
 
 ## A. 层与资源
@@ -35,15 +35,21 @@
 ## C. 动态校验
 
 - [x] 现有 trace 复核：`clef.log`/`hitlamp.log`/`blit.log` 的 z 序与裁剪
-- [ ] `0x497B80` 新断点：记录节点指针、层顺序
-- [ ] `0x44F2B0` 新断点：记录 rect/type/lane
-- [ ] `0x44EF10` 新断点：记录 level、scale、目标对象
-- [ ] `0x451F64` 新断点：记录 lamp 计数与显隐
-- [ ] 参考帧对照（`refs/` 本地）
+- [x] `0x497B80` 新断点：记录节点指针、层顺序
+- [x] `0x44F2B0` 新断点：记录 rect/type/lane
+- [x] `0x44EF10` 新断点：记录 level、scale、目标对象
+- [x] `0x451F64` 新断点：记录 lamp 计数与显隐
+- [x] 参考帧对照：原版 6 组 framebuffer 捕获（hit/trans/lyrics/lyricend/clear/fail）
+      与离线 default UI 像素基准
 
 ## D. 验收
 
-- [ ] 每个元素都能给出：资源名、帧公式、源矩形、目标矩形、
+- [x] 每个元素都能给出：资源名、帧公式、源矩形、目标矩形、
       锚点、alpha、层序、更新时钟
-- [ ] 用替代资源复刻时布局/时序一致
-- [ ] `specs/20` 无 `[未决]` 结构项
+- [x] 用替代资源复刻时布局/时序一致
+- [x] `specs/20` 无 `[未决]` 结构项
+- [x] 像素级实现细节：音符左视口 11px、HitLamp 双 tick 快照与显隐顺序、
+      气槽大段循环、谱号缩放采样、Caption 1×2 与闪烁相位、空歌词 `@,,`、
+      Auto 模式首帧、SDL/GL 原生歌词合成（D-2026-12-19-01）
+- [x] 像素回归：`fixture_pixel_verify.py` 离线 A/B+基线、`--original` 原版对照；
+      `fixture_verify.py --pixel` 接入

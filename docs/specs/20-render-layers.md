@@ -397,3 +397,31 @@ WordP/歌词（64..1216, 375..413，在 sheet 之上、背景之上）
 HitLamp 是单张 39×45 图，3 个显示 tick。
 
 这些只影响像素级还原，不影响布局/时序/判定。
+
+## 11. 像素级实现与验收规则（D-2026-12-19-01）
+
+- **音符视口**：`0x44F370` 使用本地 `{11, 0, 1013, 270}`，即 `SheetP`
+  左 11px 不属于音符视口；clone `drawNotes` 裁剪 `{sheet.x+11, sheet.y,
+  sheet.w-11, sheet.h}`。
+- **HitLamp**：`[0x1b38]`（仅 `delta>0` 提交）与 `[0x1b30]` 双 tick 窗口
+  计算距离；`<=0x498` 置 3；显隐在 `--countdown` 前判断，因此递减到 0 的
+  当帧仍亮、下一 update 隐藏。完整公式见 `D-2026-12-19-01` §2.1。
+- **气槽大段**：`gauge>=40` 时每 update `timer++`，每 8 次 `anim++`
+  （`>3` 归 0）；显示时 `anim==3` 映射为 1，前三点亮帧 `1/3/5`，后两
+  `2/4/6`；`<40` 固定 `1/2`。
+- **谱号缩放采样**：放大用 `floor(i*src/dst)`，缩小用
+  `floor(((i+1)*src-1)/dst)`；最近邻（点采样）而非线性过滤。
+- **Caption**：`caption_auto/demo.png` 为 256×144、1×2 帧（cell 256×72）；
+  `timer += delta`，`timer > 15` 时 `-=15` 并翻转 `captionFrame`。
+  UI pack 缺 `cell/grid` 时按该默认值补齐。
+- **歌词清空**：`@,,` 是全局空歌词事件；导入保留空文本行至各语言流，
+  选中空行时 WordP 不绘制（SR01 在 100.285s、178.285s）。
+- **Auto 首帧**：`autoFree==1` 时 `judge.update` 以当前 `frameRawWords`
+  扫描自动音符；`srreplay` 同规则。
+- **Alpha / 历史残差**：整体按 `>>8` 整数混合模型复刻；原版 framebuffer
+  脏矩形历史会在 `sheet.png` 右列 `alpha=254`（x=1279）留下最多 2 LSB
+  差，其余捕获差异 ≤1 LSB。原版对照容差：`hit/trans/lyrics/lyricend`
+  为 2，`clear/fail` 为 1（`fixture_pixel_verify.py --original`）。
+- **生产歌词层**：SDL/GL 后端实现 `drawLyricOverlay`（CPU 读回 + 精确
+  sat_sub/sat_add 合成）；Windows 关闭 ImGui 近似歌词，非 Windows 保留
+  fallback。

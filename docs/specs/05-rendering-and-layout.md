@@ -438,11 +438,29 @@ titleY     = 137 - clamp((tickIndex + 2) * 24, 0, 480)
 
 ## 待确认
 
-- 原版纹理过滤（point/linear）。
-- alpha 混合模式（straight/premultiplied）。
+- 原版纹理过滤：已确认最近邻点采样；缩小使用右边界内缩公式（见
+  `D-2026-12-19-01` §2.4）。
+- alpha 混合模式：整体 `(src*a + dst*(256-a)) >> 8` 模型，`sheet` 右列
+  历史残差与 1-LSB 细节见 `D-2026-12-19-01` §3。
 - 音符灰色/彩色 tint 的实现。
-- 背景转场 0~4 的具体效果与时长。
+- 背景转场 0~4 的具体效果与时长（type 3 已验证 16 步/48 tick）。
 - BGANIM 组内帧间隔（`--bganim-frame-ms` 默认关闭）与组切换淡入时长。
 - `BGANIM` 额外参数（如 SR09 的 `40, 30`）的含义。
 - 开场左上角的「♪ 曲名」文字（引擎文本，位置约 x=62..160, y=59..90）。
-- 歌词的精确字体族与字号（当前 SimHei 30px，仍比参考略宽略矮）、淡入淡出、语言选择。
+
+## 像素级验收补充（D-2026-12-19-01）
+
+- 逻辑分辨率 1280×720；`PixelCanvas` 以 BGRA 输出（alpha=0），与原版
+  framebuffer dump 同布局，比较只看 RGB。
+- 关键视觉规则：
+  - 音符视口 `{sheet.x+11, sheet.y, sheet.w-11, sheet.h}`；
+  - HitLamp 计数窗口 `[prevTick, currentTick]`，阈值 `0x498`，显示判定
+    在递减之前；
+  - 气槽大段在 `gauge>=40` 时按 8 update/帧循环；
+  - 谱号按等级尺寸公式缩放，最近邻采样的缩小公式带 `-1` 内缩；
+  - Caption 1×2（256×72），`timer>15` 翻转；fixture auto 模式预置相位；
+  - 空歌词 `@,,` 清空 WordP；
+  - SDL/GL 生产路径实现 CPU 读回的原生 GDI 歌词合成（非 Windows 回退
+    ImGui 文本）。
+- 回归入口：`fixture_pixel_verify.py`（离线 default UI A/B+基线；
+  `--original` 对照本地原版捕获）；`fixture_verify.py --pixel[/--pixel-original]`。

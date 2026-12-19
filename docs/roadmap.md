@@ -98,7 +98,7 @@
 - [x] 歌词文本渲染（初版；字体已改为黑体，字号待定）
 - [x] 运行时 UI pack 切换
 - [x] OpenGL 3.3 后端（`--renderer gl`，默认仍为 SDL）
-- [ ] 逐帧截图对比
+- [x] 逐帧像素对照（原版 framebuffer 捕获 + 离线 default UI 基线，`D-2026-12-19-01`）
 
 ### Phase 4 前置：KGO 静态解析
 
