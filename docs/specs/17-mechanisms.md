@@ -33,7 +33,7 @@
 | TIM-002 | `timeSetEvent delay=5ms resolution=5ms` | 定时器周期 5ms；逻辑 tick 待断点确认 | 动态 |
 | CFG-001 | 配置键 `MusicTimingMode` = `WAVE` / `TIMER` | 默认 WAVE(1)；Free Play 复制到 `[music+0x25C]`；WAVE 取流位置 `>>1`，TIMER 取 `[app+0x328]` ms×88.2（D-2026-12-20-04） | 静态 |
 | CFG-002 | `MusicWordMode` = `HIGHQUALITY` / `NOTHING`、`MusicAnime` | 文本/角色动画有开关，可做 A/B | 静态 |
-| SYS-001 | `Game.pak` 内含 `WaterDist/Sin/MultiTbl.bin`、`Halo*.bmp`、`MesRain.png`、`Snow.bmp` | AVG 背景的水波/光晕/雨雪特效资源；水波算法见 D-2026-12-09-13 | 静态 |
+| SYS-001 | `Game.pak` 内含 `WaterDist/Sin/MultiTbl.bin`、`Halo*.bmp`、`MesRain.png`、`Snow.bmp` | AVG/TStageUnit 特效资源（`TStageUnit+0x170/+0x18c` 与 `BGStatCreate`）；`AVGBGEFFECT` 仅写入 AVG 背景；不属于 Free Play 曲目画面（D-2026-12-20-05） | 静态 |
 
 地址基于 `SR.exe 1.0.0.3`（SHA-256 `AF6884E8...F92B01B`），其它版本无效。
 
@@ -57,7 +57,9 @@
 6. 软件合成器的核心 blit：`SR.exe` 文件 VA `0x490A00`（thiscall，8 个栈参数，
    `ret 0x20`），按 `this+0x20` 索引 `0x6716F4` 的 8 个 blitter
    （`0x482430..0x4827A0`）；`0x490BB6` 是 8-bit 字节拷贝路径。
-7. 曲目画面包含**雨/水波/光晕**（截图可见），属于同一软件合成层。
+7. 曲目画面的 BGA 雨/水波/光晕仅来自 `Song.pak` 的预渲染图/`Anime_xx.txt`；
+   `TMusicUnit` 不加载 Water/Halo/Snow 也不读 `0x6D56C8`，这些属 `TStageUnit` AVG
+   特效（D-2026-12-20-05）。
 8. 用 `PAGE_GUARD` 在 framebuffer 上抓到了合成器写点：page 2（谱面区）
    `EIP SR+0x90BB6`，调用链 `SR+0x92C11 → 0x21D1C → 0x1EB93 → 0x32AE2 → …`；
    page 0 的命中来自 `igd9trinity32.dll`/`d3d9.dll`，是 Present 读纹理，忽略。
@@ -101,9 +103,8 @@
    但白色 add 的来源未定（mask / 另一白色 surface / core blit 某个 idx）；
    `0x49C5D0` 变体语义；
 6. clef 缩放后在 126×348 面板内的精确整数偏移；`0x6d0424`（8bpp/32bpp 选择）的含义；
-7. 雨/水波/光晕：属于 **AVG 背景特效**（`Water*Tbl.bin` / `Halo*.bmp`，
-   `AVGBGEFFECT` 0..5，`0x6D56C8`）；曲目画面没有独立层。资源在
-   `Game.pak` 里（不是缺失）；水波公式见 D-2026-12-09-13。
+7. ~~雨/水波/光晕是否出现在曲目画面~~：已闭合（D-2026-12-20-05）——
+   AVG/TStageUnit 特效不属于曲目画面；曲目背景仅由 BGA 资源/`Anime_xx.txt` 提供。
 8. 软件 framebuffer 的 1:1 呈现与窗口缩放策略。
 
 ### 判定
@@ -211,6 +212,6 @@ tools/win32/srhook_launcher.exe   32 位
   历史残差与 1-LSB 细节见 `D-2026-12-19-01`；
 - GDI+ 插值模式；
 - `MusicTimingMode` 默认 WAVE；TIMER 计时公式已定位（D-2026-12-20-04）；
-- 雨/水波/光晕是否出现在曲目画面；
+- 原版输出延迟/硬件部分仍需实测（D-2026-12-20-04）；AVG 水波/Halo/雪/雨归属已闭合（D-2026-12-20-05）；
 - 字体授权与 Tier A 图集的本机生成流程；
 - 曲目画面的 alpha=0 framebuffer 与最终 blend 的对应关系。

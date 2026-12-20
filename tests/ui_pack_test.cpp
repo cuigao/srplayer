@@ -65,8 +65,21 @@ int main() {
     expect(select.songCard.x == 379 && select.songCard.y == 89, "song card origin");
     expect(select.songCard.w == 528 && select.songCard.h == 216, "song card size");
     expect(select.songData.x == 439 && select.songData.y == 334, "song data origin");
-    expect(select.buttons.count("play") == 1 && select.buttons.count("exit") == 1,
-           "select buttons present");
+    for (const char* name : {"back", "next", "play", "exit"}) {
+        expect(select.buttons.count(name) == 1,
+               std::string("select button present: ") + name);
+    }
+    if (pack.screens.title.items.size() == 8) {
+        const char* expectedSprites[8] = {
+            "title_start", "title_load", "title_album", "title_music",
+            "title_free", "title_score", "title_option", "title_quit"};
+        for (int i = 0; i < 8; ++i) {
+            expect(pack.screens.title.items[i].sprite == expectedSprites[i],
+                   "title sprite name[" + std::to_string(i) + "]");
+            expect(pack.sprites.count(expectedSprites[i]) == 1,
+                   "title sprite texture present: " + std::string(expectedSprites[i]));
+        }
+    }
 
     const auto validation = sr::ui::validateUiPack(pack);
     expect(validation.errorCount() == 0, "default pack validates without errors");

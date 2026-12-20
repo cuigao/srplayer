@@ -497,8 +497,7 @@ std::int64_t AudioClock::positionTicks(int tickRate) const {
         return 0;
     }
     const auto cursor = impl_->cursor.load();
-    return static_cast<std::int64_t>(
-        (cursor * static_cast<std::uint64_t>(tickRate)) / impl_->sampleRate);
+    return ticksFromFrames(cursor, impl_->sampleRate, tickRate);
 }
 
 double AudioClock::outputLatencySeconds() const {
@@ -514,9 +513,7 @@ double AudioClock::playPositionSeconds() const {
         return 0.0;
     }
     const auto cursor = impl_->cursor.load();
-    const auto position = cursor > impl_->outputLatencyFrames
-                              ? cursor - impl_->outputLatencyFrames
-                              : 0;
+    const auto position = audibleFrames(cursor, impl_->outputLatencyFrames);
     return static_cast<double>(position) / static_cast<double>(impl_->sampleRate);
 }
 
@@ -525,11 +522,8 @@ std::int64_t AudioClock::playPositionTicks(int tickRate) const {
         return 0;
     }
     const auto cursor = impl_->cursor.load();
-    const auto position = cursor > impl_->outputLatencyFrames
-                              ? cursor - impl_->outputLatencyFrames
-                              : 0;
-    return static_cast<std::int64_t>(
-        (position * static_cast<std::uint64_t>(tickRate)) / impl_->sampleRate);
+    const auto position = audibleFrames(cursor, impl_->outputLatencyFrames);
+    return ticksFromFrames(position, impl_->sampleRate, tickRate);
 }
 
 std::uint32_t AudioClock::sampleRate() const {

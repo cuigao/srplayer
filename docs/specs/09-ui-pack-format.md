@@ -172,6 +172,11 @@ assets/ui/<pack>/
 - `title.selected_frame` 指定选中态帧号；未选中项用 `unselected_mod` 压暗 RGB；
 - `select.frame` 是带透明中心的边框，**先画歌曲画，再画边框覆盖**；
 - `screens.cursor` 用名为 `cursor` 的 sprite（可选），2 帧音符指针；
+- Title/SongSelect 按钮文字烘焙在贴图里（`Title*.png` 3 帧 47px 白/蓝/绿；
+  `SSelBtnBack/Next/Play` 6 帧，`SSelBtnExit` 4 帧），没有运行时文字层；
+  `srselect` 选中帧 1、未选中帧 0×110；`kTitleLabels` 仅作为缺 sprite 时文本回退；
+  本地原版包截图 `final_title/orig_title_pack`、`final_sr03/orig_sr03_pack`
+  逐像素 0 差异（D-2026-12-20-05）；
 - 每首歌的 `songtitle/songdata` 仍来自歌曲包；缺省时 `srselect` 用文字回退。
 - `default` 与 `original` 使用同一组坐标，只是纹理不同，换 `--ui` 即切换。
 

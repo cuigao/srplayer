@@ -469,13 +469,24 @@ titleY     = 137 - clamp((tickIndex + 2) * 24, 0, 480)
     2304×76 8bpp mask → 2×2 box 下采样成 1152×38 base，再做四向平移饱和加
     描边，`sat_sub(dst,outline)+base` 合成；
   - `WordOFF (0)` 不绘制、不加载。
+- 歌词长句/多行/淡入淡出（`D-2026-12-20-05`）：
+  - `song.txt` 歌词行 `time_words,seconds,@LANG,text,` 的 `text` 可含逗号；
+    解析取第 3 个逗号后全部文本并仅去掉末尾分隔逗号（`parseChart` 已修正，
+    `srchartparse_test` 覆盖）。
+  - 原版 `0x450B00` 单次 GDI 单行文本重绘，无换行/多行布局；`0x4511E0` 仅按
+    `WordP` 1152×38 面板裁剪，超宽长句水平截断。
+  - 歌词没有 alpha 淡入/淡出：事件 tick 瞬时切换或 `@,,` 清空；SR09 99.000s
+    fixture 5939→5940 歌词 ROI 由 2045 个差异像素直接归零。state 5 的 19 步
+    淡出是幕布 strip，不是歌词。
 - 原版音符 x 位置使用整数毫秒快照
   `currentMs=floor(words*1000/88200)`：
   `x = sheet.x + hitLineX + floor((note.time*1000 - currentMs)*3/10)`；
   直接用 raw tick/294 会在整数毫秒音符上出现 1px 浮点下溢偏差。
 - `WordP` 的视觉位置来自 `layout.word_panel`（`y=375`），合成到
   `(x, y+12)`（原版 y=387），行高 38、宽 1152。
-- 开场左上角的「♪ 曲名」文字（引擎文本，位置约 x=62..160, y=59..90）。
+- 开场左上角的「♪ 曲名」文字（引擎文本，位置约 x=62..160, y=59..90）；不属于
+  菜单按钮文字。Title/SongSelect 的按钮文字烘焙在 `Title*.png`/`SSelBtn*.png` 帧中，
+  无运行时文本层（D-2026-12-20-05）。
 
 ## 像素级验收补充（D-2026-12-19-01 / 02 / 03）
 

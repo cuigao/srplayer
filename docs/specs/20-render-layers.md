@@ -425,6 +425,12 @@ HitLamp 是单张 39×45 图，3 个显示 tick。
   以 `min(450, max(ry+rh))` 对齐原版日志。
 - **歌词清空**：`@,,` 是全局空歌词事件；导入保留空文本行至各语言流，
   选中空行时 WordP 不绘制（SR01 在 100.285s、178.285s）。
+- **歌词长句/多行/淡入淡出**：`song.txt` `time_words,seconds,@LANG,text,`
+  的 `text` 可含内嵌逗号，解析取第 3 个逗号后全部文本并仅去掉末尾分隔逗号
+  （`D-2026-12-20-05`；`parseChart` + `srchartparse_test`）。原版 WordP 为单行
+  1152×38，单次 GDI 绘制后按面板裁剪，无多行换行；无逐行 alpha 淡入淡出，
+  事件到达即替换/清空（SR09 99.0s fixture 5939→5940 直接跳变；state 5 的
+  19 步淡出是幕布 strip，不是歌词）。
 - **Auto 首帧 / 自动 Miss**：`autoFree==1` 时 `judge.update` 以当前
   `frameRawWords` 扫描自动音符；`srreplay` 同规则。原版 `0x451870` 自动
   Miss 只在 `deltaTicks>0` 时执行，并比较上一提交时间线窗口

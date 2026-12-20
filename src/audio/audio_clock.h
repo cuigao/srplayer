@@ -59,6 +59,20 @@ public:
         return playPositionTicks(tickRate);
     }
     double bufferLatencySeconds() const { return outputLatencySeconds(); }
+    // Pure device-cursor helpers used by submitted/audible clocks and tests.
+    static std::uint64_t audibleFrames(std::uint64_t cursorFrames,
+                                       std::uint64_t latencyFrames) {
+        return cursorFrames > latencyFrames ? cursorFrames - latencyFrames : 0;
+    }
+    static std::int64_t ticksFromFrames(std::uint64_t frames,
+                                        std::uint32_t sampleRate,
+                                        int tickRate = 88200) {
+        if (sampleRate == 0) {
+            return 0;
+        }
+        return static_cast<std::int64_t>(
+            (frames * static_cast<std::uint64_t>(tickRate)) / sampleRate);
+    }
     std::uint32_t sampleRate() const;
     std::size_t sampleCount() const;
 

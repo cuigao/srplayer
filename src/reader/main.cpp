@@ -76,6 +76,11 @@ struct Options {
     bool calibrate = false;
     bool handHints = false;
     bool fixed60 = false;
+    bool loopAProvided = false;
+    bool loopBProvided = false;
+    double loopA = 0.0;
+    double loopB = 0.0;
+    int maxLoops = 0;
     bool useOpenGl = false;
     bool noLayout = false;
     bool quitOnEnd = false;
@@ -173,6 +178,9 @@ void printUsage() {
         << "  --calibrate        open the calibration-mode skeleton\n"
         << "  --hand-hints       show upcoming key/hand hints\n"
         << "  --fixed60          fixed 60Hz frame pacing (training mode)\n"
+        << "  --loop-a <sec>     A-B loop start (training mode)\n"
+        << "  --loop-b <sec>     A-B loop end (training mode)\n"
+        << "  --max-loops <n>    stop after n A-B loops (non-interactive self-check)\n"
         << "  --screenshot <bmp> render one frame, save BMP, and exit\n"
         << "  --help             show this help\n";
 }
@@ -242,6 +250,14 @@ Options parseOptions(int argc, char** argv) {
         } else if (arg == "--fixed60") {
             options.fixed60 = true;
             options.frameCapHz = 60;
+        } else if (arg == "--loop-a") {
+            options.loopA = std::stod(value("--loop-a"));
+            options.loopAProvided = true;
+        } else if (arg == "--loop-b") {
+            options.loopB = std::stod(value("--loop-b"));
+            options.loopBProvided = true;
+        } else if (arg == "--max-loops") {
+            options.maxLoops = std::stoi(value("--max-loops"));
         } else if (arg == "--intro") {
             options.introSeconds = std::max(0.0, std::stod(value("--intro")));
         } else if (arg == "--no-intro") {
@@ -397,6 +413,18 @@ Options parseOptions(int argc, char** argv) {
     }
     options.clefLevel = std::clamp(options.clefLevel, 0, 6);
     options.reorderMs = std::clamp(options.reorderMs, 0.0, 100.0);
+    if (options.loopAProvided != options.loopBProvided) {
+        throw std::invalid_argument("--loop-a and --loop-b must be used together");
+    }
+    if (options.loopAProvided && !(options.loopB > options.loopA)) {
+        throw std::invalid_argument("--loop-b must be greater than --loop-a");
+    }
+    if (options.maxLoops < 0) {
+        throw std::invalid_argument("--max-loops must be non-negative");
+    }
+    if (options.maxLoops > 0 && !options.loopAProvided) {
+        throw std::invalid_argument("--max-loops requires --loop-a and --loop-b");
+    }
     if (options.timing == Options::TimingProfile::Precise) {
         if (!options.heartbeatProvided) {
             options.heartbeat = sr::game::HeartbeatMode::Smooth30;
@@ -1253,6 +1281,14 @@ int main(int argc, char** argv) {
         std::optional<double> loopA;
         std::optional<double> loopB;
         bool loopEnabled = false;
+        if (options.loopAProvided && options.loopBProvided) {
+            loopA = options.loopA;
+            loopB = options.loopB;
+            loopEnabled = true;
+        }
+        bool loopStopRequested = false;
+        std::uint64_t trainerFrameCount = 0;
+        std::int64_t fixtureLoopCycle = -1;
         struct LoopSnapshot {
             int score = 0;
             int gauge = 0;
@@ -1434,6 +1470,21 @@ int main(int argc, char** argv) {
             }
         };
 
+        const auto wrapLoop = [&]() {
+            if (!loopA.has_value() || !loopB.has_value()) {
+                return;
+            }
+            captureLoop();
+            const LoopSnapshot& last = loopHistory.back();
+            std::cout << "trainer.loop," << loopCount << ',' << *loopA << ','
+                      << *loopB << ',' << last.score << ',' << last.gauge << '\n';
+            resetTo(*loopA);
+            if (options.maxLoops > 0 && loopCount >= options.maxLoops) {
+                loopStopRequested = true;
+                running = false;
+            }
+        };
+
         const auto applyJudgement =
             [&](const std::optional<sr::game::Judgement>& judgement) {
                 if (judgement.has_value()) {
@@ -1563,6 +1614,7 @@ int main(int argc, char** argv) {
         const Uint64 frequency = SDL_GetPerformanceFrequency();
 
         while (running) {
+            ++trainerFrameCount;
             Uint64 nowCounter = 0;
             double dt = 0.0;
             if (fixtureMode) {
@@ -1577,6 +1629,27 @@ int main(int argc, char** argv) {
                 fixtureFrameNow =
                     static_cast<double>(fixtureIndex) / static_cast<double>(options.fixtureFps);
                 dt = 1.0 / static_cast<double>(options.fixtureFps);
+
+                if (loopEnabled && loopA.has_value() && loopB.has_value() &&
+                    *loopB > *loopA) {
+                    const double rawTime =
+                        static_cast<double>(frame.audio) /
+                        static_cast<double>(song.tickRate);
+                    if (rawTime >= *loopA) {
+                        const double span = *loopB - *loopA;
+                        const auto cycle = static_cast<std::int64_t>(
+                            std::floor((rawTime - *loopA) / span));
+                        if (fixtureLoopCycle >= 0 && cycle > fixtureLoopCycle) {
+                            wrapLoop();
+                        }
+                        fixtureLoopCycle = cycle;
+                        const double wrapped =
+                            *loopA + std::fmod(rawTime - *loopA, span);
+                        fixtureFrameRaw = static_cast<std::int64_t>(
+                            std::llround(wrapped * static_cast<double>(song.tickRate)));
+                        fixtureFrameNow = wrapped;
+                    }
+                }
 
                 const auto& flowBefore = flow.status();
                 const auto windowBefore = timeline.window();
@@ -1682,8 +1755,7 @@ int main(int argc, char** argv) {
                 view.timeSeconds = audio.positionSeconds();
                 if (loopEnabled && loopA.has_value() && loopB.has_value() &&
                     *loopB > *loopA && view.timeSeconds >= *loopB) {
-                    captureLoop();
-                    resetTo(*loopA);
+                    wrapLoop();
                 }
                 if (view.timeSeconds >= duration) {
                     view.timeSeconds = duration;
@@ -1696,8 +1768,7 @@ int main(int argc, char** argv) {
                 view.timeSeconds += dt * static_cast<double>(speed);
                 if (loopEnabled && loopA.has_value() && loopB.has_value() &&
                     *loopB > *loopA && view.timeSeconds >= *loopB) {
-                    captureLoop();
-                    resetTo(*loopA);
+                    wrapLoop();
                 } else if (view.timeSeconds > duration) {
                     view.timeSeconds = duration;
                     playing = false;
@@ -2716,6 +2787,15 @@ int main(int argc, char** argv) {
                 }
             }
             previousFrameTimeSeconds = view.timeSeconds;
+        }
+
+        if (loopCount > 0 && !loopHistory.empty()) {
+            const LoopSnapshot& last = loopHistory.back();
+            std::cout << "trainer: loops=" << loopCount
+                      << " frames=" << trainerFrameCount
+                      << " last_score=" << last.score
+                      << " last_gauge=" << last.gauge
+                      << " stopped=" << (loopStopRequested ? 1 : 0) << '\n';
         }
 
         if (fixtureMode) {

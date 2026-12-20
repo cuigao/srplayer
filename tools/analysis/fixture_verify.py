@@ -54,6 +54,7 @@ def main() -> int:
         ("render_compare", [str(TOOLS / "fixture_render_compare.py")]),
         ("path_matrix", [str(TOOLS / "fixture_path_matrix.py")]),
         ("jitter_offline", [str(TOOLS / "fixture_jitter_matrix.py"), "--offline"]),
+        ("trainer_selftest", [str(TOOLS / "trainer_selftest.py")]),
     ]
     if args.pixel or args.pixel_original or args.pixel_update_baseline:
         pixel = [str(TOOLS / "fixture_pixel_verify.py")]

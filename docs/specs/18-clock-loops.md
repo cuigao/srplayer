@@ -8,7 +8,7 @@
 >
 > 复刻与本文的差异，应另开审计文档逐项对照，而不是修改本文。
 
-- 状态：C1–C5 较实，C6–C8 部分；结果→选曲已确认；总览见 `timeline-overview`
+- 状态：C1–C5、C7–C8 静态/实测较实；C6 媒体/视频仍有部分未决
 - 关联：`specs/04`、`specs/05`、`specs/17`、`reference/addresses.md`
 - 主循环函数地图：`specs/19-main-loop-map.md`
 - 关联任务：`docs/tasks/clock-chain.md`
@@ -24,8 +24,8 @@
 | C4 命中反馈 | `delta` 逻辑 tick | 30Hz；谱号 4 tick/级、灯 3 tick | 清楚 |
 | C5 墙钟/限帧 | `timeGetTime` / Present | 中位 17ms；FULL/30/15 | 清楚 |
 | C6 媒体/视频 | DirectShow / 媒体对象 | 媒体帧 | 部分；视频→演奏未决 |
-| C7 AVG/背景 | `Anime_xx.txt` / 场景 tick | BGANIM/ECHAR；30Hz 场景 | BGA 清楚；水波等未决 |
-| C8 菜单/UI | 事件/渲染帧 | 未定 | 结果/选曲返回已确认；动画未决 |
+| C7 AVG/背景 | `Anime_xx.txt` 歌曲时间 / `TStageUnit` 场景 tick | BGANIM/ECHAR；AVG 背景 transition；30Hz 场景 tick | BGA/ECHAR 清楚；AVG 水波/Halo/雪/雨归属已闭合（D-2026-12-20-05） |
+| C8 菜单/UI | 事件/渲染帧 | 未定 | 结果/选曲返回、按钮文字/烘焙贴图已确认；动画未决 |
 
 关键同步：
 
@@ -106,8 +106,8 @@ C6–C8 是辅助时间线。
 | **C4** | 输入事件循环 | DirectInput 时间戳（不用于判定） | 事件缓冲，C2 排空 | 键事件→scan code→lane→判定入口 | `[实测-静态]` |
 | **C5** | 墙钟/限帧循环 | ms / QPC | 每帧 / `timeSetEvent 5ms` | 帧 delta、30/15FPS 限帧、定时器精度 | `[部分]` |
 | **C6** | 媒体/视频循环 | DirectShow 时间戳 | 媒体帧 | 开场/菜单视频、BGM/歌曲/SE 流 | `[静态]` |
-| **C7** | AVG/背景时间线 | 歌曲时间/相位 | 未定 | BGA/ECHAR、水波/Halo/雪/雨 | `[未决]` |
-| **C8** | 菜单/UI 循环 | 渲染帧/事件 | 未定 | Title/SSel 动画未决；结果→选曲已确认 | `[部分]` |
+| **C7** | AVG/背景时间线 | BGA: 歌曲时间；AVG: `TStageUnit` 30Hz 场景 tick | 30Hz 场景/transition | BGA/ECHAR；AVG 水波/Halo/雪/雨（非曲目画面） | `[静态/实测]` |
+| **C8** | 菜单/UI 循环 | 渲染帧/事件 | 未定 | 按钮文字烘焙贴图；Title/SSel 动画未决；结果→选曲已确认 | `[部分]` |
 
 ## 5. 刷新对象清单
 
@@ -457,20 +457,32 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
   音符判定仍在 `0x451870`。`0x49B000`/`0x499420` 是同一场景图的点命中。
 - Free Play 启动的全局模式已确认是 **4**（`0x4032F0` → `0x422860`）。
 
-**WaterRipple / Halo / Snow / Rain** `[未决]`
-- 时基：相位/粒子/视频（未定）。
-- 周期：未定。
-- 职责：AVG 背景特效。
-- 证据：`Water*Tbl`、`Halo*.bmp`、`Snow.bmp`、`AVGBGEFFECT 0..5`；`D-2026-12-09-13`、`specs/17`。
-- 说明：`MesRain.png` 是 UI 消息条，不是雨；雨可能是视频层。
+**WaterRipple / Halo / Snow / Rain** `[静态/实测]`（D-2026-12-20-05）
+- 时基：AVG `TStageUnit` 的 30Hz 场景 tick / 绘制命令相位；不读歌曲音频流 words。
+- 周期：每场景 tick 更新/每帧绘制；Halo/雪为帧表；雨为音频/预渲染背景。
+- 职责：仅 AVG 阶段（`TStageUnit`）的背景特效，非 Free Play 曲目画面。
+- 证据：Water 表由 `0x412390` 载入 `TStageUnit+0x170`（`0x459BCF`）；
+  Halo 图由 `0x412900` 载入 `+0x18C`（`0x459BF2`）；`Snow.bmp` 由
+  `TStageUnit::BGStatCreate`（`0x456F87`）载入；径向水波 `0x4125A0` 由
+  `0x4139C0/0x413C20/0x413DD0` 图层绘制包装调用；
+  `AVGBGEFFECT`（`0x42A040`）写 `[0x6D56C8]`，所有消费点都是 AVG 背景/转场并写入
+  AVG bg `+0x1BC`，`0x4582F0`/`0x4583E4`/`0x45860D` 选择背景帧；`TMusicUnit`
+  （`0x44E..0x452`）无 `0x6D56C8`/Water/Halo/Snow 引用。
+- 雨：`MesRain.png` 是 DFM `MesWin.MesRain` 消息条贴图；`rain%02d*.ogg` 由
+  `0x420610` 作为音频加载；无雨滴粒子资源/渲染器；视觉雨来自 BGA/视频/Anime。
+- 实现范围：不接入 `reader_scene`；`src/game/water_ripple.*`/`halo_blend.*`/
+  `effect_assets.*` 仅保留为 AVG 参考算法与单测。
 
 ### 6.8 C8 菜单/UI 循环
 
-**TitleMenu / SongSelect / DifficultyState** `[未决]`
-- 时基：事件/渲染帧（未定）。
-- 周期：未定。
+**TitleMenu / SongSelect / DifficultyState** `[部分]`
+- 时基：事件/渲染帧（精确刷新频率未定）；Title/SongSelect 按钮文字烘焙在
+  `Title*.png`（3 帧）/`SSelBtn*.png`（6/4 帧）贴图中，无运行时文本层。
+- 周期：按键/点击事件驱动；`srselect` 选中 frame 1、未选中 frame 0×110。
 - 职责：菜单状态、选曲、难度。
-- 证据：`TitleBack/Title*`、`SSelBG/SSelFrame/SSelBtn*`；原版输入/刷新频率未分析。
+- 证据：`TitleBack/Title*`、`SSelBG/SSelFrame/SSelBtn*`；DFM `TitleMenu`/
+  `SongSelectMenu`；本地截图 `final_title`/`orig_title_pack` 与
+  `final_sr03`/`orig_sr03_pack` 逐像素 0 差异（D-2026-12-20-05）。
 
 **CursorAnim** `[未决]`
 - 时基：未定。
@@ -492,7 +504,7 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
 | 暂停/恢复 | C1+C2+C3 | 音频暂停、逻辑状态保持、首帧重画 | `[部分]` |
 | seek/A-B | C1+C2 | 流位置重置、判定状态重建 | `[部分]` |
 | 曲末 | C1+C2 | `gauge>=40`，停止/结算 | `[实测]` |
-| 菜单→选曲→演奏 | C8→C1/C2/C3 | UI 状态切换 | `[未决]` |
+| 菜单→选曲→演奏 | C8→C1/C2/C3 | UI 状态切换（按钮文字烘焙贴图已核对） | `[部分]` |
 | 结果→选曲 | C8→C1/C2 | 结果码 0/1/2 都回选曲；仅 0 更新最高分 | `[静态/推导]` |
 | 视频→演奏 | C6→C1 | 媒体时间线切到音频时钟 | `[未决]` |
 | 背景切换 | C1+C7 | BGA cue 与歌曲时间对齐 | `[静态/推导]` |
@@ -506,8 +518,9 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
    或 x32dbg 手动断点。
 4. 输出延迟中属于声卡/驱动的部分。
 5. 30/60/144Hz 下各对象的实际差异。
-6. C7 特效的时钟归属（歌曲时间/相位/视频）。
-7. C8 菜单/UI 的输入路径与动画刷新率。
+6. ~~C7 特效的时钟归属（歌曲时间/相位/视频）~~：已解（D-2026-12-20-05），
+   AVG/TStageUnit 场景 tick，不属于曲目画面。
+7. C8 菜单/UI 的输入路径与动画刷新率（按钮文字/静态帧与烘焙贴图已核对）。
 
 ## 9. 审计不变量（只描述原版应满足的行为）
 
@@ -522,7 +535,9 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
 - Present 跟随 FPSMode：FULL=VSync，30/15 限帧。
 - 曲目/菜单 BGM 使用 DSound 流，不是墙钟推进。
 - 开场幕布在 pre-roll 期间使用负 `timeSeconds`，音频在 0 点开始。
-- AVG 背景/特效属于背景层，不是节奏画面独立层（`[未决]` 部分）。
+- AVG 背景/特效属于 `TStageUnit`/AVG 背景层，不是节奏画面独立层；
+  Free Play 曲目画面不加载 Water/Halo/Snow，也不消费 `0x6D56C8`
+  （D-2026-12-20-05）。
 
 ## 附录 A：地址/字段索引
 

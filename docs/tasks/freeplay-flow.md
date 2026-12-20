@@ -229,7 +229,8 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 - [x] Auto/Demo caption 闪烁
 - [x] `--anime on|off`：关闭时 BGA/口型动画冻结在第一帧
 - [x] `--word off|normal|hq`：off 不画歌词，normal 36px，hq 72px；
-      `--lyric-size` 可覆盖；多行歌词布局暂未用（当前谱面为单行）
+      `--lyric-size` 可覆盖；原版单行 WordP 无多行/无淡入淡出（N/A，
+      D-2026-12-20-05）；`song.txt` 内嵌逗号长句解析已修复并单测
 
 ### F5 清理/文档
 

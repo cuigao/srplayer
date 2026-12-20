@@ -205,7 +205,30 @@ Chart parseChart(const std::vector<std::uint8_t>& bytes, Difficulty difficulty, 
         if (!note.sample.empty() && note.sample[0] == '@') {
             note.isLyric = true;
             note.key.clear();
-            note.lyric = fields.size() > 3 ? fields[3] : std::string{};
+            // Retail song.txt lyric rows are:
+            //   time_words,seconds,@LANG,text,
+            // where `text` itself contains arbitrary commas. splitCsv() splits
+            // the whole line, so fields[3] only holds the text up to its first
+            // comma. Recover the remainder after the third comma and strip
+            // only the single trailing field delimiter.
+            std::size_t pos = 0;
+            std::size_t third = std::string::npos;
+            for (int i = 0; i < 3; ++i) {
+                pos = line.find(',', pos);
+                if (pos == std::string::npos) {
+                    break;
+                }
+                ++pos;
+                if (i == 2) {
+                    third = pos;
+                }
+            }
+            std::string lyric =
+                third == std::string::npos ? std::string{} : line.substr(third);
+            if (!lyric.empty() && lyric.back() == ',') {
+                lyric.pop_back();
+            }
+            note.lyric = std::move(lyric);
             note.lyricIndex = lyricIndex++;
             note.lane = -1;
             note.autoPlay = false;

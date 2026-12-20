@@ -96,3 +96,12 @@
   - alpha=254 覆盖度按 255 处理，`x=1279` 残差降到 ≤2（默认容差不变）；
   - 新增 SR03 空歌词 WordNormal/HQ 捕获各 24 帧；20 个原版像素用例、
     离线 A/B+更新后基线、fixture 全套与 12 个 C++ 测试全部通过。
+- [x] 第六轮 AVG 特效/歌词/菜单文字（D-2026-12-20-05）：
+  - AVG 水波/Halo/雪/雨归属 `TStageUnit`（AVG），不接入 `reader_scene`；
+  - `song.txt` 歌词内嵌逗号长句解析修复并单测；原版无多行/淡入淡出（N/A）；
+  - Title/SSel 按钮文字烘焙贴图，本地原版截图 `final_title`/`final_sr03`
+    逐像素 0 差异；`ui_pack_test` 补齐 sprite 名称断言；20 原版像素用例全过。
+- [x] 第七轮训练器/FIXED60 自检（D-2026-12-20-06）：
+  - `--loop-a/--loop-b/--max-loops` 非交互 A-B 循环（fixture 与非 fixture）；
+  - `trainer_selftest.py` 30/60/144 × write/play × fixed60 12 组合；
+  - `sraudio_test` 覆盖 submitted/audible；14 个 C++ 测试全过。

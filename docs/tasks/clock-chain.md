@@ -1,7 +1,7 @@
 # 时钟链待办与验收（Clock Chain Tasks）
 
 - 关联：`D-2026-12-09-15`、`D-2026-12-20-03`、`D-2026-12-20-04`、`specs/04`、`specs/17`、`specs/18`
-- 状态：核心时钟链完成（D-2026-12-20-03）；硬件绝对输出延迟、MusicTimingMode、AVG 特效归属单列
+- 状态：核心时钟链完成（D-2026-12-20-03）；硬件绝对输出延迟单列，MusicTimingMode/AVG 特效归属已闭合（D-2026-12-20-04/05），训练器自检 D-2026-12-20-06
 - 图例：`[x]` 完成 / `[~]` 部分或阻塞 / `[ ]` 待办
 - 证据：`D-YYYY-MM-DD-NN`、`specs/xx`、`SR.exe+RVA`
 
@@ -79,7 +79,9 @@
 - [x] `MusicTimingMode` WAVE/TIMER 行为差异：WAVE=音频流 vtable+0x18
   `>>1`；TIMER=timer-ms 累加器 `[app+0x328]`（5ms 回调累加、进 Play
   清零）×88.2；clone 默认 WAVE，`--music-timing timer` 可切换并单测（D-2026-12-20-04）
-- [ ] 水波/Halo/雪/雨归属（AVG vs 节奏画面）
+- [x] 水波/Halo/雪/雨归属：AVG `TStageUnit` 场景 tick/绘制，`AVGBGEFFECT` 仅
+  AVG 背景；`TMusicUnit` 无引用；雨为消息条贴图/音频/预渲染背景，无粒子
+  （D-2026-12-20-05）
 
 ### A5 验收标准
 
@@ -111,8 +113,8 @@
 - [x] 灯/谱号/气槽/分数：heartbeat tick
 - [~] 气槽 7 帧爆闪、分数跳字：仍按既有实现
 - [x] BGA/角色/歌词：`--visual refresh|smooth30`
-- [ ] 水波/Halo/雪：若在范围，接进 `reader_scene` 并按 `timeSeconds` 驱动
-- [ ] 雨：确认只做视频层，不做粒子
+- [x] 水波/Halo/雪：归属 AVG/TStageUnit，不接入 `reader_scene`（D-2026-12-20-05）
+- [x] 雨：确认只是 `MesRain.png` 消息条/音频/预渲染背景，无粒子特效
 
 ### B4 调试与测试
 
@@ -121,6 +123,9 @@
 - [x] 时钟映射单测（heartbeat / wordsAt / miss grace）
 - [~] 回放对比测试（clone CSV + flow_compare.py 已就绪，原版实跑待做）
 - [x] 30/60/144Hz 回放回归
+- [x] 训练器/FIXED60 非交互自检：`--loop-a/--loop-b/--max-loops`、fixture 回绕、
+  `trainer_selftest.py` 30/60/144 × write/play × fixed60 12 组合、`sraudio_test`
+  （D-2026-12-20-06）
 
 ## C. 过时/已改道
 

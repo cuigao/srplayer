@@ -111,6 +111,9 @@ A-B loop 可用当前时间设置循环起止，到 B 后回到 A 并重置该�
 --calibrate         打开 120 BPM 标定模式
 --hand-hints        显示未来键位/左右手提示
 --fixed60           固定 60Hz 渲染/输入轮询
+--loop-a <sec>      A-B 循环起点（训练器）
+--loop-b <sec>      A-B 循环终点（训练器）
+--max-loops <n>     完成 n 次循环后退出（非交互自检）
 --screenshot <bmp>  渲染一帧并退出（不初始化音频）
 ```
 

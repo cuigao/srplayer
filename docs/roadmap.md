@@ -72,7 +72,7 @@
 - [ ] 实际延迟验证/音量曲线对比
 - [x] Continue/原版结算画面（F2/F3：14s 倒计时 + continue_count/info）
 - [x] headless replay 与测试向量（初版）
-- [ ] 时钟链闭环：audibleTime、输入事件时间、30/60/144Hz 审计（见 `docs/tasks/clock-chain.md`、`docs/specs/18-clock-loops.md`）
+- [x] 时钟链闭环：audibleTime、输入事件时间、30/60/144Hz 审计（见 `docs/tasks/clock-chain.md`、`docs/specs/18-clock-loops.md`；输出延迟绝对值仍受硬件/回环限制，D-2026-12-20-03/04）
 
 ### Phase 2：动态验证原版
 
@@ -87,15 +87,15 @@
 - [x] 窗体（DFM）解析：`srdfm list/dump`（16 个窗体）
 - [x] 中立布局 `sr-layout/1` 导出（`srdfm export`）
 - [x] reader 接入中立布局（`layout.json` + `--no-layout`）
-- [ ] 五线谱、音符、HitLamp
-- [ ] 9 位分数、5+10 气槽
+- [x] 五线谱、音符、HitLamp（原版像素捕获 0 差异，D-2026-12-19-01/02/03/20-02）
+- [x] 9 位分数、5+10 气槽（同上；气槽大段 7 帧循环已对齐）
 - [x] 背景静态底图（初版）
 - [x] BGANIM / ECHAR00 导入与静态帧播放（初版）
 - [x] BGANIM 组内帧循环（`extra` 为每帧 30Hz delta tick 时长，SR09 [40,30]）与切组淡入
-- [ ] 背景转场/标题/幕布
+- [~] 背景转场/标题/幕布（转场/幕布/TitleP 已闭合；左上角 ♪ 曲名文字未复刻）
 - [x] 背景转场（按 transition 表：1 = 0.5s 连续，4 = 2.13s 16 级）
 - [x] 开场幕布/标题（`--intro`，默认 1.0s pre-roll）
-- [x] 歌词文本渲染（初版；字体已改为黑体，字号待定）
+- [x] 歌词文本渲染（WordNormal/HQ；长句内嵌逗号解析修复；原版无多行/淡入淡出，D-2026-12-20-05）
 - [x] WordNormal / WordHiQuality 双 GDI 管线像素对齐（36px/72px，D-2026-12-19-03）
 - [x] 运行时 UI pack 切换
 - [x] OpenGL 3.3 后端（`--renderer gl`，默认仍为 SDL）
@@ -140,6 +140,7 @@
 - [x] 气槽曲线（初版）
 - [x] `FIXED60` 模式（初版）
 - [x] 键位/手位提示（初版）
+- [x] 训练器/FIXED60 非交互自检（`--loop-a/--loop-b/--max-loops` + `trainer_selftest.py` 12 组合矩阵，D-2026-12-20-06）
 
 ## 当前决策
 
@@ -153,10 +154,12 @@
 
 - 输入延迟补偿的绝对值；音频缓冲已确定（4×1 s / 705600 B）。
 - 原版 Free Play CLEAR/ABORT trace（失败路径已完成，见 `D-2026-12-15-01`）。
-- 歌词字体、颜色、淡入淡出；Word 多行布局（当前谱面为单行）。
 - 原版绝对输出延迟：本机当前无有效 loopback 信号（其余时钟链已闭合；
   clone 提供 submitted/audible/buffer 估算与默认0补偿）。
-- `MusicTimingMode` 已闭合；AVG 粒子特效时钟归属待下一阶段。
+- 歌词字体/颜色（WordNormal/HQ 双管线已复刻）、淡入淡出/多行布局（原版无，
+  N/A，D-2026-12-20-05）；`D-2026-12-20-06` 训练器/FIXED60 自检闭合。
+- `MusicTimingMode` 已闭合；AVG 水波/Halo/雪/雨归属已闭合（`TStageUnit`，
+  不接入 `reader_scene`）。
 - 非 US 键盘布局下原版的物理键位行为。
 
 ## 最近闭合
@@ -191,3 +194,9 @@
 - `MusicTimingMode` 静态闭环：默认 WAVE 读流位置；`TIMER` 使用 timer-ms
   累加 `[app+0x328]`×88.2；三处采样 Play 调用点与 clone TIMER 开关已记录
   （`D-2026-12-20-04`）。
+- AVG 水波/Halo/雪/雨归属闭合：`TStageUnit`/AVG 场景 tick，`AVGBGEFFECT` 仅
+  AVG 背景，雨无粒子；歌词长句内嵌逗号解析修复并单测，多行/淡入淡出确认 N/A；
+  菜单按钮文字烘焙贴图本地原版对照 0 差异（`D-2026-12-20-05`）。
+- 训练器/FIXED60 非交互自检闭合：`--loop-a/--loop-b/--max-loops`、12 组合
+  30/60/144×write/play×fixed60 矩阵、`sraudio_test` 与 `trainer_selftest.py`
+  （`D-2026-12-20-06`）。

@@ -305,6 +305,12 @@ fps144 n=14  原版/克隆 offset_diffs=0 grade_mismatch=0
   毫秒派生 raw words，不改默认/回放。`freeplay_flow_test` 覆盖
   0/1/5/10/250/1000ms 换算。
 
+- 训练器/FIXED60 非交互自检（D-2026-12-20-06）：`srreader --loop-a/--loop-b/
+  --max-loops` 支持 fixture 与非 fixture 回绕；`tools/analysis/trainer_selftest.py`
+  验证 30/60/144 × `--audio-clock write|play` × `--fixed60` 12 组合与非法参数；
+  `sraudio_test` 覆盖 submitted/audible 换算；`fixture_verify.py` 默认套件包含
+  `trainer_selftest`。`--live` 无音频 `--fixed60` 循环实测 `frames=20` 正常退出。
+
 ### 输出延迟与 loopback 现状
 
 - 本机 `audio_latency.py` 当前单独运行：WASAPI/WDM-KS 混合设备组合报
@@ -323,4 +329,5 @@ fps144 n=14  原版/克隆 offset_diffs=0 grade_mismatch=0
   loopback 对齐；clone 已提供缓冲估算与输出延迟选项）。
 - `FULL` 在实际显示器 60/120/144Hz 下的 live 表现（fixture 30/60/144 与
   回放分布已覆盖；DInput 事件时间戳本身不受刷新率影响）。
-- 水波/Halo/雪/雨等 AVG 特效的时钟归属。
+- 水波/Halo/雪/雨等 AVG 特效的时钟归属：已闭合（D-2026-12-20-05），
+  `TStageUnit` 场景 tick/绘制，不接入 `reader_scene`。

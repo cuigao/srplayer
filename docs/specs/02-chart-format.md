@@ -82,6 +82,12 @@ song.ogg: 44.1kHz, stereo, 16-bit
 
 语言代码：`@JA`、`@EN`、`@ZH`、`@CN`。
 
+歌词行原始格式为 `time_words,seconds,@LANG,text,`：`text` 本身可以包含逗号
+（例如 EN `I want to know your heart, if it can be stolen`）；解析器必须取第 3 个
+逗号后的全部文本，并只去掉末尾的单个字段分隔逗号（D-2026-12-20-05）。一次歌词
+事件只对应 WordP 的单个 1152×38 文本行，原版没有多行换行/淡入淡出，事件到达立即
+替换/清空（`@,,`）。
+
 ## 难度折叠
 
 谱面加载时（约 `0x44C7F4`）：

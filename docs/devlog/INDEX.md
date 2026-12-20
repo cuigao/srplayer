@@ -130,6 +130,8 @@
 | D-2026-12-20-02 | 2026-12-20 | 动态视觉全周期：BGANIM 切组门控、角色时钟、音符层序与 Kuchi 色键 | 完成（新增 sr09_cycle 225 / sr03_echar 172 / SR03 空歌词 WordNormal+HQ 各24 帧全 0 差异；20 个原版用例全过） | specs/05、20、src/render、src/reader、tools/analysis、roadmap |
 | D-2026-12-20-03 | 2026-12-20 | 真实运行时时钟链：输入延迟、窗口量子、30/60/144 offset 与调试面板 | 完成（30/60/144 offset words 0 差；输入→判定中位15ms；实时面板 submitted/audible/buffer/jitter/last-judgment；FIXED60 复核） | specs/04、tasks/clock-chain、src/audio、src/reader、tools/analysis、roadmap |
 | D-2026-12-20-04 | 2026-12-20 | MusicTimingMode WAVE/TIMER、采样 Play 调用点与输出延迟边界 | 完成（默认 WAVE/可选 TIMER 开关+单测；三处 0x451310 调用点定位；回环无信号明确记录） | specs/04、17、tasks/clock-chain、src/game、src/reader、tools/analysis、roadmap |
+| D-2026-12-20-05 | 2026-12-20 | AVG 水波/Halo/雪/雨归属、歌词长句/多行/淡入淡出与菜单按钮文字 | 完成（AVG/TStageUnit 归属闭合；歌词内嵌逗号解析修复+单测、多行/淡入淡出 N/A；菜单文字烘焙贴图 0 差异；20 原版像素用例全过） | specs/02、05、09、17、18、tasks/clock-chain、tasks/freeplay-flow、src/core、tests、roadmap |
+| D-2026-12-20-06 | 2026-12-20 | 训练器/FIXED60 非交互自检与 30/60/144 组合矩阵 | 完成（--loop-a/--loop-b/--max-loops；trainer_selftest 12 组合 OK；sraudio_test；14 单测全过） | specs/04、tasks/clock-chain、src/reader、src/audio、tests、tools/analysis、roadmap |
 
 ## 追加规则
 
