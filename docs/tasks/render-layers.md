@@ -105,3 +105,7 @@
   - `--loop-a/--loop-b/--max-loops` 非交互 A-B 循环（fixture 与非 fixture）；
   - `trainer_selftest.py` 30/60/144 × write/play × fixed60 12 组合；
   - `sraudio_test` 覆盖 submitted/audible；14 个 C++ 测试全过。
+- [x] 第八轮开场左上角「♪ 曲名」归属（D-2026-12-20-08）：
+  - 核对原版 `Song.pak` 四语言 `songbg_{cn,zh,ja,en}.png`，左上角均烘焙
+    「♪ 秘密」/「♪ Secret」文字；克隆 `out/sr03_clone_15.bmp` 对应 ROI 与
+    `songbg_zh.png` 逐像素 0 差异；无需运行时文本层。

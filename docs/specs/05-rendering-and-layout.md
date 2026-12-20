@@ -326,7 +326,7 @@ SR09  8 张 / 5 个不同   （group 3 的 bg06/bg07 不同，是唯一真正会
 - `curtain_xx.png` 562×220 为幕布上的曲名 logo（`title` 面板 361,137），
   带 alpha；`songtitle_xx.png` 528×216 是结算/曲目卡，不用于开场。
 - `songname_xx.png` 268×50 是选曲列表的曲名条（带角色头像），不是开场左上角的
-  「♪ 曲名」文字。左上角文字由引擎文本绘制，尚未复刻。
+  「♪ 曲名」文字。左上角文字烘焙在背景图 `songbg_xx.png` 内（D-2026-12-20-08）。
 - `SongCurtain.png` 1280×72 = 3 帧 × 24px。开场共 19 条幕布（`curtain.00..18`），
   主体按第 0 帧每 24px 纵向平铺，底部 52px 用第 20..71 行做扇贝金边。
 - `SongCapAuto.png` / `SongCapDemo.png` 为 AUTO/DEMO 提示。
@@ -484,9 +484,12 @@ titleY     = 137 - clamp((tickIndex + 2) * 24, 0, 480)
   直接用 raw tick/294 会在整数毫秒音符上出现 1px 浮点下溢偏差。
 - `WordP` 的视觉位置来自 `layout.word_panel`（`y=375`），合成到
   `(x, y+12)`（原版 y=387），行高 38、宽 1152。
-- 开场左上角的「♪ 曲名」文字（引擎文本，位置约 x=62..160, y=59..90）；不属于
-  菜单按钮文字。Title/SongSelect 的按钮文字烘焙在 `Title*.png`/`SSelBtn*.png` 帧中，
-  无运行时文本层（D-2026-12-20-05）。
+- 开场左上角的「♪ 曲名」文字：**已闭合（D-2026-12-20-08）**，不是引擎文本，
+  而是烘焙在 `bg/songbg_<lang>.png` 左上角（SR03 实测 bbox `(66,67)..(155,95)`，
+  白色像素阈值>200；英文 `songbg_en.png` 为「♪ Secret」）。Reader 按语言绘制
+  `songbg` 即显示，随 `songbg→bg00` transition 4 淡出；无需运行时文本层。
+  不属于菜单按钮文字（Title/SongSelect 的按钮文字烘焙在 `Title*.png`/`SSelBtn*.png`
+  帧中，无运行时文本层，D-2026-12-20-05）。
 
 ## 像素级验收补充（D-2026-12-19-01 / 02 / 03）
 

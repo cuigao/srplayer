@@ -1,0 +1,7 @@
+data/songs/SR03/bg/songbg_cn.png: size=(1280, 454) md5=9194dd8c1efd4367d4ecbc5883c00f03 white_px=497 bbox=(66,67)..(155,95)
+data/songs/SR03/bg/songbg_zh.png: size=(1280, 454) md5=37dab9721670015312c0cc86366a0564 white_px=486 bbox=(66,67)..(155,95)
+data/songs/SR03/bg/songbg_en.png: size=(1280, 454) md5=c407e34dbf73b8b21fc33e7d3a661d7b white_px=432 bbox=(66,65)..(179,92)
+data/songs/SR03/bg/songbg_ja.png: size=(1280, 454) md5=0f6cfafe3e4a3f3b38273306f047cbba white_px=568 bbox=(66,66)..(157,93)
+out/pak_songbg_zh.png: white_px=486 bbox=(66,67)..(155,95) md5=37dab9721670015312c0cc86366a0564
+clone screenshot ROI (50,58)-(320,140) vs songbg_zh: max_diff=0 nonzero_px=0
+clone text ROI white px=1411 asset white px=1411 pixel_equal=True
