@@ -49,7 +49,7 @@
 - [x] 谱号动态缩放等级/尺寸/衰减/锚点还原
 - [x] `ClefAnimation` 参考实现
 - [x] 谱号 update tick 与 FPSMode 对应关系（30Hz 反馈 + 60Hz 渲染）
-- [ ] 原版 UI 逐像素/逐帧精确对比
+- [x] 原版 UI 逐像素/逐帧精确对比（20 原版捕获 + 菜单 7 截屏，D-2026-12-20-12/14）
 - [x] ImGui 读谱器（初版，SDL_Renderer）
 
 ### Phase 1：判定/音频内核
@@ -62,14 +62,14 @@
 - [x] 分数、Perfect 连击、气槽（初版）
 - [x] 30Hz 判定/自动 Miss update tick
 - [x] 标准包 `samples/` 命中样本混音（初版）
-- [ ] 直接解析 `Key.pak`（当前通过 `srimport` 导入）
+- [~] 直接解析 `Key.pak`（运行时按中立歌曲包原则只读导入后的 `samples/`；原版 `Key.pak` 解析仅离线工具）
 - [x] Hard/Normal/Easy、Auto（初版）
 - [x] 曲末 CLEAR/FAILED 与 R 重试（初版）
 - [x] 可配置输入延迟补偿（初版）
 - [x] 标定模式：120 BPM + 中位数（初版）
 - [x] 输入偏移配置持久化
 - [x] 用户配置目录、难度、UI pack、音量/限幅
-- [ ] 实际延迟验证/音量曲线对比
+- [~] 实际延迟验证：输入/缓冲/30-60-144 已测；输出延迟回环阻塞（D-2026-12-20-04）
 - [x] Continue/原版结算画面（F2/F3：14s 倒计时 + continue_count/info）
 - [x] headless replay 与测试向量（初版）
 - [x] 时钟链闭环：audibleTime、输入事件时间、30/60/144Hz 审计（见 `docs/tasks/clock-chain.md`、`docs/specs/18-clock-loops.md`；输出延迟绝对值仍受硬件/回环限制，D-2026-12-20-03/04）
@@ -78,9 +78,9 @@
 
 - [ ] 运行原版并确认配置文件位置
 - [ ] 用 x32dbg/Cheat Engine 确认字段偏移
-- [ ] 测出音频缓冲/输入延迟（见 `docs/tasks/clock-chain.md`）
-- [ ] 确认气槽归零、Continue、Auto 计分
-- [ ] 对比判定边界与分数日志
+- [~] 测出音频缓冲/输入延迟（缓冲 4×1 s、输入中位 15ms 已测；输出回环阻塞，见 `docs/tasks/clock-chain.md`）
+- [x] 确认气槽归零、Continue、Auto 计分（D-2026-12-09-11、D-2026-12-15-01/03）
+- [x] 对比判定边界与分数日志（D-2026-12-15-06、D-2026-12-16-01/03）
 
 ### Phase 3：视觉复刻
 
@@ -136,7 +136,7 @@
 - [x] Free Play（Title → Song Select → 双击/PLAY → reader → 曲末回选曲）
 - [x] 结果/重试/Continue（F2/F3：flow + continue_count/info）
 - [x] Free Play 运行时状态机（F0–F7：时钟/flow/reader/overlay/选项/时间线 profile）
-- [ ] 本地最高分（按需求跳过）
+- [ ] 本地最高分（按需求跳过；延后）
 
 ### Phase 5：训练器
 
@@ -166,7 +166,6 @@
 ## 当前未决
 
 - 输入延迟补偿的绝对值；音频缓冲已确定（4×1 s / 705600 B）。
-- 原版 Free Play CLEAR/ABORT trace（失败路径已完成，见 `D-2026-12-15-01`）。
 - 原版绝对输出延迟：本机当前无有效 loopback 信号（其余时钟链已闭合；
   clone 提供 submitted/audible/buffer 估算与默认0补偿）。
 - 歌词字体/颜色（WordNormal/HQ 双管线已复刻）、淡入淡出/多行布局（原版无，
@@ -178,6 +177,8 @@
 
 ## 最近闭合
 
+- P2 收口：B4 flow_compare 已闭合；菜单 GL 后端/单窗口复用按范围延后
+  （D-2026-12-20-15）；菜单渲染 SDL2、Reader 可选 GL3。
 - 菜单截图回归闭合：`--menu-shot` 钩子 + `menu_pixel_verify.py`；Title 三态/
   Song Select 三态/Option 默认与原版截屏对齐（<=2；Option swatch<=10），并修正
   `_cn` 卡片语言、song_card/song_data/EXIT 坐标与调试文字（D-2026-12-20-14）；

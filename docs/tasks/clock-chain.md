@@ -128,7 +128,9 @@
 - [x] 面板：submitted/audible、buffer、输入事件年龄、输入/输出偏移、frame dt、
   tick jitter、last judgment（实时/音频时间）
 - [x] 时钟映射单测（heartbeat / wordsAt / miss grace）
-- [~] 回放对比测试（clone CSV + flow_compare.py 已就绪，原版实跑待做）
+- [x] 回放对比测试：clone CSV + `flow_compare.py` vs 原版 `flow_detour2.log`
+  （FAIL/Continue；D-2026-12-15-01）、AutoFree CLEAR 与 ABORT（D-2026-12-15-03）、
+  `fixture_path_matrix.py` 40 变体（D-2026-12-17-01）均通过（D-2026-12-20-15）
 - [x] 30/60/144Hz 回放回归
 - [x] 训练器/FIXED60 非交互自检：`--loop-a/--loop-b/--max-loops`、fixture 回绕、
   `trainer_selftest.py` 30/60/144 × write/play × fixed60 12 组合、`sraudio_test`

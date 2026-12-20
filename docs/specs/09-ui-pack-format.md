@@ -187,9 +187,8 @@ assets/ui/<pack>/
 - 每首歌的 `songtitle/songdata` 仍来自歌曲包；缺省时 `srplayer` 用文字回退。
   `--language zh`（原版 schinese）的 Song.pak 卡片按原版优先 `_cn` 资源，
   再 `zh/cn/en/ja`（`D-2026-12-20-14`）；菜单无额外 H/N/E 调试文字；
-- 菜单回归：`tools/analysis/menu_pixel_verify.py` 用 `--menu-shot` 对照本地
-  原版 Title/SongSelect/Option 截屏（Title/Select ≤2，Option 透明度预览块
-  ≤10；`D-2026-12-20-14`）。
+- 菜单 GL 后端/单窗口复用：按范围延后（菜单 SDL2 UI pack 已与原版截屏对齐；
+  单窗口复用属架构优化，D-2026-12-20-15）。
 - `default` 与 `original` 使用同一组坐标，只是纹理不同，换 `--ui` 即切换。
 
 ## Option / ConfigMenu（`screens.option`，可选）
