@@ -278,12 +278,49 @@ fps144 n=14  原版/克隆 offset_diffs=0 grade_mismatch=0
 定为**扫描窗口分级一致、offset 0 words差**，窗口本身 ±2 words 内由模型
 量化；输入事件时间与判定窗口不同源。
 
+### `MusicTimingMode` WAVE / TIMER（D-2026-12-20-04 静态闭环）
+
+- 配置全局 `[0x6C3D0C]` 初值 **1 = WAVE**；配置解析
+  `0x40F296..0x40F31E`：`MusicTimingMode=WAVE` 写 1、
+  `=TIMER` 写 0（未知值保留原值）；
+- Free Play 入口 `0x4033E5..0x4033EA` 把该值复制到
+  `[music+0x25C]`（`[music+0x134]==0` 时）；
+- `0x45187E`：`[music+0x25C] != 0`（WAVE）→ 读
+  `[music+0x1B2C]` 流对象 vtable+0x18，位置 bytes `>>1`（音频时钟）；
+  `==0`（TIMER）→ 取 `[app+0x328]` 毫秒累加值，换算
+  `words = ms*88 + ms/5`（=ms×88.2；0x4518A7 的 magic 除法为 `ms/5`）。
+- `[app+0x328]` 由 timer callback `0x41E3EB` 每次加 `[app+0xA0]`
+  （常规初始化 `0x41CE0E` 设 5ms），并在进入/退出 Play 等状态
+  `0x44EA38/0x44EAE7/...` 清零；TIMER 模式不使用音频流位置。
+- 采样 Play 调用点（均调用 16 声道 `0x451310`）：
+  - Auto 音符：`0x451A4E`，scan 距离 0 且 `note+0x14!=0`、
+    `note+8>=0`；同时气槽+1、写 `[music+0x1B18]`；
+  - 手动命中/Good/Great/Perfect：`0x452045`，消费 pending lane 的
+    note 且 `note+8>=0`；写 `[music+0x1B18]`；
+  - 空候选分支 `0x452064..0x45206F`：若旧 `[music+0x1B18]>=0` 仍以该
+    id 调用 `0x451310`（精确调用点已定位；克隆默认空按不主动发声，
+    仅保留文档记录）。
+- 克隆：默认 WAVE；新增实验开关 `--music-timing wave|timer`，
+  TIMER 用 `TimelineClock::timerWordsFromMs(ms)` 从进入 Play 的单调时钟
+  毫秒派生 raw words，不改默认/回放。`freeplay_flow_test` 覆盖
+  0/1/5/10/250/1000ms 换算。
+
+### 输出延迟与 loopback 现状
+
+- 本机 `audio_latency.py` 当前单独运行：WASAPI/WDM-KS 混合设备组合报
+  `Illegal combination of I/O devices`；同 host API 组合（21/19、15/18）
+  无回环信号，工具现明确报 `no loopback signal captured`。历史环境基线
+  ~135ms 保留参考但**不能**当作原版绝对输出延迟；
+- 原版绝对输出延迟需要可用的同钟游戏脉冲/回环路由；当前不改变
+  `--output-latency-ms` 默认 0，clone 面板提供
+  `submitted/audible/bufferLatency` 供用户按设备校核；
+- `AudioClock` 明确定义 submitted（设备游标）与 audible（减缓冲估计）
+  接口，输出现状与限制已在 devlog 记录。
+
 ## 仍未确定
 
-- 原版输出延迟的绝对值（需游戏脉冲 + 同一时钟的 loopback 对齐；clone 已
-  提供缓冲估算与输出延迟选项）。
-- `MusicTimingMode` WAVE/TIMER 读取/分支与静态调用点（原版未改动的时钟
-  选择路径，不影响现有 fixture/判定闭环）。
+- 原版输出延迟的绝对值（当前本机无有效回环信号，需硬件/路由侧同钟
+  loopback 对齐；clone 已提供缓冲估算与输出延迟选项）。
 - `FULL` 在实际显示器 60/120/144Hz 下的 live 表现（fixture 30/60/144 与
   回放分布已覆盖；DInput 事件时间戳本身不受刷新率影响）。
 - 水波/Halo/雪/雨等 AVG 特效的时钟归属。

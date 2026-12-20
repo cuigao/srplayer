@@ -46,6 +46,7 @@ namespace {
 struct Options {
     enum class TimingProfile { Legacy, Precise };
     enum class VisualMode { Refresh, Smooth30 };
+    enum class MusicTiming { Wave, Timer };
     std::filesystem::path song = "data/songs/demo";
     std::filesystem::path ui = "assets/ui/default";
     std::filesystem::path background;
@@ -87,6 +88,7 @@ struct Options {
     TimingProfile timing = TimingProfile::Legacy;
     sr::game::HeartbeatMode heartbeat = sr::game::HeartbeatMode::Legacy5;
     sr::game::TimerSource timerSource = sr::game::TimerSource::Simulated;
+    MusicTiming musicTiming = MusicTiming::Wave;
     VisualMode visualMode = VisualMode::Smooth30;
     int frameCapHz = 0; // 0 = VSync/full
     double reorderMs = 20.0;
@@ -136,6 +138,7 @@ void printUsage() {
         << "  --clock <original|precise>  judge clock (default: from --timing)\n"
         << "  --heartbeat <legacy5|legacy10|smooth30|render30>\n"
         << "  --timer <sim|os>       heartbeat timer source (default: sim)\n"
+        << "  --music-timing <wave|timer>  retail MusicTimingMode (default: wave)\n"
         << "  --fps-mode <full|30>   frame pacing (default: full)\n"
         << "  --visual <refresh|smooth30>  visual clock (default: from --timing)\n"
         << "  --reorder-ms <ms>      precise input reorder window (default: 20)\n"
@@ -288,6 +291,15 @@ Options parseOptions(int argc, char** argv) {
                 options.timerSource = sr::game::TimerSource::Os;
             } else {
                 throw std::invalid_argument("unknown timer source: " + mode);
+            }
+        } else if (arg == "--music-timing") {
+            const std::string mode = value("--music-timing");
+            if (mode == "wave") {
+                options.musicTiming = Options::MusicTiming::Wave;
+            } else if (mode == "timer") {
+                options.musicTiming = Options::MusicTiming::Timer;
+            } else {
+                throw std::invalid_argument("unknown music timing mode: " + mode);
             }
         } else if (arg == "--fps-mode") {
             const std::string mode = value("--fps-mode");
@@ -846,6 +858,10 @@ int main(int argc, char** argv) {
         if (options.fixed60) {
             std::cout << "fixed60: enabled (60Hz frame pacing)" << std::endl;
         }
+        if (options.musicTiming == Options::MusicTiming::Timer) {
+            std::cout << "music timing: timer (0x45187E timer-ms clock)"
+                      << std::endl;
+        }
 
         SDL_Window* window = nullptr;
         SDL_Renderer* renderer = nullptr;
@@ -1221,6 +1237,12 @@ int main(int argc, char** argv) {
         bool haveInputEventLatency = false;
         double lastJudgmentWallSeconds = -1.0;
         double lastJudgmentAudioSeconds = -1.0;
+        // Start of the retail TIMER-mode ms counter (app+0x328 resets on
+        // entering Play); WAVE mode never reads this.
+        double musicTimerAnchorSeconds = monotonicNow();
+        const auto timerModeSeconds = [&]() {
+            return std::max(0.0, monotonicNow() - musicTimerAnchorSeconds);
+        };
         int bgGroupCueIndex = -1;
         int bgGroupFrame = 0;
         std::int64_t bgGroupTimer = 0;
@@ -1269,6 +1291,11 @@ int main(int argc, char** argv) {
         const auto currentRawWords = [&]() -> std::int64_t {
             if (fixtureMode) {
                 return fixtureFrameRaw;
+            }
+            if (options.musicTiming == Options::MusicTiming::Timer) {
+                const auto ms = static_cast<std::int64_t>(
+                    std::floor(timerModeSeconds() * 1000.0));
+                return sr::game::TimelineClock::timerWordsFromMs(ms);
             }
             if (audioReady) {
                 const auto words =
@@ -1379,6 +1406,7 @@ int main(int argc, char** argv) {
             view.characterTimeSeconds = time;
             view.characterVisualTimeSeconds = time;
             previousFrameTimeSeconds = time;
+            musicTimerAnchorSeconds = monotonicNow() - std::max(0.0, time);
             lastJudgmentWallSeconds = -1.0;
             lastJudgmentAudioSeconds = -1.0;
             haveInputEventLatency = false;
@@ -1674,6 +1702,13 @@ int main(int argc, char** argv) {
                     view.timeSeconds = duration;
                     playing = false;
                 }
+            }
+
+            if (!fixtureMode &&
+                options.musicTiming == Options::MusicTiming::Timer &&
+                (!flowEnabled ||
+                 flow.phase() == sr::game::FreePlayPhase::Play)) {
+                view.timeSeconds = timerModeSeconds();
             }
 
             view.visualTimeSeconds = view.timeSeconds;
@@ -1980,6 +2015,7 @@ int main(int argc, char** argv) {
                         }
 
                         if (flow.takePlaybackStart()) {
+                            musicTimerAnchorSeconds = monotonicNow();
                             if (audioReady) {
                                 audio.seekSeconds(0.0);
                                 audio.play();
@@ -2397,6 +2433,10 @@ int main(int argc, char** argv) {
                 if (options.fixed60) {
                     ImGui::TextUnformatted("Mode: FIXED60 (60Hz training pacing)");
                 }
+                ImGui::Text("MusicTimingMode: %s",
+                            options.musicTiming == Options::MusicTiming::Timer
+                                ? "TIMER (timer-ms)"
+                                : "WAVE (audio stream)");
 
                 float time = static_cast<float>(view.timeSeconds);
                 if (time < 0.0f) {

@@ -44,6 +44,12 @@ public:
 
     static std::int64_t quantizeOriginal(std::int64_t rawWords);
 
+    // Retail MusicTimingMode = TIMER uses the multimedia timer's accumulated
+    // milliseconds since entering Play: [app+0x328] * 88.2 words/ms
+    // (0x45187E..0x4518A5: ms*88 + ms/5). WAVE is the default and reads the
+    // audio stream position instead.
+    static std::int64_t timerWordsFromMs(std::int64_t elapsedMs);
+
     // Maps a monotonic timestamp to audio words using an (anchorWords,
     // anchorSeconds) pair. Timestamps before the anchor are allowed so
     // timestamped input can be reordered; the result is clamped to

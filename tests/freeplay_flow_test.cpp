@@ -191,6 +191,19 @@ int main() {
         const auto earlier = sr::game::TimelineClock::wordsAt(
             10000, 10.0, 9.995, 88200, 200000);
         expect(earlier == 9559, "pre-anchor event maps before the anchor");
+
+        expect(sr::game::TimelineClock::timerWordsFromMs(0) == 0,
+               "TIMER MusicTimingMode at 0 ms is 0 words");
+        expect(sr::game::TimelineClock::timerWordsFromMs(1) == 88,
+               "TIMER mode: 1 ms -> 88 words (ms*88 + ms/5)");
+        expect(sr::game::TimelineClock::timerWordsFromMs(5) == 441,
+               "TIMER mode: 5 ms -> 441 words");
+        expect(sr::game::TimelineClock::timerWordsFromMs(10) == 882,
+               "TIMER mode: 10 ms -> 882 words");
+        expect(sr::game::TimelineClock::timerWordsFromMs(250) == 22050,
+               "TIMER mode: 250 ms -> 22050 words");
+        expect(sr::game::TimelineClock::timerWordsFromMs(1000) == 88200,
+               "TIMER mode: 1000 ms -> 88200 words");
     }
 
     sr::game::FreePlayConfig config;

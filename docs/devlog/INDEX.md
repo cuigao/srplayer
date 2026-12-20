@@ -129,6 +129,7 @@
 | D-2026-12-20-01 | 2026-12-20 | 空按扣气槽规则：每扫描 lane 消费与 0x45208A Miss | 完成（反汇编+单测；SR09 75/75 hit、6597 帧状态 0 mismatch；`sr09_empty_press` 30 帧 0 差异） | specs/03、06、src/game、src/reader、src/cli、tools/analysis、roadmap |
 | D-2026-12-20-02 | 2026-12-20 | 动态视觉全周期：BGANIM 切组门控、角色时钟、音符层序与 Kuchi 色键 | 完成（新增 sr09_cycle 225 / sr03_echar 172 / SR03 空歌词 WordNormal+HQ 各24 帧全 0 差异；20 个原版用例全过） | specs/05、20、src/render、src/reader、tools/analysis、roadmap |
 | D-2026-12-20-03 | 2026-12-20 | 真实运行时时钟链：输入延迟、窗口量子、30/60/144 offset 与调试面板 | 完成（30/60/144 offset words 0 差；输入→判定中位15ms；实时面板 submitted/audible/buffer/jitter/last-judgment；FIXED60 复核） | specs/04、tasks/clock-chain、src/audio、src/reader、tools/analysis、roadmap |
+| D-2026-12-20-04 | 2026-12-20 | MusicTimingMode WAVE/TIMER、采样 Play 调用点与输出延迟边界 | 完成（默认 WAVE/可选 TIMER 开关+单测；三处 0x451310 调用点定位；回环无信号明确记录） | specs/04、17、tasks/clock-chain、src/game、src/reader、tools/analysis、roadmap |
 
 ## 追加规则
 

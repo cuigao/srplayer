@@ -52,6 +52,10 @@ def measure(output: int, input_dev: int, rate: int, runs: int) -> list[float]:
         mono = np.abs(rec).mean(axis=1)
         # ignore the scheduled click window and find the first strong peak
         env = np.convolve(mono, np.ones(64) / 64, mode="same")
+        if float(env.max()) < 0.01:
+            raise RuntimeError(
+                "no loopback signal captured; route the output to the "
+                "selected input or use a host API with loopback")
         threshold = max(0.02, float(env.max()) * 0.3)
         idx = np.argmax(env > threshold)
         delays.append((idx / rate - click_at) * 1000.0)

@@ -31,7 +31,7 @@
 | AUD-002 | DSound buffer 192000 B / 48 kHz / stereo / 16-bit；`ResampleDmo` 加载 | 1 秒流式 buffer，重采样到 48k | 动态 |
 | TIM-001 | `timeSetEvent` / `timeGetTime` / `QueryPerformanceCounter` | 30Hz 更新可能由多媒体定时器驱动 | 静态/推测 |
 | TIM-002 | `timeSetEvent delay=5ms resolution=5ms` | 定时器周期 5ms；逻辑 tick 待断点确认 | 动态 |
-| CFG-001 | 配置键 `MusicTimingMode` = `WAVE` / `TIMER` | 原版有两种时钟模式 | 静态 |
+| CFG-001 | 配置键 `MusicTimingMode` = `WAVE` / `TIMER` | 默认 WAVE(1)；Free Play 复制到 `[music+0x25C]`；WAVE 取流位置 `>>1`，TIMER 取 `[app+0x328]` ms×88.2（D-2026-12-20-04） | 静态 |
 | CFG-002 | `MusicWordMode` = `HIGHQUALITY` / `NOTHING`、`MusicAnime` | 文本/角色动画有开关，可做 A/B | 静态 |
 | SYS-001 | `Game.pak` 内含 `WaterDist/Sin/MultiTbl.bin`、`Halo*.bmp`、`MesRain.png`、`Snow.bmp` | AVG 背景的水波/光晕/雨雪特效资源；水波算法见 D-2026-12-09-13 | 静态 |
 
@@ -118,7 +118,7 @@
 
 仍未确定：
 
-1. `MusicTimingMode` 默认值；WAVE 与 TIMER 的差异。
+1. `MusicTimingMode` 默认值为 WAVE；TIMER 分支公式与状态计数已定位（`D-2026-12-20-04`）。
 2. DInput8 轮询/缓冲；键位映射、同 tick 多键/和弦（静态倾向每帧轮询）。
 3. 判定窗口比较的 `<` / `<=` 边界。
 4. 暂停、重试、A-B、跳转对判定状态的精确影响。
@@ -210,7 +210,7 @@ tools/win32/srhook_launcher.exe   32 位
   缩放最近邻（放大 floor / 缩小 `(i+1)*src-1/dst`）已实测；原版 framebuffer
   历史残差与 1-LSB 细节见 `D-2026-12-19-01`；
 - GDI+ 插值模式；
-- `MusicTimingMode` 默认值；
+- `MusicTimingMode` 默认 WAVE；TIMER 计时公式已定位（D-2026-12-20-04）；
 - 雨/水波/光晕是否出现在曲目画面；
 - 字体授权与 Tier A 图集的本机生成流程；
 - 曲目画面的 alpha=0 framebuffer 与最终 blend 的对应关系。

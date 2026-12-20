@@ -1,6 +1,6 @@
 # 时钟链待办与验收（Clock Chain Tasks）
 
-- 关联：`D-2026-12-09-15`、`D-2026-12-20-03`、`specs/04`、`specs/17`、`specs/18`
+- 关联：`D-2026-12-09-15`、`D-2026-12-20-03`、`D-2026-12-20-04`、`specs/04`、`specs/17`、`specs/18`
 - 状态：核心时钟链完成（D-2026-12-20-03）；硬件绝对输出延迟、MusicTimingMode、AVG 特效归属单列
 - 图例：`[x]` 完成 / `[~]` 部分或阻塞 / `[ ]` 待办
 - 证据：`D-YYYY-MM-DD-NN`、`specs/xx`、`SR.exe+RVA`
@@ -43,10 +43,14 @@
 - [x] `0x452000` 等级跳表 `[Miss,Miss,Good,Perfect]` 与 `0x451730` 计分 — D-2026-12-14-03
 - [x] HUD：`0x451670` 气槽数字、`0x4517D0` 分数数字、`0x451F64` 灯 — D-2026-12-14-03
 - [x] 重绘：`0x49A6A0` 每帧追加矩形；`[music+0x50]` BGA 层、`[music+0xA4]` 音符层 — D-2026-12-14-03
-- [ ] `MusicTimingMode` 读取/分支
+- [x] `MusicTimingMode` 读取/分支：默认 `[0x6C3D0C]=1` WAVE；配置
+  `0x40F296..0x40F31E` 写 1/0，`0x4033E5` 复制到 `[music+0x25C]`；
+  `0x45187E` WAVE 读流位置、TIMER 用 `[app+0x328]*88.2`（D-2026-12-20-04）
 - [x] 游戏不直接调 DSound `GetCurrentPosition`（hook 无 `dsound.pos`，走流对象）
 - [x] DInput 路径：`0x451CEB` 缓冲事件 + `0x451570` 8 键边沿（静态）
-- [ ] 判定/Auto 采样 `Play` 的精确调用点
+- [x] 判定/Auto 采样 `Play` 调用点：均 `0x451310`；Auto `0x451A4E`、
+  手动命中 `0x452045`、空候选复用旧 `[1B18]` `0x45206F`
+  （D-2026-12-20-04）
 - [x] 5ms 下 `+A4` 触发点 13 = 66.7ms 的 5ms 取整（30/65/100 均分 100ms） — D-2026-12-14-03
 
 ### A3 动态相关性
@@ -72,14 +76,16 @@
   逐 hit 0 差异（64/58/14），offset 分布一致（D-2026-12-20-03）
 - [x] 每个动画标 `clock = song | tick30 | render`（BGA/角色/歌词/灯/谱号
   分层的 D-2026-12-19/20 捕获与 `specs/18`）
-- [ ] `MusicTimingMode` WAVE/TIMER 行为差异
+- [x] `MusicTimingMode` WAVE/TIMER 行为差异：WAVE=音频流 vtable+0x18
+  `>>1`；TIMER=timer-ms 累加器 `[app+0x328]`（5ms 回调累加、进 Play
+  清零）×88.2；clone 默认 WAVE，`--music-timing timer` 可切换并单测（D-2026-12-20-04）
 - [ ] 水波/Halo/雪/雨归属（AVG vs 节奏画面）
 
 ### A5 验收标准
 
 - [x] C1–C8 总览表 + `timeline-overview` 图 — D-2026-12-14-05
-- [~] 能回答 `now` 来源、tick 周期、输入映射、输出延迟：前三项已闭合；
-  原版绝对输出延迟仍为环境/硬件相关，clone 提供缓冲估计与 0 默认补偿
+- [~] 能回答 `now` 来源、tick 周期、输入映射、输出延迟：前三项 + TIMING 模式已闭合；
+  原版绝对输出延迟本机无回环信号（见 D-2026-12-20-04），保留环境依赖
 - [x] 同一谱面原版 vs 复刻的 `now - noteTime` 分布可比：30/60/144 fixture
   的 key hit offset 逐项 0 words 差（D-2026-12-20-03）
 - [x] `specs/04` 不再有「待实现：时钟来源」

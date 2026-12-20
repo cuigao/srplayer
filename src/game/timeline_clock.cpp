@@ -25,6 +25,11 @@ std::int64_t TimelineClock::quantizeOriginal(std::int64_t rawWords) {
     return (rawWords / kOriginalQuantumWords) * kOriginalQuantumWords + 2;
 }
 
+std::int64_t TimelineClock::timerWordsFromMs(std::int64_t elapsedMs) {
+    elapsedMs = std::max<std::int64_t>(0, elapsedMs);
+    return elapsedMs * 88 + elapsedMs / 5;
+}
+
 bool TimelineClock::needsUpdate(std::int64_t rawWords, int deltaTicks) const {
     if (mode_ == ClockMode::Precise) {
         return true;
