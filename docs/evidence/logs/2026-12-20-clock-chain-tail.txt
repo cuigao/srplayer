@@ -1,0 +1,53 @@
+2026-12-20 clock-chain tail: multi-key/chord queue, gauge animation, score digits (D-2026-12-20-13)
+
+Original static evidence:
+  0x451CEB: DirectInput buffered events [edi]=dwOfs, [edi+4]=pressed are
+            consumed in arrival order; each calls 0x452000(lane).
+  0x451870 / 0x452000: 0x451870 resets per-lane pending grades once per
+            scan (beginInputFrame); 0x452000 sets lane grade -1 after first
+            key-down in that scan, so same-lane duplicates are ignored
+            until the next scan while other lanes judge independently.
+  0x451570: separate 8-key edge poll feeds 0x452000 lanes 0..7.
+  0x44EF10 / 0x44F04D..0x44F0C5: when gauge >= 0x28 (40), tick++ per
+            update; at tick>=8 tick=0, state++ (state>3 -> 0); frame for
+            lit big slots = (i>=3?1:0) + 1 + mapped(state==3?1:state)*2.
+            Below 40: frame = (i>=3?1:0)+1 (no anim). 5 big (7 frames),
+            10 small (gauge%10).
+  0x4517D0: 9 score digits recomputed directly from total score
+            (score / 10^i % 10); no tween/jump animation; leading zeros
+            hidden except ones digit.
+
+Clone implementation:
+  src/reader/main.cpp: pendingLanes vector preserves input arrival order;
+    Original clock mode calls judgeLaneWindow(loWords, frameRawWords) for
+    all queued keys; clear() each update; delta==0 drains without judging.
+  src/game/rhythm_judge.cpp: handleKeyWindow resets laneConsumed when
+    [loTick,hiTick] changes and ignores same collapsed lane after first
+    consume; different lanes independent; empty key -> Miss gauge-1.
+  src/reader/main.cpp gaugeAnimTick/State: gauge>=40 increments once per
+    frame, advances every 8, state 0..3; reader_scene.cpp drawScore maps
+    state3->1, frame = (i>=3?2:1)+eff*2; score digits static with
+    significant-digit count (ones digit always).
+
+Fixture tests added to tools/analysis/fixture_smoke.py:
+  play_fail_multi: A note hit + simultaneous S empty keydown in same frame
+    -> hits=5 gauge=22 score=200
+  play_fail_same_lane_dup: duplicate A keydown in same input scan
+    -> identical to base play_fail (hits=4 gauge=23 score=260)
+  play_fail_multi_lane_dup: duplicate S keydown in same scan (other lane)
+    -> identical to play_fail_multi (hits=5 gauge=22 score=200)
+
+Run:
+=== play_fail: OK lines=821 hits=4 final={'phase': 'Done', 'result': 1, 'gauge': 23, 'score': 260, 'skip': 0} draw_frames=816 draw_cats=12
+=== play_fail_normal: OK lines=821 hits=4 final={'phase': 'Done', 'result': 1, 'gauge': 23, 'score': 260, 'skip': 0} draw_frames=816 draw_cats=12
+=== play_fail_easy: OK lines=819 hits=2 final={'phase': 'Done', 'result': 1, 'gauge': 23, 'score': 90, 'skip': 0} draw_frames=816 draw_cats=12
+=== play_fail_auto1: OK lines=817 hits=0 final={'phase': 'Done', 'result': 1, 'gauge': 25, 'score': 0, 'skip': 0} draw_frames=816 draw_cats=13
+=== play_fail_auto2: OK lines=817 hits=0 final={'phase': 'Done', 'result': 2, 'gauge': 20, 'score': 0, 'skip': 1} draw_frames=816 draw_cats=12
+=== play_fail_multi: OK lines=822 hits=5 final={'phase': 'Done', 'result': 1, 'gauge': 22, 'score': 200, 'skip': 0} draw_frames=816 draw_cats=12
+=== play_fail_same_lane_dup: OK lines=821 hits=4 final={'phase': 'Done', 'result': 1, 'gauge': 23, 'score': 260, 'skip': 0} draw_frames=816 draw_cats=12
+=== play_fail_multi_lane_dup: OK lines=822 hits=5 final={'phase': 'Done', 'result': 1, 'gauge': 22, 'score': 200, 'skip': 0} draw_frames=816 draw_cats=12
+=== play_fail_precise: OK lines=821 hits=4 final={'phase': 'Done', 'result': 1, 'gauge': 23, 'score': 260, 'skip': 0} draw_frames=816 draw_cats=12
+=== retry: OK lines=92 hits=0 final={'phase': 'Play', 'result': -1, 'gauge': 20, 'score': 0, 'skip': 0} draw_frames=91 draw_cats=11
+=== abort: OK lines=131 hits=0 final={'phase': 'Done', 'result': 2, 'gauge': 20, 'score': 0, 'skip': 1} draw_frames=130 draw_cats=10
+fixture smoke: cases=11 failures=0
+exit=0

@@ -138,6 +138,7 @@
 | D-2026-12-20-10 | 2026-12-20 | 非 US 键盘布局：原版扫描码→lane 与复刻 SDL scancode 对齐 | 完成（0x670A10 表=0,1,2,3,8,9,4,5,6,7；DIK 三行偏移；SDL scancode 物理映射一致，无需改码） | specs/06、18、roadmap |
 | D-2026-12-20-11 | 2026-12-20 | C8 菜单按钮状态帧、AnimeWait 与 Cursor 帧时序 | 完成（Title 0/1/2、SSel 6帧组 0/1..3/4/5、Exit 4帧；未选中 255；菜单光标恒 frame0；单测/fixture OK） | specs/09、18、roadmap、evidence/logs、src/app、src/ui、src/import、tools |
 | D-2026-12-20-12 | 2026-12-20 | 原版像素回归并行化（--jobs）与 20 用例全量复核 | 完成（jobs=4 118.6s；20 原版捕获 diff_pixels=0 max<=2；离线 A/B=0） | tools/analysis、tasks/render-layers、roadmap、evidence/logs |
+| D-2026-12-20-13 | 2026-12-20 | 时钟链尾项：多键/和弦队列、气槽 7 帧爆闪与分数数字复核 | 完成（新增同扫描重复 lane fixture；11 smoke 用例 0 失败；静态/像素复核闭合） | specs/03、18、20、tasks/clock-chain、roadmap、tools/analysis、evidence/logs |
 
 ## 追加规则
 

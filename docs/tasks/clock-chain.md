@@ -106,12 +106,19 @@
 
 - [x] 事件时间戳：`SDL_KEYDOWN` 的 timestamp 映射到音频 words
 - [x] 输入偏移与输出延迟分离（`--input-offset-ms` vs `--output-latency-ms`）
-- [~] 多键/和弦同 tick：按到达顺序入队
+- [x] 多键/和弦同 tick：按到达顺序入队；同扫描同 lane 只消费一次、不同 lane
+  独立（`pendingLanes` + `RhythmJudge::laneConsumed_`；`fixture_smoke` 新增
+  `play_fail_same_lane_dup` / `play_fail_multi_lane_dup`，D-2026-12-20-13）
 
 ### B3 动画
 
 - [x] 灯/谱号/气槽/分数：heartbeat tick
-- [~] 气槽 7 帧爆闪、分数跳字：仍按既有实现
+- [x] 气槽 7 帧爆闪、分数跳字：复核闭合（D-2026-12-20-13）
+  - 气槽 ≥40 时 `[+2B54]` 每更新 +1，8 次进 `[+2B50]`，0..3 循环、3 映射 1；
+    大段帧 `(i>=3?1:0)+1+mapped*2`，5 大段×7 帧、10 小段×2 帧；
+  - 分数 `0x4517D0` 9 位直接重算（`(score/10^i)%10`），无滚动动画；
+    前导零隐藏、个位始终显示；
+  - 与 `reader_scene.cpp` 实现逐项一致；原版捕获 0 差异
 - [x] BGA/角色/歌词：`--visual refresh|smooth30`
 - [x] 水波/Halo/雪：归属 AVG/TStageUnit，不接入 `reader_scene`（D-2026-12-20-05）
 - [x] 雨：确认只是 `MesRain.png` 消息条/音频/预渲染背景，无粒子特效

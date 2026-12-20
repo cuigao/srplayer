@@ -153,24 +153,47 @@ def load_draw_categories(path: Path):
     return categories
 
 
-def make_multi_input():
-    source = make_play_fail()
-    target = OUT / "multi_input"
+def copy_with_extra_inputs(source: Path, name: str, extra_rows):
+    target = OUT / name
     target.mkdir(parents=True, exist_ok=True)
     (target / "frames.csv").write_bytes((source / "frames.csv").read_bytes())
     rows = []
     with (source / "inputs.csv").open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
             rows.append((int(row["index"]), int(row["dik"]), int(row["value"])))
-    # Add a second simultaneous key-down at the same fixture index (S=0x1F).
-    rows.append((60, 0x1F, 0x80))
-    rows.append((61, 0x1F, 0))
+    rows.extend(extra_rows)
     rows.sort()
     with (target / "inputs.csv").open("w", encoding="utf-8") as out:
         out.write("index,dik,value\n")
         for idx, dik, value in rows:
             out.write(f"{idx},{dik},{value}\n")
     return target
+
+
+def make_multi_input():
+    source = make_play_fail()
+    # Add a second simultaneous key-down at the same fixture index (S=0x1F).
+    return copy_with_extra_inputs(
+        source, "multi_input", [(60, 0x1F, 0x80), (61, 0x1F, 0)])
+
+
+def make_same_lane_dup_input():
+    source = make_play_fail()
+    # Same physical lane key-down twice in the same input scan as the first
+    # note (A=0x1E at frame 60): the scan must consume the lane only once, so
+    # the copy stays identical to the base play_fail result.
+    return copy_with_extra_inputs(
+        source, "same_lane_dup", [(60, 0x1E, 0x80), (60, 0x1E, 0x80)])
+
+
+def make_multi_lane_dup_input():
+    source = make_play_fail()
+    # Two empty key-downs on the same lane (S=0x1F) at frame 60 alongside the
+    # A hit: only the first S is an empty-key Miss (other lane), the second S
+    # is ignored in the same scan; result matches the single-S multi case.
+    return copy_with_extra_inputs(
+        source, "multi_lane_dup",
+        [(60, 0x1F, 0x80), (60, 0x1F, 0x80), (61, 0x1F, 0)])
 
 
 def run_fixture(exe: Path, directory: Path, reader: bool, tag: str,
@@ -241,6 +264,12 @@ def main() -> int:
          {"phase": "Done", "result": 2, "gauge": 20, "score": 0, "skip": 1}, 0,
          base_draws, ["--auto-free", "2"], False),
         ("play_fail_multi", make_multi_input(),
+         {"phase": "Done", "result": 1, "gauge": 22, "score": 200, "skip": 0}, 5,
+         base_draws | {"overlay"}, [], False),
+        ("play_fail_same_lane_dup", make_same_lane_dup_input(),
+         {"phase": "Done", "result": 1, "gauge": 23, "score": 260, "skip": 0}, 4,
+         base_draws | {"overlay"}, [], False),
+        ("play_fail_multi_lane_dup", make_multi_lane_dup_input(),
          {"phase": "Done", "result": 1, "gauge": 22, "score": 200, "skip": 0}, 5,
          base_draws | {"overlay"}, [], False),
         ("play_fail_precise", play_fail,
