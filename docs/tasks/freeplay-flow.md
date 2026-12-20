@@ -242,7 +242,7 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 
 - [x] 144/60/30 Hz Original scan 频率：约 109/60/30 Hz
 - [x] 倒计时帧切换 tick 与帧率无关：60,90,…,360
-- [x] `srreader` 打印 `flow: state ...` 转换日志
+- [x] `srplayer` 打印 `flow: state ...` 转换日志
 - [x] 原版 Free Play trace 与 clone 状态/结果码对照
   - 2026-12-15 实跑失败路径：原版 `1→2→3→4→6→5`，result=1；
     clone 对齐后 `3→4→6→5`，倒计时帧 0..11 与 14 s 总长在容差内。见
@@ -305,7 +305,7 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 
 - [x] `srfreeplay_test` 全过；
 - [x] 11 个既有/新增测试全过；
-- [x] `srreader` 能构建并进入 Intro→Play→结果（无音频 smoke）；
+- [x] `srplayer` 能构建并进入 Intro→Play→结果（无音频 smoke）；
 - [x] 无音频 smoke：`--no-audio --play --quit-on-end --intro 0 --time 7.9` 的 CLEAR/FAIL 都退出并打印结果码；
 - [x] CLEAR/FAIL/ABORT 三条路径结果码正确；
   - FAIL：`flow_nopos1.log`，`3→4→6→5`，result 1；
@@ -360,7 +360,7 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     input ±1/2 帧，原版/clone 逐 hit + score 全部 0 mismatch。
     见 `devlog/2026-12-16-04-fixture-jitter-matrix.md`。
 - [x] Reader headless fixture（真主循环）：
-  - `srreader --fixture <frames.csv> [--fixture-inputs <csv>]`
+  - `srplayer --fixture <frames.csv> [--fixture-inputs <csv>]`
     跳过 SDL/音频/ImGui/绘制但走真实 reader 主循环；
   - `--fixture-trace` / `--flow-trace` / `--judge-trace` / `--render-trace` / `--draw-trace`；
   - `fixture_reader_compare.py`：base/rate/fail/clear/retry/abort + jitter
@@ -370,7 +370,7 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 - [x] Fixture 尾帧与四路径矩阵：
   - `make_fixture.py` 对 FAIL/CLEAR/ABORT 的 state 5 末尾追加 Fade 尾帧，
     Done/result 进入 fixture 窗口；
-  - `fixture_jitter_matrix.py` clone 侧切到 headless `srreader`，并保留
+  - `fixture_jitter_matrix.py` clone 侧切到 headless `srplayer`，并保留
     `srreplay` 交叉校验；audio jitter 扩展 ±20/±40 ms，17 变体原版
     逐 hit 0 mismatch（±20/+40 已跨 grade 边界，score 1530→601/279）；
   - `fixture_path_matrix.py`：FAIL/CLEAR/RETRY/ABORT 的 audio jitter、

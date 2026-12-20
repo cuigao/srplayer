@@ -1,4 +1,4 @@
-"""Validate the headless `srreader --fixture` loop against recorded original logs.
+"""Validate the headless `srplayer --fixture` loop against recorded original logs.
 
 The reader runs the genuine main loop (flow, judge, pending lanes, retry/abort
 handling, render-state capture) but takes audio position, logic delta and DInput
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-READER = ROOT / "build-cmake" / "Release" / "srreader.exe"
+READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 SONG = ROOT / "data" / "songs" / "SR01"
 
 STATE_PHASE = {
@@ -163,7 +163,7 @@ def run_reader(fixture_dir: Path, extra_args: list[str]):
     text = out.stdout.decode("utf-8", "replace")
     if out.returncode != 0:
         raise RuntimeError(
-            f"srreader failed ({out.returncode}): "
+            f"srplayer failed ({out.returncode}): "
             f"{out.stderr.decode('utf-8', 'replace')[-2000:]}"
         )
     rows = []

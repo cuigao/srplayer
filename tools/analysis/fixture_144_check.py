@@ -4,7 +4,7 @@ Reads an original hook log captured with:
   original_fixture_run.py <fixture> <log> --fps 144 --no-present --wait-index N
 
 computes the consumed fixture frame rate from fixture.frame/flow.trace tms,
-then runs headless srreader on the same fixture and compares hits and score up
+then runs headless srplayer on the same fixture and compares hits and score up
 to the last consumed fixture index.
 
 Usage:
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-READER = ROOT / "build-cmake" / "Release" / "srreader.exe"
+READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 SONG = ROOT / "data" / "songs" / "SR01"
 
 
@@ -73,7 +73,7 @@ def run_reader(fixture: Path):
         capture_output=True, timeout=180)
     if result.returncode != 0:
         raise RuntimeError(
-            "srreader failed: " + result.stderr.decode("utf-8", "replace")[-1000:])
+            "srplayer failed: " + result.stderr.decode("utf-8", "replace")[-1000:])
     hits = []
     scores = {}
     for line in result.stdout.decode("utf-8", "replace").splitlines():

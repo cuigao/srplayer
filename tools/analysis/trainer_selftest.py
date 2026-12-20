@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-READER = ROOT / "build-cmake" / "Release" / "srreader.exe"
+READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 DEMO = ROOT / "data" / "songs" / "demo"
 DEFAULT_UI = ROOT / "assets" / "ui" / "default"
 OUT = ROOT / "out" / "trainer_selftest"

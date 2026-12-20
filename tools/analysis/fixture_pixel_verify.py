@@ -4,7 +4,7 @@ Two layers of checks:
 
 1. Offline default-UI baseline (always runs, no retail assets required):
    builds a small deterministic demo fixture, renders it twice through
-   `srreader --pixel-dump` (A/B), asserts byte-identical BGRA frames, and
+   `srplayer --pixel-dump` (A/B), asserts byte-identical BGRA frames, and
    checks SHA-256 digests against `tools/analysis/pixel_baseline.json`.
    Lyric text is disabled (`--word off`) because WordP is a Windows GDI
    layer; lyric pixel evidence is covered by the optional retail captures.
@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-READER = ROOT / "build-cmake" / "Release" / "srreader.exe"
+READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 PY = sys.executable
 OUT = ROOT / "out" / "pixel_verify"
 BASELINE = ROOT / "tools" / "analysis" / "pixel_baseline.json"

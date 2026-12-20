@@ -43,21 +43,44 @@ srvalidate --ui <UI_DIR>
 - UI pack 是全局的，不需要为每首歌复制一份；
 - 默认 UI 由 `python tools/generate_default_ui.py` 生成。
 
+### 菜单模式与直接 Reader 模式
+
+```powershell
+# 单一可执行文件：默认进入 Title -> Free Play -> Song Select -> Reader
+.\build\Release\srplayer.exe --songs data\songs --ui assets\ui\default
+
+# 直接进入读谱器（等价于原 srreader 用法）
+.\build\Release\srplayer.exe --song data\songs\demo --ui assets\ui\default
+
+# 一次性启动某首曲目并退出
+.\build\Release\srplayer.exe --play DEMO --songs data\songs --ui assets\ui\default
+
+# 列出可玩曲目
+.\build\Release\srplayer.exe --list --songs data\songs
+```
+
+- 菜单选择 PLAY/Enter/双击后，在进程内运行 Reader；Reader 结束/`--quit-on-end`
+  后返回 Song Select，保留选曲与难度并显示 `reader exited: N`；
+- `--reader-arg <arg>` 可重复，用于把额外参数转发给进程内 Reader（例如 headless
+  fixture 回归）；
+- 原 `srselect` / `srreader` 两个可执行文件已合并为 `srplayer`，不再使用
+  `CreateProcess`/`std::system` 子进程。
+
 ## 运行初版读谱器
 
-`srreader` 是 SDL2 + SDL_Renderer + Dear ImGui + miniaudio 的初版读谱器，用于检查
+`srplayer` 是 SDL2 + SDL_Renderer + Dear ImGui + miniaudio 的读谱器/训练器，用于检查
 UI 布局、音符滚动、谱号动画和音频时钟。依赖不提交到仓库，先运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\fetch_deps.ps1
 cmake -S . -B build -DSR_DEPS_DIR="$PWD\local\deps"
-cmake --build build --config Release --target srreader
+cmake --build build --config Release --target srplayer
 ```
 
 运行：
 
 ```powershell
-.\build\Release\srreader.exe --song data\songs\demo --ui assets\ui\default
+.\build\Release\srplayer.exe --song data\songs\demo --ui assets\ui\default
 ```
 
 默认使用音频播放位置作为谱面时钟；按空格播放/暂停，拖动时间会 seek 音频。
@@ -123,7 +146,7 @@ A-B loop 可用当前时间设置循环起止，到 B 后回到 A 并重置该�
 ### 输入延迟标定
 
 ```powershell
-.\build\Release\srreader.exe --calibrate
+.\build\Release\srplayer.exe --calibrate
 ```
 
 会播放 120 BPM 节拍。跟着节拍按 Space 或任意游戏键，程序统计每次按键相对节拍的

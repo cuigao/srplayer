@@ -129,7 +129,7 @@ assets/ui/<pack>/
 
 ## Title / Song Select 屏幕（`screens`，可选）
 
-`ui.json` 可以带一个可选的 `screens` 段，让 `srselect` 也只消费 UI pack。
+`ui.json` 可以带一个可选的 `screens` 段，让 `srplayer` 也只消费 UI pack。
 没有 `screens` 的包 = 纯演奏包，行为不变。
 
 ```jsonc
@@ -174,10 +174,10 @@ assets/ui/<pack>/
 - `screens.cursor` 用名为 `cursor` 的 sprite（可选），2 帧音符指针；
 - Title/SongSelect 按钮文字烘焙在贴图里（`Title*.png` 3 帧 47px 白/蓝/绿；
   `SSelBtnBack/Next/Play` 6 帧，`SSelBtnExit` 4 帧），没有运行时文字层；
-  `srselect` 选中帧 1、未选中帧 0×110；`kTitleLabels` 仅作为缺 sprite 时文本回退；
+  `srplayer` 选中帧 1、未选中帧 0×110；`kTitleLabels` 仅作为缺 sprite 时文本回退；
   本地原版包截图 `final_title/orig_title_pack`、`final_sr03/orig_sr03_pack`
   逐像素 0 差异（D-2026-12-20-05）；
-- 每首歌的 `songtitle/songdata` 仍来自歌曲包；缺省时 `srselect` 用文字回退。
+- 每首歌的 `songtitle/songdata` 仍来自歌曲包；缺省时 `srplayer` 用文字回退。
 - `default` 与 `original` 使用同一组坐标，只是纹理不同，换 `--ui` 即切换。
 
 ## 原版 UI 导入
@@ -218,7 +218,7 @@ srvalidate --ui assets/ui/default
 
 ## 当前实现
 
-`srreader` 会扫描 `assets/ui/`、`build/ui/`、`local/ui/` 下的 `ui.json`，Reader 面板
+`srplayer`（统一菜单+Reader 可执行文件）会扫描 `assets/ui/`、`build/ui/`、`local/ui/` 下的 `ui.json`，Reader 面板
 提供运行时 UI pack 切换；切换会重新加载 pack 并清空纹理缓存。
 
 ## 精确对比（待做）

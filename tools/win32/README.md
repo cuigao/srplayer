@@ -1,7 +1,7 @@
 # tools/win32 · 原版运行时分析工具（开发期）
 
 32 位注入器 + hook DLL，用于记录 `SR.exe` 的 D3D9/GDI/GDI+/DirectSound/WinMM
-调用，并读取软件 framebuffer。**只用于分析，不进入 `srreader`，不随发布包分发。**
+调用，并读取软件 framebuffer。**只用于分析，不进入 `srplayer`，不随发布包分发。**
 
 ## 构建
 

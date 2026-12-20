@@ -200,3 +200,7 @@
 - 训练器/FIXED60 非交互自检闭合：`--loop-a/--loop-b/--max-loops`、12 组合
   30/60/144×write/play×fixed60 矩阵、`sraudio_test` 与 `trainer_selftest.py`
   （`D-2026-12-20-06`）。
+- 单一游戏可执行文件合并闭合：`srplayer` 同时提供 Title/Song Select 菜单与
+  Reader/训练器，PLAY 进程内启动 Reader 并返回选曲，删除 `CreateProcess/system`
+  子进程路径；`player_selftest.py` 覆盖直接 Reader、菜单启动与返回恢复；
+  14 单测、fixture 全套与原版像素 20 用例通过（`D-2026-12-20-07`）。

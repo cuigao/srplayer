@@ -14,7 +14,7 @@ Fixture mode:
   python tools/analysis/clock_chain_report.py fixture <fixture-dir> <hook-log>
       [--song data/songs/SR01]
 
-Runs headless srreader with --judge-trace on the same fixture, reconstructs the
+Runs headless srplayer with --judge-trace on the same fixture, reconstructs the
 original scanner hi clock from each hit frame's fixture row audio (the hook's
 logged `now` at 0x452000 is the stale previous 0x1B30 value, not the scanner
 clock), and reports original/clone offset distributions plus any difference.
@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-READER = ROOT / "build-cmake" / "Release" / "srreader.exe"
+READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 DEFAULT_SONG = ROOT / "data" / "songs" / "SR01"
 TICK_RATE = 88200.0
 
@@ -183,7 +183,7 @@ def fixture(args):
     ]
     result = subprocess.run(cmd, capture_output=True, timeout=180)
     if result.returncode != 0:
-        print("srreader failed: " + result.stderr.decode("utf-8", "replace")[-800:],
+        print("srplayer failed: " + result.stderr.decode("utf-8", "replace")[-800:],
               file=sys.stderr)
         return 1
     clone_rows = []

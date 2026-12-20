@@ -76,7 +76,7 @@ Push 依赖：local/deps/signalsmith-stretch + local/deps/signalsmith-linear
 | `15FPS` | 15FPS 限帧 |
 | `FIXED60` | 固定 60Hz 输入/逻辑更新，训练器用 |
 
-当前 `srreader` 已接入 miniaudio + stb_vorbis，以音频播放光标作为谱面时间源；
+当前 `srplayer` 已接入 miniaudio + stb_vorbis，以音频播放光标作为谱面时间源；
 key-down 判定用当前音频 tick（可叠加 `--input-offset-ms`）；Auto/Miss/谱号/
 灯按 30Hz 更新，渲染跟随显示器。
 
@@ -244,7 +244,7 @@ flow.trace state3 delta: 0×975, 1×977, 2×1
 
 `now` 始终是 `882k+2`；`clock.sample` 在 Present 采样到的缓存窗口与当前
 `streamPos` 最多差几个10ms量子（hitch/Present相位），不是判定误差。
-`srreader` live 面板新增：
+`srplayer` live 面板新增：
 
 - `AudioClock::submittedSeconds/audibleSeconds/bufferLatencySeconds`
   （兼容旧 `positionSeconds/playPositionSeconds`）；
@@ -256,7 +256,7 @@ flow.trace state3 delta: 0×975, 1×977, 2×1
 
 输出延迟绝对值依赖驱动/硬件；`--output-latency-ms` 默认仍为0，`--audio-clock
 write|play` 可选 audible 估算；本机 WDM-KS loopback 约135ms仅作环境基线，
-不作为原版补偿。`srreader` 实时模式、`srreplay` 回放和 `--fixed60`
+不作为原版补偿。`srplayer` 实时模式、`srreplay` 回放和 `--fixed60`
 （60Hz 渲染/输入节拍，音频主时钟与30Hz判定不变）已复核。
 
 ### 30 / 60 / 144Hz offset 分布
@@ -305,7 +305,7 @@ fps144 n=14  原版/克隆 offset_diffs=0 grade_mismatch=0
   毫秒派生 raw words，不改默认/回放。`freeplay_flow_test` 覆盖
   0/1/5/10/250/1000ms 换算。
 
-- 训练器/FIXED60 非交互自检（D-2026-12-20-06）：`srreader --loop-a/--loop-b/
+- 训练器/FIXED60 非交互自检（D-2026-12-20-06）：`srplayer --loop-a/--loop-b/
   --max-loops` 支持 fixture 与非 fixture 回绕；`tools/analysis/trainer_selftest.py`
   验证 30/60/144 × `--audio-clock write|play` × `--fixed60` 12 组合与非法参数；
   `sraudio_test` 覆盖 submitted/audible 换算；`fixture_verify.py` 默认套件包含

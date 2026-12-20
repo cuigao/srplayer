@@ -22,7 +22,13 @@
   - `assets/ui/default/` 项目自有基础 UI
   - `srimport --ui` 原版 UI 导入（本地）
   - `srvalidate --ui` UI pack 校验
-- `srreader` 初版读谱器：
+- `srplayer` 单一游戏可执行文件（Title/Song Select 菜单 + 读谱器/训练器）：
+  - 菜单（原 `srselect`）：Title 8 项、Song Select、歌曲卡、难度 H/N/E、鼠标指针，
+    `--songs/--ui/--game/--language/--select/--start-song/--play/--list`；
+  - 选择歌曲后在**同一进程内**启动 Reader，结束后返回 Song Select（不再启动
+    `srreader.exe` 子进程）；
+  - 直接 Reader 模式等价于原 `srreader`：带 `--song` / `--fixture` / `--screenshot`
+    等参数时直接进入读谱器/训练器/无头 fixture；
   - SDL2 + SDL_Renderer + Dear ImGui + miniaudio
   - 1280×720 逻辑画布、UI pack、音符、谱号、分数/气槽
   - 音频时钟驱动谱面时间；30Hz 谱号反馈 tick
@@ -55,7 +61,7 @@ cmake --build build --config Release
 
 ### 读谱器依赖
 
-`srreader` 需要 SDL2、SDL2_image、Dear ImGui 和 miniaudio（含 stb_vorbis）。仓库不提交这些依赖，先下载到
+`srplayer` 需要 SDL2、SDL2_image、Dear ImGui 和 miniaudio（含 stb_vorbis）。仓库不提交这些依赖，先下载到
 `local/deps/`（已被 `.gitignore` 忽略）：
 
 ```powershell
@@ -63,13 +69,13 @@ cmake --build build --config Release
 powershell -ExecutionPolicy Bypass -File tools\fetch_deps.ps1
 
 cmake -S . -B build -DSR_DEPS_DIR="$PWD\local\deps"
-cmake --build build --config Release --target srreader
+cmake --build build --config Release --target srplayer
 ```
 
 运行：
 
 ```powershell
-.\build\Release\srreader.exe --song data\songs\demo --ui assets\ui\default
+.\build\Release\srplayer.exe --song data\songs\demo --ui assets\ui\default
 ```
 
 默认使用音频时钟；按空格播放/暂停，时间滑块会 seek 音频。
@@ -84,20 +90,20 @@ Z X C V B N M , . /
 没有音频设备或只想离线预览时：
 
 ```powershell
-.\build\Release\srreader.exe --song data\songs\demo --ui assets\ui\default --no-audio
+.\build\Release\srplayer.exe --song data\songs\demo --ui assets\ui\default --no-audio
 ```
 
 生成单帧截图（用于对照布局）：
 
 ```powershell
-.\build\Release\srreader.exe --song data\songs\demo --ui assets\ui\default `
+.\build\Release\srplayer.exe --song data\songs\demo --ui assets\ui\default `
   --time 1.0 --clef 5 --screenshot out\reader_level5.bmp
 ```
 
 导入原版曲目后，可以显示背景和歌词：
 
 ```powershell
-.\build\Release\srreader.exe --song <SONG_DIR> --ui <UI_DIR> `
+.\build\Release\srplayer.exe --song <SONG_DIR> --ui <UI_DIR> `
   --language zh --background <SONG_DIR>\bg\bg00.png
 ```
 
@@ -143,7 +149,7 @@ Z X C V B N M , . /
 --fixed60           固定 60Hz 渲染/输入轮询
 ```
 
-依赖缺失时，CMake 仍会构建数据层/CLI，只跳过 `srreader`。
+依赖缺失时，CMake 仍会构建数据层/CLI，只跳过 `srplayer`。
 
 ### 直接使用 MinGW g++（仅 srchart）
 
@@ -175,7 +181,7 @@ $GameDir = "<GAME_DIR>"
 .\build\srreplay.exe --song data\songs\demo --difficulty hard --input replay.csv
 
 # Reader headless fixture 回放 / 统一回归
-.\build\srreader.exe --song data\songs\demo --fixture out\fixture\frames.csv --fixture-inputs out\fixture\inputs.csv
+.\build\srplayer.exe --song data\songs\demo --fixture out\fixture\frames.csv --fixture-inputs out\fixture\inputs.csv
 python tools\analysis\fixture_verify.py
 # 有原版环境时追加原版矩阵（需要本地游戏资产/日志）
 python tools\analysis\fixture_verify.py --with-original

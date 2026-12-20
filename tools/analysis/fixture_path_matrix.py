@@ -1,8 +1,8 @@
-"""Exercise headless srreader on FAIL/CLEAR/RETRY/ABORT fixture variants.
+"""Exercise headless srplayer on FAIL/CLEAR/RETRY/ABORT fixture variants.
 
 Jitter variants are generated with `make_fixture.py` from the recorded flow
 logs; rate variants resample the whole flow segment (states 3/4/6/5) at
-30/60/144 Hz. Every variant runs both `srreader --fixture` and
+30/60/144 Hz. Every variant runs both `srplayer --fixture` and
 `srreplay --frames` and compares per-frame flow, hit and final lines.
 
 Usage:
@@ -26,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PY = sys.executable
-READER = ROOT / "build-cmake" / "Release" / "srreader.exe"
+READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 REPLAY = ROOT / "build-cmake" / "Release" / "srreplay.exe"
 SONG = ROOT / "data" / "songs" / "SR01"
 OUT = ROOT / "out" / "fixture_path_matrix"

@@ -8,6 +8,7 @@
 #include "imgui_impl_sdlrenderer2.h"
 
 #include "app/config.h"
+#include "app/player_api.h"
 #include "audio/audio_clock.h"
 #include "core/chart.h"
 #include "core/fixture.h"
@@ -120,10 +121,10 @@ struct Options {
 
 void printUsage() {
     std::cout
-        << "srreader - Symphonic Rain chart/UI reader\n"
+        << "srplayer - Symphonic Rain chart/UI reader (direct reader mode)\n"
         << "\n"
         << "Usage:\n"
-        << "  srreader [options]\n"
+        << "  srplayer --song <dir> [options]   (or menu mode without --song)\n"
         << "\n"
         << "Options:\n"
         << "  --song <dir>       standard song package (default: data/songs/demo)\n"
@@ -765,7 +766,7 @@ const char* heartbeatName(sr::game::HeartbeatMode mode) {
 
 } // namespace
 
-int main(int argc, char** argv) {
+int sr::app::runReaderApp(int argc, char** argv) {
     try {
         Options options = parseOptions(argc, argv);
         const sr::app::UserConfig userConfig = sr::app::loadUserConfig();
@@ -2847,7 +2848,7 @@ int main(int argc, char** argv) {
         }
         return 0;
     } catch (const std::exception& e) {
-        std::cerr << "srreader: " << e.what() << "\n";
+        std::cerr << "srplayer: " << e.what() << "\n";
         return 1;
     }
 }

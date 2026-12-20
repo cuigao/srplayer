@@ -155,8 +155,15 @@ if (SR_READER_DEPS_READY)
         message(STATUS "sr_audio: time stretch disabled (speed changes pitch)")
     endif()
 
-    add_executable(srreader src/reader/main.cpp)
-    target_link_libraries(srreader PRIVATE sr_render sr_imgui sr_audio)
+    add_executable(srplayer
+        src/app/srplayer_main.cpp
+        src/app/select_main.cpp
+        src/reader/main.cpp
+    )
+    target_link_libraries(srplayer PRIVATE
+        sr_render sr_imgui sr_audio sr_ui sr_format sr_core sr_game
+        SDL2::SDL2 SDL2::SDL2_image
+    )
 
     add_executable(srheadless_test tests/headless_canvas_test.cpp)
     target_link_libraries(srheadless_test PRIVATE sr_render)
@@ -167,24 +174,17 @@ if (SR_READER_DEPS_READY)
     add_executable(sraudio_test tests/audio_clock_test.cpp)
     target_link_libraries(sraudio_test PRIVATE sr_audio)
 
-    add_executable(srselect src/app/select_main.cpp)
-    target_link_libraries(srselect PRIVATE sr_core sr_ui sr_imgui SDL2::SDL2_image)
-
-    add_custom_command(TARGET srreader POST_BUILD
+    add_custom_command(TARGET srplayer POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${SDL2_ROOT}/lib/x64/SDL2.dll"
+            "$<TARGET_FILE_DIR:srplayer>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${SDL2_IMAGE_ROOT}/lib/x64/SDL2_image.dll"
-            "$<TARGET_FILE_DIR:srreader>"
-        COMMENT "Copying SDL2 runtime DLLs"
-    )
-    add_custom_command(TARGET srselect POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${SDL2_ROOT}/lib/x64/SDL2.dll"
-            "$<TARGET_FILE_DIR:srselect>"
-        COMMENT "Copying SDL2 runtime DLL for srselect"
+            "$<TARGET_FILE_DIR:srplayer>"
+        COMMENT "Copying SDL2 runtime DLLs for srplayer"
     )
 else()
-    message(STATUS "srreader disabled: run tools/fetch_deps.ps1 to install SDL2/SDL2_image/ImGui")
+    message(STATUS "srplayer disabled: run tools/fetch_deps.ps1 to install SDL2/SDL2_image/ImGui")
 endif()
 
 if (MSVC)
@@ -264,7 +264,7 @@ if (MSVC)
     target_compile_options(sr_game PRIVATE /W4 /permissive-)
     if (TARGET sr_render)
         target_compile_options(sr_render PRIVATE /W4 /permissive-)
-        target_compile_options(srreader PRIVATE /W4 /permissive-)
+        target_compile_options(srplayer PRIVATE /W4 /permissive-)
         target_compile_options(srheadless_test PRIVATE /W4 /permissive-)
         target_compile_options(sr_imgui PRIVATE /W3 /permissive-)
         target_compile_options(sr_audio PRIVATE /W3 /permissive-)
@@ -284,7 +284,7 @@ else()
     target_compile_options(sr_game PRIVATE -Wall -Wextra -Wpedantic)
     if (TARGET sr_render)
         target_compile_options(sr_render PRIVATE -Wall -Wextra -Wpedantic)
-        target_compile_options(srreader PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(srplayer PRIVATE -Wall -Wextra -Wpedantic)
         target_compile_options(srheadless_test PRIVATE -Wall -Wextra -Wpedantic)
         target_compile_options(sr_audio PRIVATE -Wall -Wextra -Wpedantic)
         target_compile_options(srtimestretch_test PRIVATE -Wall -Wextra -Wpedantic)

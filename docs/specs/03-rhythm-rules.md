@@ -107,7 +107,7 @@ Good / Miss:
 - 自动 Miss 时序（`D-2026-12-19-02`）：`0x451870` 自动路径只在
   `deltaTicks>0` 时扫描；比较上一提交窗口 `committedTick`（`loWords`）：
   `committedTick - note.tick >= 9408 + grace`。Auto 音符仍按 `autoTick`
-  在任意帧触发。`srreader`（flow + Original 时钟）与 `srreplay` 使用
+  在任意帧触发。`srplayer`（flow + Original 时钟）与 `srreplay` 使用
   `RhythmJudge::updateWithClock`。
 - 空按精确规则与证据见 `D-2026-12-20-01`；`RhythmJudge::beginInputFrame()`
   对应一次扫描的 per-lane consumed 重置。
@@ -127,7 +127,7 @@ Grade grade =
 
 ## 当前实现
 
-`srreader` 初版已实现 Hard 的 key-down 判定、Perfect/Great/Good/Miss、
+`srplayer` 初版已实现 Hard 的 key-down 判定、Perfect/Great/Good/Miss、
 分数、Perfect 连击和气槽更新；判定时间使用音频光标转成的整数 words。
 自动 Miss / Auto 更新固定到 30Hz tick；key-down 使用当前音频 tick 立即判定。
 标准包 `samples/` 已接入命中样本混音；曲末按 `gauge >= 40` 显示 CLEAR/FAILED，
@@ -136,7 +136,7 @@ Grade grade =
 （Windows 为 `%APPDATA%\srplayer\config.json`），启动时自动读取，命令行
 `--input-offset-ms` 可覆盖。用户配置还保存难度、UI pack、音乐/样本音量和限幅设置。
 难度折叠 UI 未做；原版 Continue/结算画面规范已完成（`specs/21`）。
-`srreader` 已接入 `FreePlayFlow`（Intro→Play→Retry/Fade→结果码），
+`srplayer` 已接入 `FreePlayFlow`（Intro→Play→Retry/Fade→结果码），
 Continue/GAME OVER 覆盖层与 Auto/Demo 说明牌由 UI pack 绘制；
 BGA/口型动画和歌词字号可用 `--anime` / `--word` 切换。训练器已支持 A-B 循环、
 0.25x~2.0x 播放速度（当前变速会改变音高）、判定计数和偏移直方图。

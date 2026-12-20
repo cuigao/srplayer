@@ -3,13 +3,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
-
+#include "app/player_api.h"
 #include "app/song_catalog.h"
 #include "core/hypack.h"
 #include "imgui.h"
@@ -46,12 +40,13 @@ struct Options {
     fs::path songs = "data/songs";
     fs::path ui = "assets/ui/default";
     fs::path game; // optional; only needed for original per-song Song.pak art
-    std::string reader;
     std::string language = "zh";
     std::string play;
     std::string startSong;
     bool list = false;
     bool startSelect = false;
+    bool autoLaunch = false;
+    bool menuAutoQuit = false;
 };
 
 struct ButtonLayout {
@@ -118,7 +113,7 @@ Options parseOptions(int argc, char** argv) {
         } else if (arg == "--game") {
             options.game = value("--game");
         } else if (arg == "--reader") {
-            options.reader = value("--reader");
+            (void)value("--reader"); // legacy srselect option; ignored in-process
         } else if (arg == "--language") {
             options.language = value("--language");
         } else if (arg == "--play") {
@@ -129,32 +124,30 @@ Options parseOptions(int argc, char** argv) {
             options.list = true;
         } else if (arg == "--select") {
             options.startSelect = true;
+        } else if (arg == "--auto-launch") {
+            options.autoLaunch = true;
+        } else if (arg == "--menu-auto-quit") {
+            options.menuAutoQuit = true;
         } else if (arg == "--help") {
-            std::cout << "srselect [--songs <dir>] [--ui <dir>] [--game <dir>] "
-                         "[--reader <exe>] [--language <code>] [--select] "
-                         "[--start-song <id>] [--play <id>] [--list]\n"
-                         "  --ui     UI pack (default: assets/ui/default)\n"
-                         "  --game   optional game dir for original Song.pak art\n";
+            std::cout << "srplayer [menu options]\n"
+                         "  --songs <dir>       song package root (default: data/songs)\n"
+                         "  --ui <dir>          UI pack (default: assets/ui/default)\n"
+                         "  --game <dir>        optional game dir for original Song.pak art\n"
+                         "  --language <code>   lyric/title language (default: zh)\n"
+                         "  --select            start directly in Song Select\n"
+                         "  --start-song <id>   start Song Select on a song\n"
+                         "  --play <id>         launch one song and exit\n"
+                         "  --list              list playable songs and exit\n"
+                         "  --auto-launch       auto trigger the launch path (testing)\n"
+                         "  --menu-auto-quit    exit after one menu frame (testing)\n"
+                         "  --reader-arg <arg>  extra arg forwarded to the in-process reader\n"
+                         "Direct reader mode: srplayer --song <dir> [reader options]\n";
             std::exit(0);
         } else {
             throw std::runtime_error("unknown option: " + arg);
         }
     }
     return options;
-}
-
-fs::path findReader(const Options& options, const char* argv0) {
-    if (!options.reader.empty()) {
-        return options.reader;
-    }
-    const fs::path exe = fs::path(argv0).parent_path();
-    for (const char* name : {"srreader.exe", "srreader"}) {
-        const fs::path candidate = exe / name;
-        if (fs::exists(candidate)) {
-            return candidate;
-        }
-    }
-    return "srreader";
 }
 
 // Relative pack paths are resolved against the working directory first, then
@@ -175,10 +168,6 @@ fs::path resolveUiDir(const fs::path& ui, const char* argv0) {
     return ui;
 }
 
-std::string quote(const fs::path& path) {
-    return "\"" + path.string() + "\"";
-}
-
 std::string difficultyName(int index) {
     switch (index) {
     case 0: return "hard";
@@ -191,26 +180,39 @@ bool difficultyAvailable(const sr::app::SongEntry& song, int index) {
     return index == 0 ? song.hard : index == 1 ? song.normal : song.easy;
 }
 
-int runCommand(std::string command) {
-#ifdef _WIN32
-    STARTUPINFOA startup{};
-    startup.cb = sizeof(startup);
-    PROCESS_INFORMATION process{};
-    std::vector<char> buffer(command.begin(), command.end());
-    buffer.push_back('\0');
-    if (!CreateProcessA(nullptr, buffer.data(), nullptr, nullptr, FALSE, 0, nullptr,
-                        nullptr, &startup, &process)) {
-        return -1;
+std::vector<std::string> makeReaderArgs(const sr::app::SongEntry& song,
+                                        int difficulty, const Options& options,
+                                        const fs::path& uiDir) {
+    std::vector<std::string> args;
+    args.push_back("--song");
+    args.push_back(song.dir.string());
+    args.push_back("--difficulty");
+    args.push_back(difficultyName(difficulty));
+    args.push_back("--language");
+    args.push_back(options.language);
+    args.push_back("--quit-on-end");
+    if (!uiDir.empty()) {
+        args.push_back("--ui");
+        args.push_back(uiDir.string());
     }
-    WaitForSingleObject(process.hProcess, INFINITE);
-    DWORD code = 0;
-    GetExitCodeProcess(process.hProcess, &code);
-    CloseHandle(process.hProcess);
-    CloseHandle(process.hThread);
-    return static_cast<int>(code);
-#else
-    return std::system(command.c_str());
-#endif
+    return args;
+}
+
+std::string displayCommand(const std::vector<std::string>& args) {
+    std::string result;
+    for (const auto& arg : args) {
+        if (!result.empty()) {
+            result.push_back(' ');
+        }
+        if (arg.find_first_of(" \t\"") != std::string::npos) {
+            result.push_back('"');
+            result += arg;
+            result.push_back('"');
+        } else {
+            result += arg;
+        }
+    }
+    return result;
 }
 
 bool loadPng(SDL_Renderer* renderer, const std::vector<std::uint8_t>& bytes, Texture& out) {
@@ -298,7 +300,7 @@ bool loadUi(SDL_Renderer* renderer, const fs::path& uiDir, sr::ui::UiPack& pack,
     try {
         pack = sr::ui::loadUiPack(uiDir);
     } catch (const std::exception& e) {
-        std::cerr << "srselect: ui pack: " << e.what() << "\n";
+        std::cerr << "srplayer: ui pack: " << e.what() << "\n";
         return false;
     }
 
@@ -427,7 +429,8 @@ ImFont* loadUiFont() {
 
 } // namespace
 
-int main(int argc, char** argv) {
+int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
+                          const SelectResumeState* resume) {
     try {
         Options options = parseOptions(argc, argv);
         std::vector<sr::app::SongEntry> songs =
@@ -451,9 +454,7 @@ int main(int argc, char** argv) {
             return 1;
         }
 
-        const fs::path reader = findReader(options, argv[0]);
         const fs::path uiDir = resolveUiDir(options.ui, argv[0]);
-        const std::string baseCommand = quote(reader);
 
         if (!options.play.empty()) {
             const auto it = std::find_if(
@@ -466,14 +467,16 @@ int main(int argc, char** argv) {
                 return 1;
             }
             const int difficulty = it->hard ? 0 : (it->normal ? 1 : 2);
-            std::string command = baseCommand + " --song " + quote(it->dir) +
-                                  " --difficulty " + difficultyName(difficulty) +
-                                  " --language " + options.language + " --quit-on-end";
-            if (!uiDir.empty()) {
-                command += " --ui " + quote(uiDir);
+            const auto readerArgs = makeReaderArgs(*it, difficulty, options, uiDir);
+            std::cout << "launch: " << displayCommand(readerArgs) << std::endl;
+            if (launchOut == nullptr) {
+                std::cerr << "launcher unavailable\n";
+                return 1;
             }
-            std::cout << "launch: " << command << std::endl;
-            return runCommand(command);
+            launchOut->readerArgs = readerArgs;
+            launchOut->songId = it->id;
+            launchOut->difficulty = difficulty;
+            return 0;
         }
 
         if (SDL_Init(SDL_INIT_VIDEO) != 0) {
@@ -536,25 +539,49 @@ int main(int argc, char** argv) {
                 mode = Mode::Select;
             }
         }
-        std::string status;
+        if (resume != nullptr) {
+            if (resume->difficulty >= 0) {
+                difficulty = std::clamp(resume->difficulty, 0, 2);
+            }
+            if (!resume->startSong.empty()) {
+                const auto it = std::find_if(
+                    songs.begin(), songs.end(), [&](const sr::app::SongEntry& song) {
+                        return song.id == resume->startSong ||
+                               song.dir.filename().string() == resume->startSong;
+                    });
+                if (it != songs.end()) {
+                    songIndex = static_cast<int>(std::distance(songs.begin(), it));
+                    mode = Mode::Select;
+                }
+            }
+        }
+        std::string status = resume != nullptr ? resume->status : std::string{};
+        bool running = true;
+        bool launchRequested = false;
 
         auto launch = [&]() {
             if (!difficultyAvailable(songs[songIndex], difficulty)) {
                 status = "difficulty not available";
                 return;
             }
-            std::string command = baseCommand + " --song " + quote(songs[songIndex].dir) +
-                                  " --difficulty " + difficultyName(difficulty) +
-                                  " --language " + options.language + " --quit-on-end";
-            if (!uiDir.empty()) {
-                command += " --ui " + quote(uiDir);
+            auto readerArgs = makeReaderArgs(songs[songIndex], difficulty, options, uiDir);
+            std::cout << "launch: " << displayCommand(readerArgs) << std::endl;
+            if (launchOut == nullptr) {
+                status = "launcher unavailable";
+                return;
             }
-            std::cout << "launch: " << command << std::endl;
-            const int rc = runCommand(command);
-            status = "reader exited: " + std::to_string(rc);
-            SDL_RaiseWindow(window);
+            launchOut->readerArgs = std::move(readerArgs);
+            launchOut->songId = songs[songIndex].id;
+            launchOut->difficulty = difficulty;
+            launchRequested = true;
+            running = false;
         };
 
+        if (resume != nullptr && !resume->status.empty()) {
+            std::cout << "menu: resumed song=" << resume->startSong
+                      << " difficulty=" << difficultyName(difficulty)
+                      << " status=" << resume->status << std::endl;
+        }
         auto activateTitle = [&]() {
             if (titleIndex == 4) {
                 mode = Mode::Select;
@@ -569,7 +596,9 @@ int main(int argc, char** argv) {
             }
         };
 
-        bool running = true;
+        if (options.autoLaunch && launchOut != nullptr) {
+            launch();
+        }
         while (running) {
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
@@ -771,6 +800,9 @@ int main(int argc, char** argv) {
             ImGui::Render();
             ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
             SDL_RenderPresent(renderer);
+            if (options.menuAutoQuit) {
+                running = false;
+            }
         }
 
         ImGui_ImplSDLRenderer2_Shutdown();
@@ -780,9 +812,9 @@ int main(int argc, char** argv) {
         SDL_DestroyWindow(window);
         IMG_Quit();
         SDL_Quit();
-        return 0;
+        return launchRequested ? 0 : 0;
     } catch (const std::exception& e) {
-        std::cerr << "srselect: " << e.what() << "\n";
+        std::cerr << "srplayer: " << e.what() << "\n";
         return 1;
     }
 }

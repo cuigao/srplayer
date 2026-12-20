@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Regression tests for the unified single-process srplayer executable.
+
+Covers:
+  * song catalog listing through srplayer (former srselect front end);
+  * one-shot --play launch: select resolves the request and the in-process
+    reader runs it headlessly from fixture data (no child process);
+  * full menu session -> in-process reader -> Song Select resume lifecycle
+    (uses the --auto-launch/--menu-auto-quit test hooks; skipped gracefully
+    only when the current session has no usable SDL video device);
+  * --reader-arg forwarding and validation;
+  * source check that the launcher no longer spawns a child executable.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PLAYER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
+FIXTURE = ROOT / "out" / "trainer_selftest" / "fixture" / "frames.csv"
+
+
+def make_fixture() -> None:
+    FIXTURE.parent.mkdir(parents=True, exist_ok=True)
+    with FIXTURE.open("w", encoding="utf-8", newline="") as out:
+        out.write("index,audio,delta,state\n")
+        ticks_per_frame = 88200 // 60
+        for i in range(360):
+            out.write(f"{i},{i * ticks_per_frame},1,3\n")
+
+
+def run(args: list[str], timeout: int = 60) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(PLAYER), *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+    )
+
+
+def main() -> int:
+    if not PLAYER.exists():
+        print(f"player_selftest: missing {PLAYER}", file=sys.stderr)
+        return 1
+    make_fixture()
+    failures = 0
+
+    def check(condition: bool, message: str) -> None:
+        nonlocal failures
+        if not condition:
+            print(f"FAIL: {message}", file=sys.stderr)
+            failures += 1
+
+    common_reader_args = [
+        "--reader-arg", "--fixture", "--reader-arg", str(FIXTURE),
+        "--reader-arg", "--word", "--reader-arg", "off",
+        "--reader-arg", "--auto-free", "--reader-arg", "1",
+        "--reader-arg", "--loop-a", "--reader-arg", "0.5",
+        "--reader-arg", "--loop-b", "--reader-arg", "1.1",
+        "--reader-arg", "--max-loops", "--reader-arg", "1",
+    ]
+
+    # 1. Catalog/list mode via the unified front end.
+    listed = run(["--list", "--songs", str(ROOT / "data" / "songs")])
+    check(listed.returncode == 0, "srplayer --list exits 0")
+    check("DEMO" in listed.stdout and "\t" in listed.stdout,
+          "srplayer --list prints song ids")
+
+    # 2. One-shot --play: select resolves args, reader runs in-process
+    #    headless on the fixture (no window, no child process).
+    one_shot = run([
+        "--play", "DEMO", "--songs", str(ROOT / "data" / "songs"),
+        "--ui", str(ROOT / "assets" / "ui" / "default"), "--language", "en",
+        *common_reader_args,
+    ])
+    check(one_shot.returncode == 0, "one-shot --play exits 0")
+    check("launch: --song" in one_shot.stdout, "one-shot prints launch args")
+    check("--difficulty hard" in one_shot.stdout and "--language en" in one_shot.stdout,
+          "one-shot forwards difficulty and language")
+    check("renderer: headless fixture" in one_shot.stdout,
+          "one-shot reader runs in-process headlessly")
+    check("trainer.loop,1,0.5,1.1,0,21" in one_shot.stdout and
+          "trainer: loops=1" in one_shot.stdout,
+          "one-shot reader executed fixture A-B loop")
+    for bad in ("srreader", "CreateProcess", "not found"):
+        check(bad not in one_shot.stdout and bad not in one_shot.stderr,
+              f"one-shot output has no child-spawn artifact ({bad})")
+
+    # 3. Full menu -> reader -> Song Select resume lifecycle. The two menu
+    #    sessions render one frame each, so this requires a usable video
+    #    session; report SKIP only if SDL cannot create the test window.
+    lifecycle = run([
+        "--select", "--start-song", "DEMO",
+        "--songs", str(ROOT / "data" / "songs"),
+        "--ui", str(ROOT / "assets" / "ui" / "default"), "--language", "en",
+        "--auto-launch", "--menu-auto-quit",
+        *common_reader_args,
+    ])
+    video_unavailable = ("SDL_Init failed" in lifecycle.stderr or
+                         "SDL_CreateWindow failed" in lifecycle.stderr or
+                         "SDL_CreateRenderer failed" in lifecycle.stderr)
+    if video_unavailable:
+        print("player_selftest: menu lifecycle skipped (no SDL video device)")
+    else:
+        check(lifecycle.returncode == 0, "menu lifecycle exits 0")
+        check("launch: --song" in lifecycle.stdout,
+              "menu session produced launch request")
+        check("renderer: headless fixture" in lifecycle.stdout,
+              "menu lifecycle ran reader in-process")
+        check("menu: resumed song=DEMO difficulty=hard status=reader exited: 0"
+              in lifecycle.stdout,
+              "Song Select resumed with reader status and selection")
+        for bad in ("srreader", "CreateProcess"):
+            check(bad not in lifecycle.stdout and bad not in lifecycle.stderr,
+                  f"menu lifecycle has no child-spawn artifact ({bad})")
+
+    # 4. --reader-arg validation.
+    missing = run(["--play", "DEMO", "--songs", str(ROOT / "data" / "songs"),
+                   "--reader-arg"])
+    check(missing.returncode != 0 and "missing value for --reader-arg" in missing.stderr,
+          "missing --reader-arg value rejected")
+
+    # 5. Source-level guarantee: unified launcher uses in-process call, not
+    #    CreateProcess/ShellExecute/system.
+    for rel in ("src/app/srplayer_main.cpp", "src/app/select_main.cpp"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        for forbidden in ("CreateProcessA", "CreateProcessW", "ShellExecute",
+                          "std::system"):
+            check(forbidden not in text,
+                  f"{rel} does not contain {forbidden}")
+
+    if failures == 0:
+        print("player_selftest: ok")
+        return 0
+    print(f"player_selftest: {failures} failure(s)", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,7 +1,7 @@
 """Dependency-free headless fixture smoke test.
 
 Builds short deterministic fixtures from the bundled `data/songs/demo` chart
-(no original hook logs required), runs `srreader --fixture` and
+(no original hook logs required), runs `srplayer --fixture` and
 `srreplay --frames`, and compares per-frame flow, judge.hit and final lines.
 Covers Play with lane hits, FAIL/RetryWait/Fade, RETRY input and ABORT.
 """
@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-READER = ROOT / "build-cmake" / "Release" / "srreader.exe"
+READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 REPLAY = ROOT / "build-cmake" / "Release" / "srreplay.exe"
 SONG = ROOT / "data" / "songs" / "demo"
 OUT = ROOT / "out" / "fixture_smoke"

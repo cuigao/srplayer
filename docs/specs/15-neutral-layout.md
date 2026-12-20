@@ -18,7 +18,7 @@ evidence: [D-2026-10-26-04]
 sr-layout/1 (JSON)         我们的数据格式
       │
       ▼
-srreader                   只认 id / kind / rect / cells / visible
+srplayer                   只认 id / kind / rect / cells / visible
 ```
 
 游戏换版本、换语言、甚至换成别的引擎，只要导入器能产出 `sr-layout/1`，运行时不用改。

@@ -118,7 +118,7 @@ else:
 
 ## 当前实现
 
-`srreader` 初版支持 `--difficulty hard|normal|easy`：
+`srplayer` 初版支持 `--difficulty hard|normal|easy`：
 
 - Hard 保留完整 30 lane；
 - Normal/Easy 按 `lane % 10` 折叠，8→3、9→4；

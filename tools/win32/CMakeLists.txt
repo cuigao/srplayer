@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(srwin32 LANGUAGES CXX)
 
-# Dev-only analysis tools for the 32-bit SR.exe. Never linked into srreader.
+# Dev-only analysis tools for the 32-bit SR.exe. Never linked into srplayer.
 # Build with:
 #   cmake -S tools/win32 -B build-win32 -G "Visual Studio 17 2022" -A Win32
 #   cmake --build build-win32 --config Release

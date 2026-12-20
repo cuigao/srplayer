@@ -478,7 +478,7 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
 **TitleMenu / SongSelect / DifficultyState** `[部分]`
 - 时基：事件/渲染帧（精确刷新频率未定）；Title/SongSelect 按钮文字烘焙在
   `Title*.png`（3 帧）/`SSelBtn*.png`（6/4 帧）贴图中，无运行时文本层。
-- 周期：按键/点击事件驱动；`srselect` 选中 frame 1、未选中 frame 0×110。
+- 周期：按键/点击事件驱动；`srplayer` 选中 frame 1、未选中 frame 0×110。
 - 职责：菜单状态、选曲、难度。
 - 证据：`TitleBack/Title*`、`SSelBG/SSelFrame/SSelBtn*`；DFM `TitleMenu`/
   `SongSelectMenu`；本地截图 `final_title`/`orig_title_pack` 与

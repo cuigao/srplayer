@@ -2,7 +2,7 @@
 
 - 关联：`specs/09-ui-pack-format.md`、`specs/15-neutral-layout.md`、`reference/addresses.md`
 - `default` 入库，项目自有；`original` 仅本地导入，`.gitignore` 排除
-- 切换：`srreader --ui assets/ui/default` / `--ui assets/ui/original`
+- 切换：`srplayer --ui assets/ui/default` / `--ui assets/ui/original`
 
 ## 1. 精灵
 
@@ -37,7 +37,7 @@ srimport --ui --game <GAME_DIR> --out assets/ui/original
 ```
 
 - `frame_bottom` 没有原版贴图；缺失时 `drawFrames` 用深色矩形回退。
-- `continue_count` / `continue_info` 缺失时，`srreader` 用 ImGui 文本回退：
+- `continue_count` / `continue_info` 缺失时，`srplayer` 用 ImGui 文本回退：
   - CONTINUE
   - 9..0
   - GAME OVER

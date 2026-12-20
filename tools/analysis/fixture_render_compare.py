@@ -1,6 +1,6 @@
 """Compare headless reader draw cues with render state and original blit logs.
 
-Runs `srreader --fixture` twice with `--draw-trace` and `--render-trace`,
+Runs `srplayer --fixture` twice with `--draw-trace` and `--render-trace`,
 checks deterministic output, validates UI cue invariants (overlay, caption,
 lamp, score/gauge, sheet, clef, frames), and optionally checks available
 original `blit.ring` background cues for fixture frames.
@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-READER = ROOT / "build-cmake" / "Release" / "srreader.exe"
+READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 SONG = ROOT / "data" / "songs" / "SR01"
 OUT = ROOT / "out" / "fixture_render_compare"
 
@@ -94,7 +94,7 @@ def run_reader(fixture: Path, extra: list[str], tag: str):
     result = subprocess.run(cmd, capture_output=True, timeout=180)
     if result.returncode != 0:
         raise RuntimeError(
-            "srreader render fixture failed: " +
+            "srplayer render fixture failed: " +
             result.stderr.decode("utf-8", "replace")[-1000:])
     return draw_path, render_path
 

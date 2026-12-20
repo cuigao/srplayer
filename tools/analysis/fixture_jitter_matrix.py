@@ -2,7 +2,7 @@
 
 Generates 30 s, 60 FPS fixtures with audio shifts
 (+/-1/2/5/10/20/40 ms) and input frame shifts (+/-1/2 frames), runs the clone
-via headless `srreader --fixture` (cross-checked against `srreplay --frames`)
+via headless `srplayer --fixture` (cross-checked against `srreplay --frames`)
 and the original via srhook_launcher, and compares per-hit lane/note/grade
 plus score.
 
@@ -32,7 +32,7 @@ LAUNCHER = ROOT / "build-win32" / "Release" / "srhook_launcher.exe"
 GAME = ROOT / "archive" / "Symphonic Rain" / "SR.exe"
 GAMEDIR = ROOT / "archive" / "Symphonic Rain"
 CLONE = ROOT / "build-cmake" / "Release" / "srreplay.exe"
-READER = ROOT / "build-cmake" / "Release" / "srreader.exe"
+READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 SONG = ROOT / "data" / "songs" / "SR01"
 BASE_LOG = ROOT / "out" / "game-run" / "dinput_trace2.log"
 OUT = ROOT / "out" / "fixture_jitter"
@@ -189,7 +189,7 @@ def run_reader(fixture: Path):
         capture_output=True, timeout=120)
     if out.returncode != 0:
         raise RuntimeError(
-            "srreader fixture failed: " +
+            "srplayer fixture failed: " +
             out.stderr.decode("utf-8", "replace")[-1000:])
     return parse_clone_output(out.stdout.decode("utf-8", "replace"))
 

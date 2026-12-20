@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare a clone Free Play trace with an original flow trace.
 
-Clone trace is CSV from `srreader --flow-trace`.
+Clone trace is CSV from `srplayer --flow-trace`.
 Original trace is JSONL from srhook with
 `SRHOOK_FLOW_WATCH=1 SRHOOK_FLOW_DETOUR=1 SRHOOK_TICK_SET=6`.
 
