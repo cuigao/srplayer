@@ -180,6 +180,35 @@ assets/ui/<pack>/
 - 每首歌的 `songtitle/songdata` 仍来自歌曲包；缺省时 `srplayer` 用文字回退。
 - `default` 与 `original` 使用同一组坐标，只是纹理不同，换 `--ui` 即切换。
 
+## Option / ConfigMenu（`screens.option`，可选）
+
+`ui.json` 可声明：
+
+```jsonc
+"screens": {
+  "option": {
+    "background": "cfg_back",
+    "parts": "cfg_parts"
+  }
+}
+```
+
+- `background`：1280×720 `CfgBack` 风格纸面（原版标签/滑轨烘焙其中）；
+- `parts`：576×340 `CfgParts` 风格 atlas，布局固定：
+  - 按钮 96×40 单元（8 行 × 6 列；行 0..3 = 蓝/蓝hover/橙selected/灰，
+    列 0..5 = Full/Window/Normal/Simple/ON/OFF；行 4..7 同状态，列 0..4 =
+    Easy/Hard/Hi-Quality/Reset/Back）；
+  - 数字 0..9：13×15，`x=480, y=160+18*d`；
+  - 滑块 knob：16×24，`x=497, y=160+24*k`（k=0..3）；
+  - 左右箭头：14×15，`x=517/533, y=160+16*k`；
+- 控件坐标、状态与交互由 `src/app/option_state.*` 提供；`select_main.cpp`
+  读取两个 sprite 渲染，并叠加动态透明度预览块 `(362,443,139,30)`；
+- 原版 `cfg_back/cfg_parts` 由 `srimport --ui` 从 `Game.pak`/`Game_Cn.pak`
+  导入；`default` 由 `tools/generate_default_ui.py` 生成同 atlas 布局的自有
+  素材；两者截图均可通过 `srplayer --option-shot <bmp>` 输出；
+- 缺少 `screens.option`/sprite 的旧 UI pack 仍可用（降级为提示文案，不阻塞
+  菜单/Reader）。
+
 ## 原版 UI 导入
 
 ```powershell

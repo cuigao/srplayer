@@ -14,6 +14,7 @@ Covers:
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -33,6 +34,11 @@ def make_fixture() -> None:
 
 
 def run(args: list[str], timeout: int = 60) -> subprocess.CompletedProcess[str]:
+    # Keep user config files out of the test matrix: loadUserConfig() prefers
+    # %APPDATA%/srplayer/config.json, so point APPDATA at a local empty dir.
+    env = os.environ.copy()
+    env["APPDATA"] = str(ROOT / "out" / "trainer_selftest" / "appdata")
+    (ROOT / "out" / "trainer_selftest" / "appdata").mkdir(parents=True, exist_ok=True)
     return subprocess.run(
         [str(PLAYER), *args],
         cwd=ROOT,
@@ -41,6 +47,7 @@ def run(args: list[str], timeout: int = 60) -> subprocess.CompletedProcess[str]:
         encoding="utf-8",
         errors="replace",
         timeout=timeout,
+        env=env,
     )
 
 
@@ -119,6 +126,59 @@ def main() -> int:
         for bad in ("srreader", "CreateProcess"):
             check(bad not in lifecycle.stdout and bad not in lifecycle.stderr,
                   f"menu lifecycle has no child-spawn artifact ({bad})")
+
+    # 3b. Option / ConfigMenu one-frame screenshot shape check.
+    option_shot = ROOT / "out" / "trainer_selftest" / "option_shot.bmp"
+    if option_shot.exists():
+        option_shot.unlink()
+    option = run([
+        "--songs", str(ROOT / "data" / "songs"),
+        "--ui", str(ROOT / "assets" / "ui" / "default"),
+        "--option-shot", str(option_shot),
+    ])
+    option_video_unavailable = (
+        "SDL_Init failed" in option.stderr or
+        "SDL_CreateWindow failed" in option.stderr or
+        "SDL_CreateRenderer failed" in option.stderr)
+    if option_video_unavailable:
+        print("player_selftest: option screenshot skipped (no SDL video device)")
+    else:
+        check(option.returncode == 0, "Option screenshot exits 0")
+        check("saved screenshot:" in option.stdout, "Option screenshot reports saved")
+        check(option_shot.exists(), "Option screenshot file exists")
+        if option_shot.exists():
+            data = option_shot.read_bytes()
+            check(data[:2] == b"BM" and len(data) > 100000,
+                  "Option screenshot is a non-empty BMP")
+            width = int.from_bytes(data[18:22], "little")
+            height = int.from_bytes(data[22:26], "little")
+            check(width == 1280 and abs(height) == 720,
+                  "Option screenshot is 1280x720")
+
+    # 3c. Persisted Option config feeds the in-process reader launch args.
+    appdata_cfg = ROOT / "out" / "trainer_selftest" / "appdata" / "srplayer" / "config.json"
+    appdata_cfg.parent.mkdir(parents=True, exist_ok=True)
+    appdata_cfg.write_text(
+        '{"format":"sr-config/1","audio":{"music_volume":0.7,"sample_volume":1.0},'
+        '"input":{"offset_ms":0,"difficulty":"normal"},"ui":{"pack":"default"},'
+        '"option":{"bgm_volume":70,"voice_volume":100,"se_volume":100,'
+        '"rear_volume":90,"main_volume":100,"key_volume":100,"window_mode":true,'
+        '"text_speed":65,"window_transparency":65,"auto_play_wait":1500,'
+        '"effect_mode":"normal","show_place_name":false,"auto_adv":true,'
+        '"auto_free":true,"word_mode":"off","anime":false}}\n',
+        encoding="utf-8")
+    try:
+        configured = run([
+            "--play", "DEMO", "--songs", str(ROOT / "data" / "songs"),
+            "--ui", str(ROOT / "assets" / "ui" / "default"), "--language", "en",
+            "--reader-arg", "--fixture", "--reader-arg", str(FIXTURE),
+        ])
+        check("--word off" in configured.stdout, "persisted word_mode reaches reader args")
+        check("--anime off" in configured.stdout, "persisted anime reaches reader args")
+        check("--auto-free 1" in configured.stdout,
+              "persisted auto_free reaches reader args")
+    finally:
+        appdata_cfg.unlink(missing_ok=True)
 
     # 4. --reader-arg validation.
     missing = run(["--play", "DEMO", "--songs", str(ROOT / "data" / "songs"),

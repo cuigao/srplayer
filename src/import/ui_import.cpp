@@ -58,6 +58,8 @@ constexpr TextureSpec kTextures[] = {
     {"ssel_btn_play", "SSelBtnPlay.png", 0, 0, 0, 0, false, true},
     {"ssel_btn_exit", "SSelBtnExit.png", 0, 0, 0, 0, false, true},
     {"cursor", "Cursor.png", 0, 0, 0, 0, false, true},
+    {"cfg_back", "CfgBack.png", 0, 0, 0, 0, false, true},
+    {"cfg_parts", "CfgParts.png", 0, 0, 0, 0, false, true},
 };
 
 json::Value makeRect(int x, int y, int w, int h) {
@@ -173,6 +175,11 @@ json::Value buildScreens() {
     buttons["exit"] = buildButton("ssel_btn_exit", 1067, 680, 26);
     select["buttons"] = std::move(buttons);
     screens["select"] = std::move(select);
+
+    json::Value option = json::Value::makeObject();
+    option["background"] = json::Value::makeString("cfg_back");
+    option["parts"] = json::Value::makeString("cfg_parts");
+    screens["option"] = std::move(option);
 
     return screens;
 }

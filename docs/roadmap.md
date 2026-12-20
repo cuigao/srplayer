@@ -120,7 +120,10 @@
 
 - [x] 曲目选择（原版 SSel 布局：`SSelBG`/`songtitle`/`songdata`/按钮）
 - [x] Title / Song Select 纳入 UI pack：`screens` + 自绘 default，换 `--ui` 即切换
-- [~] 难度选择（H/N/E 快捷键；原版难度 UI 未做）
+- [x] Option / ConfigMenu（原版 `CfgBack.png` + `CfgParts.png` atlas；难度/Word/
+  Anime/AutoFree/AutoAdv/音量/显示/效果等，持久化到 `config.json` 的 `option`
+  块并接入 Reader 启动参数；`--option-shot` 截屏对照，D-2026-12-20-09）
+- [x] 难度选择（H/N/E 快捷键；Option 中 RankEasy/Normal/Hard 持久化；原版难度 UI 已做）
 - [x] Free Play（Title → Song Select → 双击/PLAY → reader → 曲末回选曲）
 - [x] 结果/重试/Continue（F2/F3：flow + continue_count/info）
 - [x] Free Play 运行时状态机（F0–F7：时钟/flow/reader/overlay/选项/时间线 profile）

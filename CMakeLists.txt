@@ -12,6 +12,7 @@ set(SR_DEPS_DIR "${CMAKE_SOURCE_DIR}/local/deps" CACHE PATH
 
 add_library(sr_core
     src/app/config.cpp
+    src/app/option_state.cpp
     src/app/song_catalog.cpp
     src/core/bmp.cpp
     src/core/cocotte.cpp
@@ -224,6 +225,9 @@ target_link_libraries(srhalo_test PRIVATE sr_game)
 add_executable(srsongs_test tests/song_catalog_test.cpp)
 target_link_libraries(srsongs_test PRIVATE sr_core)
 
+add_executable(srconfig_test tests/config_option_test.cpp)
+target_link_libraries(srconfig_test PRIVATE sr_core)
+
 add_executable(srchartparse_test tests/chart_parse_test.cpp)
 target_link_libraries(srchartparse_test PRIVATE sr_core)
 
@@ -252,6 +256,7 @@ if (MSVC)
     target_compile_options(srreplay PRIVATE /W4 /permissive-)
     target_compile_options(srchart PRIVATE /W4 /permissive-)
     target_compile_options(srchartparse_test PRIVATE /W4 /permissive-)
+    target_compile_options(srconfig_test PRIVATE /W4 /permissive-)
     target_compile_options(srimport PRIVATE /W4 /permissive-)
     target_compile_options(srvalidate PRIVATE /W4 /permissive-)
     target_compile_options(srkgo PRIVATE /W4 /permissive-)
@@ -274,6 +279,7 @@ if (MSVC)
 else()
     target_compile_options(srchart PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srchartparse_test PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(srconfig_test PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srreplay PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srimport PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(srvalidate PRIVATE -Wall -Wextra -Wpedantic)

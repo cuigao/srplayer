@@ -81,6 +81,14 @@ int main() {
         }
     }
 
+    expect(pack.screens.option.present, "option screen present");
+    expect(pack.screens.option.background == "cfg_back", "option background sprite");
+    expect(pack.screens.option.parts == "cfg_parts", "option parts sprite");
+    for (const char* sprite : {"cfg_back", "cfg_parts"}) {
+        expect(pack.sprites.count(sprite) == 1,
+               std::string("option sprite texture present: ") + sprite);
+    }
+
     const auto validation = sr::ui::validateUiPack(pack);
     expect(validation.errorCount() == 0, "default pack validates without errors");
 

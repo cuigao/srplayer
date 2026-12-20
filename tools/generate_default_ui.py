@@ -375,6 +375,142 @@ def make_cursor() -> None:
     save(image, "cursor.png")
 
 
+OPTION_FONT = font(17, bold=True)
+OPTION_DIGIT_FONT = font(15, bold=True)
+
+
+def draw_option_button(d: ImageDraw.ImageDraw, x: int, y: int, label: str,
+                       base: tuple[int, int, int], edge: tuple[int, int, int]) -> None:
+    d.rounded_rectangle((x + 2, y + 3, x + 93, y + 36), radius=17,
+                        fill=tuple(max(0, c - 28) for c in base))
+    d.rounded_rectangle((x + 3, y + 1, x + 92, y + 34), radius=16,
+                        fill=base, outline=edge, width=2)
+    d.rounded_rectangle((x + 10, y + 4, x + 85, y + 19), radius=9,
+                        fill=tuple(min(255, c + 26) for c in base))
+    bb = d.textbbox((0, 0), label, font=OPTION_FONT)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    d.text((x + 48 - tw / 2 - bb[0], y + 19 - th / 2 - bb[1]), label,
+           font=OPTION_FONT, fill=WHITE)
+
+
+def make_cfg_parts() -> None:
+    image = Image.new("RGBA", (576, 340), (0, 0, 0, 0))
+    d = ImageDraw.Draw(image)
+    top_labels = ["Full", "Window", "Normal", "Simple", "ON", "OFF"]
+    bottom_labels = ["Easy", "Hard", "Hi-Quality", "Reset", "Back"]
+    states = [
+        ((42, 93, 164), (170, 200, 238)),   # blue (normal)
+        ((78, 142, 214), (210, 232, 255)),  # blue (hover/focus)
+        ((214, 132, 30), (255, 220, 150)),  # orange (selected)
+        ((132, 136, 142), (210, 212, 216)), # grey (disabled)
+    ]
+    for row in range(8):
+        base, edge = states[row % 4]
+        labels = top_labels if row < 4 else bottom_labels
+        for col, label in enumerate(labels):
+            draw_option_button(d, col * 96, row * 40, label, base, edge)
+
+    # Decimal digits 0..9 (13x15 cells at x=480, y=160+18*d).
+    for digit in range(10):
+        cell = Image.new("RGBA", (13, 15), (0, 0, 0, 0))
+        cd = ImageDraw.Draw(cell)
+        bb = cd.textbbox((0, 0), str(digit), font=OPTION_DIGIT_FONT)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        cd.text(((13 - tw) / 2 - bb[0], (15 - th) / 2 - bb[1]), str(digit),
+                font=OPTION_DIGIT_FONT, fill=(87, 66, 17, 255))
+        image.alpha_composite(cell, (480, 160 + 18 * digit))
+
+    # Slider knobs (16x24 cells at x=497, y=160+24*k).
+    knob_colors = [(222, 180, 131), (255, 232, 37), (216, 94, 28), (189, 189, 189)]
+    for index, color in enumerate(knob_colors):
+        top = 160 + 24 * index
+        d.rounded_rectangle((498, top + 1, 511, top + 22), radius=7, fill=color,
+                            outline=(92, 74, 52, 255), width=1)
+        d.rounded_rectangle((501, top + 5, 508, top + 17), radius=4,
+                            fill=tuple(min(255, c + 28) for c in color))
+
+    # Arrow pairs (14x15 cells: left x=517, right x=533, y=160+16*k).
+    arrow_colors = [(0, 82, 160), (158, 20, 0), (158, 142, 0), (120, 120, 120)]
+    for index, color in enumerate(arrow_colors):
+        top = 160 + 16 * index
+        left = [(12, top + 2), (3, top + 7), (12, top + 12)]
+        right = [(2, top + 2), (11, top + 7), (2, top + 12)]
+        d.polygon(left, fill=(250, 252, 255, 255))
+        d.polygon(right, fill=(250, 252, 255, 255))
+        d.polygon([(10, top + 3), (4, top + 7), (10, top + 11)], fill=color)
+        d.polygon([(4, top + 3), (10, top + 7), (4, top + 11)], fill=color)
+    save(image, "cfg_parts.png")
+
+
+def make_cfg_back() -> None:
+    image = Image.new("RGBA", (1280, 720), (246, 246, 244, 255))
+    d = ImageDraw.Draw(image)
+    for y in range(0, 28):
+        t = y / 27
+        c = (int(22 + 18 * t), int(40 + 26 * t), int(66 + 34 * t), 255)
+        d.line((0, y, 1279, y), fill=c)
+    for y in range(692, 720):
+        t = (y - 692) / 27
+        c = (int(40 - 18 * t), int(66 - 26 * t), int(100 - 34 * t), 255)
+        d.line((0, y, 1279, y), fill=c)
+    # subtle paper grain
+    for i in range(0, 1280, 7):
+        for j in range(32, 690, 11):
+            v = 243 + ((i * 13 + j * 7) % 7)
+            d.point((i, j), fill=(v, v, v, 255))
+
+    head_font = font(38, bold=True)
+    sub_font = font(22, bold=True)
+    label_font = font(22)
+    italic_font = font(38, bold=True)
+    for x, y, title in ((250, 25, "System"), (760, 25, "Music Action"),
+                        (250, 300, "Adventure")):
+        d.line((x - 40, y + 30, x + 320, y + 30), fill=(132, 142, 154, 255), width=1)
+        d.line((x - 40, y + 43, x + 320, y + 43), fill=(132, 142, 154, 255), width=1)
+        d.text((x + 60, y), title, font=italic_font, fill=INK)
+
+    def label(x: int, y: int, text: str, right: bool = False) -> None:
+        bb = d.textbbox((0, 0), text, font=label_font)
+        tw = bb[2] - bb[0]
+        d.text((x - tw if right else x, y), text, font=label_font, fill=(38, 60, 92, 255))
+
+    # Left column labels.
+    label(138, 92, "Volume")
+    label(304, 131, "BGM", right=True)
+    label(304, 156, "VOICE", right=True)
+    label(304, 182, "SE", right=True)
+    label(304, 207, "REAR", right=True)
+    label(138, 250, "Display Size")
+    label(138, 367, "Message Speed")
+    label(292, 400, "Slow")
+    label(543, 400, "Fast")
+    label(138, 443, "Window Alpha")
+    label(138, 523, "Auto Play")
+    label(138, 569, "Visual Effect")
+    label(138, 617, "Place Name")
+    # Right column labels.
+    label(698, 92, "Volume")
+    label(884, 143, "Main Sound", right=True)
+    label(884, 168, "KeyBoard", right=True)
+    label(698, 220, "Auto Adv")
+    label(698, 266, "Auto Free")
+    label(698, 358, "Difficulty")
+    label(698, 443, "Lyrics Sync")
+    label(698, 530, "Animation")
+
+    # Slider tracks (baked; knobs/arrows/values are drawn at runtime).
+    track_color = (48, 72, 108, 255)
+    for y in (138, 164, 190, 215, 408, 493, 539):
+        d.rectangle((335, y, 512, y + 2), fill=track_color)
+    for y in (151, 176):
+        d.rectangle((895, y, 1072, y + 2), fill=track_color)
+
+    # Header rules and deco lines from the original paper layout.
+    for x0, x1, y in ((160, 560, 40), (160, 560, 330), (720, 1110, 40)):
+        d.line((x0, y, x1, y), fill=(142, 150, 160, 255), width=1)
+    save(image, "cfg_back.png")
+
+
 def make_manifest() -> None:
     manifest = {
         "format": "sr-ui/1",
@@ -431,6 +567,8 @@ def make_manifest() -> None:
             "ssel_btn_play": {"file": "textures/ssel_btn_play.png"},
             "ssel_btn_exit": {"file": "textures/ssel_btn_exit.png"},
             "cursor": {"file": "textures/cursor.png"},
+            "cfg_back": {"file": "textures/cfg_back.png"},
+            "cfg_parts": {"file": "textures/cfg_parts.png"},
         },
         "screens": {
             "title": {
@@ -455,6 +593,10 @@ def make_manifest() -> None:
                     "play": {"sprite": "ssel_btn_play", "x": 550, "y": 647, "frame_height": 50},
                     "exit": {"sprite": "ssel_btn_exit", "x": 1067, "y": 680, "frame_height": 26},
                 },
+            },
+            "option": {
+                "background": "cfg_back",
+                "parts": "cfg_parts",
             },
         },
         "note_geometry": {
@@ -521,6 +663,8 @@ def main() -> None:
     make_select_button("ssel_btn_play", "PLAY", 180, 50, size=26)
     make_select_button("ssel_btn_exit", "EXIT", 106, 26, size=15)
     make_cursor()
+    make_cfg_back()
+    make_cfg_parts()
     make_manifest()
     print(f"default UI written to {OUT}")
 

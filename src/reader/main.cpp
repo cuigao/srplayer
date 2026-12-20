@@ -1235,7 +1235,9 @@ int sr::app::runReaderApp(int argc, char** argv) {
         bool showHandHints = options.handHints;
         float inputOffsetMs = static_cast<float>(savedInputOffsetMs);
         const auto saveCurrentConfig = [&] {
-            sr::app::UserConfig updated;
+            // Keep the Option/ConfigMenu block and unrelated keys intact while
+            // saving the reader-owned fields.
+            sr::app::UserConfig updated = sr::app::loadUserConfig();
             updated.musicVolume = musicVolume;
             updated.sampleVolume = sampleVolume;
             updated.inputOffsetMs = inputOffsetMs;

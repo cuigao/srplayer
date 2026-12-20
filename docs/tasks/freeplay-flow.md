@@ -448,3 +448,14 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
 - Track1/Track3 的 BGA/视频 cue；
 - Anime/Word 的像素级效果；
 - Continue 连续失败计数（原版无额外限制）。
+- [x] Option / ConfigMenu 与原版配置接入（D-2026-12-20-09）：
+  - `CfgBack/CfgParts` 原版 atlas 布局与默认值实测（`out/config_orig2.png`）；
+  - `UserConfig` 新增 `option` 块（BGM/VOICE/SE/REAR/Main/Key、显示、速度、
+    透明度、自动播放 wait、效果、显示位置、AutoAdv/AutoFree/难度/Word/Anime），
+    旧配置兼容、roundtrip 单测 `srconfig_test`；
+  - `src/app/option_state.*` 按钮/滑块状态机（含三组标准设置重置）；
+  - `srplayer` Title → Option 模式（原版背景/atlas 渲染、鼠标交互、Esc/返回），
+    `--option-shot <bmp>` 测试钩子；默认与原版 UI pack 均提供 `cfg_back/cfg_parts`；
+  - 菜单启动 Reader 追加 `--word/--anime/--auto-free`，`player_selftest.py` 新增
+    option-shot 与持久化配置→Reader 参数检查；15 个 C++ 测试、fixture_verify
+    `--pixel` 全过。

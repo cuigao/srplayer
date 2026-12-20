@@ -34,6 +34,28 @@ float numberOr(const json::Value& object, const std::string& key, float fallback
     return static_cast<float>(value->number);
 }
 
+int intOr(const json::Value& object, const std::string& key, int fallback) {
+    const auto* value = object.find(key);
+    if (value == nullptr || !value->isNumber()) {
+        return fallback;
+    }
+    return static_cast<int>(value->number);
+}
+
+bool boolOr(const json::Value& object, const std::string& key, bool fallback) {
+    const auto* value = object.find(key);
+    if (value == nullptr) {
+        return fallback;
+    }
+    if (value->isBool()) {
+        return value->boolean;
+    }
+    if (value->isNumber()) {
+        return value->number != 0.0;
+    }
+    return fallback;
+}
+
 Difficulty difficultyOr(const json::Value& object, const std::string& key,
                         Difficulty fallback) {
     const auto* value = object.find(key);
@@ -51,6 +73,53 @@ std::string stringOr(const json::Value& object, const std::string& key,
                      const std::string& fallback) {
     const auto* value = object.find(key);
     return value != nullptr && value->isString() ? value->string : fallback;
+}
+
+int wordModeOr(const json::Value& option) {
+    const auto* value = option.find("word_mode");
+    if (value == nullptr) {
+        return 2;
+    }
+    if (value->isNumber()) {
+        return std::clamp(static_cast<int>(value->number), 0, 2);
+    }
+    if (!value->isString()) {
+        return 2;
+    }
+    const std::string& mode = value->string;
+    if (mode == "off" || mode == "OFF" || mode == "nothing") {
+        return 0;
+    }
+    if (mode == "normal" || mode == "NORMAL") {
+        return 1;
+    }
+    if (mode == "high_quality" || mode == "HIGHQUALITY" || mode == "hq") {
+        return 2;
+    }
+    return 2;
+}
+
+int effectModeOr(const json::Value& option) {
+    const auto* value = option.find("effect_mode");
+    if (value == nullptr) {
+        return 0;
+    }
+    if (value->isNumber()) {
+        return std::clamp(static_cast<int>(value->number), 0, 1);
+    }
+    if (value->isString() && (value->string == "simple" || value->string == "Simple" ||
+                              value->string == "SIMPLE")) {
+        return 1;
+    }
+    return 0;
+}
+
+const char* wordModeJson(int mode) {
+    switch (mode) {
+    case 0: return "off";
+    case 1: return "normal";
+    default: return "high_quality";
+    }
 }
 
 std::filesystem::path legacyConfigPath() {
@@ -80,12 +149,8 @@ std::filesystem::path userConfigPath() {
     return legacyConfigPath();
 }
 
-UserConfig loadUserConfig() {
+UserConfig loadUserConfig(const std::filesystem::path& path) {
     UserConfig config;
-    std::filesystem::path path = userConfigPath();
-    if (!std::filesystem::exists(path)) {
-        path = legacyConfigPath();
-    }
     if (!std::filesystem::exists(path)) {
         return config;
     }
@@ -106,14 +171,41 @@ UserConfig loadUserConfig() {
         if (const auto* ui = root.find("ui"); ui != nullptr && ui->isObject()) {
             config.uiPack = stringOr(*ui, "pack", "default");
         }
+        if (const auto* option = root.find("option"); option != nullptr && option->isObject()) {
+            config.bgmVolume = std::clamp(intOr(*option, "bgm_volume", 70), 0, 100);
+            config.voiceVolume = std::clamp(intOr(*option, "voice_volume", 100), 0, 100);
+            config.seVolume = std::clamp(intOr(*option, "se_volume", 100), 0, 100);
+            config.rearVolume = std::clamp(intOr(*option, "rear_volume", 90), 0, 100);
+            config.mainVolume = std::clamp(intOr(*option, "main_volume", 100), 0, 100);
+            config.keyVolume = std::clamp(intOr(*option, "key_volume", 100), 0, 100);
+            config.windowMode = boolOr(*option, "window_mode", true);
+            config.textSpeed = std::clamp(intOr(*option, "text_speed", 65), 0, 100);
+            config.windowTransparency =
+                std::clamp(intOr(*option, "window_transparency", 65), 0, 100);
+            config.autoPlayWait =
+                std::clamp(intOr(*option, "auto_play_wait", 1500), 0, 60000);
+            config.effectMode = effectModeOr(*option);
+            config.showPlaceName = boolOr(*option, "show_place_name", false);
+            config.autoAdv = boolOr(*option, "auto_adv", true);
+            config.autoFree = boolOr(*option, "auto_free", false);
+            config.wordMode = wordModeOr(*option);
+            config.anime = boolOr(*option, "anime", true);
+        }
     } catch (const std::exception&) {
         return UserConfig{};
     }
     return config;
 }
 
-bool saveUserConfig(const UserConfig& config) {
-    const auto path = userConfigPath();
+UserConfig loadUserConfig() {
+    std::filesystem::path path = userConfigPath();
+    if (!std::filesystem::exists(path)) {
+        path = legacyConfigPath();
+    }
+    return loadUserConfig(path);
+}
+
+bool saveUserConfig(const UserConfig& config, const std::filesystem::path& path) {
     std::filesystem::create_directories(path.parent_path());
 
     json::Value root = json::Value::makeObject();
@@ -133,12 +225,35 @@ bool saveUserConfig(const UserConfig& config) {
     ui["pack"] = json::Value::makeString(config.uiPack);
     root["ui"] = std::move(ui);
 
+    json::Value option = json::Value::makeObject();
+    option["bgm_volume"] = json::Value::makeNumber(config.bgmVolume);
+    option["voice_volume"] = json::Value::makeNumber(config.voiceVolume);
+    option["se_volume"] = json::Value::makeNumber(config.seVolume);
+    option["rear_volume"] = json::Value::makeNumber(config.rearVolume);
+    option["main_volume"] = json::Value::makeNumber(config.mainVolume);
+    option["key_volume"] = json::Value::makeNumber(config.keyVolume);
+    option["window_mode"] = json::Value::makeBool(config.windowMode);
+    option["text_speed"] = json::Value::makeNumber(config.textSpeed);
+    option["window_transparency"] = json::Value::makeNumber(config.windowTransparency);
+    option["auto_play_wait"] = json::Value::makeNumber(config.autoPlayWait);
+    option["effect_mode"] = json::Value::makeString(config.effectMode == 0 ? "normal" : "simple");
+    option["show_place_name"] = json::Value::makeBool(config.showPlaceName);
+    option["auto_adv"] = json::Value::makeBool(config.autoAdv);
+    option["auto_free"] = json::Value::makeBool(config.autoFree);
+    option["word_mode"] = json::Value::makeString(wordModeJson(config.wordMode));
+    option["anime"] = json::Value::makeBool(config.anime);
+    root["option"] = std::move(option);
+
     std::ofstream out(path, std::ios::binary);
     if (!out) {
         return false;
     }
     out << root.dump(2) << "\n";
     return true;
+}
+
+bool saveUserConfig(const UserConfig& config) {
+    return saveUserConfig(config, userConfigPath());
 }
 
 } // namespace sr::app

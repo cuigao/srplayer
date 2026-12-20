@@ -260,6 +260,12 @@
     },
     "cursor": {
       "file": "textures/cursor.png"
+    },
+    "cfg_back": {
+      "file": "textures/cfg_back.png"
+    },
+    "cfg_parts": {
+      "file": "textures/cfg_parts.png"
     }
   },
   "screens": {
@@ -351,6 +357,10 @@
           "frame_height": 26
         }
       }
+    },
+    "option": {
+      "background": "cfg_back",
+      "parts": "cfg_parts"
     }
   },
   "note_geometry": {

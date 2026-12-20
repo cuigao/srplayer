@@ -70,10 +70,17 @@ struct SelectScreen {
     std::map<std::string, ScreenButton> buttons;
 };
 
+struct OptionScreen {
+    bool present = false;
+    std::string background;
+    std::string parts;
+};
+
 struct Screens {
     bool present = false;
     TitleScreen title;
     SelectScreen select;
+    OptionScreen option;
 };
 
 struct UiPack {

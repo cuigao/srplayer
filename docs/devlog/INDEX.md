@@ -134,6 +134,7 @@
 | D-2026-12-20-06 | 2026-12-20 | 训练器/FIXED60 非交互自检与 30/60/144 组合矩阵 | 完成（--loop-a/--loop-b/--max-loops；trainer_selftest 12 组合 OK；sraudio_test；14 单测全过） | specs/04、tasks/clock-chain、src/reader、src/audio、tests、tools/analysis、roadmap |
 | D-2026-12-20-07 | 2026-12-20 | 合并为单一 srplayer（Title/Select + Reader 同进程） | 完成（唯一游戏可执行 srplayer；删除 CreateProcess；player_selftest + 全量 fixture/原版像素回归通过） | CMakeLists、src/app、src/reader、tools/analysis、README、specs/00、09、roadmap |
 | D-2026-12-20-08 | 2026-12-20 | 开场左上角「♪ 曲名」归属：烘焙在 `songbg_xx.png` | 完成（原版 Song.pak 四语言资源含文字；克隆 ROI 与原图 0 差异；无需运行时文本层） | specs/05、tasks/render-layers、roadmap、evidence/logs |
+| D-2026-12-20-09 | 2026-12-20 | 原版 Option / ConfigMenu UI、配置持久化与 Reader 启动接入 | 完成（CfgBack/CfgParts 控件逐像素对齐原版截屏；srconfig_test/15 测试/player_selftest/全套 fixture 通过） | specs/05、09、21、tasks/freeplay-flow、roadmap、src/app、src/ui、src/import、tools |
 
 ## 追加规则
 

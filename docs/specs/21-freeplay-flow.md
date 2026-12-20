@@ -470,6 +470,35 @@ Auto/Demo 说明牌：
 Word 模式进一步影响歌词字号：`WordHiQuality(2)` → 72px/4 行，
 其余 → 36px/3 行；`WordOFF(0)` 直接不绘制歌词。
 
+#### Option / ConfigMenu 配置界面（已实现，D-2026-12-20-09）
+
+原版界面由 `CfgBack.png`（背景标签/滑轨）与 `CfgParts.png`（按钮/数字/knob/
+箭头 atlas）组成，布局与默认值已实测（证据
+`docs/evidence/logs/2026-12-20-option-config.txt`）：
+
+| 配置 | 默认 | 原版按钮/控件 | `config.json` `option` 字段 / Reader 参数 |
+|---|---:|---|---|
+| 难度 | Hard | `RankEasy/RankNormal/RankHard` | `input.difficulty`；菜单启动 `--difficulty` |
+| Word | Hi-Quality(2) | `WordNormal(1)/WordHiQuality(2)/WordOFF(0)` | `word_mode`；菜单启动 `--word hq|normal|off` |
+| Anime | ON | `AnimeON/AnimeOFF` | `anime`；菜单启动 `--anime on|off` |
+| AutoFree | OFF | `AutoFreeON/AutoFreeOFF` | `auto_free`；菜单启动 `--auto-free 0|1` |
+| AutoAdv | ON | `AutoAdvON/AutoAdvOFF` | `auto_adv`（本版 Reader 无消费点，持久化） |
+| 音量 | BGM 70 / VOICE 100 / SE 100 / REAR 90 / Main 100 / Key 100 | 6 个滑块 + 左右箭头 | `bgm_volume`…`key_volume`；BGM→`musicVolume`、Key→`sampleVolume`（/100） |
+| 显示 | Window | `DispFull/DispWindow` | `window_mode` |
+| 讯息速度 | 65 | `SpeedSlider`（慢/快，无数字） | `text_speed` |
+| 系统透明度 | 65 | `MesBoxSlider` + 值 + 预览块 | `window_transparency` |
+| 自动播放 | 1500 | `APlaySlider` + 值 | `auto_play_wait` |
+| 画面效果 | Normal | `EffectNormal/EffectSimple` | `effect_mode` |
+| 显示位置 | OFF | `PlaceON/PlaceOFF` | `show_place_name` |
+| 标准设置 | — | `标准设置` ×3 | 重置 System / Music Action / Adventure 默认值 |
+
+持久化：`loadUserConfig/saveUserConfig` 读写 `option` 块（旧配置无该块时补默认值）；
+菜单中每次修改即时保存；选择 PLAY 时 `makeReaderArgs` 追加 Word/Anime/AutoFree
+参数（`--reader-arg` 在菜单参数之后解析，可覆盖）。Reader `saveCurrentConfig`
+保留未知/option 字段。默认 UI pack 含自有 `cfg_back/cfg_parts` 同布局 atlas；
+渲染对照见 `out/config_orig2.png` vs `out/option_clone_orig.bmp`（按钮/滑块/数字
+逐像素对齐，仅透明度预览块混合舍入差异 ≤10）。
+
 ## 14. 分数显示 `[静态]`
 
 `0x4517D0` 在每次加分后按当前总分重算 9 位：

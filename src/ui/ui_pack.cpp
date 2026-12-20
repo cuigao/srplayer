@@ -204,6 +204,14 @@ void parseScreens(const json::Value& manifest, Screens& screens) {
             }
         }
     }
+
+    if (const auto* option = section->find("option");
+        option != nullptr && option->isObject()) {
+        auto& out = screens.option;
+        out.present = true;
+        out.background = optionalString(*option, "background", "");
+        out.parts = optionalString(*option, "parts", "");
+    }
 }
 
 std::uint32_t readU32BE(const std::array<std::uint8_t, 64>& data, std::size_t off) {
@@ -421,6 +429,8 @@ ValidationReport validateUiPack(const UiPack& pack) {
         for (const auto& [name, button] : pack.screens.select.buttons) {
             checkSprite(button.sprite, "select.buttons." + name);
         }
+        checkSprite(pack.screens.option.background, "option.background");
+        checkSprite(pack.screens.option.parts, "option.parts");
     }
 
     for (const auto& [name, sprite] : pack.sprites) {

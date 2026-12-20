@@ -1,0 +1,63 @@
+2026-12-20 Option / ConfigMenu (D-2026-12-20-09)
+
+Original screen capture (local, not committed):
+  source: archive/Symphonic Rain/SR.exe 1.0.0.3
+  path:   out/config_orig2.png (1280x720 client, cursor moved into blank area)
+  background atlas: out/cfg_back.png (1280x720), out/cfg_parts.png (576x340)
+    from archive/Symphonic Rain/Game_Cn.pak CfgBack.png / CfgParts.png
+
+Original default ConfigMenu state (pixel read):
+  BGM 70, VOICE 100, SE 100, REAR 90, Main Sound 100, KeyBoard 100
+  Display Window (orange), Text speed knob x=441, Window transparency 65,
+  Auto Play 1500, Effect Normal, Place Name OFF
+  AutoAdv ON, AutoFree OFF, Rank Hard, Word Hi-Quality, Anime ON
+  button cells (95x39):
+    standard sets (486,79) (1046,79) (486,351), back (1046,629)
+    Full (331,243) / Window (437,243)
+    AutoAdv ON (891,214) / OFF (997,214)
+    AutoFree ON (891,260) / OFF (997,260)
+    Rank Easy (851,348) / Normal (962,348) / Hard (1073,348)
+    Word Normal (851,435) / Hi-Quality (962,435) / OFF (1073,435)
+    Anime ON (891,521) / OFF (997,521)
+    Effect Normal (331,568) / Simple (437,568)
+    Place ON (331,615) / OFF (437,615)
+  slider knobs (16x24, atlas x=497 y=160+24*variant):
+    BGM (448,128), Voice (497,154), SE (497,180), Rear (480,205)
+    Main (1057,141), Key (1057,166), Speed (441,398),
+    Transparency (439,483), AutoPlay (382,529)
+  atlas rows 0..3 cols 0..5 = Full/Window/Normal/Simple/ON/OFF states
+    row0 blue, row1 hover, row2 orange, row3 grey
+  atlas rows 4..7 cols 0..4 = Easy/Hard/Hi-Quality/Reset/Back states
+    row4 blue, row5 hover, row6 orange, row7 grey
+  digits: atlas x=480..492 y=160+18*d (13x15), opaque color (87,66,17)
+  arrows: left x=517..530 / right x=533..546, y=160+16*k (16 px pitch)
+  swatch: x=362..500 y=443..472 (139x30), translucent blue-grey over paper
+
+Clone render (original UI pack, default config):
+  APPDATA=out/opt_appdata \
+  srplayer --songs data/songs --ui assets/ui/original \
+           --option-shot out/option_clone_orig.bmp
+  saved screenshot: out/option_clone_orig.bmp
+
+Pixel compare clone vs out/config_orig2.png (excluding cursor 690..730 x 610..665
+and PrintWindow 2px side / 15px top border):
+  all differing pixels bbox x=319..1167 y=79..667, max diff=10
+  max diff outside transparency swatch = 2
+  swatch (x=362..500,y=443..472): max=10, mean=2.29, >3 count=680
+  buttons/labels/digits/arrows/knobs: max diff <=2
+  (swatch blends a translucent pane over the textured paper; exact engine
+   blend rounding differs slightly, bounded to the swatch region)
+
+Persistence schema (config.json):
+  "option": {bgm_volume, voice_volume, se_volume, rear_volume,
+             main_volume, key_volume, window_mode, text_speed,
+             window_transparency, auto_play_wait, effect_mode,
+             show_place_name, auto_adv, auto_free, word_mode, anime}
+
+Tests:
+  srconfig_test.exe           config_option_test: ok
+  srui_test.exe               ui_pack_test: ok
+  15 x build-cmake/Release/*_test.exe  all OK
+  python tools/analysis/player_selftest.py  player_selftest: ok
+    (includes --option-shot BMP 1280x720 check and persisted config launch args)
+  python tools/analysis/fixture_verify.py --pixel  overall: OK

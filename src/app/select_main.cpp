@@ -3,6 +3,8 @@
 #include <SDL.h>
 #include <SDL_image.h>
 
+#include "app/config.h"
+#include "app/option_state.h"
 #include "app/player_api.h"
 #include "app/song_catalog.h"
 #include "core/hypack.h"
@@ -47,6 +49,7 @@ struct Options {
     bool startSelect = false;
     bool autoLaunch = false;
     bool menuAutoQuit = false;
+    std::string optionShot;
 };
 
 struct ButtonLayout {
@@ -83,6 +86,9 @@ struct UiTextures {
     Texture sselFrame;
     std::map<std::string, Texture> buttons;
     Texture cursor;
+    Texture optionBack;
+    Texture optionParts;
+    bool optionTexturesRequested = false;
     bool loaded = false;
 };
 
@@ -128,6 +134,8 @@ Options parseOptions(int argc, char** argv) {
             options.autoLaunch = true;
         } else if (arg == "--menu-auto-quit") {
             options.menuAutoQuit = true;
+        } else if (arg == "--option-shot") {
+            options.optionShot = value("--option-shot");
         } else if (arg == "--help") {
             std::cout << "srplayer [menu options]\n"
                          "  --songs <dir>       song package root (default: data/songs)\n"
@@ -140,6 +148,7 @@ Options parseOptions(int argc, char** argv) {
                          "  --list              list playable songs and exit\n"
                          "  --auto-launch       auto trigger the launch path (testing)\n"
                          "  --menu-auto-quit    exit after one menu frame (testing)\n"
+                         "  --option-shot <bmp> render Option/ConfigMenu once and exit (testing)\n"
                          "  --reader-arg <arg>  extra arg forwarded to the in-process reader\n"
                          "Direct reader mode: srplayer --song <dir> [reader options]\n";
             std::exit(0);
@@ -168,7 +177,7 @@ fs::path resolveUiDir(const fs::path& ui, const char* argv0) {
     return ui;
 }
 
-std::string difficultyName(int index) {
+std::string menuDifficultyName(int index) {
     switch (index) {
     case 0: return "hard";
     case 1: return "normal";
@@ -182,14 +191,21 @@ bool difficultyAvailable(const sr::app::SongEntry& song, int index) {
 
 std::vector<std::string> makeReaderArgs(const sr::app::SongEntry& song,
                                         int difficulty, const Options& options,
-                                        const fs::path& uiDir) {
+                                        const fs::path& uiDir,
+                                        const sr::app::UserConfig& config) {
     std::vector<std::string> args;
     args.push_back("--song");
     args.push_back(song.dir.string());
     args.push_back("--difficulty");
-    args.push_back(difficultyName(difficulty));
+    args.push_back(menuDifficultyName(difficulty));
     args.push_back("--language");
     args.push_back(options.language);
+    args.push_back("--word");
+    args.push_back(sr::app::optionWordArgument(config.wordMode));
+    args.push_back("--anime");
+    args.push_back(config.anime ? "on" : "off");
+    args.push_back("--auto-free");
+    args.push_back(config.autoFree ? "1" : "0");
     args.push_back("--quit-on-end");
     if (!uiDir.empty()) {
         args.push_back("--ui");
@@ -369,6 +385,17 @@ bool loadUi(SDL_Renderer* renderer, const fs::path& uiDir, sr::ui::UiPack& pack,
     }
 
     loadSprite("cursor", ui.cursor);
+
+    // Optional Option / ConfigMenu screen. Packs without screens.option keep
+    // working; the menu falls back to a text-only Option view.
+    const std::string optionBackground =
+        pack.screens.option.present ? pack.screens.option.background : std::string("cfg_back");
+    const std::string optionParts =
+        pack.screens.option.present ? pack.screens.option.parts : std::string("cfg_parts");
+    loadSprite(optionBackground, ui.optionBack);
+    loadSprite(optionParts, ui.optionParts);
+    ui.optionTexturesRequested = !optionBackground.empty() && !optionParts.empty();
+
     ui.loaded = true;
     return true;
 }
@@ -455,6 +482,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         }
 
         const fs::path uiDir = resolveUiDir(options.ui, argv[0]);
+        sr::app::UserConfig userConfig = sr::app::loadUserConfig();
 
         if (!options.play.empty()) {
             const auto it = std::find_if(
@@ -467,7 +495,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 return 1;
             }
             const int difficulty = it->hard ? 0 : (it->normal ? 1 : 2);
-            const auto readerArgs = makeReaderArgs(*it, difficulty, options, uiDir);
+            const auto readerArgs = makeReaderArgs(*it, difficulty, options, uiDir, userConfig);
             std::cout << "launch: " << displayCommand(readerArgs) << std::endl;
             if (launchOut == nullptr) {
                 std::cerr << "launcher unavailable\n";
@@ -522,12 +550,15 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         }
         SongArt art;
 
-        enum class Mode { Title, Select };
+        enum class Mode { Title, Select, Option };
         Mode mode = options.startSelect ? Mode::Select : Mode::Title;
+        if (!options.optionShot.empty()) {
+            mode = Mode::Option;
+        }
         const int menuCount = static_cast<int>(layout.titleTops.size());
         int titleIndex = menuCount > 4 ? 4 : 0;
         int songIndex = 0;
-        int difficulty = 0;
+        int difficulty = sr::app::menuDifficultyIndex(userConfig.difficulty);
         if (!options.startSong.empty()) {
             const auto it = std::find_if(
                 songs.begin(), songs.end(), [&](const sr::app::SongEntry& song) {
@@ -564,7 +595,8 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 status = "difficulty not available";
                 return;
             }
-            auto readerArgs = makeReaderArgs(songs[songIndex], difficulty, options, uiDir);
+            auto readerArgs = makeReaderArgs(songs[songIndex], difficulty, options, uiDir,
+                                             userConfig);
             std::cout << "launch: " << displayCommand(readerArgs) << std::endl;
             if (launchOut == nullptr) {
                 status = "launcher unavailable";
@@ -579,13 +611,16 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
 
         if (resume != nullptr && !resume->status.empty()) {
             std::cout << "menu: resumed song=" << resume->startSong
-                      << " difficulty=" << difficultyName(difficulty)
+                      << " difficulty=" << menuDifficultyName(difficulty)
                       << " status=" << resume->status << std::endl;
         }
         auto activateTitle = [&]() {
             if (titleIndex == 4) {
                 mode = Mode::Select;
                 art.index = -1;
+                status.clear();
+            } else if (titleIndex == 6) {
+                mode = Mode::Option;
                 status.clear();
             } else if (titleIndex == menuCount - 1 && titleIndex == 7) {
                 SDL_Event quit;
@@ -599,6 +634,14 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         if (options.autoLaunch && launchOut != nullptr) {
             launch();
         }
+        std::string optionDragSlider;
+        const auto persistOptions = [&]() {
+            sr::app::syncOptionAudioVolumes(userConfig);
+            if (!sr::app::saveUserConfig(userConfig)) {
+                status = "cannot save config";
+            }
+            difficulty = sr::app::menuDifficultyIndex(userConfig.difficulty);
+        };
         while (running) {
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
@@ -656,7 +699,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                         }
                     }
                 }
-            } else {
+            } else if (mode == Mode::Select) {
                 if (ImGui::IsKeyPressed(ImGuiKey_UpArrow) ||
                     ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) {
                     songIndex = (songIndex + static_cast<int>(songs.size()) - 1) %
@@ -702,6 +745,64 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                         launch();
                     }
                 }
+            } else {
+                // Option / ConfigMenu. The original form is mouse-driven.
+                if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+                    mode = Mode::Title;
+                    optionDragSlider.clear();
+                }
+                // Finish/release slider drag.
+                if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                    optionDragSlider.clear();
+                }
+                // Buttons (single click activates).
+                for (const auto& button : sr::app::optionButtons()) {
+                    const sr::ui::Rect rect{button.x, button.y, 95, 39};
+                    if (clicked && hover(rect)) {
+                        if (std::string(button.id) == "back") {
+                            persistOptions();
+                            mode = Mode::Title;
+                            optionDragSlider.clear();
+                        } else if (sr::app::optionButtonPressed(userConfig, button.id)) {
+                            persistOptions();
+                        }
+                        break;
+                    }
+                }
+                // Slider arrows and track/knob dragging.
+                for (const auto& slider : sr::app::optionSliders()) {
+                    const int arrowY = slider.trackY - 6;
+                    const sr::ui::Rect leftArrow{slider.trackX - 16, arrowY, 14, 15};
+                    const sr::ui::Rect rightArrow{slider.trackX + 179, arrowY, 14, 15};
+                    if (clicked && hover(leftArrow)) {
+                        if (sr::app::optionSliderNudged(userConfig, slider.id, -1)) {
+                            persistOptions();
+                        }
+                        break;
+                    }
+                    if (clicked && hover(rightArrow)) {
+                        if (sr::app::optionSliderNudged(userConfig, slider.id, 1)) {
+                            persistOptions();
+                        }
+                        break;
+                    }
+                    const sr::ui::Rect track{slider.trackX, slider.trackY - 9, 180, 22};
+                    if (clicked && hover(track)) {
+                        optionDragSlider = slider.id;
+                    }
+                    if (optionDragSlider == slider.id &&
+                        ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                        const int local = std::clamp(
+                            static_cast<int>(mouse.x) - slider.trackX, 0, slider.span);
+                        const int range = std::max(1, slider.maxValue - slider.minValue);
+                        const int value = slider.minValue +
+                                          (local * range + slider.span / 2) / slider.span;
+                        if (value != sr::app::optionSliderValue(userConfig, slider)) {
+                            sr::app::setOptionSliderValue(userConfig, slider, value);
+                            persistOptions();
+                        }
+                    }
+                }
             }
 
             SDL_SetRenderDrawColor(renderer, 8, 10, 16, 255);
@@ -733,7 +834,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                             kTitleLabels[i]);
                     }
                 }
-            } else {
+            } else if (mode == Mode::Select) {
                 draw(renderer, ui.sselBg, 0, 0, kCanvasW, kCanvasH);
                 if (art.title.valid()) {
                     draw(renderer, art.title, layout.songCard.x, layout.songCard.y,
@@ -770,7 +871,84 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 ImGui::GetBackgroundDrawList()->AddText(
                     io.FontDefault, 20.0f, ImVec2(60.0f, 690.0f),
                     IM_COL32(200, 210, 230, 255),
-                    ("H/N/E: difficulty  " + difficultyName(difficulty)).c_str());
+                    ("H/N/E: difficulty  " + menuDifficultyName(difficulty)).c_str());
+            } else {
+                // Option / ConfigMenu: original CfgBack background + shared
+                // CfgParts-style atlas (buttons, digits, slider knobs/arrows).
+                if (ui.optionBack.valid()) {
+                    draw(renderer, ui.optionBack, 0, 0, kCanvasW, kCanvasH);
+                }
+                // System-window transparency preview swatch: a translucent
+                // blue-grey pane over the paper background.
+                {
+                    const double alpha = std::clamp(
+                        (100 - userConfig.windowTransparency) * 0.009, 0.0, 1.0);
+                    SDL_BlendMode previousBlend = SDL_BLENDMODE_NONE;
+                    SDL_GetRenderDrawBlendMode(renderer, &previousBlend);
+                    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                    SDL_SetRenderDrawColor(
+                        renderer, 3, 42, 90,
+                        static_cast<Uint8>(alpha * 255.0 + 0.5));
+                    const SDL_Rect swatch{362, 443, 139, 30};
+                    SDL_RenderFillRect(renderer, &swatch);
+                    SDL_SetRenderDrawBlendMode(renderer, previousBlend);
+                }
+                if (ui.optionParts.valid()) {
+                    const auto inside = [&](int x, int y, int w, int h) {
+                        return mouse.x >= x && mouse.x < x + w &&
+                               mouse.y >= y && mouse.y < y + h;
+                    };
+                    for (const auto& button : sr::app::optionButtons()) {
+                        const bool active = sr::app::optionButtonActive(userConfig, button.id);
+                        const bool hovered = inside(button.x, button.y, 95, 39);
+                        const int row = active ? 2 : (hovered ? 1 : 0);
+                        const int srcX = button.col * 96;
+                        const int srcY = (button.group * 4 + row) * 40;
+                        draw(renderer, ui.optionParts, button.x, button.y, 96, 40,
+                             srcY, 40, 255, srcX, 96);
+                    }
+                    for (const auto& slider : sr::app::optionSliders()) {
+                        const int arrowY = slider.trackY - 6;
+                        const bool hoverLeft =
+                            inside(slider.trackX - 16, arrowY, 14, 15);
+                        const bool hoverRight =
+                            inside(slider.trackX + 179, arrowY, 14, 15);
+                        const int leftRow = hoverLeft ? 1 : 0;
+                        const int rightRow = hoverRight ? 1 : 0;
+                        draw(renderer, ui.optionParts, slider.trackX - 16, arrowY, 14, 15,
+                             160 + leftRow * 16, 15, 255, 517, 14);
+                        draw(renderer, ui.optionParts, slider.trackX + 179, arrowY, 14, 15,
+                             160 + rightRow * 16, 15, 255, 533, 14);
+                        const int value =
+                            sr::app::optionSliderValue(userConfig, slider);
+                        const int knobX = sr::app::optionSliderKnobX(slider, value);
+                        draw(renderer, ui.optionParts, knobX, slider.trackY - 10, 16, 24,
+                             160, 24, 255, 497, 16);
+                        if (slider.showValue) {
+                            const std::string text = std::to_string(value);
+                            const int n = static_cast<int>(text.size());
+                            int startX = 0;
+                            if (slider.rightSide) {
+                                startX = 1131 - 13 - 14 * (n - 1);
+                            } else if (n <= 3) {
+                                startX = 558 - 14 * (n - 1);
+                            } else {
+                                startX = 530;
+                            }
+                            for (int i = 0; i < n; ++i) {
+                                const int digit = text[i] - '0';
+                                draw(renderer, ui.optionParts, startX + i * 14,
+                                     slider.trackY - 7, 13, 15, 160 + digit * 18, 15,
+                                     255, 480, 13);
+                            }
+                        }
+                    }
+                } else {
+                    ImGui::GetBackgroundDrawList()->AddText(
+                        io.FontDefault, 26.0f, ImVec2(500.0f, 330.0f),
+                        IM_COL32(230, 234, 242, 255),
+                        "Option (UI pack has no cfg_back/cfg_parts sprites)");
+                }
             }
 
             if (!status.empty()) {
@@ -780,7 +958,8 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             }
 
             if (ui.cursor.valid() &&
-                (SDL_GetWindowFlags(window) & SDL_WINDOW_MOUSE_FOCUS) != 0) {
+                (SDL_GetWindowFlags(window) & SDL_WINDOW_MOUSE_FOCUS) != 0 &&
+                options.optionShot.empty()) {
                 const int frameW = std::max(1, ui.cursor.w / 2);
                 const int frame = static_cast<int>(SDL_GetTicks() / 250) % 2;
                 int mx = 0;
@@ -799,6 +978,22 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
 
             ImGui::Render();
             ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
+            if (!options.optionShot.empty()) {
+                SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(
+                    0, kCanvasW, kCanvasH, 32, SDL_PIXELFORMAT_ARGB8888);
+                if (shot != nullptr) {
+                    SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888,
+                                         shot->pixels, shot->pitch);
+                    if (SDL_SaveBMP(shot, options.optionShot.c_str()) != 0) {
+                        std::cerr << "srplayer: option-shot: " << SDL_GetError() << "\n";
+                    } else {
+                        std::cout << "saved screenshot: " << options.optionShot
+                                  << std::endl;
+                    }
+                    SDL_FreeSurface(shot);
+                }
+                running = false;
+            }
             SDL_RenderPresent(renderer);
             if (options.menuAutoQuit) {
                 running = false;
