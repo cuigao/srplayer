@@ -15,6 +15,7 @@ namespace sr::render {
 class Canvas;
 class GlCanvas;
 class SdlCanvas;
+class TextRenderer;
 }
 
 namespace sr::app {
@@ -44,6 +45,15 @@ public:
     void setCursorVisible(bool visible);
     void setSwapInterval(int interval);
 
+    // ImGui is optional (debug/trainer panels only). Game menu/Reader paths
+    // never require it; --no-imgui keeps it completely uninitialized.
+    void setImGuiAllowed(bool allowed);
+    bool imGuiAllowed() const { return imguiAllowed_; }
+    bool ensureImGui();
+    bool hasImGui() const { return imgui_; }
+
+    sr::render::TextRenderer& text();
+
     void processEvent(const SDL_Event& event);
     void newImGuiFrame();
     void beginFrame(SDL_Color clear);
@@ -61,6 +71,7 @@ public:
 
 private:
     void init(const char* title);
+    void shutdownImGui();
     void cleanup();
 
     Backend backend_ = Backend::Sdl;
@@ -70,8 +81,10 @@ private:
     std::unique_ptr<sr::render::gl::Api> glApi_;
     std::unique_ptr<sr::render::GlCanvas> glCanvas_;
     std::unique_ptr<sr::render::SdlCanvas> sdlCanvas_;
+    std::unique_ptr<sr::render::TextRenderer> textRenderer_;
     sr::render::Canvas* canvas_ = nullptr;
     bool imgui_ = false;
+    bool imguiAllowed_ = true;
     bool cursorVisible_ = true;
     ImFont* uiFont_ = nullptr;
     ImFont* lyricFont_ = nullptr;

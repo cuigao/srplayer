@@ -171,3 +171,14 @@
     `menu_art` 或 `bg/songtitle_*` 等文件加载；无 `--game` 对比原版截屏 ≤2；
   - 新增 `song_import_verify.py` 接入 `fixture_verify --pixel`，本地 SR01/SR03/
     SR09 已重新导出完整包。
+
+- [x] 第十七轮 ImGui 降级为可选叠层（D-2026-12-21-01）：
+  - 菜单输入改为直接 `SDL_PollEvent` 状态机，移除全部 ImGui 调用；
+  - 新增 `render::TextRenderer`（GDI RGBA alpha 纹理 + `Texture::loadFromRgba`）
+    绘制菜单回退/状态文字及 Reader 歌词/Continue 回退，均走 Canvas；
+  - `AppSession` ImGui 懒初始化 + `setImGuiAllowed`/`ensureImGui`；
+    `--no-imgui` 全程无 `imgui.init`，默认交互训练循环按需初始化；
+  - 补齐 `--music-volume`/`--sample-volume`/`--show-notes`/`--draw-score`
+    CLI 控制参数；
+  - 新增 `no_imgui_verify.py` 接入 `fixture_verify --pixel`，default UI
+    select_initial 文字栅格化基线更新，统一回归全过。

@@ -115,6 +115,7 @@ if (SR_READER_DEPS_READY)
         src/render/lyrics.cpp
         src/render/texture.cpp
         src/render/reader_scene.cpp
+        src/render/text_renderer.cpp
     )
     target_link_libraries(sr_render PUBLIC
         sr_core

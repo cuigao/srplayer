@@ -2,6 +2,7 @@
 
 #include "render/canvas.h"
 #include "render/gl_api.h"
+#include "render/text_renderer.h"
 #include "ui/ui_pack.h"
 
 #include "imgui.h"
@@ -164,6 +165,25 @@ void AppSession::init(const char* title) {
         canvas_ = sdlCanvas_.get();
     }
 
+    textRenderer_ = std::make_unique<sr::render::TextRenderer>(
+        backend_ == Backend::Gl ? sr::render::Backend::Gl : sr::render::Backend::Sdl,
+        renderer_);
+}
+
+void AppSession::setImGuiAllowed(bool allowed) {
+    imguiAllowed_ = allowed;
+    if (!allowed && imgui_) {
+        shutdownImGui();
+    }
+}
+
+bool AppSession::ensureImGui() {
+    if (imgui_) {
+        return true;
+    }
+    if (!imguiAllowed_ || window_ == nullptr || canvas_ == nullptr) {
+        return false;
+    }
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGui::StyleColorsDark();
@@ -211,21 +231,40 @@ void AppSession::init(const char* title) {
         }
     }
     imgui_ = true;
+    appendTrace(std::string("imgui.init backend=") +
+                (backend_ == Backend::Gl ? "gl" : "sdl"));
+    return true;
+}
+
+void AppSession::shutdownImGui() {
+    if (!imgui_) {
+        return;
+    }
+    if (backend_ == Backend::Gl) {
+        ImGui_ImplOpenGL3_Shutdown();
+    } else {
+        ImGui_ImplSDLRenderer2_Shutdown();
+    }
+    ImGui_ImplSDL2_Shutdown();
+    ImGui::DestroyContext();
+    imgui_ = false;
+    uiFont_ = nullptr;
+    lyricFont_ = nullptr;
+    extraFonts_.clear();
+}
+
+sr::render::TextRenderer& AppSession::text() {
+    if (textRenderer_ == nullptr) {
+        throw std::runtime_error("AppSession: no text renderer");
+    }
+    return *textRenderer_;
 }
 
 void AppSession::cleanup() {
-    if (imgui_) {
-        if (backend_ == Backend::Gl) {
-            ImGui_ImplOpenGL3_Shutdown();
-        } else {
-            ImGui_ImplSDLRenderer2_Shutdown();
-        }
-        ImGui_ImplSDL2_Shutdown();
-        ImGui::DestroyContext();
-        imgui_ = false;
-    }
+    shutdownImGui();
     glCanvas_.reset();
     sdlCanvas_.reset();
+    textRenderer_.reset();
     canvas_ = nullptr;
     if (glApi_) {
         sr::render::gl::setApi(nullptr);
@@ -417,6 +456,9 @@ bool AppSession::captureScreenshot(const std::string& path) {
 }
 
 ImFont* AppSession::ensureLyricFont(const std::filesystem::path& requested) {
+    if (!imgui_) {
+        return nullptr;
+    }
     if (requested.empty()) {
         return lyricFont_;
     }

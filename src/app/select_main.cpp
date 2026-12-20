@@ -9,9 +9,9 @@
 #include "app/option_state.h"
 #include "app/player_api.h"
 #include "app/song_catalog.h"
-#include "imgui.h"
 #include "render/canvas.h"
 #include "render/texture.h"
+#include "render/text_renderer.h"
 #include "ui/ui_pack.h"
 
 #include <algorithm>
@@ -57,6 +57,7 @@ struct Options {
     int menuMouseY = 0;
     bool menuMouseDown = false;
     bool menuClick = false;
+    bool noImgui = false;
     int menuTick30 = -1;
     std::string menuSong;
     std::string menuDifficulty;
@@ -167,6 +168,8 @@ Options parseOptions(int argc, char** argv) {
             options.menuMouseDown = true;
         } else if (arg == "--menu-click") {
             options.menuClick = true;
+        } else if (arg == "--no-imgui") {
+            options.noImgui = true;
         } else if (arg == "--menu-tick") {
             options.menuTick30 = std::stoi(value("--menu-tick"));
         } else if (arg == "--menu-song") {
@@ -192,6 +195,7 @@ Options parseOptions(int argc, char** argv) {
                          "  --menu-auto-quit    exit after one menu frame (testing)\n"
                          "  --option-shot <bmp> render Option/ConfigMenu once and exit (testing)\n"
                          "  --menu-shot <title|select|option> <bmp> render one menu screen (testing)\n"
+                         "  --no-imgui         disable ImGui debug/trainer panels\n"
                          "  --menu-mouse <x> <y> / --menu-mouse-down / --menu-click / --menu-tick <30hz>\n"
                          "  --menu-song <id> / --menu-difficulty <hard|normal|easy>\n"
                          "  --reader-arg <arg>  extra arg forwarded to the in-process reader\n"
@@ -252,6 +256,9 @@ std::vector<std::string> makeReaderArgs(const sr::app::SongEntry& song,
     args.push_back("--auto-free");
     args.push_back(config.autoFree ? "1" : "0");
     args.push_back("--quit-on-end");
+    if (options.noImgui) {
+        args.push_back("--no-imgui");
+    }
     if (!uiDir.empty()) {
         args.push_back("--ui");
         args.push_back(uiDir.string());
@@ -312,15 +319,14 @@ void draw(sr::render::Canvas& canvas, const Texture& texture, int x, int y, int 
     canvas.copy(texture.render, &src, dst, color);
 }
 
-void drawCenteredText(ImFont* font, float size, const sr::ui::Rect& rect, float top,
-                      ImU32 color, const std::string& text) {
+void drawCenteredText(sr::app::AppSession& session, sr::render::Canvas& canvas,
+                      int size, const sr::ui::Rect& rect, int top, SDL_Color color,
+                      const std::string& text) {
     if (text.empty()) {
         return;
     }
-    const ImVec2 measured = font->CalcTextSizeA(size, 10000.0f, 0.0f, text.c_str());
-    const ImVec2 pos(static_cast<float>(rect.x) + (static_cast<float>(rect.w) - measured.x) * 0.5f,
-                     static_cast<float>(rect.y) + top);
-    ImGui::GetBackgroundDrawList()->AddText(font, size, pos, color, text.c_str());
+    session.text().drawCentered(canvas, text, size, color,
+                                SDL_Rect{rect.x, rect.y, rect.w, rect.h}, top);
 }
 
 bool loadUi(sr::app::AppSession& session, const fs::path& uiDir, sr::ui::UiPack& pack,
@@ -518,8 +524,8 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         }
         session->setSwapInterval(1);
         session->logScene("menu");
+        session->setImGuiAllowed(!options.noImgui);
         SDL_Window* window = session->window();
-        ImGuiIO& io = ImGui::GetIO();
 
         sr::ui::UiPack pack;
         UiTextures ui;
@@ -677,12 +683,70 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             }
             difficulty = sr::app::menuDifficultyIndex(userConfig.difficulty);
         };
+        bool inputMouseDown = false;
+        Uint64 lastClickTicks = 0;
+        int lastClickX = 0;
+        int lastClickY = 0;
+        const auto toLogicalMouse = [&](int wx, int wy) {
+            int ww = kCanvasW;
+            int wh = kCanvasH;
+            SDL_GetWindowSize(window, &ww, &wh);
+            if (ww <= 0 || wh <= 0) {
+                return std::pair<int, int>{wx, wy};
+            }
+            return std::pair<int, int>{
+                static_cast<int>(static_cast<long long>(wx) * kCanvasW / ww),
+                static_cast<int>(static_cast<long long>(wy) * kCanvasH / wh)};
+        };
         while (running) {
+            bool keyUp = false;
+            bool keyDown = false;
+            bool keyLeft = false;
+            bool keyRight = false;
+            bool keyEnter = false;
+            bool keyEscape = false;
+            bool keyH = false;
+            bool keyN = false;
+            bool keyE = false;
+            bool clickedEvent = false;
+            bool doubleClickedEvent = false;
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
-                session->processEvent(event);
                 if (event.type == SDL_QUIT) {
                     running = false;
+                } else if (event.type == SDL_MOUSEBUTTONDOWN &&
+                           event.button.button == SDL_BUTTON_LEFT) {
+                    const auto [lx, ly] = toLogicalMouse(event.button.x, event.button.y);
+                    inputMouseDown = true;
+                    clickedEvent = true;
+                    const Uint64 now = SDL_GetTicks64();
+                    if (lastClickTicks != 0 && now - lastClickTicks <= 400 &&
+                        std::abs(lx - lastClickX) <= 4 && std::abs(ly - lastClickY) <= 4) {
+                        doubleClickedEvent = true;
+                    }
+                    lastClickTicks = now;
+                    lastClickX = lx;
+                    lastClickY = ly;
+                } else if (event.type == SDL_MOUSEBUTTONUP &&
+                           event.button.button == SDL_BUTTON_LEFT) {
+                    inputMouseDown = false;
+                } else if (event.type == SDL_KEYDOWN && !event.key.repeat) {
+                    switch (event.key.keysym.sym) {
+                    case SDLK_UP: keyUp = true; break;
+                    case SDLK_DOWN: keyDown = true; break;
+                    case SDLK_LEFT: keyLeft = true; break;
+                    case SDLK_RIGHT: keyRight = true; break;
+                    case SDLK_RETURN:
+                    case SDLK_KP_ENTER: keyEnter = true; break;
+                    case SDLK_ESCAPE: keyEscape = true; break;
+                    case SDLK_h: keyH = true; break;
+                    case SDLK_n: keyN = true; break;
+                    case SDLK_e: keyE = true; break;
+                    default: break;
+                    }
+                } else if (event.type == SDL_WINDOWEVENT &&
+                           event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+                    inputMouseDown = false;
                 }
             }
 
@@ -690,23 +754,26 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 loadSongArt(*session, songs, songIndex, art);
             }
 
-            session->newImGuiFrame();
-
-            const ImVec2 mouse = options.menuMouseProvided
-                                      ? ImVec2(static_cast<float>(options.menuMouseX),
-                                               static_cast<float>(options.menuMouseY))
-                                      : io.MousePos;
             const bool simulatedClick = simulatedClickPending;
             simulatedClickPending = false;
+            int mouseX = options.menuMouseProvided ? options.menuMouseX : 0;
+            int mouseY = options.menuMouseProvided ? options.menuMouseY : 0;
+            if (!options.menuMouseProvided) {
+                int wx = 0;
+                int wy = 0;
+                SDL_GetMouseState(&wx, &wy);
+                const auto [lx, ly] = toLogicalMouse(wx, wy);
+                mouseX = lx;
+                mouseY = ly;
+            }
             const bool mouseDown =
-                options.menuMouseDown || simulatedClick ||
-                ImGui::IsMouseDown(ImGuiMouseButton_Left);
-            const bool clicked = simulatedClick || ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-            const bool doubleClicked = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+                options.menuMouseDown || simulatedClick || inputMouseDown;
+            const bool clicked = simulatedClick || clickedEvent;
+            const bool doubleClicked = doubleClickedEvent && !simulatedClick;
             const bool singleClicked = clicked && !doubleClicked;
             const auto hover = [&](const sr::ui::Rect& rect) {
-                return mouse.x >= rect.x && mouse.x < rect.x + rect.w &&
-                       mouse.y >= rect.y && mouse.y < rect.y + rect.h;
+                return mouseX >= rect.x && mouseX < rect.x + rect.w &&
+                       mouseY >= rect.y && mouseY < rect.y + rect.h;
             };
             const auto buttonRect = [&](const char* name) -> const sr::ui::Rect* {
                 const auto it = layout.buttons.find(name);
@@ -730,18 +797,17 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                         break;
                     }
                 }
-                if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
+                if (keyUp) {
                     titleKeyIndex = (titleKeyIndex <= 0 ? menuCount : titleKeyIndex) - 1;
                 }
-                if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
+                if (keyDown) {
                     titleKeyIndex = (titleKeyIndex + 1) % menuCount;
                 }
                 titleIndex = hoveredTitle >= 0 ? hoveredTitle : titleKeyIndex;
                 titleActiveIndex = titleIndex;
                 titlePressed = hoveredTitle >= 0 && hoveredTitle == titleIndex &&
                                mouseDown;
-                if ((ImGui::IsKeyPressed(ImGuiKey_Enter) ||
-                     ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) &&
+                if ((keyEnter) &&
                     titleIndex >= 0) {
                     activateTitle();
                 }
@@ -751,32 +817,31 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     activateTitle();
                 }
             } else if (mode == Mode::Select) {
-                if (ImGui::IsKeyPressed(ImGuiKey_UpArrow) ||
-                    ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) {
+                if (keyUp ||
+                    keyLeft) {
                     songIndex = (songIndex + static_cast<int>(songs.size()) - 1) %
                                 static_cast<int>(songs.size());
                     ensurePlayableDifficulty();
                 }
-                if (ImGui::IsKeyPressed(ImGuiKey_DownArrow) ||
-                    ImGui::IsKeyPressed(ImGuiKey_RightArrow)) {
+                if (keyDown ||
+                    keyRight) {
                     songIndex = (songIndex + 1) % static_cast<int>(songs.size());
                     ensurePlayableDifficulty();
                 }
-                if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+                if (keyEscape) {
                     mode = Mode::Title;
                     status.clear();
                 }
-                if (ImGui::IsKeyPressed(ImGuiKey_Enter) ||
-                    ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) {
+                if (keyEnter) {
                     launch();
                 }
-                if (ImGui::IsKeyPressed(ImGuiKey_H)) {
+                if (keyH) {
                     difficulty = 0;
                 }
-                if (ImGui::IsKeyPressed(ImGuiKey_N)) {
+                if (keyN) {
                     difficulty = 1;
                 }
-                if (ImGui::IsKeyPressed(ImGuiKey_E)) {
+                if (keyE) {
                     difficulty = 2;
                 }
                 if (clicked || doubleClicked) {
@@ -801,12 +866,12 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 }
             } else {
                 // Option / ConfigMenu. The original form is mouse-driven.
-                if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+                if (keyEscape) {
                     mode = Mode::Title;
                     optionDragSlider.clear();
                 }
                 // Finish/release slider drag.
-                if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                if (!mouseDown) {
                     optionDragSlider.clear();
                 }
                 // Buttons (single click activates).
@@ -845,9 +910,9 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                         optionDragSlider = slider.id;
                     }
                     if (optionDragSlider == slider.id &&
-                        ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                        mouseDown) {
                         const int value =
-                            sr::app::optionSliderValueFromX(slider, static_cast<int>(mouse.x));
+                            sr::app::optionSliderValueFromX(slider, mouseX);
                         if (value != sr::app::optionSliderValue(userConfig, slider)) {
                             sr::app::setOptionSliderValue(userConfig, slider, value);
                             persistOptions();
@@ -884,13 +949,11 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                         draw(canvas, texture, layout.titleX, y, texture.w, frameH,
                              srcY, frameH, selected ? 255 : layout.unselectedMod);
                     } else if (i < 8) {
-                        ImGui::GetBackgroundDrawList()->AddText(
-                            io.FontDefault, 30.0f,
-                            ImVec2(static_cast<float>(layout.titleX),
-                                   static_cast<float>(y + 8)),
-                            selected ? IM_COL32(255, 255, 255, 255)
-                                     : IM_COL32(176, 182, 196, 255),
-                            kTitleLabels[i]);
+                        session->text().draw(
+                            canvas, kTitleLabels[i], 30,
+                            selected ? SDL_Color{255, 255, 255, 255}
+                                     : SDL_Color{176, 182, 196, 255},
+                            layout.titleX, y + 8);
                     }
                 }
             } else if (mode == Mode::Select) {
@@ -899,9 +962,9 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     draw(canvas, art.title, layout.songCard.x, layout.songCard.y,
                          layout.songCard.w, layout.songCard.h);
                 } else {
-                    drawCenteredText(io.FontDefault, 34.0f, layout.songCard,
-                                     layout.songCard.h * 0.42f,
-                                     IM_COL32(40, 40, 48, 255),
+                    drawCenteredText(*session, canvas, 34, layout.songCard,
+                                     static_cast<int>(layout.songCard.h * 0.42f),
+                                     SDL_Color{40, 40, 48, 255},
                                      songs[songIndex].title);
                 }
                 if (ui.sselFrame.valid()) {
@@ -912,10 +975,10 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     draw(canvas, art.data, layout.songData.x, layout.songData.y,
                          layout.songData.w, layout.songData.h);
                 } else {
-                    drawCenteredText(io.FontDefault, 26.0f, layout.songData, 54.0f,
-                                     IM_COL32(40, 40, 48, 255), songs[songIndex].title);
-                    drawCenteredText(io.FontDefault, 20.0f, layout.songData, 96.0f,
-                                     IM_COL32(70, 72, 84, 255), songs[songIndex].artist);
+                    drawCenteredText(*session, canvas, 26, layout.songData, 54,
+                                     SDL_Color{40, 40, 48, 255}, songs[songIndex].title);
+                    drawCenteredText(*session, canvas, 20, layout.songData, 96,
+                                     SDL_Color{70, 72, 84, 255}, songs[songIndex].artist);
                 }
                 const std::uint64_t uiTick =
                     options.menuTick30 >= 0
@@ -964,8 +1027,8 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 }
                 if (ui.optionParts.valid()) {
                     const auto inside = [&](int x, int y, int w, int h) {
-                        return mouse.x >= x && mouse.x < x + w &&
-                               mouse.y >= y && mouse.y < y + h;
+                        return mouseX >= x && mouseX < x + w &&
+                               mouseY >= y && mouseY < y + h;
                     };
                     for (const auto& button : sr::app::optionButtons()) {
                         const bool active = sr::app::optionButtonActive(userConfig, button.id);
@@ -1013,17 +1076,15 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                         }
                     }
                 } else {
-                    ImGui::GetBackgroundDrawList()->AddText(
-                        io.FontDefault, 26.0f, ImVec2(500.0f, 330.0f),
-                        IM_COL32(230, 234, 242, 255),
-                        "Option (UI pack has no cfg_back/cfg_parts sprites)");
+                    session->text().draw(
+                        canvas, "Option (UI pack has no cfg_back/cfg_parts sprites)",
+                        26, SDL_Color{230, 234, 242, 255}, 500, 330);
                 }
             }
 
             if (!status.empty()) {
-                ImGui::GetBackgroundDrawList()->AddText(
-                    io.FontDefault, 20.0f, ImVec2(60.0f, 660.0f),
-                    IM_COL32(255, 210, 120, 255), status.c_str());
+                session->text().draw(canvas, status, 20,
+                                     SDL_Color{255, 210, 120, 255}, 60, 660);
             }
 
             if (ui.cursor.valid() &&
@@ -1047,9 +1108,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                      0, frameW);
             }
 
-            ImGui::Render();
             session->flushScene();
-            session->renderImGui();
             if (menuShot) {
                 session->captureScreenshot(menuShotFile);
                 running = false;

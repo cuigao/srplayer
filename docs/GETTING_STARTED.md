@@ -57,6 +57,9 @@ srvalidate --ui <UI_DIR>
 # 一次性启动某首曲目并退出
 .\build\Release\srplayer.exe --play DEMO --songs data\songs --ui assets\ui\default
 
+# 无 ImGui 纯游戏流程（训练参数全部走命令行）
+.\build\Release\srplayer.exe --no-imgui --song data\songs\demo --play --no-audio --loop-a 0 --loop-b 0.1 --max-loops 1
+
 # 列出可玩曲目
 .\build\Release\srplayer.exe --list --songs data\songs
 ```

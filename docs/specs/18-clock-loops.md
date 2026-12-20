@@ -493,7 +493,7 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
 - 连续应用窗口生命周期（D-2026-12-20-18）：`srplayer_main` 持有唯一 `AppSession`，
   菜单与 Reader 在同一 SDL 窗口/后端（`--renderer sdl|gl`）/ImGui 上下文内切换；
   `--app-trace` 记录 `window.create`/`scene.enter`/`window.destroy`/
-  `menu.mode`/`cursor.visible`，`continuous_app_verify.py` 断言
+  `menu.mode`/`cursor.visible`/`imgui.init`，`continuous_app_verify.py` 断言
   menu→reader→menu 仅一次创建/销毁且句柄不变；Title 菜单项单击触发（D-19），
   Song Select `EXIT` 返回 Title，菜单隐藏系统光标（`cursor.visible=0`），
   Reader 恢复（`cursor.visible=1`）。

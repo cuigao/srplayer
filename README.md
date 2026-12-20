@@ -28,8 +28,11 @@
     `--songs/--ui/--language/--select/--start-song/--play/--list`；
   - 选择歌曲后在**同一进程内**启动 Reader，结束后返回 Song Select（不再启动
     `srreader.exe` 子进程）；
-  - 菜单与 Reader 共用同一个 SDL 窗口/ImGui 会话连续切换（不再销毁重建窗口）；
+  - 菜单与 Reader 共用同一个 SDL 窗口连续切换（不再销毁重建窗口）；
     `--renderer sdl|gl` 同时作用于菜单与 Reader（默认 SDL）；
+  - 游戏本体（菜单输入/绘制、文字回退、Reader 画面与流程）完全由 SDL/GL
+    Canvas 支撑，不依赖 ImGui；ImGui 仅用于可选训练器/调试面板，`--no-imgui`
+    可完全关闭且全部流程仍可运行；
   - 直接 Reader 模式等价于原 `srreader`：带 `--song` / `--fixture` / `--screenshot`
     等参数时直接进入读谱器/训练器/无头 fixture；
   - SDL2 + SDL_Renderer / OpenGL 3.3 + Dear ImGui + miniaudio

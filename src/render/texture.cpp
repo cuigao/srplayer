@@ -408,6 +408,58 @@ Texture Texture::loadFromMemory(Backend backend, SDL_Renderer* renderer,
     return result;
 }
 
+Texture Texture::loadFromRgba(Backend backend, SDL_Renderer* renderer,
+                              int width, int height,
+                              const std::vector<std::uint8_t>& rgba) {
+    if (width <= 0 || height <= 0 ||
+        rgba.size() < static_cast<std::size_t>(width) * height * 4) {
+        throw std::runtime_error("texture: invalid RGBA dimensions");
+    }
+    Texture result;
+    result.width_ = width;
+    result.height_ = height;
+    result.source_ = "<rgba>";
+    if (backend == Backend::Headless) {
+        result.headless_ = true;
+        result.pixels_ = rgba;
+        return result;
+    }
+    if (backend == Backend::Gl) {
+        gl::Api* api = gl::api();
+        if (api == nullptr) {
+            throw std::runtime_error("texture: GL API not loaded");
+        }
+        api->GenTextures(1, &result.glTexture_);
+        api->BindTexture(GL_TEXTURE_2D, result.glTexture_);
+        api->PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        api->TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
+                        GL_UNSIGNED_BYTE, rgba.data());
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        result.gl_ = true;
+        return result;
+    }
+    if (renderer == nullptr) {
+        throw std::runtime_error("texture: null renderer");
+    }
+    SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormatFrom(
+        const_cast<std::uint8_t*>(rgba.data()), width, height, 32, width * 4,
+        SDL_PIXELFORMAT_ABGR8888);
+    if (surface == nullptr) {
+        throw std::runtime_error(std::string("cannot wrap RGBA image: ") + SDL_GetError());
+    }
+    SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, surface);
+    SDL_FreeSurface(surface);
+    if (texture == nullptr) {
+        throw std::runtime_error(std::string("cannot create RGBA texture: ") + SDL_GetError());
+    }
+    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+    result.texture_ = texture;
+    return result;
+}
+
 const Texture* TextureCache::get(const std::filesystem::path& path, bool grayscale,
                                  bool transparentBlack, bool maskPanelBackground,
                                  bool transparentGreen) {

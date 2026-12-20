@@ -30,6 +30,10 @@ public:
     // Decode an in-memory PNG/BMP into an SDL or GL texture (menu card art).
     static Texture loadFromMemory(Backend backend, SDL_Renderer* renderer,
                                   const std::vector<std::uint8_t>& bytes);
+    // Upload tightly packed RGBA8 pixels (straight alpha) as a texture.
+    static Texture loadFromRgba(Backend backend, SDL_Renderer* renderer,
+                                int width, int height,
+                                const std::vector<std::uint8_t>& rgba);
 
     SDL_Texture* get() const { return texture_; }
     unsigned int glId() const { return glTexture_; }

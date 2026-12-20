@@ -1,0 +1,34 @@
+2026-12-21 ImGui demoted to optional overlay; game core uses SDL/GL Canvas only (D-2026-12-21-01)
+
+- Menu input: direct SDL_PollEvent state machine; no ImGui calls in select_main.cpp.
+- Text fallback/status: render::TextRenderer (Windows GDI -> RGBA texture -> Canvas).
+- Reader fallback lyrics/Continue: Canvas/TextRenderer.
+- AppSession lazy ensureImGui(); --no-imgui => no context/backend/imgui.init.
+
+python tools/analysis/no_imgui_verify.py:
+no-imgui menu_title_neutral[sdl]: rc=0 modes=['title'] -> OK
+no-imgui menu_select_initial[sdl]: rc=0 modes=['select'] -> OK
+no-imgui menu_option_fresh[sdl]: rc=0 modes=['option'] -> OK
+no-imgui menu_click_free[sdl]: rc=0 modes=['title', 'select'] -> OK
+no-imgui menu_select_exit[sdl]: rc=0 modes=['select', 'title'] -> OK
+no-imgui menu_title_neutral[gl]: rc=0 modes=['title'] -> OK
+no-imgui menu_select_initial[gl]: rc=0 modes=['select'] -> OK
+no-imgui menu_option_fresh[gl]: rc=0 modes=['option'] -> OK
+no-imgui menu_click_free[gl]: rc=0 modes=['title', 'select'] -> OK
+no-imgui menu_select_exit[gl]: rc=0 modes=['select', 'title'] -> OK
+no-imgui reader_screenshot[sdl]: rc=0 imgui.init=False -> OK
+no-imgui reader_screenshot[gl]: rc=0 imgui.init=False -> OK
+no-imgui reader_screenshot_sdl_gl: max=1 -> OK
+no-imgui loop_sdl_noimgui: rc=0 imgui.init=False -> OK
+no-imgui loop_sdl_imgui: rc=0 imgui.init=True -> OK
+no-imgui loop_gl_noimgui: rc=0 imgui.init=False -> OK
+no-imgui loop_gl_imgui: rc=0 imgui.init=True -> OK
+no-imgui continuous_fixture[sdl]: rc=0 scenes=3 -> OK
+no-imgui continuous_fixture[gl]: rc=0 scenes=3 -> OK
+no-imgui verify: OK
+
+15 C++ tests: failures=0
+fixture_verify.py --pixel: overall OK
+menu_pixel_verify.py: OK (SDL/GL <=2, cross-backend max=1)
+fixture_pixel_verify.py --original --jobs 4: 20 captures OK
+default_menu_verify.py: baseline updated for select_initial (GDI/Canvas text), OK

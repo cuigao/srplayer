@@ -21,6 +21,7 @@
 #include "render/lyrics.h"
 #include "render/reader_scene.h"
 #include "render/texture.h"
+#include "render/text_renderer.h"
 #include "ui/ui_pack.h"
 
 #include <algorithm>
@@ -73,6 +74,13 @@ struct Options {
     bool noAudio = false;
     bool calibrate = false;
     bool handHints = false;
+    bool noImgui = false;
+    bool musicVolumeProvided = false;
+    float musicVolume = 1.0f;
+    bool sampleVolumeProvided = false;
+    float sampleVolume = 1.0f;
+    bool showNotes = true;
+    bool drawScore = true;
     bool fixed60 = false;
     bool loopAProvided = false;
     bool loopBProvided = false;
@@ -175,6 +183,11 @@ void printUsage() {
         << "  --no-audio         disable audio playback/clock\n"
         << "  --calibrate        open the calibration-mode skeleton\n"
         << "  --hand-hints       show upcoming key/hand hints\n"
+        << "  --no-imgui         disable ImGui debug/trainer panels (pure game)\n"
+        << "  --music-volume <x> music gain 0..1.5 (default: config)\n"
+        << "  --sample-volume <x> sample gain 0..1.5 (default: config)\n"
+        << "  --show-notes <0|1> show falling notes (default: 1)\n"
+        << "  --draw-score <0|1> draw score/gauge (default: 1)\n"
         << "  --fixed60          fixed 60Hz frame pacing (training mode)\n"
         << "  --loop-a <sec>     A-B loop start (training mode)\n"
         << "  --loop-b <sec>     A-B loop end (training mode)\n"
@@ -245,6 +258,18 @@ Options parseOptions(int argc, char** argv) {
             options.calibrate = true;
         } else if (arg == "--hand-hints") {
             options.handHints = true;
+        } else if (arg == "--no-imgui") {
+            options.noImgui = true;
+        } else if (arg == "--music-volume") {
+            options.musicVolume = std::clamp(std::stof(value("--music-volume")), 0.0f, 1.5f);
+            options.musicVolumeProvided = true;
+        } else if (arg == "--sample-volume") {
+            options.sampleVolume = std::clamp(std::stof(value("--sample-volume")), 0.0f, 1.5f);
+            options.sampleVolumeProvided = true;
+        } else if (arg == "--show-notes") {
+            options.showNotes = std::stoi(value("--show-notes")) != 0;
+        } else if (arg == "--draw-score") {
+            options.drawScore = std::stoi(value("--draw-score")) != 0;
         } else if (arg == "--fixed60") {
             options.fixed60 = true;
             options.frameCapHz = 60;
@@ -567,13 +592,13 @@ void triggerClef(sr::game::ClefAnimation& clef, sr::game::Grade grade) {
     }
 }
 
-void drawLyrics(const sr::format::SongPackage& song, const sr::ui::UiPack& ui,
+void drawLyrics(sr::app::AppSession& session, sr::render::Canvas& canvas,
+                const sr::format::SongPackage& song, const sr::ui::UiPack& ui,
                 double timeSeconds, const std::string& language, int wordMode,
-                ImFont* font, float fontSize, float topOffset) {
-    if (wordMode == 0 || font == nullptr || song.lyrics.empty()) {
+                float fontSize, float topOffset) {
+    if (wordMode == 0 || song.lyrics.empty()) {
         return;
     }
-
     std::string lang = language;
     std::transform(lang.begin(), lang.end(), lang.begin(), [](unsigned char c) {
         return static_cast<char>(std::tolower(c));
@@ -582,7 +607,6 @@ void drawLyrics(const sr::format::SongPackage& song, const sr::ui::UiPack& ui,
     if (it == song.lyrics.end()) {
         it = song.lyrics.begin();
     }
-
     const auto tick = static_cast<std::int64_t>(std::llround(timeSeconds * song.tickRate));
     const sr::format::LyricLine* current = nullptr;
     for (const auto& line : it->second) {
@@ -595,70 +619,59 @@ void drawLyrics(const sr::format::SongPackage& song, const sr::ui::UiPack& ui,
     if (current == nullptr || current->text.empty()) {
         return;
     }
-
-    const ImVec2 textSize = font->CalcTextSizeA(
-        fontSize, std::numeric_limits<float>::max(), 0.0f, current->text.c_str());
-    const float x = static_cast<float>(ui.wordPanel.x) +
-                    (static_cast<float>(ui.wordPanel.w) - textSize.x) * 0.5f;
-    const float y = static_cast<float>(ui.wordPanel.y) + topOffset;
-
-    ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    const ImU32 shadow = IM_COL32(0, 0, 0, 230);
-    const ImU32 white = IM_COL32(255, 255, 255, 255);
-    const ImVec2 offsets[] = {
-        ImVec2(-1, 0), ImVec2(1, 0), ImVec2(0, -1), ImVec2(0, 1),
-        ImVec2(-2, 0), ImVec2(2, 0), ImVec2(0, -2), ImVec2(0, 2),
-    };
-    for (const ImVec2& offset : offsets) {
-        draw->AddText(font, fontSize, ImVec2(x + offset.x, y + offset.y), shadow,
-                      current->text.c_str());
+    const int size = std::max(1, static_cast<int>(std::lround(fontSize)));
+    int width = 0;
+    int height = 0;
+    if (!session.text().measure(current->text, size, &width, &height)) {
+        return;
     }
-    draw->AddText(font, fontSize, ImVec2(x, y), white, current->text.c_str());
+    const int x = ui.wordPanel.x + (ui.wordPanel.w - width) / 2;
+    const int y = ui.wordPanel.y + static_cast<int>(std::lround(topOffset));
+    const SDL_Color shadow{0, 0, 0, 230};
+    const SDL_Color white{255, 255, 255, 255};
+    const int offsets[8][2] = {
+        {-1, 0}, {1, 0}, {0, -1}, {0, 1},
+        {-2, 0}, {2, 0}, {0, -2}, {0, 2},
+    };
+    for (const auto& offset : offsets) {
+        session.text().draw(canvas, current->text, size, shadow,
+                            x + offset[0], y + offset[1]);
+    }
+    session.text().draw(canvas, current->text, size, white, x, y);
 }
 
-void drawContinueFallback(const sr::ui::UiPack& ui,
+void drawContinueFallback(sr::app::AppSession& session, sr::render::Canvas& canvas,
+                          const sr::ui::UiPack& ui,
                           const sr::render::ReaderView& view) {
     if (!view.overlayVisible || view.overlayFrame < 0) {
         return;
     }
-    ImFont* font = ImGui::GetIO().Fonts->Fonts.empty()
-                       ? nullptr
-                       : ImGui::GetIO().Fonts->Fonts[0];
-    if (font == nullptr) {
-        return;
-    }
-
-    const auto drawCentered = [&](const sr::ui::Rect& rect, const char* text,
-                                  float size) {
-        const ImVec2 textSize = font->CalcTextSizeA(
-            size, std::numeric_limits<float>::max(), 0.0f, text);
-        const float x = static_cast<float>(rect.x) +
-                        (static_cast<float>(rect.w) - textSize.x) * 0.5f;
-        const float y = static_cast<float>(rect.y) +
-                        (static_cast<float>(rect.h) - textSize.y) * 0.5f;
-        ImDrawList* draw = ImGui::GetBackgroundDrawList();
-        for (const ImVec2& offset :
-             {ImVec2(-3, 0), ImVec2(3, 0), ImVec2(0, -3), ImVec2(0, 3)}) {
-            draw->AddText(font, size, ImVec2(x + offset.x, y + offset.y),
-                          IM_COL32(12, 16, 26, 220), text);
+    const SDL_Color outline{12, 16, 26, 220};
+    const SDL_Color white{255, 255, 255, 255};
+    const auto drawCentered = [&](const sr::ui::Rect& rect, const std::string& text,
+                                  int size) {
+        int width = 0;
+        int height = 0;
+        if (!session.text().measure(text, size, &width, &height)) {
+            return;
         }
-        draw->AddText(font, size, ImVec2(x, y), IM_COL32(255, 255, 255, 255),
-                      text);
+        const int x = rect.x + (rect.w - width) / 2;
+        const int y = rect.y + (rect.h - height) / 2;
+        session.text().drawOutlined(canvas, text, size, white, outline, 3, x, y);
     };
-
     if (ui.sprites.find("continue_count") == ui.sprites.end()) {
         if (view.overlayFrame == 0) {
-            drawCentered(ui.continueCount, "CONTINUE", 72.0f);
+            drawCentered(ui.continueCount, "CONTINUE", 72);
         } else if (view.overlayFrame == 11) {
-            drawCentered(ui.continueCount, "GAME OVER", 72.0f);
+            drawCentered(ui.continueCount, "GAME OVER", 72);
         } else {
             const char digit = static_cast<char>('9' - (view.overlayFrame - 1));
-            const char text[2] = {digit, '\0'};
-            drawCentered(ui.continueCount, text, 150.0f);
+            const std::string text(1, digit);
+            drawCentered(ui.continueCount, text, 150);
         }
     }
     if (ui.sprites.find("continue_info") == ui.sprites.end()) {
-        drawCentered(ui.continueInfo, "(Y/N)", 120.0f);
+        drawCentered(ui.continueInfo, "(Y/N)", 120);
     }
 }
 
@@ -760,8 +773,10 @@ int sr::app::runReaderApp(int argc, char** argv,
         if (introWillRun) {
             std::cout << "intro: " << options.introSeconds << " s pre-roll" << std::endl;
         }
-        float musicVolume = userConfig.musicVolume;
-        float sampleVolume = userConfig.sampleVolume;
+        float musicVolume = options.musicVolumeProvided ? options.musicVolume
+                                                        : userConfig.musicVolume;
+        float sampleVolume = options.sampleVolumeProvided ? options.sampleVolume
+                                                          : userConfig.sampleVolume;
 
         sr::audio::AudioClock audio;
         bool audioReady = false;
@@ -936,6 +951,8 @@ int sr::app::runReaderApp(int argc, char** argv,
         view.introSeconds = options.introSeconds;
         view.language = options.language;
         view.wordMode = options.wordMode;
+        view.showNotes = options.showNotes;
+        view.drawScore = options.drawScore;
         view.score = options.score;
         view.gauge = options.gauge;
 
@@ -960,11 +977,18 @@ int sr::app::runReaderApp(int argc, char** argv,
         }
 
         ImFont* lyricFont = nullptr;
-        const bool imguiReady = !fixtureMode;
+        const bool imguiReady = !fixtureMode && !screenshotMode && !options.noImgui;
+        if (session != nullptr) {
+            session->setImGuiAllowed(!options.noImgui);
+        }
         if (imguiReady) {
+            if (session == nullptr || !session->ensureImGui()) {
+                throw std::runtime_error("ImGui initialization failed");
+            }
             lyricFont = session->ensureLyricFont(findLyricFont(options.font));
         }
-        const bool showDebugPanel = !screenshotMode && !fixtureMode;
+        (void)lyricFont;
+        const bool showDebugPanel = imguiReady && !screenshotMode && !fixtureMode;
 
         double duration = 10.0;
         for (const auto& note : song.notes) {
@@ -2167,7 +2191,9 @@ int sr::app::runReaderApp(int argc, char** argv,
                 }
                 ++fixtureIndex;
             } else {
-            session->newImGuiFrame();
+            if (imguiReady) {
+                session->newImGuiFrame();
+            }
 
             if (calibrateMode && showDebugPanel) {
                 ImGui::SetNextWindowPos(ImVec2(440, 250), ImGuiCond_Always);
@@ -2578,27 +2604,30 @@ int sr::app::runReaderApp(int argc, char** argv,
                 ImGui::End();
             }
 
-            if (!calibrateMode) {
-                float lyricSize = options.lyricSize;
-                if (!options.lyricSizeProvided) {
-                    lyricSize = options.wordMode == 2 ? 72.0f : 36.0f;
-                }
-                if (!sr::render::nativeLyricsSupported()) {
-                    drawLyrics(song, uiPack, view.visualTimeSeconds, options.language,
-                               options.wordMode, lyricFont, lyricSize, options.lyricY);
-                }
+            if (imguiReady) {
+                ImGui::Render();
             }
-            drawContinueFallback(uiPack, view);
-            ImGui::Render();
 
             session->beginFrame(SDL_Color{sr::render::kReaderClearR,
                                           sr::render::kReaderClearG,
                                           sr::render::kReaderClearB, 255});
             if (!calibrateMode) {
                 sr::render::drawReader(canvas, view, clef);
+                float lyricSize = options.lyricSize;
+                if (!options.lyricSizeProvided) {
+                    lyricSize = options.wordMode == 2 ? 72.0f : 36.0f;
+                }
+                if (!sr::render::nativeLyricsSupported()) {
+                    drawLyrics(*session, canvas, song, uiPack, view.visualTimeSeconds,
+                               options.language, options.wordMode, lyricSize,
+                               options.lyricY);
+                }
             }
+            drawContinueFallback(*session, canvas, uiPack, view);
             session->flushScene();
-            session->renderImGui();
+            if (imguiReady) {
+                session->renderImGui();
+            }
 
             if (screenshotMode) {
                 session->captureScreenshot(options.screenshot);
