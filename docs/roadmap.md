@@ -177,8 +177,9 @@
 
 ## 最近闭合
 
-- P2 收口：B4 flow_compare 已闭合；菜单 GL 后端/单窗口复用按范围延后
-  （D-2026-12-20-15）；菜单渲染 SDL2、Reader 可选 GL3。
+- P2 收口：B4 flow_compare 已闭合；菜单 GL 后端/单窗口复用当时按范围延后
+  （D-2026-12-20-15），已由 D-2026-12-20-18 收口：菜单与 Reader 共用单窗口
+  并支持 `--renderer sdl|gl` 双后端。
 - Option 出厂默认与 CfgMesBox 预览修正：无 SR.ini 重跑确认 speed100/
   transparency25/autoplay2000/AutoAdv OFF/Normal Normal；`cfg_mesbox` 加入
   UI pack，fresh/saved Option 截屏含预览块全 ≤2；滑块统一公式/速度反转；
@@ -187,6 +188,9 @@
 - GL/SDL 后端一致性与 default UI 菜单基线闭合：GL 清屏色对齐 SDL（共用常量），
   6 用例 Reader SDL/GL 全帧 max=1；default UI Title/Select/Option 确定性
   SHA-256 基线入库；C8 扫光逐 tick 边界单测与过时文档清理（D-2026-12-20-17）；
+- 单窗口连续应用与菜单 GL 后端闭合：`AppSession` 复用唯一窗口/后端/ImGui，
+  menu→reader→menu `--app-trace` 仅一次 create/destroy；菜单原版截屏双后端 ≤2、
+  SDL/GL 同帧 max=1（D-2026-12-20-18）；
 - 菜单截图回归闭合：`--menu-shot` 钩子 + `menu_pixel_verify.py`；Title 三态/
   Song Select 三态/Option 默认与原版截屏对齐（<=2，含 CfgMesBox 预览块），并修正
   `_cn` 卡片语言、song_card/song_data/EXIT 坐标与调试文字（D-2026-12-20-14）；

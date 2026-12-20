@@ -147,7 +147,8 @@ public:
     bool init(std::string* error = nullptr);
 
     // Called once per frame; computes the letterboxed viewport and clears.
-    void beginFrame(int drawableWidth, int drawableHeight);
+    void beginFrame(int drawableWidth, int drawableHeight,
+                    SDL_Color clear = SDL_Color{12, 12, 18, 255});
     void endFrame();
 
     void fillRect(const SDL_Rect& rect, SDL_Color color) override;

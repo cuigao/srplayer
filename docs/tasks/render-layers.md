@@ -135,3 +135,14 @@
   - C8 Song Select 扫光逐 tick 边界（0/3/4/7/8/11/12）与 30Hz 换算边界
     （33/34/999/1000ms）单测补齐；文档过时的“难度折叠 UI 未做/精确对比待做”
     描述清理。
+
+- [x] 第十三轮单窗口连续应用与双后端菜单（D-2026-12-20-18）：
+  - 新增 `src/app/app_session.*`：进程内唯一 SDL 窗口 + SDL/GL 后端 + Canvas +
+    ImGui 上下文，`srplayer_main` 在 Title/Select/Option/Reader 间复用；
+  - 菜单渲染迁移到 `render::Canvas + render::Texture`（新增 `Texture::loadFromMemory`），
+    `--renderer gl` 下菜单与原版截屏 ≤2、SDL vs GL 同帧 max=1；
+  - 新增 `tools/analysis/continuous_app_verify.py`：`--app-trace` 断言
+    menu→reader→menu 仅一次 `window.create`/`window.destroy`、句柄不变；
+    fixture 与真实渲染路径双后端全过，并验证 headless one-shot 不建窗口；
+  - `default_menu_verify.py`/`menu_pixel_verify.py`/`reader_backend_verify.py`
+    扩展双后端；统一回归 `fixture_verify.py --pixel` 与 20 个原版捕获全过。

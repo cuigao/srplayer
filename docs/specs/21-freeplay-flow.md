@@ -505,6 +505,12 @@ Hard→Normal→Easy 回退到可用难度，显式 `--difficulty` 保留请求�
 速度滑块 position=100-UserTextSpeed（反转）；透明预览块为
 `CfgMesBox * (100-t)/100 + paper * t/100`。
 
+连续应用（D-2026-12-20-18）：`srplayer_main` 创建并持有 `AppSession`（SDL 窗口 +
+SDL/GL 后端 + Canvas + ImGui），`runSelectApp`/`runReaderApp` 通过参数复用；
+Title/Select/Option 与 Reader 之间不再销毁重建窗口或反复 `SDL_Init/SDL_Quit`。
+`--renderer sdl|gl` 同时作用于菜单与 Reader；独立直达 Reader/菜单调用仍自动创建
+临时会话，`--fixture` 无头路径不创建窗口。`--app-trace <file>` 为测试钩子。
+
 ## 14. 分数显示 `[静态]`
 
 `0x4517D0` 在每次加分后按当前总分重算 9 位：

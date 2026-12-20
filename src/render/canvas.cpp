@@ -19,6 +19,7 @@ void SdlCanvas::fillRect(const SDL_Rect& rect, SDL_Color color) {
     if (renderer_ == nullptr) {
         return;
     }
+    SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(renderer_, color.r, color.g, color.b, color.a);
     SDL_RenderFillRect(renderer_, &rect);
 }
@@ -548,7 +549,7 @@ bool GlCanvas::init(std::string* error) {
     return true;
 }
 
-void GlCanvas::beginFrame(int drawableWidth, int drawableHeight) {
+void GlCanvas::beginFrame(int drawableWidth, int drawableHeight, SDL_Color clear) {
     if (impl_->api == nullptr || drawableWidth <= 0 || drawableHeight <= 0) {
         return;
     }
@@ -568,9 +569,9 @@ void GlCanvas::beginFrame(int drawableWidth, int drawableHeight) {
                   static_cast<GLsizei>(impl_->viewportWidth),
                   static_cast<GLsizei>(impl_->viewportHeight));
     api->Disable(GL_SCISSOR_TEST);
-    api->ClearColor(static_cast<float>(kReaderClearR) / 255.0f,
-                    static_cast<float>(kReaderClearG) / 255.0f,
-                    static_cast<float>(kReaderClearB) / 255.0f, 1.0f);
+    api->ClearColor(static_cast<float>(clear.r) / 255.0f,
+                    static_cast<float>(clear.g) / 255.0f,
+                    static_cast<float>(clear.b) / 255.0f, 1.0f);
     api->Clear(GL_COLOR_BUFFER_BIT);
     api->Enable(GL_BLEND);
     api->BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

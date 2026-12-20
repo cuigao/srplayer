@@ -3,6 +3,7 @@
 #include <SDL.h>
 #include <SDL_image.h>
 
+#include "app/app_session.h"
 #include "app/config.h"
 #include "app/menu_button_state.h"
 #include "app/option_state.h"
@@ -10,8 +11,8 @@
 #include "app/song_catalog.h"
 #include "core/hypack.h"
 #include "imgui.h"
-#include "imgui_impl_sdl2.h"
-#include "imgui_impl_sdlrenderer2.h"
+#include "render/canvas.h"
+#include "render/texture.h"
 #include "ui/ui_pack.h"
 
 #include <algorithm>
@@ -33,10 +34,10 @@ constexpr int kCanvasW = 1280;
 constexpr int kCanvasH = 720;
 
 struct Texture {
-    SDL_Texture* tex = nullptr;
+    sr::render::Texture render;
     int w = 0;
     int h = 0;
-    bool valid() const { return tex != nullptr; }
+    bool valid() const { return w > 0 && h > 0 && static_cast<bool>(render); }
 };
 
 struct Options {
@@ -60,6 +61,7 @@ struct Options {
     int menuTick30 = -1;
     std::string menuSong;
     std::string menuDifficulty;
+    std::string renderer = "sdl";
 };
 
 struct ButtonLayout {
@@ -133,6 +135,12 @@ Options parseOptions(int argc, char** argv) {
             (void)value("--reader"); // legacy srselect option; ignored in-process
         } else if (arg == "--language") {
             options.language = value("--language");
+        } else if (arg == "--renderer") {
+            options.renderer = value("--renderer");
+            if (options.renderer != "sdl" && options.renderer != "gl" &&
+                options.renderer != "opengl") {
+                throw std::runtime_error("unknown renderer: " + options.renderer);
+            }
         } else if (arg == "--play") {
             options.play = value("--play");
         } else if (arg == "--start-song") {
@@ -178,6 +186,7 @@ Options parseOptions(int argc, char** argv) {
                          "  --ui <dir>          UI pack (default: assets/ui/default)\n"
                          "  --game <dir>        optional game dir for original Song.pak art\n"
                          "  --language <code>   lyric/title language (default: zh)\n"
+                         "  --renderer <sdl|gl> rendering backend (default: sdl)\n"
                          "  --select            start directly in Song Select\n"
                          "  --start-song <id>   start Song Select on a song\n"
                          "  --play <id>         launch one song and exit\n"
@@ -270,56 +279,55 @@ std::string displayCommand(const std::vector<std::string>& args) {
     return result;
 }
 
-bool loadPng(SDL_Renderer* renderer, const std::vector<std::uint8_t>& bytes, Texture& out) {
+sr::render::Backend textureBackend(const sr::app::AppSession& session) {
+    return session.isOpenGl() ? sr::render::Backend::Gl : sr::render::Backend::Sdl;
+}
+
+bool loadPng(sr::render::Backend backend, SDL_Renderer* renderer,
+             const std::vector<std::uint8_t>& bytes, Texture& out) {
     if (bytes.empty()) {
         return false;
     }
-    SDL_RWops* rw = SDL_RWFromConstMem(bytes.data(), static_cast<int>(bytes.size()));
-    if (rw == nullptr) {
+    try {
+        sr::render::Texture texture =
+            sr::render::Texture::loadFromMemory(backend, renderer, bytes);
+        out.w = texture.width();
+        out.h = texture.height();
+        out.render = std::move(texture);
+        return true;
+    } catch (...) {
         return false;
     }
-    SDL_Texture* texture = IMG_LoadTexture_RW(renderer, rw, 1);
-    if (texture == nullptr) {
-        return false;
-    }
-    int w = 0;
-    int h = 0;
-    SDL_QueryTexture(texture, nullptr, nullptr, &w, &h);
-    out.tex = texture;
-    out.w = w;
-    out.h = h;
-    return true;
 }
 
-bool loadPngFile(SDL_Renderer* renderer, const fs::path& path, Texture& out) {
-    SDL_Texture* texture = IMG_LoadTexture(renderer, path.string().c_str());
-    if (texture == nullptr) {
-        return false;
-    }
-    int w = 0;
-    int h = 0;
-    SDL_QueryTexture(texture, nullptr, nullptr, &w, &h);
-    out.tex = texture;
-    out.w = w;
-    out.h = h;
-    return true;
-}
-
-bool loadFromPak(SDL_Renderer* renderer, const sr::HyPack& pak, const std::string& name,
+bool loadPngFile(sr::render::Backend backend, SDL_Renderer* renderer, const fs::path& path,
                  Texture& out) {
+    try {
+        sr::render::Texture texture = sr::render::Texture::load(backend, renderer, path);
+        out.w = texture.width();
+        out.h = texture.height();
+        out.render = std::move(texture);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool loadFromPak(sr::render::Backend backend, SDL_Renderer* renderer, const sr::HyPack& pak,
+                 const std::string& name, Texture& out) {
     try {
         const sr::HyPackEntry* entry = pak.find(name);
         if (entry == nullptr) {
             return false;
         }
         const std::vector<std::uint8_t> bytes = pak.read(*entry);
-        return loadPng(renderer, bytes, out);
+        return loadPng(backend, renderer, bytes, out);
     } catch (...) {
         return false;
     }
 }
 
-void draw(SDL_Renderer* renderer, const Texture& texture, int x, int y, int w, int h,
+void draw(sr::render::Canvas& canvas, const Texture& texture, int x, int y, int w, int h,
           int srcY = 0, int srcH = 0, int mod = 255, int srcX = 0, int srcW = 0,
           int alphaMod = 255) {
     if (!texture.valid()) {
@@ -333,11 +341,9 @@ void draw(SDL_Renderer* renderer, const Texture& texture, int x, int y, int w, i
     }
     SDL_Rect src{srcX, srcY, srcW, srcH};
     SDL_Rect dst{x, y, w, h};
-    SDL_SetTextureColorMod(texture.tex, static_cast<Uint8>(mod), static_cast<Uint8>(mod),
-                           static_cast<Uint8>(mod));
-    SDL_SetTextureAlphaMod(texture.tex, static_cast<Uint8>(alphaMod));
-    SDL_SetTextureBlendMode(texture.tex, SDL_BLENDMODE_BLEND);
-    SDL_RenderCopy(renderer, texture.tex, &src, &dst);
+    const SDL_Color color{static_cast<Uint8>(mod), static_cast<Uint8>(mod),
+                          static_cast<Uint8>(mod), static_cast<Uint8>(alphaMod)};
+    canvas.copy(texture.render, &src, dst, color);
 }
 
 void drawCenteredText(ImFont* font, float size, const sr::ui::Rect& rect, float top,
@@ -351,7 +357,7 @@ void drawCenteredText(ImFont* font, float size, const sr::ui::Rect& rect, float 
     ImGui::GetBackgroundDrawList()->AddText(font, size, pos, color, text.c_str());
 }
 
-bool loadUi(SDL_Renderer* renderer, const fs::path& uiDir, sr::ui::UiPack& pack,
+bool loadUi(sr::app::AppSession& session, const fs::path& uiDir, sr::ui::UiPack& pack,
             UiTextures& ui, ScreenLayout& layout) {
     try {
         pack = sr::ui::loadUiPack(uiDir);
@@ -365,7 +371,8 @@ bool loadUi(SDL_Renderer* renderer, const fs::path& uiDir, sr::ui::UiPack& pack,
         if (it == pack.sprites.end()) {
             return false;
         }
-        return loadPngFile(renderer, pack.root / it->second.file, out);
+        return loadPngFile(textureBackend(session), session.renderer(),
+                            pack.root / it->second.file, out);
     };
 
     if (pack.screens.title.present) {
@@ -380,7 +387,11 @@ bool loadUi(SDL_Renderer* renderer, const fs::path& uiDir, sr::ui::UiPack& pack,
         layout.unselectedMod = std::clamp(title.unselectedMod, 0, 255);
         if (!title.items.empty()) {
             layout.titleTops.clear();
-            ui.titleItems.assign(title.items.size(), Texture{});
+            ui.titleItems.clear();
+            ui.titleItems.reserve(title.items.size());
+            for (std::size_t i = 0; i < title.items.size(); ++i) {
+                ui.titleItems.emplace_back();
+            }
             for (std::size_t i = 0; i < title.items.size(); ++i) {
                 layout.titleTops.push_back(title.items[i].y);
                 loadSprite(title.items[i].sprite, ui.titleItems[i]);
@@ -420,7 +431,7 @@ bool loadUi(SDL_Renderer* renderer, const fs::path& uiDir, sr::ui::UiPack& pack,
                 info.rect.h = info.frameHeight;
                 layout.buttons[name] = info;
             }
-            ui.buttons[name] = texture;
+            ui.buttons[name] = std::move(texture);
         }
     }
 
@@ -443,20 +454,14 @@ bool loadUi(SDL_Renderer* renderer, const fs::path& uiDir, sr::ui::UiPack& pack,
     return true;
 }
 
-void loadSongArt(SDL_Renderer* renderer, const Options& options,
+void loadSongArt(sr::app::AppSession& session, const Options& options,
                  const std::vector<sr::app::SongEntry>& songs, int index, SongArt& art) {
     if (index == art.index) {
         return;
     }
     art.index = index;
-    if (art.title.valid()) {
-        SDL_DestroyTexture(art.title.tex);
-        art.title = Texture{};
-    }
-    if (art.data.valid()) {
-        SDL_DestroyTexture(art.data.tex);
-        art.data = Texture{};
-    }
+    art.title = Texture{};
+    art.data = Texture{};
     art.pak.reset();
     if (index < 0 || index >= static_cast<int>(songs.size()) || options.game.empty()) {
         return;
@@ -477,10 +482,12 @@ void loadSongArt(SDL_Renderer* renderer, const Options& options,
         for (const char* candidate : candidates) {
             const std::string suffix = std::string("_") + candidate + ".png";
             if (!art.title.valid()) {
-                (void)loadFromPak(renderer, *art.pak, "songtitle" + suffix, art.title);
+                (void)loadFromPak(textureBackend(session), session.renderer(), *art.pak,
+                                  "songtitle" + suffix, art.title);
             }
             if (!art.data.valid()) {
-                (void)loadFromPak(renderer, *art.pak, "songdata" + suffix, art.data);
+                (void)loadFromPak(textureBackend(session), session.renderer(), *art.pak,
+                                  "songdata" + suffix, art.data);
             }
         }
     } catch (...) {
@@ -488,24 +495,11 @@ void loadSongArt(SDL_Renderer* renderer, const Options& options,
     }
 }
 
-ImFont* loadUiFont() {
-    ImGuiIO& io = ImGui::GetIO();
-    for (const char* path : {"C:/Windows/Fonts/msyh.ttc", "C:/Windows/Fonts/simhei.ttf",
-                             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"}) {
-        if (fs::exists(path)) {
-            if (ImFont* font = io.Fonts->AddFontFromFileTTF(
-                    path, 24.0f, nullptr, io.Fonts->GetGlyphRangesChineseFull())) {
-                return font;
-            }
-        }
-    }
-    return io.Fonts->AddFontDefault();
-}
-
 } // namespace
 
 int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
-                          const SelectResumeState* resume) {
+                          const SelectResumeState* resume,
+                          std::unique_ptr<AppSession>* sessionSlot) {
     try {
         Options options = parseOptions(argc, argv);
         std::vector<sr::app::SongEntry> songs =
@@ -555,47 +549,38 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             return 0;
         }
 
-        if (SDL_Init(SDL_INIT_VIDEO) != 0) {
-            throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
+        const AppSession::Backend backend =
+            options.renderer == "gl" || options.renderer == "opengl"
+                ? AppSession::Backend::Gl
+                : AppSession::Backend::Sdl;
+        std::unique_ptr<AppSession> ownedSession;
+        AppSession* session = sessionSlot != nullptr ? sessionSlot->get() : nullptr;
+        if (session == nullptr) {
+            if (sessionSlot != nullptr) {
+                *sessionSlot =
+                    std::make_unique<AppSession>(backend, "Symphonic Rain - Free Play");
+                session = sessionSlot->get();
+            } else {
+                ownedSession =
+                    std::make_unique<AppSession>(backend, "Symphonic Rain - Free Play");
+                session = ownedSession.get();
+            }
+        } else {
+            session->setTitle("Symphonic Rain - Free Play");
         }
-        IMG_Init(IMG_INIT_PNG);
-        SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
-        SDL_Window* window = SDL_CreateWindow(
-            "Symphonic Rain - Free Play", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-            kCanvasW, kCanvasH, SDL_WINDOW_RESIZABLE);
-        if (window == nullptr) {
-            throw std::runtime_error(std::string("SDL_CreateWindow failed: ") +
-                                     SDL_GetError());
-        }
-        SDL_Renderer* renderer = SDL_CreateRenderer(
-            window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-        if (renderer == nullptr) {
-            renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
-        }
-        if (renderer == nullptr) {
-            throw std::runtime_error(std::string("SDL_CreateRenderer failed: ") +
-                                     SDL_GetError());
-        }
-        SDL_RenderSetLogicalSize(renderer, kCanvasW, kCanvasH);
-
-        IMGUI_CHECKVERSION();
-        ImGui::CreateContext();
-        ImGui::StyleColorsDark();
+        session->setSwapInterval(1);
+        session->logScene("menu");
+        SDL_Window* window = session->window();
         ImGuiIO& io = ImGui::GetIO();
-        io.FontDefault = loadUiFont();
-        ImGui_ImplSDL2_InitForSDLRenderer(window, renderer);
-        ImGui_ImplSDLRenderer2_Init(renderer);
 
         sr::ui::UiPack pack;
         UiTextures ui;
         ScreenLayout layout;
-        if (!loadUi(renderer, uiDir, pack, ui, layout)) {
+        if (!loadUi(*session, uiDir, pack, ui, layout)) {
             std::cerr << "warning: UI pack not loaded (" << uiDir
                       << "); text fallback with default layout\n";
         }
-        if (ui.cursor.valid()) {
-            SDL_ShowCursor(SDL_DISABLE);
-        }
+        session->setCursorVisible(!ui.cursor.valid());
         SongArt art;
 
         enum class Mode { Title, Select, Option };
@@ -741,19 +726,17 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         while (running) {
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
-                ImGui_ImplSDL2_ProcessEvent(&event);
+                session->processEvent(event);
                 if (event.type == SDL_QUIT) {
                     running = false;
                 }
             }
 
             if (mode == Mode::Select) {
-                loadSongArt(renderer, options, songs, songIndex, art);
+                loadSongArt(*session, options, songs, songIndex, art);
             }
 
-            ImGui_ImplSDLRenderer2_NewFrame();
-            ImGui_ImplSDL2_NewFrame();
-            ImGui::NewFrame();
+            session->newImGuiFrame();
 
             const ImVec2 mouse = options.menuMouseProvided
                                       ? ImVec2(static_cast<float>(options.menuMouseX),
@@ -918,11 +901,11 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 }
             }
 
-            SDL_SetRenderDrawColor(renderer, 8, 10, 16, 255);
-            SDL_RenderClear(renderer);
+            session->beginFrame(SDL_Color{8, 10, 16, 255});
+            sr::render::Canvas& canvas = session->canvas();
 
             if (mode == Mode::Title) {
-                draw(renderer, ui.titleBack, 0, 0, kCanvasW, kCanvasH);
+                draw(canvas, ui.titleBack, 0, 0, kCanvasW, kCanvasH);
                 for (int i = 0; i < menuCount; ++i) {
                     const int y = layout.titleTops[i];
                     const bool selected = (i == titleActiveIndex);
@@ -939,7 +922,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                             frameH = texture.h;
                             srcY = 0;
                         }
-                        draw(renderer, texture, layout.titleX, y, texture.w, frameH,
+                        draw(canvas, texture, layout.titleX, y, texture.w, frameH,
                              srcY, frameH, selected ? 255 : layout.unselectedMod);
                     } else if (i < 8) {
                         ImGui::GetBackgroundDrawList()->AddText(
@@ -952,9 +935,9 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     }
                 }
             } else if (mode == Mode::Select) {
-                draw(renderer, ui.sselBg, 0, 0, kCanvasW, kCanvasH);
+                draw(canvas, ui.sselBg, 0, 0, kCanvasW, kCanvasH);
                 if (art.title.valid()) {
-                    draw(renderer, art.title, layout.songCard.x, layout.songCard.y,
+                    draw(canvas, art.title, layout.songCard.x, layout.songCard.y,
                          layout.songCard.w, layout.songCard.h);
                 } else {
                     drawCenteredText(io.FontDefault, 34.0f, layout.songCard,
@@ -963,11 +946,11 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                                      songs[songIndex].title);
                 }
                 if (ui.sselFrame.valid()) {
-                    draw(renderer, ui.sselFrame, layout.frame.x, layout.frame.y,
+                    draw(canvas, ui.sselFrame, layout.frame.x, layout.frame.y,
                          layout.frame.w, layout.frame.h);
                 }
                 if (art.data.valid()) {
-                    draw(renderer, art.data, layout.songData.x, layout.songData.y,
+                    draw(canvas, art.data, layout.songData.x, layout.songData.y,
                          layout.songData.w, layout.songData.h);
                 } else {
                     drawCenteredText(io.FontDefault, 26.0f, layout.songData, 54.0f,
@@ -995,7 +978,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     const int frame = std::clamp(
                         menuButtonFrame(frames, spec, hovered, pressed, disabled, uiTick),
                         0, std::max(0, frames - 1));
-                    draw(renderer, texture->second, info.rect.x, info.rect.y, info.rect.w,
+                    draw(canvas, texture->second, info.rect.x, info.rect.y, info.rect.w,
                          frameH, frame * frameH, frameH);
                 }
 
@@ -1003,7 +986,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 // Option / ConfigMenu: original CfgBack background + shared
                 // CfgParts-style atlas (buttons, digits, slider knobs/arrows).
                 if (ui.optionBack.valid()) {
-                    draw(renderer, ui.optionBack, 0, 0, kCanvasW, kCanvasH);
+                    draw(canvas, ui.optionBack, 0, 0, kCanvasW, kCanvasH);
                 }
                 // System-window transparency preview: CfgMesBox image blended
                 // over the paper with alpha (100 - transparency)/100.
@@ -1012,17 +995,12 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     const int alpha = static_cast<int>(
                         ((100 - transparency) * 255 + 50) / 100);
                     if (ui.optionMesbox.valid()) {
-                        draw(renderer, ui.optionMesbox, 362, 443, 139, 30, 0, 30,
+                        draw(canvas, ui.optionMesbox, 362, 443, 139, 30, 0, 30,
                              255, 0, 139, alpha);
                     } else {
-                        SDL_BlendMode previousBlend = SDL_BLENDMODE_NONE;
-                        SDL_GetRenderDrawBlendMode(renderer, &previousBlend);
-                        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-                        SDL_SetRenderDrawColor(renderer, 24, 54, 97,
-                                               static_cast<Uint8>(alpha));
                         const SDL_Rect swatch{362, 443, 139, 30};
-                        SDL_RenderFillRect(renderer, &swatch);
-                        SDL_SetRenderDrawBlendMode(renderer, previousBlend);
+                        canvas.fillRect(
+                            swatch, SDL_Color{24, 54, 97, static_cast<Uint8>(alpha)});
                     }
                 }
                 if (ui.optionParts.valid()) {
@@ -1036,7 +1014,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                         const int row = active ? 2 : (hovered ? 1 : 0);
                         const int srcX = button.col * 96;
                         const int srcY = (button.group * 4 + row) * 40;
-                        draw(renderer, ui.optionParts, button.x, button.y, 96, 40,
+                        draw(canvas, ui.optionParts, button.x, button.y, 96, 40,
                              srcY, 40, 255, srcX, 96);
                     }
                     for (const auto& slider : sr::app::optionSliders()) {
@@ -1047,14 +1025,14 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                             inside(slider.trackX + 179, arrowY, 14, 15);
                         const int leftRow = hoverLeft ? 1 : 0;
                         const int rightRow = hoverRight ? 1 : 0;
-                        draw(renderer, ui.optionParts, slider.trackX - 16, arrowY, 14, 15,
+                        draw(canvas, ui.optionParts, slider.trackX - 16, arrowY, 14, 15,
                              160 + leftRow * 16, 15, 255, 517, 14);
-                        draw(renderer, ui.optionParts, slider.trackX + 179, arrowY, 14, 15,
+                        draw(canvas, ui.optionParts, slider.trackX + 179, arrowY, 14, 15,
                              160 + rightRow * 16, 15, 255, 533, 14);
                         const int value =
                             sr::app::optionSliderValue(userConfig, slider);
                         const int knobX = sr::app::optionSliderKnobX(slider, value);
-                        draw(renderer, ui.optionParts, knobX, slider.trackY - 10, 16, 24,
+                        draw(canvas, ui.optionParts, knobX, slider.trackY - 10, 16, 24,
                              160, 24, 255, 497, 16);
                         if (slider.showValue) {
                             const std::string text = std::to_string(value);
@@ -1069,7 +1047,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                             }
                             for (int i = 0; i < n; ++i) {
                                 const int digit = text[i] - '0';
-                                draw(renderer, ui.optionParts, startX + i * 14,
+                                draw(canvas, ui.optionParts, startX + i * 14,
                                      slider.trackY - 7, 13, 15, 160 + digit * 18, 15,
                                      255, 480, 13);
                             }
@@ -1106,40 +1084,23 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 const float sy = wh > 0 ? static_cast<float>(kCanvasH) / wh : 1.0f;
                 const int cx = static_cast<int>(mx * sx);
                 const int cy = static_cast<int>(my * sy);
-                draw(renderer, ui.cursor, cx, cy, frameW, ui.cursor.h, 0, ui.cursor.h, 255,
+                draw(canvas, ui.cursor, cx, cy, frameW, ui.cursor.h, 0, ui.cursor.h, 255,
                      0, frameW);
             }
 
             ImGui::Render();
-            ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
+            session->flushScene();
+            session->renderImGui();
             if (menuShot) {
-                SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(
-                    0, kCanvasW, kCanvasH, 32, SDL_PIXELFORMAT_ARGB8888);
-                if (shot != nullptr) {
-                    SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888,
-                                         shot->pixels, shot->pitch);
-                    if (SDL_SaveBMP(shot, menuShotFile.c_str()) != 0) {
-                        std::cerr << "srplayer: menu-shot: " << SDL_GetError() << "\n";
-                    } else {
-                        std::cout << "saved screenshot: " << menuShotFile << std::endl;
-                    }
-                    SDL_FreeSurface(shot);
-                }
+                session->captureScreenshot(menuShotFile);
                 running = false;
             }
-            SDL_RenderPresent(renderer);
+            session->present();
             if (options.menuAutoQuit) {
                 running = false;
             }
         }
 
-        ImGui_ImplSDLRenderer2_Shutdown();
-        ImGui_ImplSDL2_Shutdown();
-        ImGui::DestroyContext();
-        SDL_DestroyRenderer(renderer);
-        SDL_DestroyWindow(window);
-        IMG_Quit();
-        SDL_Quit();
         return launchRequested ? 0 : 0;
     } catch (const std::exception& e) {
         std::cerr << "srplayer: " << e.what() << "\n";

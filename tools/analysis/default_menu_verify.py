@@ -2,9 +2,10 @@
 """Deterministic pixel baseline for the project-default menu UI pack.
 
 Renders Title / Song Select / Option with `assets/ui/default` (no retail
-assets required), runs each shot twice in fresh APPDATA directories and checks
-that the BMP bytes are identical, then compares SHA-256 against the committed
-`tools/analysis/default_menu_baseline.json`.
+assets required) for both the SDL and OpenGL backends, runs each shot twice in
+fresh APPDATA directories, checks that BMP bytes are identical, compares
+SHA-256 against the committed `tools/analysis/default_menu_baseline.json`, and
+verifies SDL vs GL pixels match within <=1 LSB.
 
 Usage:
   python tools/analysis/default_menu_verify.py
@@ -21,6 +22,9 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from PIL import Image
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 PLAYER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
@@ -41,19 +45,20 @@ CASES = [
 ]
 
 
-def render(name: str, run: int, args: list[str]) -> bytes | None:
-    appdata = OUT / "appdata" / f"{name}_{run}"
+def render(backend: str, name: str, run: int, args: list[str]) -> bytes | None:
+    appdata = OUT / "appdata" / f"{backend}_{name}_{run}"
     if appdata.exists():
         shutil.rmtree(appdata)
     appdata.mkdir(parents=True)
-    bmp = OUT / f"{name}_{run}.bmp"
+    bmp = OUT / f"{backend}_{name}_{run}.bmp"
     if bmp.exists():
         bmp.unlink()
     env = os.environ.copy()
     env["APPDATA"] = str(appdata)
     resolved = [a.format(bmp=str(bmp)) for a in args]
     result = subprocess.run(
-        [str(PLAYER), "--songs", str(SONGS), "--ui", str(DEFAULT_UI), *resolved],
+        [str(PLAYER), "--songs", str(SONGS), "--ui", str(DEFAULT_UI),
+         "--renderer", backend, *resolved],
         cwd=ROOT, env=env, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=60)
     combined = result.stdout + "\n" + result.stderr
@@ -82,31 +87,44 @@ def main() -> int:
         print("default menu verify: skipped (missing " + ", ".join(missing[:2]) + ")")
         return 0
 
-    baseline: dict[str, str] = {}
+    baseline: dict[str, dict[str, str]] = {}
     if BASELINE.exists() and not args.update_baseline:
-        baseline = json.loads(BASELINE.read_text(encoding="utf-8")).get("cases", {})
+        loaded = json.loads(BASELINE.read_text(encoding="utf-8")).get("cases", {})
+        if loaded and all(isinstance(v, dict) for v in loaded.values()):
+            baseline = loaded
 
     ok = True
-    updated: dict[str, str] = {}
+    updated: dict[str, dict[str, str]] = {}
     for name, case_args in CASES:
-        first = render(name, 0, case_args)
-        if first is None:
-            print("default menu verify: skipped (no SDL video device)")
-            return 0
-        second = render(name, 1, case_args)
-        digest = hashlib.sha256(first).hexdigest()
-        deterministic = second is not None and first == second
-        expected = baseline.get(name)
-        match = expected is None or expected == digest
-        status = "OK" if deterministic and match else "FAIL"
-        if deterministic and match:
-            print(f"default menu {name}: sha256={digest[:16]} A/B=0 "
-                  f"baseline={'new' if expected is None else 'match'} -> OK")
-        else:
-            print(f"default menu {name}: deterministic={deterministic} "
-                  f"sha256={digest[:16]} expected={str(expected)[:16]} -> FAIL")
-            ok = False
-        updated[name] = digest
+        pixels: dict[str, np.ndarray] = {}
+        updated[name] = {}
+        for backend in ("sdl", "gl"):
+            first = render(backend, name, 0, case_args)
+            if first is None:
+                print("default menu verify: skipped (no SDL video device)")
+                return 0
+            second = render(backend, name, 1, case_args)
+            digest = hashlib.sha256(first).hexdigest()
+            deterministic = second is not None and first == second
+            expected = baseline.get(name, {}).get(backend)
+            match = expected is None or expected == digest
+            status = "OK" if deterministic and match else "FAIL"
+            if deterministic and match:
+                print(f"default menu {name}[{backend}]: sha256={digest[:16]} A/B=0 "
+                      f"baseline={'new' if expected is None else 'match'} -> OK")
+            else:
+                print(f"default menu {name}[{backend}]: deterministic={deterministic} "
+                      f"sha256={digest[:16]} expected={str(expected)[:16]} -> FAIL")
+                ok = False
+            updated[name][backend] = digest
+            bmp = OUT / f"{backend}_{name}_0.bmp"
+            pixels[backend] = np.asarray(Image.open(bmp).convert("RGB")).astype(int)
+        diff = np.abs(pixels["sdl"] - pixels["gl"]).max(axis=2)
+        peak = int(diff.max())
+        cross_ok = peak <= 1
+        print(f"default menu {name} sdl/gl: max={peak} -> "
+              f"{'OK' if cross_ok else 'FAIL'}")
+        ok = ok and cross_ok
 
     if args.update_baseline or not BASELINE.exists():
         BASELINE.write_text(

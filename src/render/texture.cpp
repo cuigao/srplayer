@@ -334,6 +334,80 @@ Texture Texture::load(Backend backend, SDL_Renderer* renderer,
     return result;
 }
 
+Texture Texture::loadFromMemory(Backend backend, SDL_Renderer* renderer,
+                                const std::vector<std::uint8_t>& bytes) {
+    if (backend == Backend::Headless) {
+        throw std::runtime_error("texture: in-memory load requires a display backend");
+    }
+    if (backend == Backend::Sdl && renderer == nullptr) {
+        throw std::runtime_error("texture: null renderer");
+    }
+    if (bytes.empty()) {
+        throw std::runtime_error("texture: empty image data");
+    }
+    ensureImageSupport();
+    SDL_RWops* rw = SDL_RWFromConstMem(bytes.data(), static_cast<int>(bytes.size()));
+    if (rw == nullptr) {
+        throw std::runtime_error(std::string("cannot open image memory: ") + SDL_GetError());
+    }
+    SDL_Surface* surface = IMG_Load_RW(rw, 1);
+    if (surface == nullptr) {
+        throw std::runtime_error(std::string("cannot decode image data: ") + IMG_GetError());
+    }
+
+    Texture result;
+    result.width_ = surface->w;
+    result.height_ = surface->h;
+    result.source_ = "<memory>";
+
+    if (backend == Backend::Gl) {
+        gl::Api* api = gl::api();
+        if (api == nullptr) {
+            SDL_FreeSurface(surface);
+            throw std::runtime_error("texture: GL API not loaded");
+        }
+        SDL_Surface* rgba = SDL_ConvertSurfaceFormat(surface, SDL_PIXELFORMAT_ABGR8888, 0);
+        SDL_FreeSurface(surface);
+        if (rgba == nullptr) {
+            throw std::runtime_error(std::string("cannot convert image data: ") + SDL_GetError());
+        }
+        api->GenTextures(1, &result.glTexture_);
+        api->BindTexture(GL_TEXTURE_2D, result.glTexture_);
+        api->PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        if (static_cast<int>(rgba->pitch) == rgba->w * 4) {
+            api->TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rgba->w, rgba->h, 0, GL_RGBA,
+                            GL_UNSIGNED_BYTE, rgba->pixels);
+        } else {
+            std::vector<std::uint8_t> tight(static_cast<std::size_t>(rgba->w) * rgba->h * 4);
+            for (int y = 0; y < rgba->h; ++y) {
+                std::memcpy(tight.data() + static_cast<std::size_t>(y) * rgba->w * 4,
+                            static_cast<const std::uint8_t*>(rgba->pixels) +
+                                static_cast<std::size_t>(y) * rgba->pitch,
+                            static_cast<std::size_t>(rgba->w) * 4);
+            }
+            api->TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, rgba->w, rgba->h, 0, GL_RGBA,
+                            GL_UNSIGNED_BYTE, tight.data());
+        }
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        SDL_FreeSurface(rgba);
+        result.gl_ = true;
+        return result;
+    }
+
+    SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, surface);
+    SDL_FreeSurface(surface);
+    if (texture == nullptr) {
+        throw std::runtime_error(std::string("cannot create texture from memory: ") +
+                                 SDL_GetError());
+    }
+    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+    result.texture_ = texture;
+    return result;
+}
+
 const Texture* TextureCache::get(const std::filesystem::path& path, bool grayscale,
                                  bool transparentBlack, bool maskPanelBackground,
                                  bool transparentGreen) {

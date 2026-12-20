@@ -1,7 +1,11 @@
+#define SDL_MAIN_HANDLED
+
+#include "app/app_session.h"
 #include "app/player_api.h"
 
 #include <cstring>
 #include <exception>
+#include <memory>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -41,7 +45,7 @@ bool isDirectReaderInvocation(const std::vector<std::string>& args) {
             arg == "--no-audio" || arg == "--calibrate" || arg == "--hand-hints" ||
             arg == "--fixed60" || arg == "--loop-a" || arg == "--loop-b" ||
             arg == "--max-loops" || arg == "--music-timing" ||
-            arg == "--renderer" || arg == "--no-layout" || arg == "--quit-on-end" ||
+            arg == "--no-layout" || arg == "--quit-on-end" ||
             arg == "--timing" || arg == "--clock" || arg == "--judge" ||
             arg == "--heartbeat" || arg == "--timer" || arg == "--fps-mode" ||
             arg == "--visual" || arg == "--reorder-ms" ||
@@ -59,7 +63,8 @@ bool isDirectReaderInvocation(const std::vector<std::string>& args) {
     return false;
 }
 
-int runReaderArgs(const std::vector<std::string>& args) {
+int runReaderArgs(const std::vector<std::string>& args,
+                  std::unique_ptr<sr::app::AppSession>* session) {
     std::vector<std::string> storage;
     storage.reserve(args.size() + 1);
     storage.push_back("srplayer");
@@ -70,7 +75,7 @@ int runReaderArgs(const std::vector<std::string>& args) {
         argv.push_back(value.data());
     }
     argv.push_back(nullptr);
-    return sr::app::runReaderApp(static_cast<int>(storage.size()), argv.data());
+    return sr::app::runReaderApp(static_cast<int>(storage.size()), argv.data(), session);
 }
 
 bool isPlayWithValue(const std::string& arg, std::size_t index,
@@ -92,6 +97,8 @@ int main(int argc, char** argv) {
         // Extract repeatable --reader-arg <arg> pairs before classifying the
         // invocation; extra reader options are forwarded only to the in-process
         // reader session (useful for headless/regression menu tests).
+        // --app-trace <file> is an app-level debug hook consumed here so both
+        // menu and Reader share the same trace.
         std::vector<std::string> filtered;
         filtered.push_back(rawArgs[0]);
         std::vector<std::string> extraReaderArgs;
@@ -103,14 +110,22 @@ int main(int argc, char** argv) {
                 extraReaderArgs.push_back(rawArgs[++i]);
                 continue;
             }
+            if (rawArgs[i] == "--app-trace") {
+                if (i + 1 >= rawArgs.size()) {
+                    throw std::invalid_argument("missing value for --app-trace");
+                }
+                sr::app::setAppTracePath(rawArgs[++i]);
+                continue;
+            }
             filtered.push_back(rawArgs[i]);
         }
+        std::unique_ptr<sr::app::AppSession> appSession;
 
         if (isDirectReaderInvocation(filtered)) {
             std::vector<std::string> readerArgs(filtered.begin() + 1, filtered.end());
             readerArgs.insert(readerArgs.end(), extraReaderArgs.begin(),
                               extraReaderArgs.end());
-            return runReaderArgs(readerArgs);
+            return runReaderArgs(readerArgs, &appSession);
         }
 
         bool oneShotLaunch = false;
@@ -131,14 +146,15 @@ int main(int argc, char** argv) {
 
             sr::app::SelectLaunchRequest launch;
             const int menuRc = sr::app::runSelectApp(
-                static_cast<int>(filtered.size()), menuArgv.data(), &launch, &resume);
+                static_cast<int>(filtered.size()), menuArgv.data(), &launch, &resume,
+                &appSession);
             if (launch.readerArgs.empty()) {
                 return menuRc;
             }
             std::vector<std::string> readerArgs = launch.readerArgs;
             readerArgs.insert(readerArgs.end(), extraReaderArgs.begin(),
                               extraReaderArgs.end());
-            const int readerRc = runReaderArgs(readerArgs);
+            const int readerRc = runReaderArgs(readerArgs, &appSession);
             if (oneShotLaunch) {
                 return readerRc;
             }

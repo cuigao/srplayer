@@ -27,9 +27,11 @@
     `--songs/--ui/--game/--language/--select/--start-song/--play/--list`；
   - 选择歌曲后在**同一进程内**启动 Reader，结束后返回 Song Select（不再启动
     `srreader.exe` 子进程）；
+  - 菜单与 Reader 共用同一个 SDL 窗口/ImGui 会话连续切换（不再销毁重建窗口）；
+    `--renderer sdl|gl` 同时作用于菜单与 Reader（默认 SDL）；
   - 直接 Reader 模式等价于原 `srreader`：带 `--song` / `--fixture` / `--screenshot`
     等参数时直接进入读谱器/训练器/无头 fixture；
-  - SDL2 + SDL_Renderer + Dear ImGui + miniaudio
+  - SDL2 + SDL_Renderer / OpenGL 3.3 + Dear ImGui + miniaudio
   - 1280×720 逻辑画布、UI pack、音符、谱号、分数/气槽
   - 音频时钟驱动谱面时间；30Hz 谱号反馈 tick
   - Hard/Normal/Easy 输入、Auto Note、Perfect/Great/Good/Miss、分数/气槽/连击初版
@@ -44,7 +46,7 @@
   - 气槽曲线与 `out/gauge.csv` 导出
   - 键位/左右手提示（`--hand-hints`）
   - `FIXED60` 固定 60Hz 渲染/输入轮询
-  - OpenGL 3.3 后端（`--renderer gl`，SDLRenderer 仍为默认）
+  - OpenGL 3.3 后端（`--renderer gl`，菜单与 Reader 均支持；SDLRenderer 仍为默认）
   - 开场幕布/标题（`--intro`，默认 2.7s pre-roll；RE 确认 60+21 tick）
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版

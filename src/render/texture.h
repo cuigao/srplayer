@@ -27,6 +27,9 @@ public:
                         const std::filesystem::path& path, bool grayscale = false,
                         bool transparentBlack = false, bool maskPanelBackground = false,
                         bool transparentGreen = false);
+    // Decode an in-memory PNG/BMP into an SDL or GL texture (menu card art).
+    static Texture loadFromMemory(Backend backend, SDL_Renderer* renderer,
+                                  const std::vector<std::uint8_t>& bytes);
 
     SDL_Texture* get() const { return texture_; }
     unsigned int glId() const { return glTexture_; }

@@ -187,8 +187,10 @@ assets/ui/<pack>/
 - 每首歌的 `songtitle/songdata` 仍来自歌曲包；缺省时 `srplayer` 用文字回退。
   `--language zh`（原版 schinese）的 Song.pak 卡片按原版优先 `_cn` 资源，
   再 `zh/cn/en/ja`（`D-2026-12-20-14`）；菜单无额外 H/N/E 调试文字；
-- 菜单 GL 后端/单窗口复用：按范围延后（菜单 SDL2 UI pack 已与原版截屏对齐；
-  单窗口复用属架构优化，D-2026-12-20-15）。
+- 菜单 GL 后端/单窗口复用：已实现（D-2026-12-20-18）。`srplayer --renderer sdl|gl`
+  在菜单与 Reader 共用同一个 SDL 窗口、同一后端和同一 ImGui 上下文；菜单绘制
+  迁移到 `Canvas + TextureCache`，双后端菜单截屏原版对照 ≤2、SDL/GL 同帧 ≤1，
+  窗口只在应用启动/退出时各创建/销毁一次。
 - `default` 与 `original` 使用同一组坐标，只是纹理不同，换 `--ui` 即切换。
 
 ## Option / ConfigMenu（`screens.option`，可选）
@@ -246,8 +248,9 @@ srvalidate --ui assets/ui/default
 - 保持与 `ui.json` 契约完全一致；
 - 只替换纹理/颜色，不改变布局和判定行为；
 - 菜单确定性基线：`python tools/analysis/default_menu_verify.py`
-  （Title neutral/hover/down、Song Select initial、Option fresh；同配置两次
-  渲染字节一致，SHA-256 存于 `tools/analysis/default_menu_baseline.json`；
+  （Title neutral/hover/down、Song Select initial、Option fresh；SDL 与 GL 两后端
+  各自同配置两次渲染字节一致，SHA-256 按后端存于
+  `tools/analysis/default_menu_baseline.json`；两后端同帧像素差 ≤1；
   更新用 `--update-baseline`，由 `fixture_verify.py --pixel` 自动执行）。
 
 ## 校验

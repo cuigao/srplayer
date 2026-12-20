@@ -490,6 +490,10 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
 - 证据：`out/p1_title_{neutral,hover_option,down_option}.png`、
   `out/p1_select_{initial,back_hover,back_down}.png` 与原版 atlas 逐像素分类；
   DFM `TitleMenu`/`SongSelectMenu`；`docs/evidence/logs/2026-12-20-menu-button-frames.txt`。
+- 连续应用窗口生命周期（D-2026-12-20-18）：`srplayer_main` 持有唯一 `AppSession`，
+  菜单与 Reader 在同一 SDL 窗口/后端（`--renderer sdl|gl`）/ImGui 上下文内切换；
+  `--app-trace` 记录 `window.create`/`scene.enter`/`window.destroy`，
+  `continuous_app_verify.py` 断言 menu→reader→menu 仅一次创建/销毁且句柄不变。
 
 **CursorAnim** `[实测]`（D-2026-12-20-11）
 - 时基：菜单期间不切换帧。

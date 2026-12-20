@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Pixel regression for the Title / Song Select / Option menu screens.
 
-Compares `srplayer --menu-shot` renders (original UI pack) against the local
-retail-original captures saved under out/ (not committed):
+Compares `srplayer --menu-shot` renders (original UI pack, both SDL and
+OpenGL backends) against the local retail-original captures saved under out/
+(not committed):
 
     out/p1_title_neutral.png / p1_title_hover_option.png / p1_title_down_option.png
     out/p1_select_initial.png / p1_select_back_hover.png / p1_select_back_down.png
@@ -148,15 +149,34 @@ def main() -> int:
     ]
     ok = True
     for name, original, cursor, args, option, env in specs:
-        try:
-            run_clone(name, [*common, *args], env)
-        except Exception as exc:
-            print(f"menu pixel {name}: {exc} -> FAIL")
-            ok = False
-            continue
-        clone = OUT / f"{name}.bmp"
-        if not compare(name, original, clone, cursor, option=option):
-            ok = False
+        frames: dict[str, Path] = {}
+        for backend in ("sdl", "gl"):
+            tag = name if backend == "sdl" else f"{name}_{backend}"
+            try:
+                run_args = list(args)
+                if backend != "sdl":
+                    old_bmp = str(OUT / f"{name}.bmp")
+                    new_bmp = str(OUT / f"{tag}.bmp")
+                    run_args = [new_bmp if a == old_bmp else a for a in run_args]
+                frames[backend] = run_clone(
+                    tag, [*common, "--renderer", backend, *run_args], env)
+            except Exception as exc:
+                print(f"menu pixel {tag}: {exc} -> FAIL")
+                ok = False
+                continue
+            if not compare(tag, original, frames[backend], cursor, option=option):
+                ok = False
+        if "sdl" in frames and "gl" in frames:
+            a = np.asarray(Image.open(frames["sdl"]).convert("RGB")).astype(int)
+            b = np.asarray(Image.open(frames["gl"]).convert("RGB")).astype(int)
+            diff = np.abs(a - b).max(axis=2)
+            if option:
+                diff[443:473, 362:501] = 0
+            peak = int(diff.max())
+            cross_ok = peak <= 1
+            print(f"menu pixel {name} sdl/gl: max={peak} -> "
+                  f"{'OK' if cross_ok else 'FAIL'}")
+            ok = ok and cross_ok
     print("menu pixel verify:", "OK" if ok else "FAIL")
     return 0 if ok else 1
 

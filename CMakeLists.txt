@@ -158,6 +158,7 @@ if (SR_READER_DEPS_READY)
 
     add_executable(srplayer
         src/app/srplayer_main.cpp
+        src/app/app_session.cpp
         src/app/select_main.cpp
         src/reader/main.cpp
     )
