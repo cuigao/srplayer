@@ -187,6 +187,10 @@ assets/ui/<pack>/
 - 每首歌的 `songtitle/songdata` 仍来自歌曲包；缺省时 `srplayer` 用文字回退。
   `--language zh`（原版 schinese）的 Song.pak 卡片按原版优先 `_cn` 资源，
   再 `zh/cn/en/ja`（`D-2026-12-20-14`）；菜单无额外 H/N/E 调试文字；
+- 菜单交互（D-2026-12-20-19）：Title 菜单项单击即触发（按下帧仍为 frame2），
+  不再需要双击；Song Select 的 `EXIT` 返回 Title 而非退出程序；菜单有 `cursor`
+  sprite 时隐藏系统鼠标指针（`ImGuiConfigFlags_NoMouseCursorChange`），Reader
+  恢复系统指针，返回菜单再次隐藏。
 - 菜单 GL 后端/单窗口复用：已实现（D-2026-12-20-18）。`srplayer --renderer sdl|gl`
   在菜单与 Reader 共用同一个 SDL 窗口、同一后端和同一 ImGui 上下文；菜单绘制
   迁移到 `Canvas + TextureCache`，双后端菜单截屏原版对照 ≤2、SDL/GL 同帧 ≤1，

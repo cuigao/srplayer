@@ -144,6 +144,7 @@
 | D-2026-12-20-16 | 2026-12-20 | Option 出厂默认值、CfgMesBox 预览与滑块公式修正 | 完成（无 SR.ini 原版重跑；fresh/saved Option 截屏 swatch max=1；srconfig/menu_pixel 全过） | specs/09、21、tasks/freeplay-flow、roadmap、src/app、src/ui、src/import、tools |
 | D-2026-12-20-17 | 2026-12-20 | GL/SDL 后端一致性、default UI 菜单基线与 C8 扫光逐 tick 边界 | 完成（SDL/GL 6 用例 max=1；default UI 菜单 SHA-256 基线入库；srconfig 边界/回归全过） | specs/03、05、09、18、21、tasks/render-layers、roadmap、src/render、src/reader、tools |
 | D-2026-12-20-18 | 2026-12-20 | 单窗口连续应用与菜单 GL 后端（双后端 `--renderer sdl\|gl`） | 完成（AppSession 复用唯一窗口/后端/ImGui；菜单/Reader 双后端像素 ≤2/max=1；连续应用 trace 一次 create/destroy；全套回归通过） | specs/05、09、18、21、tasks/render-layers、roadmap、README、src/app、src/reader、src/render、tools |
+| D-2026-12-20-19 | 2026-12-20 | 菜单交互修正：单击触发、系统光标隐藏与 EXIT 返回主菜单 | 完成（ImGui NoMouseCursorChange；Title 单击；Select EXIT→Title；双后端 trace/点击回归通过） | specs/09、18、21、tasks/render-layers、roadmap、src/app、tools |
 
 ## 追加规则
 

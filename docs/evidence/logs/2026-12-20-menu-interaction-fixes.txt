@@ -1,0 +1,20 @@
+2026-12-20 Menu interaction fixes (D-2026-12-20-19)
+
+- ImGuiConfigFlags_NoMouseCursorChange set in AppSession; cursor visibility managed per scene.
+- Title single click triggers activateTitle(); --menu-click test hook added.
+- Song Select EXIT returns to Title instead of SDL_QUIT.
+
+15 *_test.exe: failures=0
+player_selftest.py: ok
+menu_pixel_verify.py: OK (SDL + GL)
+continuous_app_verify.py:
+continuous app headless_no_window: rc=0 trace_lines=0 -> OK
+continuous app fixture_lifecycle[sdl]: rc=0 windows=1 -> OK
+continuous app render_lifecycle[sdl]: rc=0 screenshots=True cursor=True -> OK
+continuous app single_click_and_exit[sdl]: title_free=OK, title_option=OK, select_exit=OK -> OK
+continuous app fixture_lifecycle[gl]: rc=0 windows=1 -> OK
+continuous app render_lifecycle[gl]: rc=0 screenshots=True cursor=True -> OK
+continuous app single_click_and_exit[gl]: title_free=OK, title_option=OK, select_exit=OK -> OK
+continuous app reader_sdl_gl: max=1 -> OK
+continuous app resume_sdl_gl: max=1 -> OK
+continuous app verify: OK

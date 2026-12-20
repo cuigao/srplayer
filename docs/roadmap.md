@@ -188,6 +188,8 @@
 - GL/SDL 后端一致性与 default UI 菜单基线闭合：GL 清屏色对齐 SDL（共用常量），
   6 用例 Reader SDL/GL 全帧 max=1；default UI Title/Select/Option 确定性
   SHA-256 基线入库；C8 扫光逐 tick 边界单测与过时文档清理（D-2026-12-20-17）；
+- 菜单交互修正闭合：Title 单击触发、系统光标隐藏/Reader 恢复、Song Select
+  EXIT 返回 Title；双后端 trace/点击回归通过（D-2026-12-20-19）；
 - 单窗口连续应用与菜单 GL 后端闭合：`AppSession` 复用唯一窗口/后端/ImGui，
   menu→reader→menu `--app-trace` 仅一次 create/destroy；菜单原版截屏双后端 ≤2、
   SDL/GL 同帧 max=1（D-2026-12-20-18）；

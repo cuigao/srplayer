@@ -7,7 +7,9 @@ session creates exactly one SDL window for menu -> reader -> menu:
   * fixture reader lifecycle (menu window persists while headless reader runs);
   * render lifecycle (menu -> real Reader screenshot frame -> resumed menu
     screenshot) with SDL/GL screenshots matching within <=1 LSB;
-  * one-shot headless `--play --reader-arg --fixture` still creates no window.
+  * one-shot headless `--play --reader-arg --fixture` still creates no window;
+  * single-click menu activation, cursor hiding/restoration and Song Select
+    EXIT returning to Title (instead of quitting).
 
 Skips successfully when SDL video is unavailable.
 """
@@ -174,13 +176,53 @@ def main() -> int:
                     reader_img.convert("RGB")).astype(int)
                 render_pixels["resume"][backend] = np.asarray(
                     resume_img.convert("RGB")).astype(int)
+        cursor_zero = render_trace.index("cursor.visible=0")
+        cursor_one = render_trace.index("cursor.visible=1")
+        cursor_restored = len(render_trace) - 1 - render_trace[::-1].index("cursor.visible=0")
+        reader_scene_idx = render_trace.index("scene.enter reader")
+        menu_scene_idx = len(render_trace) - 1 - render_trace[::-1].index("scene.enter menu")
+        cursor_ok = cursor_zero < cursor_one < reader_scene_idx < menu_scene_idx < cursor_restored
         render_ok = (
             result.returncode == 0 and
             check_single_window(render_trace, backend) and
             scenes == ["scene.enter menu", "scene.enter reader", "scene.enter menu"] and
-            screenshots_ok)
+            screenshots_ok and cursor_ok)
         report(f"render_lifecycle[{backend}]", render_ok,
-               f"rc={result.returncode} screenshots={screenshots_ok}")
+               f"rc={result.returncode} screenshots={screenshots_ok} cursor={cursor_ok}")
+
+        # 3. Single-click menu activation, cursor hidden, EXIT -> Title.
+        click_cases = [
+            ("title_free", "title", ("200", "310"), ["--menu-mouse", "200", "310"],
+             ["title", "select"]),
+            ("title_option", "title", ("200", "460"), ["--menu-mouse", "200", "460"],
+             ["title", "option"]),
+            ("select_exit", "select", ("1070", "690"),
+             ["--menu-song", "DEMO", "--menu-mouse", "1070", "690"],
+             ["select", "title"]),
+        ]
+        click_ok = True
+        click_details: list[str] = []
+        for name, screen, _mouse, extra, wanted_modes in click_cases:
+            click_bmp = OUT / f"click_{backend}_{name}.bmp"
+            click_trace = OUT / f"trace_click_{backend}_{name}.txt"
+            for path in (click_bmp, click_trace):
+                if path.exists():
+                    path.unlink()
+            result = run([
+                "--songs", str(SONGS), "--ui", str(UI), "--language", "en",
+                "--renderer", backend, "--menu-shot", screen, str(click_bmp),
+                "--menu-click", "--app-trace", str(click_trace), *extra,
+            ], base_env)
+            lines = parse_trace(click_trace)
+            modes = [line.split(" ", 1)[1] for line in lines if line.startswith("menu.mode ")]
+            cursor_hidden = "cursor.visible=0" in lines
+            case_ok = (result.returncode == 0 and click_bmp.exists() and
+                       modes == wanted_modes and cursor_hidden and
+                       check_single_window(lines, backend))
+            click_ok = click_ok and case_ok
+            click_details.append(f"{name}={'OK' if case_ok else 'FAIL'}")
+        report(f"single_click_and_exit[{backend}]", click_ok,
+               ", ".join(click_details))
 
     for kind in ("reader", "resume"):
         if set(render_pixels[kind]) == {"sdl", "gl"}:

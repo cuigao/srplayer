@@ -509,7 +509,9 @@ Hard→Normal→Easy 回退到可用难度，显式 `--difficulty` 保留请求�
 SDL/GL 后端 + Canvas + ImGui），`runSelectApp`/`runReaderApp` 通过参数复用；
 Title/Select/Option 与 Reader 之间不再销毁重建窗口或反复 `SDL_Init/SDL_Quit`。
 `--renderer sdl|gl` 同时作用于菜单与 Reader；独立直达 Reader/菜单调用仍自动创建
-临时会话，`--fixture` 无头路径不创建窗口。`--app-trace <file>` 为测试钩子。
+临时会话，`--fixture` 无头路径不创建窗口。`--app-trace <file>` 为测试钩子。交互规则（D-2026-12-20-19）：Title 菜单项
+单击触发（`--menu-click` 模拟）；Song Select `EXIT` 返回 Title 主菜单，Title
+`Quit` 才退出应用；菜单有 `ui.cursor` 时隐藏系统鼠标指针、Reader 恢复。
 
 ## 14. 分数显示 `[静态]`
 

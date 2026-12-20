@@ -168,6 +168,9 @@ void AppSession::init(const char* title) {
     ImGui::CreateContext();
     ImGui::StyleColorsDark();
     ImGuiIO& io = ImGui::GetIO();
+    // Menu/Reader manage the OS cursor explicitly (menu draws its own Cursor.png
+    // sprite). Prevent ImGui's SDL2 backend from re-enabling it every frame.
+    io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     const std::filesystem::path uiFontPath = findUiFont();
     if (!uiFontPath.empty()) {
         uiFont_ = io.Fonts->AddFontFromFileTTF(uiFontPath.string().c_str(), 24.0f, nullptr,
@@ -272,6 +275,7 @@ void AppSession::setCursorVisible(bool visible) {
     }
     SDL_ShowCursor(visible ? SDL_ENABLE : SDL_DISABLE);
     cursorVisible_ = visible;
+    appendTrace(std::string("cursor.visible=") + (visible ? "1" : "0"));
 }
 
 void AppSession::setSwapInterval(int interval) {
@@ -456,6 +460,10 @@ ImFont* AppSession::ensureLyricFont(const std::filesystem::path& requested) {
 
 void AppSession::logScene(const std::string& name) {
     appendTrace("scene.enter " + name);
+}
+
+void AppSession::logEvent(const std::string& event) {
+    appendTrace(event);
 }
 
 } // namespace sr::app

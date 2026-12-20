@@ -57,6 +57,7 @@ public:
     ImFont* ensureLyricFont(const std::filesystem::path& requested);
 
     void logScene(const std::string& name);
+    void logEvent(const std::string& event);
 
 private:
     void init(const char* title);

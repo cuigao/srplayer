@@ -146,3 +146,11 @@
     fixture 与真实渲染路径双后端全过，并验证 headless one-shot 不建窗口；
   - `default_menu_verify.py`/`menu_pixel_verify.py`/`reader_backend_verify.py`
     扩展双后端；统一回归 `fixture_verify.py --pixel` 与 20 个原版捕获全过。
+
+- [x] 第十四轮菜单交互修正（D-2026-12-20-19）：
+  - `AppSession` 设置 `ImGuiConfigFlags_NoMouseCursorChange`，菜单隐藏系统指针、
+    Reader 恢复、返回菜单重新隐藏；`--app-trace` 记录 `cursor.visible=0/1`；
+  - Title 菜单项改为单击触发（`singleClicked`）；新增 `--menu-click` 测试钩子；
+  - Song Select `EXIT` 改为返回 Title 而非 push `SDL_QUIT`；
+  - `continuous_app_verify.py` 双后端覆盖光标顺序、Title 单击 Free Play/Option、
+    Select EXIT→Title 单窗口断言，全部通过。

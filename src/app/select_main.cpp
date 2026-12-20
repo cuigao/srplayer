@@ -58,6 +58,7 @@ struct Options {
     int menuMouseX = 0;
     int menuMouseY = 0;
     bool menuMouseDown = false;
+    bool menuClick = false;
     int menuTick30 = -1;
     std::string menuSong;
     std::string menuDifficulty;
@@ -169,6 +170,8 @@ Options parseOptions(int argc, char** argv) {
             options.menuMouseY = std::stoi(value("--menu-mouse"));
         } else if (arg == "--menu-mouse-down") {
             options.menuMouseDown = true;
+        } else if (arg == "--menu-click") {
+            options.menuClick = true;
         } else if (arg == "--menu-tick") {
             options.menuTick30 = std::stoi(value("--menu-tick"));
         } else if (arg == "--menu-song") {
@@ -195,7 +198,7 @@ Options parseOptions(int argc, char** argv) {
                          "  --menu-auto-quit    exit after one menu frame (testing)\n"
                          "  --option-shot <bmp> render Option/ConfigMenu once and exit (testing)\n"
                          "  --menu-shot <title|select|option> <bmp> render one menu screen (testing)\n"
-                         "  --menu-mouse <x> <y> / --menu-mouse-down / --menu-tick <30hz>\n"
+                         "  --menu-mouse <x> <y> / --menu-mouse-down / --menu-click / --menu-tick <30hz>\n"
                          "  --menu-song <id> / --menu-difficulty <hard|normal|easy>\n"
                          "  --reader-arg <arg>  extra arg forwarded to the in-process reader\n"
                          "Direct reader mode: srplayer --song <dir> [reader options]\n";
@@ -595,6 +598,12 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         } else if (options.menuShotScreen == "option") {
             mode = Mode::Option;
         }
+        const auto modeName = [](Mode m) {
+            return m == Mode::Title ? "title" : (m == Mode::Select ? "select" : "option");
+        };
+        Mode lastLoggedMode = mode;
+        session->logEvent(std::string("menu.mode ") + modeName(mode));
+        bool simulatedClickPending = options.menuClick;
         const int menuCount = static_cast<int>(layout.titleTops.size());
         int titleIndex = -1;
         int titleKeyIndex = -1;
@@ -742,10 +751,14 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                                       ? ImVec2(static_cast<float>(options.menuMouseX),
                                                static_cast<float>(options.menuMouseY))
                                       : io.MousePos;
+            const bool simulatedClick = simulatedClickPending;
+            simulatedClickPending = false;
             const bool mouseDown =
-                options.menuMouseDown || ImGui::IsMouseDown(ImGuiMouseButton_Left);
-            const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+                options.menuMouseDown || simulatedClick ||
+                ImGui::IsMouseDown(ImGuiMouseButton_Left);
+            const bool clicked = simulatedClick || ImGui::IsMouseClicked(ImGuiMouseButton_Left);
             const bool doubleClicked = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+            const bool singleClicked = clicked && !doubleClicked;
             const auto hover = [&](const sr::ui::Rect& rect) {
                 return mouse.x >= rect.x && mouse.x < rect.x + rect.w &&
                        mouse.y >= rect.y && mouse.y < rect.y + rect.h;
@@ -787,12 +800,10 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     titleIndex >= 0) {
                     activateTitle();
                 }
-                if ((clicked || doubleClicked) && hoveredTitle >= 0) {
+                if (singleClicked && hoveredTitle >= 0) {
                     titleKeyIndex = hoveredTitle;
                     titleIndex = hoveredTitle;
-                    if (doubleClicked) {
-                        activateTitle();
-                    }
+                    activateTitle();
                 }
             } else if (mode == Mode::Select) {
                 if (ImGui::IsKeyPressed(ImGuiKey_UpArrow) ||
@@ -836,9 +847,8 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                         songIndex = (songIndex + 1) % static_cast<int>(songs.size());
                         ensurePlayableDifficulty();
                     } else if (exit != nullptr && hover(*exit)) {
-                        SDL_Event quit;
-                        quit.type = SDL_QUIT;
-                        SDL_PushEvent(&quit);
+                        mode = Mode::Title;
+                        status.clear();
                     } else if ((play != nullptr && hover(*play)) ||
                                (doubleClicked && hover(layout.frame))) {
                         launch();
@@ -901,6 +911,10 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 }
             }
 
+            if (mode != lastLoggedMode) {
+                lastLoggedMode = mode;
+                session->logEvent(std::string("menu.mode ") + modeName(mode));
+            }
             session->beginFrame(SDL_Color{8, 10, 16, 255});
             sr::render::Canvas& canvas = session->canvas();
 
