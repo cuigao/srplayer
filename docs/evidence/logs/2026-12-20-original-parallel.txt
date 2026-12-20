@@ -1,0 +1,26 @@
+2026-12-20 original pixel regression parallelization (D-2026-12-20-12)
+command: python tools/analysis/fixture_pixel_verify.py --original --jobs 4
+wall seconds: 118.6
+offline pixel play: frames=20 A/B=0 -> OK
+offline pixel auto: frames=20 A/B=0 -> OK
+original pixel abort: frames=13 tolerance=1 diff_pixels=0 gt1=0 max=1 -> OK
+original pixel capdemo: frames=91 tolerance=1 diff_pixels=0 gt1=0 max=1 -> OK
+original pixel clear: frames=8 tolerance=1 diff_pixels=0 gt1=0 max=1 -> OK
+original pixel fail: frames=5 tolerance=1 diff_pixels=0 gt1=0 max=1 -> OK
+original pixel fail_overlay: frames=12 tolerance=1 diff_pixels=0 gt1=0 max=1 -> OK
+original pixel hit: frames=19 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=2 -> OK
+original pixel lyricend: frames=10 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=1 -> OK
+original pixel lyrics: frames=7 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=1 -> OK
+original pixel retry: frames=12 tolerance=1 diff_pixels=0 gt1=0 max=1 -> OK
+original pixel sr03_echar: frames=172 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=2 -> OK
+original pixel sr03_lyric_empty: frames=24 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=1 -> OK
+original pixel sr03_lyric_empty_hq: frames=24 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=1 -> OK
+original pixel sr09_bganim: frames=70 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=2 -> OK
+original pixel sr09_bganim_early: frames=30 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=2 -> OK
+original pixel sr09_bganim_end: frames=21 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=2 -> OK
+original pixel sr09_cycle: frames=225 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=2 -> OK
+original pixel sr09_empty_press: frames=30 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=2 -> OK
+original pixel trans: frames=20 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=1 -> OK
+original pixel trans12_full2: frames=64 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=2 -> OK
+original pixel trans4: frames=24 tolerance=1 col1279<=2 diff_pixels=0 gt1=0 max=1 -> OK
+pixel verify: OK

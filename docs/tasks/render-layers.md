@@ -114,3 +114,7 @@
   - `menu_button_state.h` 状态机 + 30Hz AnimeWait 扫光循环；Title 无默认高亮、
     未选中 `unselected_mod=255`；`srplayer` 照此绘制并支持 PLAY 禁用帧；
   - 菜单 Cursor 固定 frame0（移除 250ms 0/1 交替）；`srconfig_test` 帧矩阵通过。
+- [x] 第十轮原版像素回归并行化（D-2026-12-20-12）：
+  - `fixture_pixel_verify.py` 抽出 `run_original_case` + `--jobs N`（默认 4）；
+  - `--original --jobs 4` 20 个捕获全量 118.6s，全部 diff_pixels=0 max<=2；
+    离线 default UI A/B=0 保持通过。

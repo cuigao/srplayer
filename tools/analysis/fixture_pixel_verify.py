@@ -15,7 +15,8 @@ Two layers of checks:
    `pixel_compare.py`. Outside x=1279 every frame must be <=1 LSB; the
    sheet.png alpha=254 right column is allowed <=2 LSB because of the retail
    dirty-rect history (`--tolerance 1 --allow-column 1279`). `clear/fail` do
-   not need the column exception.
+   not need the column exception. Cases are independent and run in parallel
+   (`--jobs N`, default 4). `--pixel-tolerance` is fixed at 1 LSB.
 
 Local outputs and diff panels stay under out/pixel_verify/ (gitignored).
 """
@@ -391,80 +392,98 @@ def indices_from_log(log_path: Path) -> list[int]:
     return sorted(indices)
 
 
-def run_original(case_names: list[str]) -> bool:
+def run_original_case(name: str):
+    """Run one retail-original pixel comparison (thread-safe, no shared paths)."""
+    case = ORIGINAL_CASES[name]
+    fixture = case["fixture"]
+    log_path = case["log"]
+    original_dir = case["dir"]
+    missing = [
+        str(p) for p in (fixture / "frames.csv", log_path, original_dir)
+        if not p.exists()
+    ]
+    if missing:
+        return (name, False, 0, "missing inputs", [
+            f"original pixel {name}: missing {', '.join(missing)}",
+        ])
+    indices = indices_from_log(log_path)
+    if not indices:
+        return (name, False, 0, "no fb_dump fixtures", [
+            f"original pixel {name}: no fb_dump fixtures in {log_path}",
+        ])
+    dump = OUT / "original" / name / "clone"
+    if dump.exists():
+        import shutil
+        shutil.rmtree(dump)
+    cmd = [
+        str(READER),
+        "--song", str(ROOT / "data" / "songs" / case.get("song", "SR01")),
+        "--ui", str(ORIGINAL_UI),
+        "--language", "cn",
+        "--word", case.get("word", "hq"),
+        "--fixture", str(fixture / "frames.csv"),
+        "--difficulty", "hard", "--input-offset-ms", "0",
+    ]
+    inputs = fixture / "inputs.csv"
+    if inputs.exists():
+        cmd += ["--fixture-inputs", str(inputs)]
+    cmd += list(case["extra"])
+    cmd += ["--pixel-dump", str(dump),
+            "--pixel-indices", ",".join(str(i) for i in indices)]
+    if not run(cmd, OUT / "logs" / f"original_{name}_clone.log"):
+        return (name, False, len(indices), "clone render failed", [
+            f"original pixel {name}: clone render failed",
+        ])
+    compare = [
+        PY, str(ROOT / "tools" / "analysis" / "pixel_compare.py"),
+        "--original-dir", str(original_dir),
+        "--original-log", str(log_path),
+        "--clone-dir", str(dump),
+        "--out-dir", str(OUT / "original" / name / "diff"),
+        "--json", str(OUT / "original" / name / "report.json"),
+        "--tolerance", str(case["tolerance"]),
+    ]
+    for column in case.get("allow_columns", []):
+        compare += ["--allow-column", str(column),
+                    "--allow-column-tolerance", "2"]
+    result = subprocess.run(compare, cwd=ROOT, capture_output=True, text=True,
+                            errors="replace")
+    log = OUT / "logs" / f"original_{name}_compare.log"
+    log.write_text(result.stdout + result.stderr, encoding="utf-8")
+    last = [line for line in (result.stdout + result.stderr).splitlines()
+            if line.strip()]
+    tail = last[-1] if last else "(no output)"
+    passed = result.returncode == 0
+    errors = [] if passed else [
+        f"original pixel {name}: FAIL",
+        *("  " + line for line in last[-10:]),
+    ]
+    return (name, passed, len(indices), tail, errors)
+
+
+def run_original(case_names: list[str], jobs: int = 1) -> bool:
+    # Each case has its own fixture/log/dump/diff/report paths, so clone
+    # rendering and pixel comparison can run concurrently across cases.
+    workers = max(1, min(jobs, len(case_names)))
+    if workers == 1:
+        results = [run_original_case(name) for name in case_names]
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(run_original_case, case_names))
     ok = True
-    for name in case_names:
+    for name, passed, frame_count, tail, errors in results:
         case = ORIGINAL_CASES[name]
-        fixture = case["fixture"]
-        log_path = case["log"]
-        original_dir = case["dir"]
-        missing = [
-            str(p) for p in (fixture / "frames.csv", log_path, original_dir)
-            if not p.exists()
-        ]
-        if missing:
-            print(f"original pixel {name}: missing {', '.join(missing)}",
-                  file=sys.stderr)
-            ok = False
-            continue
-        indices = indices_from_log(log_path)
-        if not indices:
-            print(f"original pixel {name}: no fb_dump fixtures in {log_path}",
-                  file=sys.stderr)
-            ok = False
-            continue
-        dump = OUT / "original" / name / "clone"
-        if dump.exists():
-            import shutil
-            shutil.rmtree(dump)
-        cmd = [
-            str(READER),
-            "--song", str(ROOT / "data" / "songs" / case.get("song", "SR01")),
-            "--ui", str(ORIGINAL_UI),
-            "--language", "cn",
-            "--word", case.get("word", "hq"),
-            "--fixture", str(fixture / "frames.csv"),
-            "--difficulty", "hard", "--input-offset-ms", "0",
-        ]
-        inputs = fixture / "inputs.csv"
-        if inputs.exists():
-            cmd += ["--fixture-inputs", str(inputs)]
-        cmd += list(case["extra"])
-        cmd += ["--pixel-dump", str(dump),
-                "--pixel-indices", ",".join(str(i) for i in indices)]
-        if not run(cmd, OUT / "logs" / f"original_{name}_clone.log"):
-            ok = False
-            continue
-        compare = [
-            PY, str(ROOT / "tools" / "analysis" / "pixel_compare.py"),
-            "--original-dir", str(original_dir),
-            "--original-log", str(log_path),
-            "--clone-dir", str(dump),
-            "--out-dir", str(OUT / "original" / name / "diff"),
-            "--json", str(OUT / "original" / name / "report.json"),
-            "--tolerance", str(case["tolerance"]),
-        ]
-        for column in case.get("allow_columns", []):
-            compare += ["--allow-column", str(column),
-                        "--allow-column-tolerance", "2"]
-        result = subprocess.run(compare, cwd=ROOT, capture_output=True, text=True,
-                                errors="replace")
-        log = OUT / "logs" / f"original_{name}_compare.log"
-        log.write_text(result.stdout + result.stderr, encoding="utf-8")
-        last = [line for line in (result.stdout + result.stderr).splitlines()
-                if line.strip()]
-        tail = last[-1] if last else "(no output)"
-        passed = result.returncode == 0
         allow = case.get("allow_columns", [])
         tolerance_text = f"tolerance={case['tolerance']}"
         if allow:
             tolerance_text += f" col{','.join(str(c) for c in allow)}<=2"
-        print(f"original pixel {name}: frames={len(indices)} "
+        print(f"original pixel {name}: frames={frame_count} "
               f"{tolerance_text} {tail} -> "
               f"{'OK' if passed else 'FAIL'}")
         if not passed:
-            for line in last[-10:]:
-                print("  " + line, file=sys.stderr)
+            for line in errors:
+                print(line, file=sys.stderr)
             ok = False
     return ok
 
@@ -478,13 +497,15 @@ def main() -> int:
                         help="run only the selected retail capture case (repeatable)")
     parser.add_argument("--update-baseline", action="store_true",
                         help="rewrite tools/analysis/pixel_baseline.json")
+    parser.add_argument("--jobs", type=int, default=4,
+                        help="parallel workers for --original cases (default 4)")
     args = parser.parse_args()
     ok = run_offline(args.update_baseline)
     if args.update_baseline:
         return 0 if ok else 1
     if args.original or args.original_case:
         cases = args.original_case or sorted(ORIGINAL_CASES)
-        ok = run_original(cases) and ok
+        ok = run_original(cases, args.jobs) and ok
     print("pixel verify:", "OK" if ok else "FAIL")
     return 0 if ok else 1
 

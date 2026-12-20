@@ -101,6 +101,7 @@
 - [x] 运行时 UI pack 切换
 - [x] OpenGL 3.3 后端（`--renderer gl`，默认仍为 SDL）
 - [x] 逐帧像素对照（原版 framebuffer 捕获 + 离线 default UI 基线，`D-2026-12-19-01`）
+- [x] 原版像素回归并行化（`fixture_pixel_verify.py --jobs`；20 用例 118.6s 全 0 差异，D-2026-12-20-12）
 
 ### Phase 4 前置：KGO 静态解析
 
