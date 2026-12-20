@@ -20,7 +20,9 @@
 如果你合法拥有原版游戏，可以用 `srimport` 把原版资源转换成本项目的标准化格式：
 
 ```powershell
+srimport --list-songs --game <GAME_DIR>
 srimport --game <GAME_DIR> --song SR01 --out <OUT_DIR>/SR01
+srimport --song <EXTRA_SONG_DIR> --out <OUT_DIR>/EXTRA
 ```
 
 建议：
@@ -59,7 +61,7 @@ srvalidate --ui <UI_DIR>
 .\build\Release\srplayer.exe --list --songs data\songs
 ```
 
-- 菜单选择 PLAY/Enter/双击后，在进程内运行 Reader；Reader 结束/`--quit-on-end`
+- 菜单单击（Title/Song Select 按钮/PLAY/Enter）后在进程内运行 Reader；Title/Song Select/Option 共用同一个窗口；Reader 结束/`--quit-on-end`
   后返回 Song Select，保留选曲与难度并显示 `reader exited: N`；
 - `--reader-arg <arg>` 可重复，用于把额外参数转发给进程内 Reader（例如 headless
   fixture 回归）；

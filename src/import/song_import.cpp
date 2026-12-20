@@ -81,15 +81,22 @@ void copyFile(const std::filesystem::path& from, const std::filesystem::path& to
 }
 
 std::filesystem::path findSongDir(const std::filesystem::path& gameDir, const std::string& songId) {
-    const auto direct = gameDir / songId;
-    if (std::filesystem::exists(direct / "Song.pak")) {
-        return direct;
+    const std::filesystem::path asPath(songId);
+    if (std::filesystem::exists(asPath / "Song.pak")) {
+        return asPath;
     }
-    const auto nested = gameDir / "Song" / songId;
-    if (std::filesystem::exists(nested / "Song.pak")) {
-        return nested;
+    if (!gameDir.empty()) {
+        const auto direct = gameDir / songId;
+        if (std::filesystem::exists(direct / "Song.pak")) {
+            return direct;
+        }
+        const auto nested = gameDir / "Song" / songId;
+        if (std::filesystem::exists(nested / "Song.pak")) {
+            return nested;
+        }
     }
-    throw std::runtime_error("Song.pak not found for " + songId + " under " + gameDir.string());
+    throw std::runtime_error("Song.pak not found for " + songId + " under " +
+                             (gameDir.empty() ? std::string("<direct path>") : gameDir.string()));
 }
 
 std::string pickBackground(const HyPack& pack, const std::string& language) {
@@ -391,6 +398,54 @@ json::Value buildAnime(const std::vector<AnimeEvent>& events, const HyPack& pack
     return root;
 }
 
+bool isImageName(const std::string& name) {
+    const std::string ext = lower(std::filesystem::path(name).extension().string());
+    return ext == ".png" || ext == ".bmp" || ext == ".jpg" || ext == ".jpeg";
+}
+
+json::Value buildMenuArt(const HyPack& pack) {
+    struct Category {
+        const char* key;
+        const char* prefix;
+    };
+    const Category categories[] = {
+        {"title", "songtitle"},
+        {"data", "songdata"},
+        {"name", "songname"},
+        {"background", "songbg"},
+    };
+    const char* languages[] = {"cn", "en", "ja", "zh"};
+    const char* extensions[] = {".png", ".bmp", ".jpg", ".jpeg"};
+    json::Value result = json::Value::makeObject();
+    for (const auto& category : categories) {
+        json::Value entries = json::Value::makeObject();
+        for (const char* language : languages) {
+            const std::string wantedPrefix =
+                std::string(category.prefix) + "_" + language;
+            for (const auto& entry : pack.entries()) {
+                const std::string entryLower = lower(entry.name);
+                const std::string entryExt =
+                    lower(std::filesystem::path(entryLower).extension().string());
+                bool extOk = false;
+                for (const char* ext : extensions) {
+                    if (entryExt == ext) {
+                        extOk = true;
+                        break;
+                    }
+                }
+                if (!extOk || entryLower.rfind(wantedPrefix, 0) != 0 ||
+                    entryLower.size() != wantedPrefix.size() + entryExt.size()) {
+                    continue;
+                }
+                entries[language] = json::Value::makeString("bg/" + entry.name);
+                break;
+            }
+        }
+        result[category.key] = std::move(entries);
+    }
+    return result;
+}
+
 } // namespace
 
 ImportResult importSong(const ImportOptions& options) {
@@ -543,6 +598,7 @@ ImportResult importSong(const ImportOptions& options) {
     background["base"] = json::Value::makeString(pickBackground(songPak, options.language));
     background["anime"] = json::Value::makeString(hasAnime ? "bg/anime.json" : "");
     manifest["background"] = std::move(background);
+    manifest["menu_art"] = buildMenuArt(songPak);
 
     writeText(out / "song.json", manifest.dump(2) + "\n");
 
@@ -554,10 +610,15 @@ ImportResult importSong(const ImportOptions& options) {
     }
 
     for (const auto& entry : songPak.entries()) {
-        const std::string ext = lower(std::filesystem::path(entry.name).extension().string());
-        if (ext == ".png" || ext == ".bmp" || ext == ".jpg" || ext == ".jpeg") {
+        if (isImageName(entry.name)) {
             writeBinary(out / "bg" / entry.name, songPak.read(entry));
             ++result.images;
+        } else {
+            // Keep the complete raw source entries (song.txt, Song.ID,
+            // Anime_*.txt, etc.) beside the neutral derived files. Runtime
+            // never reads this directory or any .pak.
+            writeBinary(out / "source" / entry.name, songPak.read(entry));
+            ++result.sourceFiles;
         }
     }
 

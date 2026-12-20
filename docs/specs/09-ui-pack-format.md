@@ -184,9 +184,10 @@ assets/ui/<pack>/
   `srplayer` 选中帧 1、未选中帧 0×110；`kTitleLabels` 仅作为缺 sprite 时文本回退；
   本地原版包截图 `final_title/orig_title_pack`、`final_sr03/orig_sr03_pack`
   逐像素 0 差异（D-2026-12-20-05）；
-- 每首歌的 `songtitle/songdata` 仍来自歌曲包；缺省时 `srplayer` 用文字回退。
-  `--language zh`（原版 schinese）的 Song.pak 卡片按原版优先 `_cn` 资源，
-  再 `zh/cn/en/ja`（`D-2026-12-20-14`）；菜单无额外 H/N/E 调试文字；
+- 每首歌的 `songtitle/songdata/songname/songbg` 来自已解包歌曲包（`bg/` +
+  `song.json.menu_art`）；运行时不再读取 `Song.pak` 或 `--game`；缺省时用文字回退。
+  `--language zh`（原版 schinese）优先 `_cn` 资源，再 `zh/cn/en/ja`
+  （`D-2026-12-20-14/21`）；菜单无额外 H/N/E 调试文字；
 - 菜单交互（D-2026-12-20-19）：Title 菜单项单击即触发（按下帧仍为 frame2），
   不再需要双击；Song Select 的 `EXIT` 返回 Title 而非退出程序；菜单有 `cursor`
   sprite 时隐藏系统鼠标指针（`ImGuiConfigFlags_NoMouseCursorChange`），Reader

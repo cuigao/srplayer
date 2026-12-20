@@ -23,7 +23,7 @@ bool isDirectReaderInvocation(const std::vector<std::string>& args) {
     for (std::size_t i = 1; i < args.size(); ++i) {
         const std::string& arg = args[i];
         if (arg == "--songs" || arg == "--select" || arg == "--start-song" ||
-            arg == "--list" || arg == "--game") {
+            arg == "--list") {
             return false;
         }
         if (arg == "--play") {

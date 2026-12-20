@@ -1,0 +1,23 @@
+2026-12-20 Full song package extraction and runtime PAK removal (D-2026-12-20-21)
+
+srimport --list-songs --game "archive/Symphonic Rain" -> SR01..SR12 (11 ids)
+srimport --game "archive/Symphonic Rain" --song SR01 --out out/song_import_check --language zh
+  notes=235 lyrics=68 samples=124 images=50 source=6 skipped=0
+  source/: Anime_cn.txt Anime_en.txt Anime_ja.txt Anime_zh.txt Song.ID song.txt
+  song.json.menu_art: title/data/name/background with cn/en/ja/zh -> bg/*.png
+  derived chart/lyrics identical to previous local package; song.json equal sans menu_art
+
+Python song_import_verify.py:
+song import list_songs: count=11 -> OK
+song import song_pak_complete: images=50 sources=6 -> OK
+song import key_pak_complete: samples=124 -> OK
+song import required_files: OK
+song import menu_art_extracted: variants complete -> OK
+song import manifest_no_pak_reference: manifest values only reference neutral files -> OK
+song import direct_song_path: rc=0 -> OK
+song import verify: OK
+
+15 *_test.exe: failures=0
+fixture_verify.py --pixel: overall OK
+menu_pixel_verify.py: OK (Select cases without --game, SDL+GL <=2, cross-backend max=1)
+fixture_pixel_verify.py --original --jobs 4: 20 captures OK

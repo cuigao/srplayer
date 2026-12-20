@@ -51,6 +51,52 @@ std::string pickArtist(const json::Value* artist) {
     return {};
 }
 
+std::vector<std::string> menuArtSuffixes(const std::string& language) {
+    std::vector<std::string> suffixes;
+    auto add = [&](const std::string& value) {
+        if (!value.empty() &&
+            std::find(suffixes.begin(), suffixes.end(), value) == suffixes.end()) {
+            suffixes.push_back(value);
+        }
+    };
+    if (language == "zh") {
+        add("cn");
+    }
+    add(language);
+    add("cn");
+    add("zh");
+    add("en");
+    add("ja");
+    return suffixes;
+}
+
+std::string resolveMenuArt(const json::Value& manifest,
+                           const std::filesystem::path& root,
+                           const std::string& category, const char* fallbackPrefix,
+                           const std::string& language) {
+    const auto* menuArt = manifest.find("menu_art");
+    const json::Value* artCategory = nullptr;
+    if (menuArt != nullptr && menuArt->isObject()) {
+        artCategory = menuArt->find(category);
+    }
+    for (const auto& suffix : menuArtSuffixes(language)) {
+        std::string relative;
+        if (artCategory != nullptr && artCategory->isObject()) {
+            const auto* value = artCategory->find(suffix);
+            if (value != nullptr && value->isString() && !value->string.empty()) {
+                relative = value->string;
+            }
+        }
+        if (relative.empty()) {
+            relative = std::string("bg/") + fallbackPrefix + "_" + suffix + ".png";
+        }
+        if (std::filesystem::exists(root / relative)) {
+            return relative;
+        }
+    }
+    return {};
+}
+
 bool chartPresent(const json::Value* charts, const char* difficulty) {    if (charts == nullptr || !charts->isObject()) {
         return false;
     }
@@ -91,6 +137,11 @@ std::vector<SongEntry> scanSongCatalog(const std::filesystem::path& root,
                 song.title = song.id;
             }
             song.artist = pickArtist(manifest.find("artist"));
+            song.menuTitle = resolveMenuArt(manifest, entry.path(), "title", "songtitle", language);
+            song.menuData = resolveMenuArt(manifest, entry.path(), "data", "songdata", language);
+            song.menuName = resolveMenuArt(manifest, entry.path(), "name", "songname", language);
+            song.menuBackground =
+                resolveMenuArt(manifest, entry.path(), "background", "songbg", language);
             const json::Value* charts = manifest.find("charts");
             song.hard = chartPresent(charts, "hard");
             song.normal = chartPresent(charts, "normal");

@@ -18,6 +18,7 @@ struct ImportResult {
     std::size_t lyrics = 0;
     std::size_t samples = 0;
     std::size_t images = 0;
+    std::size_t sourceFiles = 0;
     std::size_t skipped = 0;
 };
 

@@ -527,4 +527,6 @@ titleY     = 137 - clamp((tickIndex + 2) * 24, 0, 480)
   SHA-256 基线及 SDL/GL 同帧 ≤1）、`reader_backend_verify.py`（SDL vs OpenGL 同一帧
   像素 max ≤1；共 6 个用例，覆盖 native lyric WordNormal/Off/HQ 与 AutoFree）与
   `continuous_app_verify.py`（`--app-trace` 断言单窗口 create/destroy 各一次，
-  覆盖 menu→reader→menu 的 fixture 与真实渲染路径，D-2026-12-20-17/18）。
+  覆盖 menu→reader→menu 的 fixture 与真实渲染路径，D-2026-12-20-17/18/19）、
+  `ui_pack_verify.py`（default 包可复现与 original/default 语义一致，D-20）与
+  `song_import_verify.py`（乐曲完整解包/无 PAK 引用，D-21）。

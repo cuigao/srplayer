@@ -9,7 +9,6 @@
 #include "app/option_state.h"
 #include "app/player_api.h"
 #include "app/song_catalog.h"
-#include "core/hypack.h"
 #include "imgui.h"
 #include "render/canvas.h"
 #include "render/texture.h"
@@ -43,7 +42,6 @@ struct Texture {
 struct Options {
     fs::path songs = "data/songs";
     fs::path ui = "assets/ui/default";
-    fs::path game; // optional; only needed for original per-song Song.pak art
     std::string language = "zh";
     std::string play;
     std::string startSong;
@@ -109,7 +107,6 @@ struct UiTextures {
 struct SongArt {
     Texture title;
     Texture data;
-    std::unique_ptr<sr::HyPack> pak;
     int index = -1;
 };
 
@@ -130,8 +127,6 @@ Options parseOptions(int argc, char** argv) {
             options.songs = value("--songs");
         } else if (arg == "--ui") {
             options.ui = value("--ui");
-        } else if (arg == "--game") {
-            options.game = value("--game");
         } else if (arg == "--reader") {
             (void)value("--reader"); // legacy srselect option; ignored in-process
         } else if (arg == "--language") {
@@ -187,7 +182,6 @@ Options parseOptions(int argc, char** argv) {
             std::cout << "srplayer [menu options]\n"
                          "  --songs <dir>       song package root (default: data/songs)\n"
                          "  --ui <dir>          UI pack (default: assets/ui/default)\n"
-                         "  --game <dir>        optional game dir for original Song.pak art\n"
                          "  --language <code>   lyric/title language (default: zh)\n"
                          "  --renderer <sdl|gl> rendering backend (default: sdl)\n"
                          "  --select            start directly in Song Select\n"
@@ -286,23 +280,6 @@ sr::render::Backend textureBackend(const sr::app::AppSession& session) {
     return session.isOpenGl() ? sr::render::Backend::Gl : sr::render::Backend::Sdl;
 }
 
-bool loadPng(sr::render::Backend backend, SDL_Renderer* renderer,
-             const std::vector<std::uint8_t>& bytes, Texture& out) {
-    if (bytes.empty()) {
-        return false;
-    }
-    try {
-        sr::render::Texture texture =
-            sr::render::Texture::loadFromMemory(backend, renderer, bytes);
-        out.w = texture.width();
-        out.h = texture.height();
-        out.render = std::move(texture);
-        return true;
-    } catch (...) {
-        return false;
-    }
-}
-
 bool loadPngFile(sr::render::Backend backend, SDL_Renderer* renderer, const fs::path& path,
                  Texture& out) {
     try {
@@ -311,20 +288,6 @@ bool loadPngFile(sr::render::Backend backend, SDL_Renderer* renderer, const fs::
         out.h = texture.height();
         out.render = std::move(texture);
         return true;
-    } catch (...) {
-        return false;
-    }
-}
-
-bool loadFromPak(sr::render::Backend backend, SDL_Renderer* renderer, const sr::HyPack& pak,
-                 const std::string& name, Texture& out) {
-    try {
-        const sr::HyPackEntry* entry = pak.find(name);
-        if (entry == nullptr) {
-            return false;
-        }
-        const std::vector<std::uint8_t> bytes = pak.read(*entry);
-        return loadPng(backend, renderer, bytes, out);
     } catch (...) {
         return false;
     }
@@ -457,7 +420,7 @@ bool loadUi(sr::app::AppSession& session, const fs::path& uiDir, sr::ui::UiPack&
     return true;
 }
 
-void loadSongArt(sr::app::AppSession& session, const Options& options,
+void loadSongArt(sr::app::AppSession& session,
                  const std::vector<sr::app::SongEntry>& songs, int index, SongArt& art) {
     if (index == art.index) {
         return;
@@ -465,37 +428,19 @@ void loadSongArt(sr::app::AppSession& session, const Options& options,
     art.index = index;
     art.title = Texture{};
     art.data = Texture{};
-    art.pak.reset();
-    if (index < 0 || index >= static_cast<int>(songs.size()) || options.game.empty()) {
+    if (index < 0 || index >= static_cast<int>(songs.size())) {
         return;
     }
     const auto& song = songs[index];
-    const fs::path pakPath = options.game / "Song" / song.id / "Song.pak";
-    if (!fs::exists(pakPath)) {
-        return;
-    }
-    try {
-        art.pak = std::make_unique<sr::HyPack>(sr::HyPack::open(pakPath));
-        // The retail game's "schinese" selection uses the Song.pak `_cn`
-        // card art while metadata/reader packages call that language `zh`.
-        const std::string first =
-            options.language == "zh" ? std::string("cn") : options.language;
-        const char* candidates[6] = {first.c_str(), options.language.c_str(),
-                                     "cn", "zh", "en", "ja"};
-        for (const char* candidate : candidates) {
-            const std::string suffix = std::string("_") + candidate + ".png";
-            if (!art.title.valid()) {
-                (void)loadFromPak(textureBackend(session), session.renderer(), *art.pak,
-                                  "songtitle" + suffix, art.title);
-            }
-            if (!art.data.valid()) {
-                (void)loadFromPak(textureBackend(session), session.renderer(), *art.pak,
-                                  "songdata" + suffix, art.data);
-            }
+    const auto loadArt = [&](const std::string& relative, Texture& out) {
+        if (relative.empty() || !fs::exists(song.dir / relative)) {
+            return;
         }
-    } catch (...) {
-        art.pak.reset();
-    }
+        (void)loadPngFile(textureBackend(session), session.renderer(),
+                          song.dir / relative, out);
+    };
+    loadArt(song.menuTitle, art.title);
+    loadArt(song.menuData, art.data);
 }
 
 } // namespace
@@ -742,7 +687,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             }
 
             if (mode == Mode::Select) {
-                loadSongArt(*session, options, songs, songIndex, art);
+                loadSongArt(*session, songs, songIndex, art);
             }
 
             session->newImGuiFrame();

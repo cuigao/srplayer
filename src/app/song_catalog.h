@@ -14,6 +14,10 @@ struct SongEntry {
     bool hard = false;
     bool normal = false;
     bool easy = false;
+    std::string menuTitle;
+    std::string menuData;
+    std::string menuName;
+    std::string menuBackground;
 
     bool playable() const { return hard || normal || easy; }
 };

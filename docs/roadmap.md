@@ -188,6 +188,9 @@
 - GL/SDL 后端一致性与 default UI 菜单基线闭合：GL 清屏色对齐 SDL（共用常量），
   6 用例 Reader SDL/GL 全帧 max=1；default UI Title/Select/Option 确定性
   SHA-256 基线入库；C8 扫光逐 tick 边界单测与过时文档清理（D-2026-12-20-17）；
+- 乐曲完整解包与运行时去 PAK 闭合：`srimport --song` 全量提取 Song/Key/
+  audio/原始条目并生成 menu_art，`srplayer` 不再接受 `--game` 或读取 `.pak`；
+  `song_import_verify.py` 接入回归（D-2026-12-20-21）；
 - UI 完整解包与 default 语义对齐闭合：`srimport --ui` 一次输出
   textures+ui.json+layout.json，default 生成器可复现且语义校验通过
   （D-2026-12-20-20）；

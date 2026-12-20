@@ -55,6 +55,15 @@
         "anime": { "type": "string" }
       }
     },
-    "ui_pack": { "type": "string" }
+    "ui_pack": { "type": "string" },
+    "menu_art": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "object", "additionalProperties": { "type": "string" } },
+        "data": { "type": "object", "additionalProperties": { "type": "string" } },
+        "name": { "type": "object", "additionalProperties": { "type": "string" } },
+        "background": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    }
   }
 }

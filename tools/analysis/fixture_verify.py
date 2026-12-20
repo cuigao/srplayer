@@ -78,6 +78,7 @@ def main() -> int:
         steps.append(("reader_backend", [str(TOOLS / "reader_backend_verify.py")]))
         steps.append(("continuous_app", [str(TOOLS / "continuous_app_verify.py")]))
         steps.append(("ui_pack", [str(TOOLS / "ui_pack_verify.py")]))
+        steps.append(("song_import", [str(TOOLS / "song_import_verify.py")]))
     if args.pixel_original:
         steps.append(("menu_pixel", [str(TOOLS / "menu_pixel_verify.py")]))
     ok = True

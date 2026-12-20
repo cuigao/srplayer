@@ -37,10 +37,11 @@ evidence: [D-2026-10-18-09]
 ├─ lyrics/
 │  ├─ en.csv
 │  └─ ...
-└─ bg/
-   ├─ songbg.png
-   ├─ 01.png
-   └─ anime.json
+├─ bg/
+│  ├─ songbg_*.png / songtitle_*.png / songdata_*.png / songname_*.png
+│  ├─ 01.png ...
+│  └─ anime.json
+└─ source/              # srimport 保留的 Song.pak 非图片原始条目
 ```
 
 `<SONG_DIR>` 是包根目录；所有路径都相对于它。
@@ -81,6 +82,12 @@ evidence: [D-2026-10-18-09]
     "base": "bg/songbg.png",
     "anime": "bg/anime.json"
   },
+  "menu_art": {
+    "title": { "zh": "bg/songtitle_cn.png" },
+    "data": { "zh": "bg/songdata_cn.png" },
+    "name": { "zh": "bg/songname_cn.png" },
+    "background": { "zh": "bg/songbg_cn.png" }
+  },
   "ui_pack": "default"
 }
 ```
@@ -104,6 +111,7 @@ evidence: [D-2026-10-18-09]
 | `background.base` | 否 | 基础背景图 |
 | `background.anime` | 否 | 背景/角色时间轴 JSON（`sr-anime/1`） |
 | `ui_pack` | 否 | UI 包名，默认 `default` |
+| `menu_art` | 否 | Song Select 曲目卡片/资料/名称/背景图的多语言相对路径；运行时只读包内文件，缺失时回退同名 `bg/<songtitle|songdata|songname|songbg>_<lang>.png` 约定 |
 
 ### anime.json
 
@@ -222,18 +230,23 @@ tick,time,text
 `srimport` 把原版资源转换为上述格式：
 
 ```powershell
+srimport --list-songs --game <GAME_DIR>
 srimport --game <GAME_DIR> --song SR01 --out <OUT_DIR>/SR01
+srimport --song <EXTRA_SONG_DIR> --out <OUT_DIR>/EXTRA
 ```
 
 行为：
 
 - `song.txt` → `chart/hard.csv`；
 - `@xx` 行 → `lyrics/<xx>.csv`；
-- `Key.pak` → `samples/`；
+- `Key.pak` **全部**条目 → `samples/<原名>`；
 - `song.ogg` → `audio/song.ogg`；
-- `Song.pak` 图片 → `bg/`；
+- `Song.pak` **全部图片** → `bg/<原名>`（含 songtitle/songdata/songname/songbg/curtain/背景帧）；
+- `Song.pak` **全部非图片原始条目**（`song.txt`/`Song.ID`/`Anime_xx.txt` 等）→ `source/<原名>`；
 - `Anime_xx.txt` → `bg/anime.json`；
-- `Song.ID` → `song.json` 的标题/艺术家；
+- `Song.ID` → `song.json` 的标题/艺术家 + `menu_art` 映射；
+- `--song <ID>` 在 `--game` 下查找 `Song/<ID>`；也可直接在 `--song` 给出带 `Song.pak` 的曲目目录（无需 `--game`）以导入额外/自定义曲目；
+- 运行时 `srplayer` 不读取任何 `.pak`，也不接受 `--game`；
 - 无效 Note（`lane < 0` 或空样本）跳过，并计入 `skipped`。
 
 已知案例：SR06 有一条缺少 `@CN` 前缀的异常行，导入时会被跳过。
@@ -258,7 +271,6 @@ srimport --game <GAME_DIR> --song SR01 --out <OUT_DIR>/SR01
 
 ## 暂未实现
 
-- 原版 UI pack 导入；
 - `.srpack` 单文件打包；
 - 谱面编辑器 GUI；
 - 音频时长/波峰校验。

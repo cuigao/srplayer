@@ -162,3 +162,12 @@
   - 新增 `tools/analysis/ui_pack_verify.py` 并接入 `fixture_verify --pixel`，
     校验 default 提交包可复现及 original/default 语义一致；
   - 本地 `assets/ui/original` 已重新解包并与新工具输出一致。
+
+- [x] 第十六轮乐曲完整解包与运行时去 PAK（D-2026-12-20-21）：
+  - `srimport --song` 支持 ID/直接曲目目录、`--list-songs`，完整解包 Song.pak
+    全部图片到 `bg/`、非图片原始条目到 `source/`、Key.pak 全部条目到
+    `samples/`、`song.ogg` 到 `audio/`，并生成 `song.json.menu_art`；
+  - `srplayer` 移除 `--game`/`HyPack` 运行时引用，Song Select 从歌曲包
+    `menu_art` 或 `bg/songtitle_*` 等文件加载；无 `--game` 对比原版截屏 ≤2；
+  - 新增 `song_import_verify.py` 接入 `fixture_verify --pixel`，本地 SR01/SR03/
+    SR09 已重新导出完整包。

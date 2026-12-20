@@ -146,6 +146,7 @@
 | D-2026-12-20-18 | 2026-12-20 | 单窗口连续应用与菜单 GL 后端（双后端 `--renderer sdl\|gl`） | 完成（AppSession 复用唯一窗口/后端/ImGui；菜单/Reader 双后端像素 ≤2/max=1；连续应用 trace 一次 create/destroy；全套回归通过） | specs/05、09、18、21、tasks/render-layers、roadmap、README、src/app、src/reader、src/render、tools |
 | D-2026-12-20-19 | 2026-12-20 | 菜单交互修正：单击触发、系统光标隐藏与 EXIT 返回主菜单 | 完成（ImGui NoMouseCursorChange；Title 单击；Select EXIT→Title；双后端 trace/点击回归通过） | specs/09、18、21、tasks/render-layers、roadmap、src/app、tools |
 | D-2026-12-20-20 | 2026-12-20 | 完整 UI 解包、layout.json 与 default UI 语义对齐 | 完成（srimport --ui 输出 textures+ui.json+layout.json；default 生成器可复现提交包；ui_pack_verify 语义校验通过） | specs/09、tasks/render-layers、roadmap、src/import、tools |
+| D-2026-12-20-21 | 2026-12-20 | 乐曲完整解包与运行时去 PAK | 完成（srimport --song 全量提取 Song/Key/audio/raw+menu_art；srplayer 移除 --game/HyPack；song_import_verify 回归通过） | specs/08、09、21、schemas、tasks/render-layers、roadmap、src/app、src/import、tools |
 
 ## 追加规则
 

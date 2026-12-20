@@ -25,7 +25,7 @@
   - `srvalidate --ui` UI pack 校验
 - `srplayer` 单一游戏可执行文件（Title/Song Select 菜单 + 读谱器/训练器）：
   - 菜单（原 `srselect`）：Title 8 项、Song Select、歌曲卡、难度 H/N/E、鼠标指针，
-    `--songs/--ui/--game/--language/--select/--start-song/--play/--list`；
+    `--songs/--ui/--language/--select/--start-song/--play/--list`；
   - 选择歌曲后在**同一进程内**启动 Reader，结束后返回 Song Select（不再启动
     `srreader.exe` 子进程）；
   - 菜单与 Reader 共用同一个 SDL 窗口/ImGui 会话连续切换（不再销毁重建窗口）；
@@ -170,10 +170,15 @@ g++ -std=c++20 -O2 -Isrc `
 ```powershell
 $GameDir = "<GAME_DIR>"
 
-# 导入原版曲目（可选，需要合法副本）
-.\build\srimport.exe --game "$GameDir" --song SR01 --out data\songs\SR01
+# 列出可解包曲目
+.\build\srimport.exe --list-songs --game "$GameDir"
 
-# 导入原版 UI（可选，本地保存）
+# 导入原版曲目（单曲完整解包，可选，需要合法副本）
+.\build\srimport.exe --game "$GameDir" --song SR01 --out data\songs\SR01
+# 也可直接指定带 Song.pak 的额外/自定义曲目目录
+.\build\srimport.exe --song "<EXTRA_SONG_DIR>" --out data\songs\EXTRA
+
+# 导入原版基础 UI（一次完整解包 textures + ui.json + layout.json，本地保存）
 .\build\srimport.exe --ui --game "$GameDir" --out assets\ui\original
 
 # 校验标准化歌曲包 / UI pack

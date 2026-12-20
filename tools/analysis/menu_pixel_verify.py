@@ -31,7 +31,6 @@ PLAYER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 ORIGINAL_UI = ROOT / "assets" / "ui" / "original"
 OUT = ROOT / "out" / "menu_pixel_verify"
 SONGS = ROOT / "data" / "songs"
-GAME = ROOT / "archive" / "Symphonic Rain"
 
 
 def run_clone(name: str, args: list[str], env: dict[str, str]) -> Path:
@@ -132,16 +131,16 @@ def main() -> int:
         ("select_initial", OUT.parent / "p1_select_initial.png", (700, 500),
          ["--menu-shot", "select", str(OUT / "select_initial.bmp"),
           "--menu-song", "SR01", "--menu-mouse", "700", "500",
-          "--game", str(GAME)], False, env_fresh),
+          ], False, env_fresh),
         ("select_hover", OUT.parent / "p1_select_back_hover.png", (332, 611),
          ["--menu-shot", "select", str(OUT / "select_hover.bmp"),
           "--menu-song", "SR01", "--menu-mouse", "332", "611",
-          "--menu-tick", "8", "--game", str(GAME)], False, env_fresh),
+          "--menu-tick", "8"], False, env_fresh),
         ("select_down", OUT.parent / "p1_select_back_down.png", (332, 611),
          ["--menu-shot", "select", str(OUT / "select_down.bmp"),
           "--menu-song", "SR01", "--menu-mouse", "332", "611",
           "--menu-tick", "8", "--menu-mouse-down",
-          "--game", str(GAME)], False, env_fresh),
+          ], False, env_fresh),
         ("option_fresh", OUT.parent / "config_fresh_orig.png", (150, 470),
          ["--menu-shot", "option", str(OUT / "option_fresh.bmp")], True, env_fresh),
         ("option_saved", OUT.parent / "config_orig2.png", (700, 620),
