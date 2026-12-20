@@ -511,7 +511,7 @@
     }
   },
   "colors": {
-    "auto_tint": "#8A8A8A",
+    "auto_tint": "#808080",
     "active_tint": "#FFFFFF"
   }
 }

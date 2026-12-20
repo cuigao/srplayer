@@ -1,7 +1,10 @@
 #include "import/ui_import.h"
 
+#include "core/dfm.h"
 #include "core/hypack.h"
 #include "core/json.h"
+#include "core/layout.h"
+#include "import/layout_import.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -39,8 +42,8 @@ constexpr TextureSpec kTextures[] = {
     {"continue_info", "SongCountYN.png", 0, 0, 0, 0, false, true},
     {"clef", "SongGclef.png", 0, 0, 0, 0, false, false},
     {"curtain", "SongCurtain.png", 1280, 24, 1, 3, true, false},
-    {"caption_auto", "SongCapAuto.png", 0, 0, 0, 0, false, false},
-    {"caption_demo", "SongCapDemo.png", 0, 0, 0, 0, false, false},
+    {"caption_auto", "SongCapAuto.png", 256, 72, 1, 2, true, false},
+    {"caption_demo", "SongCapDemo.png", 256, 72, 1, 2, true, false},
     {"alphabet", "SongAlphabet.png", 41, 35, 10, 3, true, true},
     {"title_back", "TitleBack.png", 0, 0, 0, 0, false, true},
     {"title_start", "TitleStart.png", 0, 0, 0, 0, false, true},
@@ -247,7 +250,10 @@ UiImportResult importUi(const UiImportOptions& options) {
     layout["word_panel"] = makeRect(64, 375, 1152, 38);
     layout["title_panel"] = makeRect(361, 137, 562, 220);
     layout["caption_panel"] = makeRect(512, 60, 256, 72);
+    layout["continue_count"] = makeRect(240, 60, 800, 227);
+    layout["continue_info"] = makeRect(232, 240, 816, 426);
     layout["frame_top"] = makeRect(46, 0, 1185, 59);
+    layout["frame_bottom"] = makeRect(46, 434, 1185, 16);
     layout["frame_left"] = makeRect(0, 0, 46, 459);
     layout["frame_right"] = makeRect(1231, 0, 49, 459);
     layout["hit_line_x"] = json::Value::makeNumber(124);
@@ -304,6 +310,25 @@ UiImportResult importUi(const UiImportOptions& options) {
     manifest["colors"] = std::move(colors);
 
     writeText(out / "ui.json", manifest.dump(2) + "\n");
+
+    // Also export the neutral MusicUnit layout when SR.exe is available so a
+    // single `srimport --ui` run creates a complete, self-contained UI pack.
+    const auto exePath = options.gameDir / "SR.exe";
+    if (std::filesystem::exists(exePath)) {
+        const sr::dfm::ParseReport report = sr::dfm::loadForms(exePath);
+        const sr::dfm::Form* musicForm = nullptr;
+        for (const auto& form : report.forms) {
+            if (form.name == "MusicUnit") {
+                musicForm = &form;
+                break;
+            }
+        }
+        if (musicForm == nullptr) {
+            throw std::runtime_error("SR.exe: MusicUnit form not found for layout.json");
+        }
+        const auto imported = sr::import::layoutFromForm(*musicForm, "music");
+        writeText(out / "layout.json", sr::layout::toJson(imported.layout).dump(2) + "\n");
+    }
     return result;
 }
 

@@ -154,3 +154,11 @@
   - Song Select `EXIT` 改为返回 Title 而非 push `SDL_QUIT`；
   - `continuous_app_verify.py` 双后端覆盖光标顺序、Title 单击 Free Play/Option、
     Select EXIT→Title 单窗口断言，全部通过。
+
+- [x] 第十五轮完整 UI 解包与 default 语义对齐（D-2026-12-20-20）：
+  - `srimport --ui` 36 贴图 + ui.json（caption cell/grid、continue/frame_bottom
+    layout rect）+ SR.exe MusicUnit layout.json 一次输出；
+  - default UI `auto_tint` 对齐 `#808080`，生成器支持 `--out`；
+  - 新增 `tools/analysis/ui_pack_verify.py` 并接入 `fixture_verify --pixel`，
+    校验 default 提交包可复现及 original/default 语义一致；
+  - 本地 `assets/ui/original` 已重新解包并与新工具输出一致。

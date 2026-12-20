@@ -17,8 +17,10 @@ Pixel options:
                            + baseline SHA-256), default_menu_verify.py (default
                            UI menu deterministic baseline) and reader_backend_verify.py
                            (SDL vs OpenGL reader pixels) and continuous_app_verify.py
-                           (single-window menu->reader->menu on both backends);
-                           no retail assets needed
+                           (single-window menu->reader->menu on both backends) and
+                           ui_pack_verify.py (default UI generator == committed pack,
+                           ui.json/sprites/layout semantic parity vs fresh srimport --ui);
+                           no retail assets needed (local game enables extra parity)
   --pixel-original         also compare local out/game-run/fb_pixel_* captures
                            and local Title/SongSelect/Option menu captures
   --pixel-update-baseline  rewrite tools/analysis/pixel_baseline.json
@@ -75,6 +77,7 @@ def main() -> int:
         steps.append(("default_menu", default_menu))
         steps.append(("reader_backend", [str(TOOLS / "reader_backend_verify.py")]))
         steps.append(("continuous_app", [str(TOOLS / "continuous_app_verify.py")]))
+        steps.append(("ui_pack", [str(TOOLS / "ui_pack_verify.py")]))
     if args.pixel_original:
         steps.append(("menu_pixel", [str(TOOLS / "menu_pixel_verify.py")]))
     ok = True

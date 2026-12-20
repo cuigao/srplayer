@@ -20,7 +20,8 @@
   - `schemas/` JSON Schema
 - UI pack：
   - `assets/ui/default/` 项目自有基础 UI
-  - `srimport --ui` 原版 UI 导入（本地）
+  - `srimport --ui` 原版基础 UI 一次完整解包（textures + ui.json +
+    layout.json，本地）
   - `srvalidate --ui` UI pack 校验
 - `srplayer` 单一游戏可执行文件（Title/Song Select 菜单 + 读谱器/训练器）：
   - 菜单（原 `srselect`）：Title 8 项、Song Select、歌曲卡、难度 H/N/E、鼠标指针，

@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -67,7 +68,7 @@ def classify(texture: str) -> str:
         return "alphabet"
     if name == "clef.png":
         return "clef"
-    if name == "hit_lamp.png":
+    if name.startswith("hit_lamp."):
         return "hit_lamp"
     if name.startswith("frame_"):
         return "frame"
@@ -91,7 +92,11 @@ def run_reader(fixture: Path, extra: list[str], tag: str):
         "--render-trace", str(render_path),
         *extra,
     ]
-    result = subprocess.run(cmd, capture_output=True, timeout=180)
+    appdata = OUT / "appdata"
+    appdata.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["APPDATA"] = str(appdata)
+    result = subprocess.run(cmd, capture_output=True, timeout=180, env=env)
     if result.returncode != 0:
         raise RuntimeError(
             "srplayer render fixture failed: " +

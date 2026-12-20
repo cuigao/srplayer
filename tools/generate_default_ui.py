@@ -4,10 +4,12 @@
 No original game assets are used. Run from the repository root:
 
     python tools/generate_default_ui.py
+    python tools/generate_default_ui.py --out out/default_ui
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
@@ -642,7 +644,7 @@ def make_manifest() -> None:
             "lyrics": {"family": "DejaVu Sans", "size": 18, "color": "#FFFFFF"}
         },
         "colors": {
-            "auto_tint": "#8A8A8A",
+            "auto_tint": "#808080",
             "active_tint": "#FFFFFF",
         },
     }
@@ -650,6 +652,13 @@ def make_manifest() -> None:
 
 
 def main() -> None:
+    global OUT, TEX
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", type=Path, default=OUT,
+                        help="output UI pack directory (default: assets/ui/default)")
+    args = parser.parse_args()
+    OUT = args.out.resolve()
+    TEX = OUT / "textures"
     TEX.mkdir(parents=True, exist_ok=True)
     make_sheet()
     make_note()

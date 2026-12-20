@@ -1,0 +1,20 @@
+2026-12-20 Complete UI import and default UI semantic parity (D-2026-12-20-20)
+
+srimport --ui --game "archive/Symphonic Rain" --out assets/ui/original
+  -> textures=36; ui.json updated (caption cell/grid, continue/frame_bottom layout rects);
+     layout.json generated from SR.exe MusicUnit (id music)
+
+python tools/analysis/ui_pack_verify.py:
+ui pack default_committed_matches_generator: files=38 -> OK
+ui pack default_srvalidate: errors=0 warnings=0 -> OK
+ui pack original_import: textures=36 layout=True -> OK
+ui pack original_default_semantics: semantic match -> OK
+ui pack original_layout_json: widgets=33 -> OK
+ui pack original_srvalidate: errors=0 warnings=1 -> OK
+ui pack local_original_pack_current: assets/ui/original/ui.json equals fresh import -> OK
+ui pack verify: OK
+
+python tools/analysis/fixture_pixel_verify.py:
+offline pixel play: frames=20 A/B=0 -> OK
+offline pixel auto: frames=20 A/B=0 -> OK
+pixel verify: OK
