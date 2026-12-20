@@ -164,7 +164,8 @@
   N/A，D-2026-12-20-05）；`D-2026-12-20-06` 训练器/FIXED60 自检闭合。
 - `MusicTimingMode` 已闭合；AVG 水波/Halo/雪/雨归属已闭合（`TStageUnit`，
   不接入 `reader_scene`）。
-- 非 US 键盘布局下原版的物理键位行为。
+- 非 US 键盘布局行为已闭合（原版 DirectInput 扫描码 + 复刻 SDL 物理
+  scancode，同一 `0x670A10` 表；`D-2026-12-20-10`）。
 
 ## 最近闭合
 

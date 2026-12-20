@@ -131,5 +131,8 @@ Reader 面板提供运行时 Difficulty 下拉框；切换会重载判定、重�
 ## 待实测
 
 - 原版是否允许同一轨道上多个 Note 重叠。
-- 非 US 键盘布局下原版是否仍按 US 物理位置。
+- ~~非 US 键盘布局下原版是否仍按 US 物理位置~~ 已闭合
+  （D-2026-12-20-10）：原版 `0x451CEB` 用 DirectInput 扫描码 `dwOfs` +
+  `0x670A10` 表，忽略字符/布局；复刻 `laneForScancode(SDL_Scancode)` 使用
+  SDL 物理 scancode，逐项映射同一表。
 - 手柄/鼠标是否参与音游输入（DFM 未见相关控件）。
