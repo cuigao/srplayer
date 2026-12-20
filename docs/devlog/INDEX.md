@@ -141,6 +141,7 @@
 | D-2026-12-20-13 | 2026-12-20 | 时钟链尾项：多键/和弦队列、气槽 7 帧爆闪与分数数字复核 | 完成（新增同扫描重复 lane fixture；11 smoke 用例 0 失败；静态/像素复核闭合） | specs/03、18、20、tasks/clock-chain、roadmap、tools/analysis、evidence/logs |
 | D-2026-12-20-14 | 2026-12-20 | 菜单截图回归（Title/SongSelect/Option）与语言/坐标修正 | 完成（--menu-shot 钩子；6 菜单状态 <=2、Option 仅 swatch<=10；menu_pixel_verify 接入 --pixel-original） | specs/09、18、tasks/render-layers、roadmap、src/app、src/import、tools、evidence/logs |
 | D-2026-12-20-15 | 2026-12-20 | P2 范围收口：回放对比、菜单渲染后端与窗口生命周期 | 完成（B4 flow_compare 闭合；菜单 GL/单窗口复用按范围延后；roadmap 清理） | specs/09、tasks/clock-chain、roadmap |
+| D-2026-12-20-16 | 2026-12-20 | Option 出厂默认值、CfgMesBox 预览与滑块公式修正 | 完成（无 SR.ini 原版重跑；fresh/saved Option 截屏 swatch max=1；srconfig/menu_pixel 全过） | specs/09、21、tasks/freeplay-flow、roadmap、src/app、src/ui、src/import、tools |
 
 ## 追加规则
 

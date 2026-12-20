@@ -78,13 +78,13 @@ std::string stringOr(const json::Value& object, const std::string& key,
 int wordModeOr(const json::Value& option) {
     const auto* value = option.find("word_mode");
     if (value == nullptr) {
-        return 2;
+        return 1;
     }
     if (value->isNumber()) {
         return std::clamp(static_cast<int>(value->number), 0, 2);
     }
     if (!value->isString()) {
-        return 2;
+        return 1;
     }
     const std::string& mode = value->string;
     if (mode == "off" || mode == "OFF" || mode == "nothing") {
@@ -96,7 +96,7 @@ int wordModeOr(const json::Value& option) {
     if (mode == "high_quality" || mode == "HIGHQUALITY" || mode == "hq") {
         return 2;
     }
-    return 2;
+    return 1;
 }
 
 int effectModeOr(const json::Value& option) {
@@ -163,7 +163,7 @@ UserConfig loadUserConfig(const std::filesystem::path& path) {
         }
         if (const auto* input = root.find("input"); input != nullptr && input->isObject()) {
             config.inputOffsetMs = numberOr(*input, "offset_ms", 0.0f);
-            config.difficulty = difficultyOr(*input, "difficulty", Difficulty::Hard);
+            config.difficulty = difficultyOr(*input, "difficulty", Difficulty::Normal);
         } else if (const auto* legacyOffset = root.find("input_offset_ms");
                    legacyOffset != nullptr && legacyOffset->isNumber()) {
             config.inputOffsetMs = legacyOffset->number;
@@ -179,14 +179,14 @@ UserConfig loadUserConfig(const std::filesystem::path& path) {
             config.mainVolume = std::clamp(intOr(*option, "main_volume", 100), 0, 100);
             config.keyVolume = std::clamp(intOr(*option, "key_volume", 100), 0, 100);
             config.windowMode = boolOr(*option, "window_mode", true);
-            config.textSpeed = std::clamp(intOr(*option, "text_speed", 65), 0, 100);
+            config.textSpeed = std::clamp(intOr(*option, "text_speed", 100), 0, 100);
             config.windowTransparency =
-                std::clamp(intOr(*option, "window_transparency", 65), 0, 100);
+                std::clamp(intOr(*option, "window_transparency", 25), 0, 100);
             config.autoPlayWait =
-                std::clamp(intOr(*option, "auto_play_wait", 1500), 0, 60000);
+                std::clamp(intOr(*option, "auto_play_wait", 2000), 0, 60000);
             config.effectMode = effectModeOr(*option);
             config.showPlaceName = boolOr(*option, "show_place_name", false);
-            config.autoAdv = boolOr(*option, "auto_adv", true);
+            config.autoAdv = boolOr(*option, "auto_adv", false);
             config.autoFree = boolOr(*option, "auto_free", false);
             config.wordMode = wordModeOr(*option);
             config.anime = boolOr(*option, "anime", true);
@@ -208,24 +208,42 @@ UserConfig loadUserConfig() {
 bool saveUserConfig(const UserConfig& config, const std::filesystem::path& path) {
     std::filesystem::create_directories(path.parent_path());
 
+    // Start from the existing document when it is valid JSON so unknown
+    // top-level and nested keys survive a save (Reader and Option writes share
+    // this file). A corrupt/unreadable file is replaced by a fresh document.
     json::Value root = json::Value::makeObject();
+    if (std::filesystem::exists(path)) {
+        try {
+            json::Value existing = json::Value::parse(readText(path));
+            if (existing.isObject()) {
+                root = std::move(existing);
+            }
+        } catch (const std::exception&) {
+            root = json::Value::makeObject();
+        }
+    }
+    const auto ensureObject = [&root](const char* key) -> json::Value& {
+        json::Value& value = root[key];
+        if (!value.isObject()) {
+            value = json::Value::makeObject();
+        }
+        return value;
+    };
+
     root["format"] = json::Value::makeString("sr-config/1");
 
-    json::Value audio = json::Value::makeObject();
+    json::Value& audio = ensureObject("audio");
     audio["music_volume"] = json::Value::makeNumber(config.musicVolume);
     audio["sample_volume"] = json::Value::makeNumber(config.sampleVolume);
-    root["audio"] = std::move(audio);
 
-    json::Value input = json::Value::makeObject();
+    json::Value& input = ensureObject("input");
     input["offset_ms"] = json::Value::makeNumber(config.inputOffsetMs);
     input["difficulty"] = json::Value::makeString(difficultyName(config.difficulty));
-    root["input"] = std::move(input);
 
-    json::Value ui = json::Value::makeObject();
+    json::Value& ui = ensureObject("ui");
     ui["pack"] = json::Value::makeString(config.uiPack);
-    root["ui"] = std::move(ui);
 
-    json::Value option = json::Value::makeObject();
+    json::Value& option = ensureObject("option");
     option["bgm_volume"] = json::Value::makeNumber(config.bgmVolume);
     option["voice_volume"] = json::Value::makeNumber(config.voiceVolume);
     option["se_volume"] = json::Value::makeNumber(config.seVolume);
@@ -242,7 +260,6 @@ bool saveUserConfig(const UserConfig& config, const std::filesystem::path& path)
     option["auto_free"] = json::Value::makeBool(config.autoFree);
     option["word_mode"] = json::Value::makeString(wordModeJson(config.wordMode));
     option["anime"] = json::Value::makeBool(config.anime);
-    root["option"] = std::move(option);
 
     std::ofstream out(path, std::ios::binary);
     if (!out) {

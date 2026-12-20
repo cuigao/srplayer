@@ -1,0 +1,51 @@
+2026-12-20 Option fresh factory defaults, CfgMesBox and slider geometry (D-2026-12-20-16)
+
+Original config file: %LOCALAPPDATA%/KOGADO/SRIntl/SR.ini ([Game]).
+Existing SR.ini (saved config used for old config_orig2 capture):
+  MesBoxTrans=65, UserTextSpeed=34, AutoPlayWait=1500, AvgAutoMode=Auto,
+  MusicRankMode=Hard, MusicWordMode=HighQuality, SimpleDisplay=OFF,
+  ShowPlaceName=OFF, MusicAnime=ON, VolumeBGM=70, VolumeSE=100,
+  VolumeVoice=100, VolumeRear=90, VolumeMainPlay=100, VolumeKeyboard=100
+
+Fresh original (SR.ini backed up/removed, game restarted, Enter skips movie,
+Option opened; out/config_fresh_orig.png):
+  BGM 70 / VOICE 100 / SE 100 / REAR 90 / Main 100 / Key 100
+  Window=Window, Effect=Normal, Place=OFF
+  UserTextSpeed=100, MesBoxTrans=25, AutoPlayWait=2000
+  AvgAutoMode=OFF, MusicRankMode=Normal, MusicWordMode=Normal(1), Anime=ON
+  knob positions (fresh): BGM448 Voice497 SE497 Rear480 Main1057 Key1057
+    speed334 transparency374 autoplay399
+  knob positions (saved): speed441 transparency439 autoplay382
+  (knob formula: trackX-1 + floor(position*163/range); speed inverted
+   position=100-UserTextSpeed; CfgMesBox at (362,443,139,30))
+
+CfgMesBox.png from Game.pak: 139x30 RGB, mean (27.3,63.3,106.8);
+swatch = CfgMesBox * (100-t)/100 + CfgBack * t/100.
+Default/Original UI packs now include cfg_mesbox + screens.option.mesbox.
+
+python tools/analysis/menu_pixel_verify.py:
+menu pixel title_neutral: max=2 tol=2 -> OK
+menu pixel title_hover: max=2 tol=2 -> OK
+menu pixel title_down: max=2 tol=2 -> OK
+menu pixel select_initial: max=1 tol=2 -> OK
+menu pixel select_hover: max=1 tol=2 -> OK
+menu pixel select_down: max=1 tol=2 -> OK
+menu pixel option_fresh: max=2 (outside swatch) swatch_max=1 -> OK
+menu pixel option_saved: max=2 (outside swatch) swatch_max=1 -> OK
+menu pixel verify: OK
+exit=0
+
+--- Final regression (post config merge/reader fallback) ---
+15 C++ *_test.exe: failures=0
+srvalidate --ui assets/ui/default: errors=0 warnings=0
+python tools/analysis/menu_pixel_verify.py:
+  title_neutral/hover/down max=2; select_initial/hover/down max=1;
+  option_fresh max=2 outside / swatch_max=1;
+  option_saved max=2 outside / swatch_max=1 -> OK
+python tools/analysis/player_selftest.py: ok
+python tools/analysis/fixture_verify.py --pixel:
+  smoke 11/11 OK; reader_compare 24/24 OK; render_compare 12/12 OK;
+  path_matrix 40/40 OK; jitter_offline OK; trainer_selftest OK;
+  player_selftest OK; pixel OK; fps144 OK -> overall OK
+python tools/analysis/fixture_pixel_verify.py --original --jobs 4:
+  20 original capture cases OK (diff_pixels=0, max<=2) -> pixel verify OK

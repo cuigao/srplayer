@@ -459,3 +459,14 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - 菜单启动 Reader 追加 `--word/--anime/--auto-free`，`player_selftest.py` 新增
     option-shot 与持久化配置→Reader 参数检查；15 个 C++ 测试、fixture_verify
     `--pixel` 全过。
+- [x] Option 出厂默认/预览块修正（D-2026-12-20-16）：
+  - 原版无 SR.ini 重跑确认出厂：speed 100、transparency 25、autoplay 2000、
+    AutoAdv OFF、Rank Normal、Word Normal；已存 SR.ini 值仅作为 saved 回归；
+  - `CfgMesBox.png` 139×30 预览图加入 `cfg_mesbox` sprite，透明度混合修正，
+    fresh/saved 两个 Option 截屏 swatch 均 ≤2；
+  - 滑块统一 163px 行程公式 + speed 反转；菜单与配置难度来源的 Reader 对仅有
+    hard 的包自动回退难度（显式 `--difficulty` 保持请求值）；
+  - `saveUserConfig` 合并保留未知顶层/嵌套字段；`srconfig_test` 覆盖损坏 JSON、
+    未知字段保留、越界/错误类型回退、旧配置与 missing 文件；15 测试、
+    `fixture_verify --pixel`、`menu_pixel_verify`、`fixture_pixel_verify
+    --original --jobs 4` 全过。

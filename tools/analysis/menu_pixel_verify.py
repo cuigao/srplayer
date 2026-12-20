@@ -10,7 +10,7 @@ retail-original captures saved under out/ (not committed):
 
 Cursor regions (drawn by the retail captures, hidden in menu shots) are masked.
 Title / Song Select captures must match within <=2 LSB; the Option screenshot
-must match <=2 outside the translucent transparency swatch and <=10 inside it.
+must match <=2 everywhere including the transparency swatch (CfgMesBox).
 
 Skips successfully when the local original captures / pack are unavailable.
 """
@@ -66,7 +66,7 @@ def compare(name: str, original: Path, clone: Path, cursor: tuple[int, int],
         swatch = d[443:473, 362:501]
         outside = d.copy()
         outside[443:473, 362:501] = 0
-        ok = (outside.max() <= max_lsb and swatch.max() <= 10)
+        ok = (outside.max() <= max_lsb and swatch.max() <= max_lsb)
         print(f"menu pixel {name}: max={outside.max()} (outside swatch) "
               f"swatch_max={swatch.max()} -> {'OK' if ok else 'FAIL'}")
         return ok
@@ -87,6 +87,7 @@ def main() -> int:
         OUT.parent / "p1_select_back_hover.png",
         OUT.parent / "p1_select_back_down.png",
         OUT.parent / "config_orig2.png",
+        OUT.parent / "config_fresh_orig.png",
     ]
     missing = [str(p) for p in required if not p.exists()]
     if missing:
@@ -94,40 +95,59 @@ def main() -> int:
               + ", ".join(missing[:3]) + ")")
         return 0
 
-    appdata = OUT / "appdata"
-    appdata.mkdir(parents=True, exist_ok=True)
-    env = os.environ.copy()
-    env["APPDATA"] = str(appdata)
+    fresh_appdata = OUT / "appdata_fresh"
+    saved_appdata = OUT / "appdata_saved"
+    for directory in (fresh_appdata, saved_appdata):
+        if directory.exists():
+            import shutil
+            shutil.rmtree(directory)
+    (saved_appdata / "srplayer").mkdir(parents=True, exist_ok=True)
+    # Saved-config reference (config_orig2.png) values from SR.ini.
+    (saved_appdata / "srplayer" / "config.json").write_text(
+        '{"format":"sr-config/1","audio":{"music_volume":0.7,"sample_volume":1.0},'
+        '"input":{"offset_ms":0,"difficulty":"hard"},"ui":{"pack":"original"},'
+        '"option":{"bgm_volume":70,"voice_volume":100,"se_volume":100,'
+        '"rear_volume":90,"main_volume":100,"key_volume":100,"window_mode":true,'
+        '"text_speed":34,"window_transparency":65,"auto_play_wait":1500,'
+        '"effect_mode":"normal","show_place_name":false,"auto_adv":true,'
+        '"auto_free":false,"word_mode":"high_quality","anime":true}}\n',
+        encoding="utf-8")
+    env_fresh = os.environ.copy()
+    env_fresh["APPDATA"] = str(fresh_appdata)
+    env_saved = os.environ.copy()
+    env_saved["APPDATA"] = str(saved_appdata)
     common = ["--songs", str(SONGS), "--ui", str(ORIGINAL_UI)]
 
     specs = [
         ("title_neutral", OUT.parent / "p1_title_neutral.png", (800, 650),
          ["--menu-shot", "title", str(OUT / "title_neutral.bmp"),
-          "--menu-mouse", "800", "650"], False),
+          "--menu-mouse", "800", "650"], False, env_fresh),
         ("title_hover", OUT.parent / "p1_title_hover_option.png", (150, 470),
          ["--menu-shot", "title", str(OUT / "title_hover.bmp"),
-          "--menu-mouse", "150", "470"], False),
+          "--menu-mouse", "150", "470"], False, env_fresh),
         ("title_down", OUT.parent / "p1_title_down_option.png", (150, 470),
          ["--menu-shot", "title", str(OUT / "title_down.bmp"),
-          "--menu-mouse", "150", "470", "--menu-mouse-down"], False),
+          "--menu-mouse", "150", "470", "--menu-mouse-down"], False, env_fresh),
         ("select_initial", OUT.parent / "p1_select_initial.png", (700, 500),
          ["--menu-shot", "select", str(OUT / "select_initial.bmp"),
           "--menu-song", "SR01", "--menu-mouse", "700", "500",
-          "--game", str(GAME)], False),
+          "--game", str(GAME)], False, env_fresh),
         ("select_hover", OUT.parent / "p1_select_back_hover.png", (332, 611),
          ["--menu-shot", "select", str(OUT / "select_hover.bmp"),
           "--menu-song", "SR01", "--menu-mouse", "332", "611",
-          "--menu-tick", "8", "--game", str(GAME)], False),
+          "--menu-tick", "8", "--game", str(GAME)], False, env_fresh),
         ("select_down", OUT.parent / "p1_select_back_down.png", (332, 611),
          ["--menu-shot", "select", str(OUT / "select_down.bmp"),
           "--menu-song", "SR01", "--menu-mouse", "332", "611",
           "--menu-tick", "8", "--menu-mouse-down",
-          "--game", str(GAME)], False),
-        ("option", OUT.parent / "config_orig2.png", (700, 620),
-         ["--menu-shot", "option", str(OUT / "option.bmp")], True),
+          "--game", str(GAME)], False, env_fresh),
+        ("option_fresh", OUT.parent / "config_fresh_orig.png", (150, 470),
+         ["--menu-shot", "option", str(OUT / "option_fresh.bmp")], True, env_fresh),
+        ("option_saved", OUT.parent / "config_orig2.png", (700, 620),
+         ["--menu-shot", "option", str(OUT / "option_saved.bmp")], True, env_saved),
     ]
     ok = True
-    for name, original, cursor, args, option in specs:
+    for name, original, cursor, args, option, env in specs:
         try:
             run_clone(name, [*common, *args], env)
         except Exception as exc:

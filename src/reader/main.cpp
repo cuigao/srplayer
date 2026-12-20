@@ -805,6 +805,23 @@ int sr::app::runReaderApp(int argc, char** argv) {
 
         const sr::format::SongPackage song =
             sr::format::loadSongPackage(options.song, options.language);
+        // The factory Rank is Normal, but local packages may only ship a hard
+        // chart. A config-derived difficulty falls back to an available chart
+        // instead of judging the hard note stream with Normal lane collapsing;
+        // an explicit CLI --difficulty keeps its requested lane mapping.
+        const auto chartAvailable = [&song](sr::Difficulty difficulty) {
+            const auto it = song.charts.find(sr::difficultyName(difficulty));
+            return it != song.charts.end() && !it->second.empty();
+        };
+        if (!options.difficultyProvided && !chartAvailable(options.difficulty)) {
+            for (const auto candidate :
+                 {sr::Difficulty::Hard, sr::Difficulty::Normal, sr::Difficulty::Easy}) {
+                if (chartAvailable(candidate)) {
+                    options.difficulty = candidate;
+                    break;
+                }
+            }
+        }
         sr::ui::UiPack uiPack = sr::ui::loadUiPack(options.ui);
         {
             // layout.json (neutral geometry) is optional; ui.json stays the fallback.

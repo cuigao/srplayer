@@ -98,6 +98,7 @@ struct UiTextures {
     Texture cursor;
     Texture optionBack;
     Texture optionParts;
+    Texture optionMesbox;
     bool optionTexturesRequested = false;
     bool loaded = false;
 };
@@ -319,7 +320,8 @@ bool loadFromPak(SDL_Renderer* renderer, const sr::HyPack& pak, const std::strin
 }
 
 void draw(SDL_Renderer* renderer, const Texture& texture, int x, int y, int w, int h,
-          int srcY = 0, int srcH = 0, int mod = 255, int srcX = 0, int srcW = 0) {
+          int srcY = 0, int srcH = 0, int mod = 255, int srcX = 0, int srcW = 0,
+          int alphaMod = 255) {
     if (!texture.valid()) {
         return;
     }
@@ -333,7 +335,7 @@ void draw(SDL_Renderer* renderer, const Texture& texture, int x, int y, int w, i
     SDL_Rect dst{x, y, w, h};
     SDL_SetTextureColorMod(texture.tex, static_cast<Uint8>(mod), static_cast<Uint8>(mod),
                            static_cast<Uint8>(mod));
-    SDL_SetTextureAlphaMod(texture.tex, 255);
+    SDL_SetTextureAlphaMod(texture.tex, static_cast<Uint8>(alphaMod));
     SDL_SetTextureBlendMode(texture.tex, SDL_BLENDMODE_BLEND);
     SDL_RenderCopy(renderer, texture.tex, &src, &dst);
 }
@@ -430,8 +432,11 @@ bool loadUi(SDL_Renderer* renderer, const fs::path& uiDir, sr::ui::UiPack& pack,
         pack.screens.option.present ? pack.screens.option.background : std::string("cfg_back");
     const std::string optionParts =
         pack.screens.option.present ? pack.screens.option.parts : std::string("cfg_parts");
+    const std::string optionMesbox =
+        pack.screens.option.present ? pack.screens.option.mesbox : std::string("cfg_mesbox");
     loadSprite(optionBackground, ui.optionBack);
     loadSprite(optionParts, ui.optionParts);
+    loadSprite(optionMesbox, ui.optionMesbox);
     ui.optionTexturesRequested = !optionBackground.empty() && !optionParts.empty();
 
     ui.loaded = true;
@@ -612,11 +617,26 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         bool titlePressed = false;
         int songIndex = 0;
         int difficulty = sr::app::menuDifficultyIndex(userConfig.difficulty);
-        if (!options.menuDifficulty.empty()) {
+        const bool explicitDifficulty = !options.menuDifficulty.empty();
+        if (explicitDifficulty) {
             difficulty = options.menuDifficulty == "hard" ? 0
                          : options.menuDifficulty == "normal" ? 1
                                                               : 2;
         }
+        const auto ensurePlayableDifficulty = [&]() {
+            if (explicitDifficulty) {
+                return;
+            }
+            if (!difficultyAvailable(songs[songIndex], difficulty)) {
+                if (songs[songIndex].hard) {
+                    difficulty = 0;
+                } else if (songs[songIndex].normal) {
+                    difficulty = 1;
+                } else {
+                    difficulty = 2;
+                }
+            }
+        };
         if (!options.menuSong.empty()) {
             const auto it = std::find_if(
                 songs.begin(), songs.end(), [&](const sr::app::SongEntry& song) {
@@ -657,6 +677,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             }
         }
         std::string status = resume != nullptr ? resume->status : std::string{};
+        ensurePlayableDifficulty();
         bool running = true;
         bool launchRequested = false;
         const bool menuShot =
@@ -693,6 +714,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 mode = Mode::Select;
                 art.index = -1;
                 status.clear();
+                ensurePlayableDifficulty();
             } else if (titleIndex == 6) {
                 mode = Mode::Option;
                 status.clear();
@@ -794,10 +816,12 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) {
                     songIndex = (songIndex + static_cast<int>(songs.size()) - 1) %
                                 static_cast<int>(songs.size());
+                    ensurePlayableDifficulty();
                 }
                 if (ImGui::IsKeyPressed(ImGuiKey_DownArrow) ||
                     ImGui::IsKeyPressed(ImGuiKey_RightArrow)) {
                     songIndex = (songIndex + 1) % static_cast<int>(songs.size());
+                    ensurePlayableDifficulty();
                 }
                 if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
                     mode = Mode::Title;
@@ -824,8 +848,10 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     if (back != nullptr && hover(*back)) {
                         songIndex = (songIndex + static_cast<int>(songs.size()) - 1) %
                                     static_cast<int>(songs.size());
+                        ensurePlayableDifficulty();
                     } else if (next != nullptr && hover(*next)) {
                         songIndex = (songIndex + 1) % static_cast<int>(songs.size());
+                        ensurePlayableDifficulty();
                     } else if (exit != nullptr && hover(*exit)) {
                         SDL_Event quit;
                         quit.type = SDL_QUIT;
@@ -882,11 +908,8 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     }
                     if (optionDragSlider == slider.id &&
                         ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-                        const int local = std::clamp(
-                            static_cast<int>(mouse.x) - slider.trackX, 0, slider.span);
-                        const int range = std::max(1, slider.maxValue - slider.minValue);
-                        const int value = slider.minValue +
-                                          (local * range + slider.span / 2) / slider.span;
+                        const int value =
+                            sr::app::optionSliderValueFromX(slider, static_cast<int>(mouse.x));
                         if (value != sr::app::optionSliderValue(userConfig, slider)) {
                             sr::app::setOptionSliderValue(userConfig, slider, value);
                             persistOptions();
@@ -982,20 +1005,25 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 if (ui.optionBack.valid()) {
                     draw(renderer, ui.optionBack, 0, 0, kCanvasW, kCanvasH);
                 }
-                // System-window transparency preview swatch: a translucent
-                // blue-grey pane over the paper background.
+                // System-window transparency preview: CfgMesBox image blended
+                // over the paper with alpha (100 - transparency)/100.
                 {
-                    const double alpha = std::clamp(
-                        (100 - userConfig.windowTransparency) * 0.009, 0.0, 1.0);
-                    SDL_BlendMode previousBlend = SDL_BLENDMODE_NONE;
-                    SDL_GetRenderDrawBlendMode(renderer, &previousBlend);
-                    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-                    SDL_SetRenderDrawColor(
-                        renderer, 3, 42, 90,
-                        static_cast<Uint8>(alpha * 255.0 + 0.5));
-                    const SDL_Rect swatch{362, 443, 139, 30};
-                    SDL_RenderFillRect(renderer, &swatch);
-                    SDL_SetRenderDrawBlendMode(renderer, previousBlend);
+                    const int transparency = std::clamp(userConfig.windowTransparency, 0, 100);
+                    const int alpha = static_cast<int>(
+                        ((100 - transparency) * 255 + 50) / 100);
+                    if (ui.optionMesbox.valid()) {
+                        draw(renderer, ui.optionMesbox, 362, 443, 139, 30, 0, 30,
+                             255, 0, 139, alpha);
+                    } else {
+                        SDL_BlendMode previousBlend = SDL_BLENDMODE_NONE;
+                        SDL_GetRenderDrawBlendMode(renderer, &previousBlend);
+                        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+                        SDL_SetRenderDrawColor(renderer, 24, 54, 97,
+                                               static_cast<Uint8>(alpha));
+                        const SDL_Rect swatch{362, 443, 139, 30};
+                        SDL_RenderFillRect(renderer, &swatch);
+                        SDL_SetRenderDrawBlendMode(renderer, previousBlend);
+                    }
                 }
                 if (ui.optionParts.valid()) {
                     const auto inside = [&](int x, int y, int w, int h) {

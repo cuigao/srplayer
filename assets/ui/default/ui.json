@@ -266,6 +266,9 @@
     },
     "cfg_parts": {
       "file": "textures/cfg_parts.png"
+    },
+    "cfg_mesbox": {
+      "file": "textures/cfg_mesbox.png"
     }
   },
   "screens": {
@@ -360,7 +363,8 @@
     },
     "option": {
       "background": "cfg_back",
-      "parts": "cfg_parts"
+      "parts": "cfg_parts",
+      "mesbox": "cfg_mesbox"
     }
   },
   "note_geometry": {

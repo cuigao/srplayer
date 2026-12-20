@@ -38,16 +38,19 @@ const std::vector<OptionButtonSpec>& optionButtons() {
 }
 
 const std::vector<OptionSliderSpec>& optionSliders() {
+    // All sliders share the original 163 px knob travel (base = trackX - 1,
+    // floor(position * 163 / range)). The speed slider is inverted: its
+    // display position is (100 - UserTextSpeed), as in 0x43DBF1 / 0x43ECE0.
     static const std::vector<OptionSliderSpec> sliders = {
-        {"bgm", 335, 138, 162, 0, 100, 5, true, false},
-        {"voice", 335, 164, 162, 0, 100, 5, true, false},
-        {"se", 335, 190, 162, 0, 100, 5, true, false},
-        {"rear", 335, 215, 162, 0, 100, 5, true, false},
-        {"main", 895, 151, 162, 0, 100, 5, true, true},
-        {"key", 895, 176, 162, 0, 100, 5, true, true},
-        {"speed", 335, 408, 164, 0, 100, 5, false, false},
-        {"transparency", 335, 493, 160, 0, 100, 5, true, false},
-        {"autoplay", 335, 539, 158, 0, 5000, 100, true, false},
+        {"bgm", 335, 138, 163, 0, 100, 5, true, false, false},
+        {"voice", 335, 164, 163, 0, 100, 5, true, false, false},
+        {"se", 335, 190, 163, 0, 100, 5, true, false, false},
+        {"rear", 335, 215, 163, 0, 100, 5, true, false, false},
+        {"main", 895, 151, 163, 0, 100, 5, true, true, false},
+        {"key", 895, 176, 163, 0, 100, 5, true, true, false},
+        {"speed", 335, 408, 163, 0, 100, 5, false, false, true},
+        {"transparency", 335, 493, 163, 0, 100, 5, true, false, false},
+        {"autoplay", 335, 539, 163, 0, 5000, 100, true, false, false},
     };
     return sliders;
 }
@@ -102,8 +105,16 @@ void setOptionSliderValue(UserConfig& config, const OptionSliderSpec& spec, int 
 int optionSliderKnobX(const OptionSliderSpec& spec, int value) {
     value = std::clamp(value, spec.minValue, spec.maxValue);
     const int range = std::max(1, spec.maxValue - spec.minValue);
-    const int offset = (value - spec.minValue) * spec.span / range;
-    return spec.trackX + offset;
+    const int position = spec.inverted ? (spec.maxValue - value) : (value - spec.minValue);
+    const int base = spec.trackX - 1;
+    return base + position * spec.span / range;
+}
+
+int optionSliderValueFromX(const OptionSliderSpec& spec, int mouseX) {
+    const int range = std::max(1, spec.maxValue - spec.minValue);
+    const int local = std::clamp(mouseX - (spec.trackX - 1), 0, spec.span);
+    const int position = local * range / spec.span;
+    return spec.inverted ? spec.maxValue - position : spec.minValue + position;
 }
 
 void syncOptionAudioVolumes(UserConfig& config) {
@@ -143,15 +154,15 @@ void resetOptionGroup(UserConfig& config, int group) {
     } else if (group == 1) {
         config.mainVolume = 100;
         config.keyVolume = 100;
-        config.autoAdv = true;
+        config.autoAdv = false;
         config.autoFree = false;
-        config.difficulty = Difficulty::Hard;
-        config.wordMode = 2;
+        config.difficulty = Difficulty::Normal;
+        config.wordMode = 1;
         config.anime = true;
     } else if (group == 2) {
-        config.textSpeed = 65;
-        config.windowTransparency = 65;
-        config.autoPlayWait = 1500;
+        config.textSpeed = 100;
+        config.windowTransparency = 25;
+        config.autoPlayWait = 2000;
         config.effectMode = 0;
         config.showPlaceName = false;
     }
@@ -213,7 +224,9 @@ bool optionSliderNudged(UserConfig& config, const std::string& id, int direction
         return false;
     }
     const int current = optionSliderValue(config, *spec);
-    setOptionSliderValue(config, *spec, current + direction * spec->step);
+    // Inverted sliders (speed) move the knob left when the value grows.
+    const int delta = direction * spec->step * (spec->inverted ? -1 : 1);
+    setOptionSliderValue(config, *spec, current + delta);
     return true;
 }
 

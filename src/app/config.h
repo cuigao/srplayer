@@ -12,11 +12,12 @@ struct UserConfig {
     float musicVolume = 1.0f;
     float sampleVolume = 1.0f;
     double inputOffsetMs = 0.0;
-    Difficulty difficulty = Difficulty::Hard;
+    Difficulty difficulty = Difficulty::Normal;
     std::string uiPack = "default";
 
-    // Option / ConfigMenu values. Defaults mirror the original ConfigMenu
-    // screen (SR.exe 1.0.0.3) and are stored under "option" in config.json.
+    // Option / ConfigMenu factory defaults observed with no SR.ini present
+    // (fresh original ConfigMenu screen; SR.exe 1.0.0.3) and stored under
+    // "option" in config.json.
     int bgmVolume = 70;
     int voiceVolume = 100;
     int seVolume = 100;
@@ -24,14 +25,14 @@ struct UserConfig {
     int mainVolume = 100;
     int keyVolume = 100;
     bool windowMode = true;      // true = Window, false = Full
-    int textSpeed = 65;
-    int windowTransparency = 65;
-    int autoPlayWait = 1500;
+    int textSpeed = 100;
+    int windowTransparency = 25;
+    int autoPlayWait = 2000;
     int effectMode = 0;          // 0 = Normal, 1 = Simple
     bool showPlaceName = false;  // false = OFF, true = ON
-    bool autoAdv = true;
+    bool autoAdv = false;
     bool autoFree = false;
-    int wordMode = 2;            // 0 = OFF, 1 = Normal, 2 = Hi-Quality
+    int wordMode = 1;            // 0 = OFF, 1 = Normal, 2 = Hi-Quality
     bool anime = true;
 };
 

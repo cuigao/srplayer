@@ -76,8 +76,8 @@
 
 ### Phase 2：动态验证原版
 
-- [ ] 运行原版并确认配置文件位置
-- [ ] 用 x32dbg/Cheat Engine 确认字段偏移
+- [x] 运行原版并确认配置文件位置（`%LOCALAPPDATA%\KOGADO\SRIntl\SR.ini` `[Game]`，`0x40E3C0` loader；D-2026-12-20-09/16）
+- [x] 用反汇编与实测确认字段偏移（`0x40E3C0` loader、`0x6C3CD0` 起 option 全局、`0x43ECE0/0x43ED40` 滑块公式；D-2026-12-20-16）
 - [~] 测出音频缓冲/输入延迟（缓冲 4×1 s、输入中位 15ms 已测；输出回环阻塞，见 `docs/tasks/clock-chain.md`）
 - [x] 确认气槽归零、Continue、Auto 计分（D-2026-12-09-11、D-2026-12-15-01/03）
 - [x] 对比判定边界与分数日志（D-2026-12-15-06、D-2026-12-16-01/03）
@@ -179,8 +179,13 @@
 
 - P2 收口：B4 flow_compare 已闭合；菜单 GL 后端/单窗口复用按范围延后
   （D-2026-12-20-15）；菜单渲染 SDL2、Reader 可选 GL3。
+- Option 出厂默认与 CfgMesBox 预览修正：无 SR.ini 重跑确认 speed100/
+  transparency25/autoplay2000/AutoAdv OFF/Normal Normal；`cfg_mesbox` 加入
+  UI pack，fresh/saved Option 截屏含预览块全 ≤2；滑块统一公式/速度反转；
+  配置损坏/未知字段保留/越界边界与配置难度来源的 Reader 回退闭合
+  （D-2026-12-20-16）；
 - 菜单截图回归闭合：`--menu-shot` 钩子 + `menu_pixel_verify.py`；Title 三态/
-  Song Select 三态/Option 默认与原版截屏对齐（<=2；Option swatch<=10），并修正
+  Song Select 三态/Option 默认与原版截屏对齐（<=2，含 CfgMesBox 预览块），并修正
   `_cn` 卡片语言、song_card/song_data/EXIT 坐标与调试文字（D-2026-12-20-14）；
 - 多键/和弦同 tick 队列闭合：到达顺序入队、同扫描 lane 只消费一次、不同 lane
   独立；`fixture_smoke` 新增同 lane 重复与多 lane 重复用例（D-2026-12-20-13）；

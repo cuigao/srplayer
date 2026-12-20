@@ -32,6 +32,7 @@ struct OptionSliderSpec {
     int step;
     bool showValue;
     bool rightSide;
+    bool inverted;
 };
 
 const std::vector<OptionButtonSpec>& optionButtons();
@@ -42,6 +43,7 @@ const OptionSliderSpec* findOptionSlider(const std::string& id);
 int optionSliderValue(const UserConfig& config, const OptionSliderSpec& spec);
 void setOptionSliderValue(UserConfig& config, const OptionSliderSpec& spec, int value);
 int optionSliderKnobX(const OptionSliderSpec& spec, int value);
+int optionSliderValueFromX(const OptionSliderSpec& spec, int mouseX);
 
 // Selected/current value highlight for a button.
 bool optionButtonActive(const UserConfig& config, const std::string& id);

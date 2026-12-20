@@ -1,6 +1,7 @@
 #include "app/config.h"
 #include "app/menu_button_state.h"
 #include "app/option_state.h"
+#include "core/json.h"
 
 #include <filesystem>
 #include <fstream>
@@ -32,15 +33,15 @@ void testDefaults() {
     expect(config.mainVolume == 100, "default Main Sound = 100");
     expect(config.keyVolume == 100, "default KeyBoard = 100");
     expect(config.windowMode, "default display = Window");
-    expect(config.textSpeed == 65, "default text speed = 65");
-    expect(config.windowTransparency == 65, "default transparency = 65");
-    expect(config.autoPlayWait == 1500, "default auto play wait = 1500");
+    expect(config.textSpeed == 100, "default text speed = 100");
+    expect(config.windowTransparency == 25, "default transparency = 25");
+    expect(config.autoPlayWait == 2000, "default auto play wait = 2000");
     expect(config.effectMode == 0, "default effect = Normal");
     expect(!config.showPlaceName, "default place name = OFF");
-    expect(config.autoAdv, "default AutoAdv = ON");
+    expect(!config.autoAdv, "default AutoAdv = OFF");
     expect(!config.autoFree, "default AutoFree = OFF");
-    expect(config.difficulty == sr::Difficulty::Hard, "default rank = Hard");
-    expect(config.wordMode == 2, "default word mode = Hi-Quality");
+    expect(config.difficulty == sr::Difficulty::Normal, "default rank = Normal");
+    expect(config.wordMode == 1, "default word mode = Normal");
     expect(config.anime, "default anime = ON");
 
     // Knob positions observed in the original ConfigMenu default screen.
@@ -54,12 +55,48 @@ void testDefaults() {
         else if (id == "voice" || id == "se") expected = 497;
         else if (id == "rear") expected = 480;
         else if (id == "main" || id == "key") expected = 1057;
-        else if (id == "speed") expected = 441;
-        else if (id == "transparency") expected = 439;
-        else if (id == "autoplay") expected = 382;
+        else if (id == "speed") expected = 334;
+        else if (id == "transparency") expected = 374;
+        else if (id == "autoplay") expected = 399;
         expect(x == expected, "default knob x for " + id + " = " + std::to_string(expected) +
                                   " (got " + std::to_string(x) + ")");
     }
+    const auto* speed = sr::app::findOptionSlider("speed");
+    expect(speed != nullptr && speed->inverted, "speed slider is inverted");
+    if (speed != nullptr) {
+        config.textSpeed = 34;
+        expect(sr::app::optionSliderKnobX(*speed, 34) == 441,
+               "saved UserTextSpeed 34 -> knob x 441");
+        config.textSpeed = 100;
+        expect(sr::app::optionSliderKnobX(*speed, 100) == 334,
+               "UserTextSpeed 100 -> knob x 334");
+        expect(sr::app::optionSliderValueFromX(*speed, 334) == 100,
+               "speed drag x 334 -> 100");
+        expect(sr::app::optionSliderValueFromX(*speed, 497) == 0,
+               "speed drag x 497 -> 0");
+    }
+    const auto* transparency = sr::app::findOptionSlider("transparency");
+    if (transparency != nullptr) {
+        expect(sr::app::optionSliderKnobX(*transparency, 65) == 439,
+               "saved transparency 65 -> knob x 439");
+        const int dragTransparency = sr::app::optionSliderValueFromX(*transparency, 439);
+        expect(dragTransparency >= 64 && dragTransparency <= 65,
+               "transparency drag x 439 maps to 64..65");
+    }
+    const auto* autoplay = sr::app::findOptionSlider("autoplay");
+    if (autoplay != nullptr) {
+        expect(sr::app::optionSliderKnobX(*autoplay, 1500) == 382,
+               "saved autoplay 1500 -> knob x 382");
+        expect(sr::app::optionSliderKnobX(*autoplay, 2000) == 399,
+               "default autoplay 2000 -> knob x 399");
+    }
+    // Speed arrow semantics: left (-1) raises UserTextSpeed (knob moves left).
+    sr::app::UserConfig speedConfig;
+    expect(sr::app::optionSliderNudged(speedConfig, "speed", -1),
+           "nudge speed left");
+    expect(speedConfig.textSpeed == 100, "speed clamps at 100 on left arrow");
+    sr::app::optionSliderNudged(speedConfig, "speed", 1);
+    expect(speedConfig.textSpeed == 95, "speed right arrow decrements by 5");
 }
 
 void testOptionButtons() {
@@ -119,8 +156,13 @@ void testSlidersAndReset() {
         sr::app::optionSliderNudged(config, "bgm", 1);
     }
     expect(config.bgmVolume == 100, "bgm clamps at 100");
-    sr::app::optionSliderNudged(config, "autoplay", 1);
-    expect(config.autoPlayWait == 1600, "autoplay step 100");
+    const auto* autoplaySpec = sr::app::findOptionSlider("autoplay");
+    expect(autoplaySpec != nullptr, "autoplay slider present");
+    if (autoplaySpec != nullptr) {
+        sr::app::setOptionSliderValue(config, *autoplaySpec, 1500);
+        sr::app::optionSliderNudged(config, "autoplay", 1);
+        expect(config.autoPlayWait == 1600, "autoplay step 100");
+    }
     expect(!sr::app::optionSliderNudged(config, "missing", 1), "unknown slider ignored");
 
     sr::app::optionButtonPressed(config, "rank_easy");
@@ -128,10 +170,10 @@ void testSlidersAndReset() {
     sr::app::optionButtonPressed(config, "anime_off");
     sr::app::optionButtonPressed(config, "auto_free_on");
     sr::app::optionButtonPressed(config, "normal_set_music");
-    expect(config.difficulty == sr::Difficulty::Hard && config.wordMode == 2 &&
+    expect(config.difficulty == sr::Difficulty::Normal && config.wordMode == 1 &&
                config.anime && !config.autoFree && config.mainVolume == 100 &&
-               config.keyVolume == 100 && config.autoAdv,
-           "Music normal set restores defaults");
+               config.keyVolume == 100 && !config.autoAdv,
+           "Music normal set restores fresh defaults");
     expect(config.bgmVolume == 100, "Music normal set leaves System group untouched");
 
     sr::app::optionButtonPressed(config, "normal_set_system");
@@ -145,10 +187,10 @@ void testSlidersAndReset() {
     config.effectMode = 1;
     config.showPlaceName = true;
     sr::app::optionButtonPressed(config, "normal_set_adventure");
-    expect(config.textSpeed == 65 && config.windowTransparency == 65 &&
-               config.autoPlayWait == 1500 && config.effectMode == 0 &&
+    expect(config.textSpeed == 100 && config.windowTransparency == 25 &&
+               config.autoPlayWait == 2000 && config.effectMode == 0 &&
                !config.showPlaceName,
-           "Adventure normal set restores defaults");
+           "Adventure normal set restores fresh defaults");
 }
 
 void testConfigRoundTrip() {
@@ -208,8 +250,94 @@ void testConfigRoundTrip() {
            "legacy audio gains");
     expect(old.inputOffsetMs > 12.49 && old.inputOffsetMs < 12.51, "legacy offset");
     expect(old.difficulty == sr::Difficulty::Normal, "legacy difficulty");
-    expect(old.bgmVolume == 70 && old.wordMode == 2 && old.anime && !old.autoFree,
-           "legacy file fills option defaults");
+    expect(old.bgmVolume == 70 && old.wordMode == 1 && old.anime && !old.autoFree &&
+               !old.autoAdv && old.textSpeed == 100 && old.windowTransparency == 25 &&
+               old.autoPlayWait == 2000 && old.difficulty == sr::Difficulty::Normal,
+           "legacy file fills fresh option defaults");
+
+    // Corrupt JSON: load falls back to factory defaults, save replaces it.
+    const fs::path corrupt = path.parent_path() / "corrupt.json";
+    writeFile(corrupt, "{ not valid json !!!");
+    const sr::app::UserConfig corruptLoaded = sr::app::loadUserConfig(corrupt);
+    expect(corruptLoaded.textSpeed == 100 && corruptLoaded.windowTransparency == 25 &&
+               corruptLoaded.autoPlayWait == 2000 &&
+               corruptLoaded.difficulty == sr::Difficulty::Normal &&
+               corruptLoaded.wordMode == 1 && !corruptLoaded.autoAdv,
+           "corrupt JSON loads factory defaults");
+    expect(sr::app::saveUserConfig(corruptLoaded, corrupt),
+           "save over corrupt JSON succeeds");
+    const sr::app::UserConfig repaired = sr::app::loadUserConfig(corrupt);
+    expect(repaired.textSpeed == 100 && repaired.autoPlayWait == 2000,
+           "saved corrupt file reloads factory defaults");
+
+    // Unknown top-level/nested keys survive load+save (Reader/Option share file).
+    const fs::path unknown = path.parent_path() / "unknown.json";
+    writeFile(unknown,
+              "{\"format\":\"sr-config/1\",\"keep_root\":\"x\","
+              "\"audio\":{\"music_volume\":0.5,\"keep_audio\":true},"
+              "\"input\":{\"offset_ms\":1,\"difficulty\":\"easy\","
+              "\"keep_input\":[1,2]},"
+              "\"ui\":{\"pack\":\"default\",\"keep_ui\":\"k\"},"
+              "\"option\":{\"bgm_volume\":40,\"keep_option\":7},"
+              "\"unknown_object\":{\"a\":{\"b\":\"c\"}}}");
+    sr::app::UserConfig withUnknown = sr::app::loadUserConfig(unknown);
+    expect(withUnknown.bgmVolume == 40 && withUnknown.voiceVolume == 100 &&
+               withUnknown.difficulty == sr::Difficulty::Easy,
+           "unknown-field file keeps known values and fills defaults");
+    withUnknown.bgmVolume = 55;
+    withUnknown.textSpeed = 10;
+    expect(sr::app::saveUserConfig(withUnknown, unknown),
+           "save unknown-field file");
+    {
+        std::ifstream in(unknown, std::ios::binary);
+        const std::string text((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+        const sr::json::Value root = sr::json::Value::parse(text);
+        expect(root.find("keep_root") != nullptr &&
+                   root.find("unknown_object") != nullptr,
+               "unknown root keys preserved");
+        const auto* audio = root.find("audio");
+        const auto* input = root.find("input");
+        const auto* ui = root.find("ui");
+        const auto* option = root.find("option");
+        expect(audio != nullptr && audio->find("keep_audio") != nullptr &&
+                   input != nullptr && input->find("keep_input") != nullptr &&
+                   ui != nullptr && ui->find("keep_ui") != nullptr &&
+                   option != nullptr && option->find("keep_option") != nullptr,
+               "unknown nested keys preserved");
+        expect(option != nullptr && option->find("bgm_volume") != nullptr &&
+                   option->find("text_speed") != nullptr &&
+                   option->find("bgm_volume")->number == 55 &&
+                   option->find("text_speed")->number == 10,
+               "known option fields updated on save");
+    }
+    const sr::app::UserConfig reloadedUnknown = sr::app::loadUserConfig(unknown);
+    expect(reloadedUnknown.bgmVolume == 55 && reloadedUnknown.textSpeed == 10 &&
+               reloadedUnknown.difficulty == sr::Difficulty::Easy &&
+               reloadedUnknown.musicVolume > 0.499f &&
+               reloadedUnknown.musicVolume < 0.501f,
+           "unknown-field file roundtrips updated values");
+
+    // Invalid types/out-of-range values fall back or clamp.
+    const fs::path invalid = path.parent_path() / "invalid.json";
+    writeFile(invalid,
+              "{\"format\":\"sr-config/1\","
+              "\"audio\":{\"music_volume\":99,\"sample_volume\":-5},"
+              "\"input\":{\"offset_ms\":\"bad\",\"difficulty\":\"nightmare\"},"
+              "\"option\":{\"bgm_volume\":999,\"voice_volume\":-1,"
+              "\"text_speed\":500,\"window_transparency\":-20,"
+              "\"auto_play_wait\":999999,\"word_mode\":\"weird\","
+              "\"effect_mode\":\"weird\",\"auto_adv\":1,\"window_mode\":0}}");
+    const sr::app::UserConfig bad = sr::app::loadUserConfig(invalid);
+    expect(bad.musicVolume > 1.999f && bad.sampleVolume == 0.0f,
+           "audio gains clamp to 0..2");
+    expect(bad.inputOffsetMs == 0.0 && bad.difficulty == sr::Difficulty::Normal,
+           "invalid input fields fall back");
+    expect(bad.bgmVolume == 100 && bad.voiceVolume == 0 && bad.textSpeed == 100 &&
+               bad.windowTransparency == 0 && bad.autoPlayWait == 60000 &&
+               bad.wordMode == 1 && bad.effectMode == 0 && bad.autoAdv &&
+               !bad.windowMode,
+           "option values clamp/fall back");
 
     fs::remove_all(path.parent_path(), ec);
 }

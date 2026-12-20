@@ -476,18 +476,18 @@ Word 模式进一步影响歌词字号：`WordHiQuality(2)` → 72px/4 行，
 箭头 atlas）组成，布局与默认值已实测（证据
 `docs/evidence/logs/2026-12-20-option-config.txt`）：
 
-| 配置 | 默认 | 原版按钮/控件 | `config.json` `option` 字段 / Reader 参数 |
+| 配置 | 出厂默认 | 原版按钮/控件 | `config.json` `option` 字段 / Reader 参数 |
 |---|---:|---|---|
-| 难度 | Hard | `RankEasy/RankNormal/RankHard` | `input.difficulty`；菜单启动 `--difficulty` |
-| Word | Hi-Quality(2) | `WordNormal(1)/WordHiQuality(2)/WordOFF(0)` | `word_mode`；菜单启动 `--word hq|normal|off` |
+| 难度 | Normal | `RankEasy/RankNormal/RankHard` | `input.difficulty`；菜单启动 `--difficulty` |
+| Word | Normal(1) | `WordNormal(1)/WordHiQuality(2)/WordOFF(0)` | `word_mode`；菜单启动 `--word hq|normal|off` |
 | Anime | ON | `AnimeON/AnimeOFF` | `anime`；菜单启动 `--anime on|off` |
 | AutoFree | OFF | `AutoFreeON/AutoFreeOFF` | `auto_free`；菜单启动 `--auto-free 0|1` |
-| AutoAdv | ON | `AutoAdvON/AutoAdvOFF` | `auto_adv`（本版 Reader 无消费点，持久化） |
+| AutoAdv | OFF | `AutoAdvON/AutoAdvOFF` | `auto_adv`（本版 Reader 无消费点，持久化） |
 | 音量 | BGM 70 / VOICE 100 / SE 100 / REAR 90 / Main 100 / Key 100 | 6 个滑块 + 左右箭头 | `bgm_volume`…`key_volume`；BGM→`musicVolume`、Key→`sampleVolume`（/100） |
 | 显示 | Window | `DispFull/DispWindow` | `window_mode` |
-| 讯息速度 | 65 | `SpeedSlider`（慢/快，无数字） | `text_speed` |
-| 系统透明度 | 65 | `MesBoxSlider` + 值 + 预览块 | `window_transparency` |
-| 自动播放 | 1500 | `APlaySlider` + 值 | `auto_play_wait` |
+| 讯息速度 | 100（saved SR.ini 示例 34） | `SpeedSlider`（慢/快，无数字；反转 `100-value`） | `text_speed` |
+| 系统透明度 | 25（saved SR.ini 示例 65） | `MesBoxSlider` + 值 + `CfgMesBox.png` 预览块 | `window_transparency` |
+| 自动播放 | 2000（saved SR.ini 示例 1500） | `APlaySlider` + 值 | `auto_play_wait` |
 | 画面效果 | Normal | `EffectNormal/EffectSimple` | `effect_mode` |
 | 显示位置 | OFF | `PlaceON/PlaceOFF` | `show_place_name` |
 | 标准设置 | — | `标准设置` ×3 | 重置 System / Music Action / Adventure 默认值 |
@@ -495,9 +495,12 @@ Word 模式进一步影响歌词字号：`WordHiQuality(2)` → 72px/4 行，
 持久化：`loadUserConfig/saveUserConfig` 读写 `option` 块（旧配置无该块时补默认值）；
 菜单中每次修改即时保存；选择 PLAY 时 `makeReaderArgs` 追加 Word/Anime/AutoFree
 参数（`--reader-arg` 在菜单参数之后解析，可覆盖）。Reader `saveCurrentConfig`
-保留未知/option 字段。默认 UI pack 含自有 `cfg_back/cfg_parts` 同布局 atlas；
-渲染对照见 `out/config_orig2.png` vs `out/option_clone_orig.bmp`（按钮/滑块/数字
-逐像素对齐，仅透明度预览块混合舍入差异 ≤10）。
+保留未知/option 字段。默认 UI pack 含自有 `cfg_back/cfg_parts/cfg_mesbox`；
+渲染对照见 `out/config_fresh_orig.png`（无 SR.ini 出厂默认）与
+`out/config_orig2.png`（saved SR.ini 配置）对 clone Option 渲染，按钮/滑块/数字/
+预览块全部 ≤2 LSB（D-2026-12-20-16）。滑块统一公式 `trackX-1 + floor(position*163/range)`，
+速度滑块 position=100-UserTextSpeed（反转）；透明预览块为
+`CfgMesBox * (100-t)/100 + paper * t/100`。
 
 ## 14. 分数显示 `[静态]`
 

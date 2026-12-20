@@ -60,6 +60,7 @@ constexpr TextureSpec kTextures[] = {
     {"cursor", "Cursor.png", 0, 0, 0, 0, false, true},
     {"cfg_back", "CfgBack.png", 0, 0, 0, 0, false, true},
     {"cfg_parts", "CfgParts.png", 0, 0, 0, 0, false, true},
+    {"cfg_mesbox", "CfgMesBox.png", 0, 0, 0, 0, false, true},
 };
 
 json::Value makeRect(int x, int y, int w, int h) {
@@ -179,6 +180,7 @@ json::Value buildScreens() {
     json::Value option = json::Value::makeObject();
     option["background"] = json::Value::makeString("cfg_back");
     option["parts"] = json::Value::makeString("cfg_parts");
+    option["mesbox"] = json::Value::makeString("cfg_mesbox");
     screens["option"] = std::move(option);
 
     return screens;

@@ -511,6 +511,16 @@ def make_cfg_back() -> None:
     save(image, "cfg_back.png")
 
 
+def make_cfg_mesbox() -> None:
+    image = Image.new("RGBA", (139, 30), (0, 0, 0, 255))
+    d = ImageDraw.Draw(image)
+    for y in range(30):
+        for x in range(139):
+            n = ((x * 37 + y * 61 + (x ^ y) * 13) % 17) - 8
+            d.point((x, y), fill=(max(0, 27 + n), max(0, 63 + n), max(0, 107 + n), 255))
+    save(image, "cfg_mesbox.png")
+
+
 def make_manifest() -> None:
     manifest = {
         "format": "sr-ui/1",
@@ -569,6 +579,7 @@ def make_manifest() -> None:
             "cursor": {"file": "textures/cursor.png"},
             "cfg_back": {"file": "textures/cfg_back.png"},
             "cfg_parts": {"file": "textures/cfg_parts.png"},
+            "cfg_mesbox": {"file": "textures/cfg_mesbox.png"},
         },
         "screens": {
             "title": {
@@ -597,6 +608,7 @@ def make_manifest() -> None:
             "option": {
                 "background": "cfg_back",
                 "parts": "cfg_parts",
+                "mesbox": "cfg_mesbox",
             },
         },
         "note_geometry": {
@@ -665,6 +677,7 @@ def main() -> None:
     make_cursor()
     make_cfg_back()
     make_cfg_parts()
+    make_cfg_mesbox()
     make_manifest()
     print(f"default UI written to {OUT}")
 

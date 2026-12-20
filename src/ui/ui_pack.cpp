@@ -211,6 +211,7 @@ void parseScreens(const json::Value& manifest, Screens& screens) {
         out.present = true;
         out.background = optionalString(*option, "background", "");
         out.parts = optionalString(*option, "parts", "");
+        out.mesbox = optionalString(*option, "mesbox", "");
     }
 }
 
@@ -431,6 +432,7 @@ ValidationReport validateUiPack(const UiPack& pack) {
         }
         checkSprite(pack.screens.option.background, "option.background");
         checkSprite(pack.screens.option.parts, "option.parts");
+        checkSprite(pack.screens.option.mesbox, "option.mesbox");
     }
 
     for (const auto& [name, sprite] : pack.sprites) {

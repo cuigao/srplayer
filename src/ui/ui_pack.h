@@ -74,6 +74,7 @@ struct OptionScreen {
     bool present = false;
     std::string background;
     std::string parts;
+    std::string mesbox;
 };
 
 struct Screens {

@@ -199,12 +199,15 @@ assets/ui/<pack>/
 "screens": {
   "option": {
     "background": "cfg_back",
-    "parts": "cfg_parts"
+    "parts": "cfg_parts",
+    "mesbox": "cfg_mesbox"
   }
 }
 ```
 
 - `background`：1280×720 `CfgBack` 风格纸面（原版标签/滑轨烘焙其中）；
+- `mesbox`：139×30 `CfgMesBox` 风格透明度预览图（按
+  `(100 - window_transparency)/100` 叠加到 `(362,443,139,30)`，D-2026-12-20-16）；
 - `parts`：576×340 `CfgParts` 风格 atlas，布局固定：
   - 按钮 96×40 单元（8 行 × 6 列；行 0..3 = 蓝/蓝hover/橙selected/灰，
     列 0..5 = Full/Window/Normal/Simple/ON/OFF；行 4..7 同状态，列 0..4 =
