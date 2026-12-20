@@ -16,6 +16,7 @@ Pixel options:
   --pixel                  run fixture_pixel_verify.py (offline default-UI A/B
                            + baseline SHA-256; no retail assets needed)
   --pixel-original         also compare local out/game-run/fb_pixel_* captures
+                           and local Title/SongSelect/Option menu captures
   --pixel-update-baseline  rewrite tools/analysis/pixel_baseline.json
 """
 
@@ -64,6 +65,8 @@ def main() -> int:
         elif args.pixel_original:
             pixel.append("--original")
         steps.append(("pixel", pixel))
+    if args.pixel_original:
+        steps.append(("menu_pixel", [str(TOOLS / "menu_pixel_verify.py")]))
     ok = True
     for label, cmd in steps:
         ok = run(label, cmd) and ok

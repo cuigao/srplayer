@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Pixel regression for the Title / Song Select / Option menu screens.
+
+Compares `srplayer --menu-shot` renders (original UI pack) against the local
+retail-original captures saved under out/ (not committed):
+
+    out/p1_title_neutral.png / p1_title_hover_option.png / p1_title_down_option.png
+    out/p1_select_initial.png / p1_select_back_hover.png / p1_select_back_down.png
+    out/config_orig2.png
+
+Cursor regions (drawn by the retail captures, hidden in menu shots) are masked.
+Title / Song Select captures must match within <=2 LSB; the Option screenshot
+must match <=2 outside the translucent transparency swatch and <=10 inside it.
+
+Skips successfully when the local original captures / pack are unavailable.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+PLAYER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
+ORIGINAL_UI = ROOT / "assets" / "ui" / "original"
+OUT = ROOT / "out" / "menu_pixel_verify"
+SONGS = ROOT / "data" / "songs"
+GAME = ROOT / "archive" / "Symphonic Rain"
+
+
+def run_clone(name: str, args: list[str], env: dict[str, str]) -> Path:
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = OUT / f"{name}.bmp"
+    if path.exists():
+        path.unlink()
+    result = subprocess.run(
+        [str(PLAYER), *args], cwd=ROOT, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", env=env, timeout=60)
+    if result.returncode != 0 or not path.exists():
+        raise RuntimeError(
+            f"menu shot {name} failed rc={result.returncode}: "
+            f"{result.stdout[-500:]} {result.stderr[-500:]}")
+    return path
+
+
+def compare(name: str, original: Path, clone: Path, cursor: tuple[int, int],
+            max_lsb: int = 2, option: bool = False) -> bool:
+    a = np.asarray(Image.open(original).convert("RGB")).astype(int)
+    b = np.asarray(Image.open(clone).convert("RGB")).astype(int)
+    if a.shape != b.shape:
+        print(f"menu pixel {name}: shape {a.shape} vs {b.shape} -> FAIL")
+        return False
+    d = np.abs(a - b).max(axis=2)
+    cx, cy = cursor
+    d[cy - 2:cy + 34, cx - 2:cx + 34] = 0
+    if option:
+        # PrintWindow border + swatch blend rounding (D-2026-12-20-09).
+        d[:, :2] = 0
+        d[:, 1278:] = 0
+        d[:15, :] = 0
+        swatch = d[443:473, 362:501]
+        outside = d.copy()
+        outside[443:473, 362:501] = 0
+        ok = (outside.max() <= max_lsb and swatch.max() <= 10)
+        print(f"menu pixel {name}: max={outside.max()} (outside swatch) "
+              f"swatch_max={swatch.max()} -> {'OK' if ok else 'FAIL'}")
+        return ok
+    peak = int(d.max())
+    ok = peak <= max_lsb
+    print(f"menu pixel {name}: max={peak} tol={max_lsb} -> {'OK' if ok else 'FAIL'}")
+    return ok
+
+
+def main() -> int:
+    required = [
+        ORIGINAL_UI / "ui.json",
+        PLAYER,
+        OUT.parent / "p1_title_neutral.png",
+        OUT.parent / "p1_title_hover_option.png",
+        OUT.parent / "p1_title_down_option.png",
+        OUT.parent / "p1_select_initial.png",
+        OUT.parent / "p1_select_back_hover.png",
+        OUT.parent / "p1_select_back_down.png",
+        OUT.parent / "config_orig2.png",
+    ]
+    missing = [str(p) for p in required if not p.exists()]
+    if missing:
+        print("menu pixel verify: skipped (missing local assets: "
+              + ", ".join(missing[:3]) + ")")
+        return 0
+
+    appdata = OUT / "appdata"
+    appdata.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["APPDATA"] = str(appdata)
+    common = ["--songs", str(SONGS), "--ui", str(ORIGINAL_UI)]
+
+    specs = [
+        ("title_neutral", OUT.parent / "p1_title_neutral.png", (800, 650),
+         ["--menu-shot", "title", str(OUT / "title_neutral.bmp"),
+          "--menu-mouse", "800", "650"], False),
+        ("title_hover", OUT.parent / "p1_title_hover_option.png", (150, 470),
+         ["--menu-shot", "title", str(OUT / "title_hover.bmp"),
+          "--menu-mouse", "150", "470"], False),
+        ("title_down", OUT.parent / "p1_title_down_option.png", (150, 470),
+         ["--menu-shot", "title", str(OUT / "title_down.bmp"),
+          "--menu-mouse", "150", "470", "--menu-mouse-down"], False),
+        ("select_initial", OUT.parent / "p1_select_initial.png", (700, 500),
+         ["--menu-shot", "select", str(OUT / "select_initial.bmp"),
+          "--menu-song", "SR01", "--menu-mouse", "700", "500",
+          "--game", str(GAME)], False),
+        ("select_hover", OUT.parent / "p1_select_back_hover.png", (332, 611),
+         ["--menu-shot", "select", str(OUT / "select_hover.bmp"),
+          "--menu-song", "SR01", "--menu-mouse", "332", "611",
+          "--menu-tick", "8", "--game", str(GAME)], False),
+        ("select_down", OUT.parent / "p1_select_back_down.png", (332, 611),
+         ["--menu-shot", "select", str(OUT / "select_down.bmp"),
+          "--menu-song", "SR01", "--menu-mouse", "332", "611",
+          "--menu-tick", "8", "--menu-mouse-down",
+          "--game", str(GAME)], False),
+        ("option", OUT.parent / "config_orig2.png", (700, 620),
+         ["--menu-shot", "option", str(OUT / "option.bmp")], True),
+    ]
+    ok = True
+    for name, original, cursor, args, option in specs:
+        try:
+            run_clone(name, [*common, *args], env)
+        except Exception as exc:
+            print(f"menu pixel {name}: {exc} -> FAIL")
+            ok = False
+            continue
+        clone = OUT / f"{name}.bmp"
+        if not compare(name, original, clone, cursor, option=option):
+            ok = False
+    print("menu pixel verify:", "OK" if ok else "FAIL")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

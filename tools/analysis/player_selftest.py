@@ -155,6 +155,31 @@ def main() -> int:
             check(width == 1280 and abs(height) == 720,
                   "Option screenshot is 1280x720")
 
+    # Generic --menu-shot title/select hooks (default UI pack, no game art).
+    for screen, extra in (("title", []), ("select", ["--menu-song", "DEMO"])):
+        shot = ROOT / "out" / "trainer_selftest" / f"menu_{screen}.bmp"
+        if shot.exists():
+            shot.unlink()
+        shot_run = run([
+            "--songs", str(ROOT / "data" / "songs"),
+            "--ui", str(ROOT / "assets" / "ui" / "default"),
+            "--menu-shot", screen, str(shot), "--menu-mouse", "640", "360",
+            *extra,
+        ])
+        shot_video_unavailable = (
+            "SDL_Init failed" in shot_run.stderr or
+            "SDL_CreateWindow failed" in shot_run.stderr or
+            "SDL_CreateRenderer failed" in shot_run.stderr)
+        if shot_video_unavailable:
+            print(f"player_selftest: --menu-shot {screen} skipped (no SDL video device)")
+        else:
+            check(shot_run.returncode == 0,
+                  f"--menu-shot {screen} exits 0")
+            check("saved screenshot:" in shot_run.stdout,
+                  f"--menu-shot {screen} reports saved")
+            check(shot.exists() and shot.read_bytes()[:2] == b"BM",
+                  f"--menu-shot {screen} writes BMP")
+
     # 3c. Persisted Option config feeds the in-process reader launch args.
     appdata_cfg = ROOT / "out" / "trainer_selftest" / "appdata" / "srplayer" / "config.json"
     appdata_cfg.parent.mkdir(parents=True, exist_ok=True)

@@ -166,13 +166,13 @@ json::Value buildScreens() {
     frame["w"] = json::Value::makeNumber(543);
     frame["h"] = json::Value::makeNumber(229);
     select["frame"] = std::move(frame);
-    select["song_card"] = makeRect(379, 89, 528, 216);
-    select["song_data"] = makeRect(439, 334, 400, 294);
+    select["song_card"] = makeRect(376, 87, 528, 216);
+    select["song_data"] = makeRect(439, 332, 400, 294);
     json::Value buttons = json::Value::makeObject();
     buttons["back"] = buildButton("ssel_btn_back", 248, 588, 46);
     buttons["next"] = buildButton("ssel_btn_next", 863, 588, 46);
     buttons["play"] = buildButton("ssel_btn_play", 550, 647, 50);
-    buttons["exit"] = buildButton("ssel_btn_exit", 1067, 680, 26);
+    buttons["exit"] = buildButton("ssel_btn_exit", 1065, 680, 26);
     select["buttons"] = std::move(buttons);
     screens["select"] = std::move(select);
 

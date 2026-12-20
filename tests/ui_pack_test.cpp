@@ -64,9 +64,9 @@ int main() {
     const auto& select = pack.screens.select;
     expect(select.frame.x == 368 && select.frame.y == 80, "select frame origin");
     expect(select.frame.w == 543 && select.frame.h == 229, "select frame size");
-    expect(select.songCard.x == 379 && select.songCard.y == 89, "song card origin");
+    expect(select.songCard.x == 376 && select.songCard.y == 87, "song card origin");
     expect(select.songCard.w == 528 && select.songCard.h == 216, "song card size");
-    expect(select.songData.x == 439 && select.songData.y == 334, "song data origin");
+    expect(select.songData.x == 439 && select.songData.y == 332, "song data origin");
     for (const char* name : {"back", "next", "play", "exit"}) {
         expect(select.buttons.count(name) == 1,
                std::string("select button present: ") + name);

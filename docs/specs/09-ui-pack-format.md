@@ -154,13 +154,13 @@ assets/ui/<pack>/
   "select": {
     "background": "ssel_bg",
     "frame":     { "sprite": "ssel_frame", "x": 368, "y": 80,  "w": 543, "h": 229 },
-    "song_card": { "x": 379, "y": 89,  "w": 528, "h": 216 },
-    "song_data": { "x": 439, "y": 334, "w": 400, "h": 294 },
+    "song_card": { "x": 376, "y": 87,  "w": 528, "h": 216 },
+    "song_data": { "x": 439, "y": 332, "w": 400, "h": 294 },
     "buttons": {
       "back": { "sprite": "ssel_btn_back", "x": 248,  "y": 588, "frame_height": 46 },
       "next": { "sprite": "ssel_btn_next", "x": 863,  "y": 588, "frame_height": 46 },
       "play": { "sprite": "ssel_btn_play", "x": 550,  "y": 647, "frame_height": 50 },
-      "exit": { "sprite": "ssel_btn_exit", "x": 1067, "y": 680, "frame_height": 26 }
+      "exit": { "sprite": "ssel_btn_exit", "x": 1065, "y": 680, "frame_height": 26 }
     }
   }
 }
@@ -185,6 +185,11 @@ assets/ui/<pack>/
   本地原版包截图 `final_title/orig_title_pack`、`final_sr03/orig_sr03_pack`
   逐像素 0 差异（D-2026-12-20-05）；
 - 每首歌的 `songtitle/songdata` 仍来自歌曲包；缺省时 `srplayer` 用文字回退。
+  `--language zh`（原版 schinese）的 Song.pak 卡片按原版优先 `_cn` 资源，
+  再 `zh/cn/en/ja`（`D-2026-12-20-14`）；菜单无额外 H/N/E 调试文字；
+- 菜单回归：`tools/analysis/menu_pixel_verify.py` 用 `--menu-shot` 对照本地
+  原版 Title/SongSelect/Option 截屏（Title/Select ≤2，Option 透明度预览块
+  ≤10；`D-2026-12-20-14`）。
 - `default` 与 `original` 使用同一组坐标，只是纹理不同，换 `--ui` 即切换。
 
 ## Option / ConfigMenu（`screens.option`，可选）

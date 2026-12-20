@@ -118,3 +118,10 @@
   - `fixture_pixel_verify.py` 抽出 `run_original_case` + `--jobs N`（默认 4）；
   - `--original --jobs 4` 20 个捕获全量 118.6s，全部 diff_pixels=0 max<=2；
     离线 default UI A/B=0 保持通过。
+- [x] 第十一轮菜单截图回归（D-2026-12-20-14）：
+  - `srplayer --menu-shot <title|select|option> <bmp>` 与 `--menu-mouse`/
+    `--menu-mouse-down`/`--menu-tick`/`--menu-song`/`--menu-difficulty` 测试钩子；
+  - `menu_pixel_verify.py` 对照原版本地 Title/SongSelect/Option 截屏全部通过
+    （Title/Select <=2，Option 仅透明度预览块 <=10）；
+  - 修正 Song Select `_cn` 语言图优先、song_card (376,87)/song_data (439,332)/
+    EXIT x=1065、移除 clone 调试文字；`fixture_verify --pixel-original` 接入。

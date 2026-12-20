@@ -1,0 +1,29 @@
+2026-12-20 menu screenshot pixel regression (D-2026-12-20-14)
+
+Original captures (local, out/): p1_title_{neutral,hover_option,down_option}.png,
+p1_select_{initial,back_hover,back_down}.png, config_orig2.png.
+Clone rendered with:
+  srplayer --songs data/songs --ui assets/ui/original --menu-shot <screen> out/...
+    [--menu-mouse X Y] [--menu-mouse-down] [--menu-song SR01]
+    [--menu-tick 8] [--game archive/Symphonic Rain]
+Cursor rectangles masked. Title/SongSelect <=2 LSB; Option <=2 outside
+transparency swatch, <=10 inside swatch (paper blend rounding).
+
+Fixes validated by this regression:
+  Song.pak language mapping: default zh menu art uses `_cn` (schinese) first,
+    fallback zh/cn/en/ja; SR01 now shows 天空的彼端/交響樂之雨 like retail.
+  Song Select DFM geometry: song_card (376,87,528,216), song_data
+    (439,332,400,294), EXIT button x=1065 (was 1067).
+  Removed clone-only H/N/E difficulty debug text from Song Select.
+  C8 button frames/cursor states previously fixed (D-2026-12-20-11).
+
+Command: python tools/analysis/menu_pixel_verify.py
+menu pixel title_neutral: max=2 tol=2 -> OK
+menu pixel title_hover: max=2 tol=2 -> OK
+menu pixel title_down: max=2 tol=2 -> OK
+menu pixel select_initial: max=1 tol=2 -> OK
+menu pixel select_hover: max=1 tol=2 -> OK
+menu pixel select_down: max=1 tol=2 -> OK
+menu pixel option: max=2 (outside swatch) swatch_max=10 -> OK
+menu pixel verify: OK
+exit=0

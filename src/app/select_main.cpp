@@ -51,6 +51,15 @@ struct Options {
     bool autoLaunch = false;
     bool menuAutoQuit = false;
     std::string optionShot;
+    std::string menuShotScreen;
+    std::string menuShotPath;
+    bool menuMouseProvided = false;
+    int menuMouseX = 0;
+    int menuMouseY = 0;
+    bool menuMouseDown = false;
+    int menuTick30 = -1;
+    std::string menuSong;
+    std::string menuDifficulty;
 };
 
 struct ButtonLayout {
@@ -68,15 +77,15 @@ struct ScreenLayout {
     std::vector<int> titleTops = {46, 93, 169, 216, 295, 371, 447, 523};
 
     sr::ui::Rect frame{368, 80, 543, 229};
-    sr::ui::Rect songCard{379, 89, 528, 216};
-    sr::ui::Rect songData{439, 334, 400, 294};
+    sr::ui::Rect songCard{376, 87, 528, 216};
+    sr::ui::Rect songData{439, 332, 400, 294};
     std::map<std::string, ButtonLayout> buttons;
 
     ScreenLayout() {
         buttons["back"] = {sr::ui::Rect{248, 588, 168, 46}, 46};
         buttons["next"] = {sr::ui::Rect{863, 588, 168, 46}, 46};
         buttons["play"] = {sr::ui::Rect{550, 647, 180, 50}, 50};
-        buttons["exit"] = {sr::ui::Rect{1067, 680, 106, 26}, 26};
+        buttons["exit"] = {sr::ui::Rect{1065, 680, 106, 26}, 26};
     }
 };
 
@@ -137,6 +146,31 @@ Options parseOptions(int argc, char** argv) {
             options.menuAutoQuit = true;
         } else if (arg == "--option-shot") {
             options.optionShot = value("--option-shot");
+        } else if (arg == "--menu-shot") {
+            options.menuShotScreen = value("--menu-shot");
+            options.menuShotPath = value("--menu-shot");
+            if (options.menuShotScreen != "title" &&
+                options.menuShotScreen != "select" &&
+                options.menuShotScreen != "option") {
+                throw std::runtime_error("--menu-shot expects title, select or option");
+            }
+        } else if (arg == "--menu-mouse") {
+            options.menuMouseProvided = true;
+            options.menuMouseX = std::stoi(value("--menu-mouse"));
+            options.menuMouseY = std::stoi(value("--menu-mouse"));
+        } else if (arg == "--menu-mouse-down") {
+            options.menuMouseDown = true;
+        } else if (arg == "--menu-tick") {
+            options.menuTick30 = std::stoi(value("--menu-tick"));
+        } else if (arg == "--menu-song") {
+            options.menuSong = value("--menu-song");
+        } else if (arg == "--menu-difficulty") {
+            options.menuDifficulty = value("--menu-difficulty");
+            if (options.menuDifficulty != "hard" &&
+                options.menuDifficulty != "normal" &&
+                options.menuDifficulty != "easy") {
+                throw std::runtime_error("--menu-difficulty expects hard, normal or easy");
+            }
         } else if (arg == "--help") {
             std::cout << "srplayer [menu options]\n"
                          "  --songs <dir>       song package root (default: data/songs)\n"
@@ -150,6 +184,9 @@ Options parseOptions(int argc, char** argv) {
                          "  --auto-launch       auto trigger the launch path (testing)\n"
                          "  --menu-auto-quit    exit after one menu frame (testing)\n"
                          "  --option-shot <bmp> render Option/ConfigMenu once and exit (testing)\n"
+                         "  --menu-shot <title|select|option> <bmp> render one menu screen (testing)\n"
+                         "  --menu-mouse <x> <y> / --menu-mouse-down / --menu-tick <30hz>\n"
+                         "  --menu-song <id> / --menu-difficulty <hard|normal|easy>\n"
                          "  --reader-arg <arg>  extra arg forwarded to the in-process reader\n"
                          "Direct reader mode: srplayer --song <dir> [reader options]\n";
             std::exit(0);
@@ -426,7 +463,12 @@ void loadSongArt(SDL_Renderer* renderer, const Options& options,
     }
     try {
         art.pak = std::make_unique<sr::HyPack>(sr::HyPack::open(pakPath));
-        const char* candidates[4] = {options.language.c_str(), "zh", "en", "ja"};
+        // The retail game's "schinese" selection uses the Song.pak `_cn`
+        // card art while metadata/reader packages call that language `zh`.
+        const std::string first =
+            options.language == "zh" ? std::string("cn") : options.language;
+        const char* candidates[6] = {first.c_str(), options.language.c_str(),
+                                     "cn", "zh", "en", "ja"};
         for (const char* candidate : candidates) {
             const std::string suffix = std::string("_") + candidate + ".png";
             if (!art.title.valid()) {
@@ -556,6 +598,13 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         if (!options.optionShot.empty()) {
             mode = Mode::Option;
         }
+        if (options.menuShotScreen == "title") {
+            mode = Mode::Title;
+        } else if (options.menuShotScreen == "select") {
+            mode = Mode::Select;
+        } else if (options.menuShotScreen == "option") {
+            mode = Mode::Option;
+        }
         const int menuCount = static_cast<int>(layout.titleTops.size());
         int titleIndex = -1;
         int titleKeyIndex = -1;
@@ -563,6 +612,23 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         bool titlePressed = false;
         int songIndex = 0;
         int difficulty = sr::app::menuDifficultyIndex(userConfig.difficulty);
+        if (!options.menuDifficulty.empty()) {
+            difficulty = options.menuDifficulty == "hard" ? 0
+                         : options.menuDifficulty == "normal" ? 1
+                                                              : 2;
+        }
+        if (!options.menuSong.empty()) {
+            const auto it = std::find_if(
+                songs.begin(), songs.end(), [&](const sr::app::SongEntry& song) {
+                    return song.id == options.menuSong ||
+                           song.dir.filename().string() == options.menuSong;
+                });
+            if (it == songs.end()) {
+                std::cerr << "menu song not found: " << options.menuSong << "\n";
+                return 1;
+            }
+            songIndex = static_cast<int>(std::distance(songs.begin(), it));
+        }
         if (!options.startSong.empty()) {
             const auto it = std::find_if(
                 songs.begin(), songs.end(), [&](const sr::app::SongEntry& song) {
@@ -593,6 +659,10 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         std::string status = resume != nullptr ? resume->status : std::string{};
         bool running = true;
         bool launchRequested = false;
+        const bool menuShot =
+            !options.optionShot.empty() || !options.menuShotPath.empty();
+        const std::string menuShotFile =
+            !options.optionShot.empty() ? options.optionShot : options.menuShotPath;
 
         auto launch = [&]() {
             if (!difficultyAvailable(songs[songIndex], difficulty)) {
@@ -663,7 +733,12 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             ImGui_ImplSDL2_NewFrame();
             ImGui::NewFrame();
 
-            const ImVec2 mouse = io.MousePos;
+            const ImVec2 mouse = options.menuMouseProvided
+                                      ? ImVec2(static_cast<float>(options.menuMouseX),
+                                               static_cast<float>(options.menuMouseY))
+                                      : io.MousePos;
+            const bool mouseDown =
+                options.menuMouseDown || ImGui::IsMouseDown(ImGuiMouseButton_Left);
             const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
             const bool doubleClicked = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
             const auto hover = [&](const sr::ui::Rect& rect) {
@@ -701,7 +776,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 titleIndex = hoveredTitle >= 0 ? hoveredTitle : titleKeyIndex;
                 titleActiveIndex = titleIndex;
                 titlePressed = hoveredTitle >= 0 && hoveredTitle == titleIndex &&
-                               ImGui::IsMouseDown(ImGuiMouseButton_Left);
+                               mouseDown;
                 if ((ImGui::IsKeyPressed(ImGuiKey_Enter) ||
                      ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) &&
                     titleIndex >= 0) {
@@ -878,7 +953,9 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                                      IM_COL32(70, 72, 84, 255), songs[songIndex].artist);
                 }
                 const std::uint64_t uiTick =
-                    sr::app::menuUiTick30(static_cast<int>(SDL_GetTicks()));
+                    options.menuTick30 >= 0
+                        ? static_cast<std::uint64_t>(options.menuTick30)
+                        : sr::app::menuUiTick30(static_cast<int>(SDL_GetTicks()));
                 for (const auto& [name, info] : layout.buttons) {
                     const auto texture = ui.buttons.find(name);
                     if (texture == ui.buttons.end()) {
@@ -887,7 +964,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     const int frameH = info.frameHeight > 0 ? info.frameHeight : info.rect.h;
                     const int frames = frameH > 0 ? texture->second.h / frameH : 1;
                     const bool hovered = hover(info.rect);
-                    const bool pressed = hovered && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+                    const bool pressed = hovered && mouseDown;
                     const bool disabled =
                         name == "play" && !difficultyAvailable(songs[songIndex], difficulty);
                     const auto& spec = frames <= 4 ? sr::app::kSongExitFrameSpec
@@ -899,10 +976,6 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                          frameH, frame * frameH, frameH);
                 }
 
-                ImGui::GetBackgroundDrawList()->AddText(
-                    io.FontDefault, 20.0f, ImVec2(60.0f, 690.0f),
-                    IM_COL32(200, 210, 230, 255),
-                    ("H/N/E: difficulty  " + menuDifficultyName(difficulty)).c_str());
             } else {
                 // Option / ConfigMenu: original CfgBack background + shared
                 // CfgParts-style atlas (buttons, digits, slider knobs/arrows).
@@ -990,7 +1063,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
 
             if (ui.cursor.valid() &&
                 (SDL_GetWindowFlags(window) & SDL_WINDOW_MOUSE_FOCUS) != 0 &&
-                options.optionShot.empty()) {
+                !menuShot) {
                 // Menu cursor is Cursor.png frame 0 (white note). Original
                 // menu captures (neutral/hover/down, Title/Song Select) all
                 // show frame 0; frame 1 is not a time-alternating menu cursor.
@@ -1011,17 +1084,16 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
 
             ImGui::Render();
             ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
-            if (!options.optionShot.empty()) {
+            if (menuShot) {
                 SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(
                     0, kCanvasW, kCanvasH, 32, SDL_PIXELFORMAT_ARGB8888);
                 if (shot != nullptr) {
                     SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888,
                                          shot->pixels, shot->pitch);
-                    if (SDL_SaveBMP(shot, options.optionShot.c_str()) != 0) {
-                        std::cerr << "srplayer: option-shot: " << SDL_GetError() << "\n";
+                    if (SDL_SaveBMP(shot, menuShotFile.c_str()) != 0) {
+                        std::cerr << "srplayer: menu-shot: " << SDL_GetError() << "\n";
                     } else {
-                        std::cout << "saved screenshot: " << options.optionShot
-                                  << std::endl;
+                        std::cout << "saved screenshot: " << menuShotFile << std::endl;
                     }
                     SDL_FreeSurface(shot);
                 }

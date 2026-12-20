@@ -178,6 +178,9 @@
 
 ## 最近闭合
 
+- 菜单截图回归闭合：`--menu-shot` 钩子 + `menu_pixel_verify.py`；Title 三态/
+  Song Select 三态/Option 默认与原版截屏对齐（<=2；Option swatch<=10），并修正
+  `_cn` 卡片语言、song_card/song_data/EXIT 坐标与调试文字（D-2026-12-20-14）；
 - 多键/和弦同 tick 队列闭合：到达顺序入队、同扫描 lane 只消费一次、不同 lane
   独立；`fixture_smoke` 新增同 lane 重复与多 lane 重复用例（D-2026-12-20-13）；
 - 气槽 7 帧爆闪与分数数字复核闭合：`0x44EF10` 动画 tick/帧公式、`0x4517D0`

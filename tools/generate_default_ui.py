@@ -585,13 +585,13 @@ def make_manifest() -> None:
             "select": {
                 "background": "ssel_bg",
                 "frame": {"sprite": "ssel_frame", "x": 368, "y": 80, "w": 543, "h": 229},
-                "song_card": {"x": 379, "y": 89, "w": 528, "h": 216},
-                "song_data": {"x": 439, "y": 334, "w": 400, "h": 294},
+                "song_card": {"x": 376, "y": 87, "w": 528, "h": 216},
+                "song_data": {"x": 439, "y": 332, "w": 400, "h": 294},
                 "buttons": {
                     "back": {"sprite": "ssel_btn_back", "x": 248, "y": 588, "frame_height": 46},
                     "next": {"sprite": "ssel_btn_next", "x": 863, "y": 588, "frame_height": 46},
                     "play": {"sprite": "ssel_btn_play", "x": 550, "y": 647, "frame_height": 50},
-                    "exit": {"sprite": "ssel_btn_exit", "x": 1067, "y": 680, "frame_height": 26},
+                    "exit": {"sprite": "ssel_btn_exit", "x": 1065, "y": 680, "frame_height": 26},
                 },
             },
             "option": {
