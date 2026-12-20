@@ -155,7 +155,7 @@ void parseScreens(const json::Value& manifest, Screens& screens) {
         out.menuX = optionalInt(*title, "menu_x", 0);
         out.frameHeight = optionalInt(*title, "frame_height", 0);
         out.selectedFrame = optionalInt(*title, "selected_frame", 1);
-        out.unselectedMod = optionalInt(*title, "unselected_mod", 110);
+        out.unselectedMod = optionalInt(*title, "unselected_mod", 255);
         if (const auto* items = title->find("items");
             items != nullptr && items->isArray()) {
             for (const auto& item : items->array) {

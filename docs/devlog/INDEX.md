@@ -136,6 +136,7 @@
 | D-2026-12-20-08 | 2026-12-20 | 开场左上角「♪ 曲名」归属：烘焙在 `songbg_xx.png` | 完成（原版 Song.pak 四语言资源含文字；克隆 ROI 与原图 0 差异；无需运行时文本层） | specs/05、tasks/render-layers、roadmap、evidence/logs |
 | D-2026-12-20-09 | 2026-12-20 | 原版 Option / ConfigMenu UI、配置持久化与 Reader 启动接入 | 完成（CfgBack/CfgParts 控件逐像素对齐原版截屏；srconfig_test/15 测试/player_selftest/全套 fixture 通过） | specs/05、09、21、tasks/freeplay-flow、roadmap、src/app、src/ui、src/import、tools |
 | D-2026-12-20-10 | 2026-12-20 | 非 US 键盘布局：原版扫描码→lane 与复刻 SDL scancode 对齐 | 完成（0x670A10 表=0,1,2,3,8,9,4,5,6,7；DIK 三行偏移；SDL scancode 物理映射一致，无需改码） | specs/06、18、roadmap |
+| D-2026-12-20-11 | 2026-12-20 | C8 菜单按钮状态帧、AnimeWait 与 Cursor 帧时序 | 完成（Title 0/1/2、SSel 6帧组 0/1..3/4/5、Exit 4帧；未选中 255；菜单光标恒 frame0；单测/fixture OK） | specs/09、18、roadmap、evidence/logs、src/app、src/ui、src/import、tools |
 
 ## 追加规则
 

@@ -25,7 +25,7 @@
 | C5 墙钟/限帧 | `timeGetTime` / Present | 中位 17ms；FULL/30/15 | 清楚 |
 | C6 媒体/视频 | DirectShow / 媒体对象 | 媒体帧 | 部分；视频→演奏未决 |
 | C7 AVG/背景 | `Anime_xx.txt` 歌曲时间 / `TStageUnit` 场景 tick | BGANIM/ECHAR；AVG 背景 transition；30Hz 场景 tick | BGA/ECHAR 清楚；AVG 水波/Halo/雪/雨归属已闭合（D-2026-12-20-05） |
-| C8 菜单/UI | 事件/渲染帧 | 未定 | 结果/选曲返回、按钮文字/烘焙贴图已确认；动画未决 |
+| C8 菜单/UI | 事件/30Hz 菜单 tick | 按钮状态帧/光标已实测 | 结果/选曲返回、按钮文字烘焙与状态帧、AnimeWait、Cursor frame0 已确认（D-2026-12-20-11） |
 
 关键同步：
 
@@ -107,7 +107,7 @@ C6–C8 是辅助时间线。
 | **C5** | 墙钟/限帧循环 | ms / QPC | 每帧 / `timeSetEvent 5ms` | 帧 delta、30/15FPS 限帧、定时器精度 | `[部分]` |
 | **C6** | 媒体/视频循环 | DirectShow 时间戳 | 媒体帧 | 开场/菜单视频、BGM/歌曲/SE 流 | `[静态]` |
 | **C7** | AVG/背景时间线 | BGA: 歌曲时间；AVG: `TStageUnit` 30Hz 场景 tick | 30Hz 场景/transition | BGA/ECHAR；AVG 水波/Halo/雪/雨（非曲目画面） | `[静态/实测]` |
-| **C8** | 菜单/UI 循环 | 渲染帧/事件 | 未定 | 按钮文字烘焙贴图；Title/SSel 动画未决；结果→选曲已确认 | `[部分]` |
+| **C8** | 菜单/UI 循环 | 事件/30Hz 菜单 tick | 按钮状态帧（AnimeWait）/Cursor | 按钮文字烘焙贴图；Title/SongSelect 按钮 hover/press/disabled 帧与光标；结果→选曲已确认（D-2026-12-20-11） | `[实测]` |
 
 ## 5. 刷新对象清单
 
@@ -475,20 +475,26 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
 
 ### 6.8 C8 菜单/UI 循环
 
-**TitleMenu / SongSelect / DifficultyState** `[部分]`
-- 时基：事件/渲染帧（精确刷新频率未定）；Title/SongSelect 按钮文字烘焙在
-  `Title*.png`（3 帧）/`SSelBtn*.png`（6/4 帧）贴图中，无运行时文本层。
-- 周期：按键/点击事件驱动；`srplayer` 选中 frame 1、未选中 frame 0×110。
-- 职责：菜单状态、选曲、难度。
-- 证据：`TitleBack/Title*`、`SSelBG/SSelFrame/SSelBtn*`；DFM `TitleMenu`/
-  `SongSelectMenu`；本地截图 `final_title`/`orig_title_pack` 与
-  `final_sr03`/`orig_sr03_pack` 逐像素 0 差异（D-2026-12-20-05）。
+**TitleMenu / SongSelect / DifficultyState** `[实测]`（D-2026-12-20-11）
+- 时基：事件驱动；按钮焦点扫光按 30Hz tick × AnimeWait 推进；Title/SongSelect
+  按钮文字烘焙在 `Title*.png`（3 帧）/`SSelBtn*.png`（6/4 帧）中，无运行时文本层。
+- 状态帧：
+  - Title（`NumBlock=3, PatFocus=1, PatDown=1, AnimeWait=8`）：0 普通全亮
+    （`unselected_mod=255`，无默认高亮）/1 悬停蓝光/2 按下绿光；
+  - Song Select 6 帧组 Back/Next/Play（`PatFocus=3, PatDown=1, PatDisable=1,
+    AnimeWait=4`）：0 普通；1..3 悬停扫光循环（每 4 tick 换帧，12 tick=0.4s）；
+    4 按下；5 禁用（PLAY 当前难度谱面缺失）；
+  - Exit 4 帧组（`PatFocus=1, PatDown=1, PatDisable=1`）：0 普通/1 焦点/2 按下/3 禁用。
+- 证据：`out/p1_title_{neutral,hover_option,down_option}.png`、
+  `out/p1_select_{initial,back_hover,back_down}.png` 与原版 atlas 逐像素分类；
+  DFM `TitleMenu`/`SongSelectMenu`；`docs/evidence/logs/2026-12-20-menu-button-frames.txt`。
 
-**CursorAnim** `[未决]`
-- 时基：未定。
-- 周期：2 帧（32×32）。
-- 职责：音符鼠标指针。
-- 证据：`Cursor.png` 64×32；刷新频率未测。
+**CursorAnim** `[实测]`（D-2026-12-20-11）
+- 时基：菜单期间不切换帧。
+- 周期：资源 `Cursor.png` 64×32 = 2 帧 32×32（frame0 白色音符，frame1 彩色三连音）；
+  原版 Title neutral/hover/down 与 Song Select initial/hover/down 截屏光标处均为
+  frame0（不透明像素 265/265 精确匹配；frame1 仅 3/265）。
+- 职责：菜单鼠标指针；frame1 在菜单中不出现，克隆不再做 250ms 0/1 交替。
 
 **SongCard / ProgramCard** `[静态]`
 - 时基：状态驱动。
@@ -504,7 +510,7 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
 | 暂停/恢复 | C1+C2+C3 | 音频暂停、逻辑状态保持、首帧重画 | `[部分]` |
 | seek/A-B | C1+C2 | 流位置重置、判定状态重建 | `[部分]` |
 | 曲末 | C1+C2 | `gauge>=40`，停止/结算 | `[实测]` |
-| 菜单→选曲→演奏 | C8→C1/C2/C3 | UI 状态切换（按钮文字烘焙贴图已核对） | `[部分]` |
+| 菜单→选曲→演奏 | C8→C1/C2/C3 | UI 状态切换（按钮文字/状态帧/光标已实测，D-2026-12-20-11） | `[实测]` |
 | 结果→选曲 | C8→C1/C2 | 结果码 0/1/2 都回选曲；仅 0 更新最高分 | `[静态/推导]` |
 | 视频→演奏 | C6→C1 | 媒体时间线切到音频时钟 | `[未决]` |
 | 背景切换 | C1+C7 | BGA cue 与歌曲时间对齐 | `[静态/推导]` |
@@ -520,7 +526,8 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
 5. 30/60/144Hz 下各对象的实际差异。
 6. ~~C7 特效的时钟归属（歌曲时间/相位/视频）~~：已解（D-2026-12-20-05），
    AVG/TStageUnit 场景 tick，不属于曲目画面。
-7. C8 菜单/UI 的输入路径与动画刷新率（按钮文字/静态帧与烘焙贴图已核对）。
+7. ~~C8 菜单/UI 的输入路径与动画刷新率~~：按钮状态帧/AnimeWait/光标 frame0 已实测
+   （D-2026-12-20-11）；菜单 30Hz tick 的全局刷新率与期前影片/视频区间仍未单独标定。
 
 ## 9. 审计不变量（只描述原版应满足的行为）
 

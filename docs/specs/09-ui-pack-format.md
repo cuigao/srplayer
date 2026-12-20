@@ -139,7 +139,7 @@ assets/ui/<pack>/
     "menu_x": 105,
     "frame_height": 47,
     "selected_frame": 1,
-    "unselected_mod": 110,
+    "unselected_mod": 255,
     "items": [
       { "sprite": "title_start", "y": 46 },
       { "sprite": "title_load",  "y": 93 },
@@ -169,7 +169,14 @@ assets/ui/<pack>/
 规则：
 
 - 帧高由 `frame_height` 给出，帧数由纹理实际高度 / 帧高决定，代码不写死；
-- `title.selected_frame` 指定选中态帧号；未选中项用 `unselected_mod` 压暗 RGB；
+- `title.selected_frame` 指定焦点/悬停帧号（原版 1）；未选中项用 `unselected_mod`
+  调制 RGB，原版实测为 **255**（全亮 frame0，D-2026-12-20-11；旧 110 推断作废）；
+- Title 无默认高亮：悬停/键盘焦点画 frame1，鼠标按下画 frame2（D-2026-12-20-11）；
+- Song Select 按钮状态帧（D-2026-12-20-11）：6 帧组（Back/Next/Play）0 普通、
+  1..3 悬停扫光循环（`AnimeWait=4` 个 30Hz tick/帧）、4 按下、5 禁用；
+  4 帧组（Exit）0 普通、1 焦点、2 按下、3 禁用；PLAY 在当前难度谱面缺失时禁用；
+- `cursor` 为 64×32（2 帧 32×32）：菜单恒画 frame0（白色音符），不做时间交替
+  （D-2026-12-20-11）；
 - `select.frame` 是带透明中心的边框，**先画歌曲画，再画边框覆盖**；
 - `screens.cursor` 用名为 `cursor` 的 sprite（可选），2 帧音符指针；
 - Title/SongSelect 按钮文字烘焙在贴图里（`Title*.png` 3 帧 47px 白/蓝/绿；

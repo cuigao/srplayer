@@ -4,6 +4,7 @@
 #include <SDL_image.h>
 
 #include "app/config.h"
+#include "app/menu_button_state.h"
 #include "app/option_state.h"
 #include "app/player_api.h"
 #include "app/song_catalog.h"
@@ -63,7 +64,7 @@ struct ScreenLayout {
     int titleX = 105;
     int titleFrameH = 47;
     int selectedFrame = 1;
-    int unselectedMod = 110;
+    int unselectedMod = 255;
     std::vector<int> titleTops = {46, 93, 169, 216, 295, 371, 447, 523};
 
     sr::ui::Rect frame{368, 80, 543, 229};
@@ -556,7 +557,10 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             mode = Mode::Option;
         }
         const int menuCount = static_cast<int>(layout.titleTops.size());
-        int titleIndex = menuCount > 4 ? 4 : 0;
+        int titleIndex = -1;
+        int titleKeyIndex = -1;
+        int titleActiveIndex = -1;
+        bool titlePressed = false;
         int songIndex = 0;
         int difficulty = sr::app::menuDifficultyIndex(userConfig.difficulty);
         if (!options.startSong.empty()) {
@@ -672,31 +676,42 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             };
 
             if (mode == Mode::Title) {
+                // Original Title has no default highlight: unselected items
+                // draw frame 0 at full brightness, hover draws frame 1 and
+                // mouse-down draws frame 2 (green).
+                int hoveredTitle = -1;
+                for (int i = 0; i < menuCount; ++i) {
+                    const int w = (i < static_cast<int>(ui.titleItems.size()) &&
+                                   ui.titleItems[i].valid())
+                                      ? ui.titleItems[i].w
+                                      : 260;
+                    const sr::ui::Rect item{layout.titleX, layout.titleTops[i], w,
+                                            layout.titleFrameH};
+                    if (hover(item)) {
+                        hoveredTitle = i;
+                        break;
+                    }
+                }
                 if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) {
-                    titleIndex = (titleIndex + menuCount - 1) % menuCount;
+                    titleKeyIndex = (titleKeyIndex <= 0 ? menuCount : titleKeyIndex) - 1;
                 }
                 if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) {
-                    titleIndex = (titleIndex + 1) % menuCount;
+                    titleKeyIndex = (titleKeyIndex + 1) % menuCount;
                 }
-                if (ImGui::IsKeyPressed(ImGuiKey_Enter) ||
-                    ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) {
+                titleIndex = hoveredTitle >= 0 ? hoveredTitle : titleKeyIndex;
+                titleActiveIndex = titleIndex;
+                titlePressed = hoveredTitle >= 0 && hoveredTitle == titleIndex &&
+                               ImGui::IsMouseDown(ImGuiMouseButton_Left);
+                if ((ImGui::IsKeyPressed(ImGuiKey_Enter) ||
+                     ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)) &&
+                    titleIndex >= 0) {
                     activateTitle();
                 }
-                if (clicked || doubleClicked) {
-                    for (int i = 0; i < menuCount; ++i) {
-                        const int w = (i < static_cast<int>(ui.titleItems.size()) &&
-                                       ui.titleItems[i].valid())
-                                          ? ui.titleItems[i].w
-                                          : 260;
-                        const sr::ui::Rect item{layout.titleX, layout.titleTops[i], w,
-                                                layout.titleFrameH};
-                        if (hover(item)) {
-                            titleIndex = i;
-                            if (doubleClicked) {
-                                activateTitle();
-                            }
-                            break;
-                        }
+                if ((clicked || doubleClicked) && hoveredTitle >= 0) {
+                    titleKeyIndex = hoveredTitle;
+                    titleIndex = hoveredTitle;
+                    if (doubleClicked) {
+                        activateTitle();
                     }
                 }
             } else if (mode == Mode::Select) {
@@ -812,12 +827,16 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 draw(renderer, ui.titleBack, 0, 0, kCanvasW, kCanvasH);
                 for (int i = 0; i < menuCount; ++i) {
                     const int y = layout.titleTops[i];
-                    const bool selected = (i == titleIndex);
+                    const bool selected = (i == titleActiveIndex);
                     if (i < static_cast<int>(ui.titleItems.size()) &&
                         ui.titleItems[i].valid()) {
                         const Texture& texture = ui.titleItems[i];
                         int frameH = layout.titleFrameH;
-                        int srcY = selected ? layout.selectedFrame * frameH : 0;
+                        const int frames = frameH > 0 ? texture.h / frameH : 1;
+                        int frame = menuButtonFrame(frames, sr::app::kTitleButtonFrameSpec,
+                                                    selected, selected && titlePressed,
+                                                    false, 0);
+                        int srcY = frame * frameH;
                         if (frameH <= 0 || srcY + frameH > texture.h) {
                             frameH = texture.h;
                             srcY = 0;
@@ -858,14 +877,26 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     drawCenteredText(io.FontDefault, 20.0f, layout.songData, 96.0f,
                                      IM_COL32(70, 72, 84, 255), songs[songIndex].artist);
                 }
+                const std::uint64_t uiTick =
+                    sr::app::menuUiTick30(static_cast<int>(SDL_GetTicks()));
                 for (const auto& [name, info] : layout.buttons) {
                     const auto texture = ui.buttons.find(name);
                     if (texture == ui.buttons.end()) {
                         continue;
                     }
                     const int frameH = info.frameHeight > 0 ? info.frameHeight : info.rect.h;
+                    const int frames = frameH > 0 ? texture->second.h / frameH : 1;
+                    const bool hovered = hover(info.rect);
+                    const bool pressed = hovered && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+                    const bool disabled =
+                        name == "play" && !difficultyAvailable(songs[songIndex], difficulty);
+                    const auto& spec = frames <= 4 ? sr::app::kSongExitFrameSpec
+                                                   : sr::app::kSongButtonFrameSpec;
+                    const int frame = std::clamp(
+                        menuButtonFrame(frames, spec, hovered, pressed, disabled, uiTick),
+                        0, std::max(0, frames - 1));
                     draw(renderer, texture->second, info.rect.x, info.rect.y, info.rect.w,
-                         frameH, 0, frameH);
+                         frameH, frame * frameH, frameH);
                 }
 
                 ImGui::GetBackgroundDrawList()->AddText(
@@ -960,8 +991,10 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             if (ui.cursor.valid() &&
                 (SDL_GetWindowFlags(window) & SDL_WINDOW_MOUSE_FOCUS) != 0 &&
                 options.optionShot.empty()) {
+                // Menu cursor is Cursor.png frame 0 (white note). Original
+                // menu captures (neutral/hover/down, Title/Song Select) all
+                // show frame 0; frame 1 is not a time-alternating menu cursor.
                 const int frameW = std::max(1, ui.cursor.w / 2);
-                const int frame = static_cast<int>(SDL_GetTicks() / 250) % 2;
                 int mx = 0;
                 int my = 0;
                 SDL_GetMouseState(&mx, &my);
@@ -973,7 +1006,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 const int cx = static_cast<int>(mx * sx);
                 const int cy = static_cast<int>(my * sy);
                 draw(renderer, ui.cursor, cx, cy, frameW, ui.cursor.h, 0, ui.cursor.h, 255,
-                     frame * frameW, frameW);
+                     0, frameW);
             }
 
             ImGui::Render();

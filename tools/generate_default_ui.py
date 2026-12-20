@@ -576,7 +576,7 @@ def make_manifest() -> None:
                 "menu_x": 105,
                 "frame_height": 47,
                 "selected_frame": 1,
-                "unselected_mod": 110,
+                "unselected_mod": 255,
                 "items": [
                     {"sprite": name, "y": y}
                     for (name, _), y in zip(TITLE_ITEMS, TITLE_YS)

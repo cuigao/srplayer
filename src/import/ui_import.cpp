@@ -143,7 +143,7 @@ json::Value buildScreens() {
     title["menu_x"] = json::Value::makeNumber(105);
     title["frame_height"] = json::Value::makeNumber(47);
     title["selected_frame"] = json::Value::makeNumber(1);
-    title["unselected_mod"] = json::Value::makeNumber(110);
+    title["unselected_mod"] = json::Value::makeNumber(255);
     json::Value items = json::Value::makeArray();
     const char* names[8] = {"title_start", "title_load", "title_album", "title_music",
                             "title_free", "title_score", "title_option", "title_quit"};

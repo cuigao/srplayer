@@ -48,6 +48,8 @@ int main() {
     expect(pack.screens.title.items.size() == 8, "title has 8 menu items");
     expect(pack.screens.title.menuX == 105, "title menu_x");
     expect(pack.screens.title.frameHeight == 47, "title frame height");
+    expect(pack.screens.title.unselectedMod == 255,
+           "title unselected items use full brightness (frame 0 mod 255)");
     if (pack.screens.title.items.size() == 8) {
         const int expected[8] = {46, 93, 169, 216, 295, 371, 447, 523};
         for (int i = 0; i < 8; ++i) {

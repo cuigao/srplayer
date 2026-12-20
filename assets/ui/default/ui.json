@@ -274,7 +274,7 @@
       "menu_x": 105,
       "frame_height": 47,
       "selected_frame": 1,
-      "unselected_mod": 110,
+      "unselected_mod": 255,
       "items": [
         {
           "sprite": "title_start",

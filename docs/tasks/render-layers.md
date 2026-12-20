@@ -109,3 +109,8 @@
   - 核对原版 `Song.pak` 四语言 `songbg_{cn,zh,ja,en}.png`，左上角均烘焙
     「♪ 秘密」/「♪ Secret」文字；克隆 `out/sr03_clone_15.bmp` 对应 ROI 与
     `songbg_zh.png` 逐像素 0 差异；无需运行时文本层。
+- [x] 第九轮 C8 菜单按钮状态帧与光标（D-2026-12-20-11）：
+  - 原版截屏实测 Title 0/1/2、SSel 6 帧组 0/1..3/4/5、Exit 4 帧组 0/1/2/3；
+  - `menu_button_state.h` 状态机 + 30Hz AnimeWait 扫光循环；Title 无默认高亮、
+    未选中 `unselected_mod=255`；`srplayer` 照此绘制并支持 PLAY 禁用帧；
+  - 菜单 Cursor 固定 frame0（移除 250ms 0/1 交替）；`srconfig_test` 帧矩阵通过。

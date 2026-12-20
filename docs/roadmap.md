@@ -123,7 +123,15 @@
 - [x] Option / ConfigMenu（原版 `CfgBack.png` + `CfgParts.png` atlas；难度/Word/
   Anime/AutoFree/AutoAdv/音量/显示/效果等，持久化到 `config.json` 的 `option`
   块并接入 Reader 启动参数；`--option-shot` 截屏对照，D-2026-12-20-09）
-- [x] 难度选择（H/N/E 快捷键；Option 中 RankEasy/Normal/Hard 持久化；原版难度 UI 已做）
+- [x] Title / Song Select 按钮状态帧与光标（D-2026-12-20-11）：
+  - Title 0 普通/1 悬停（蓝）/2 按下（绿），无默认高亮，未选中 frame0 全亮
+    （`unselected_mod=255`，原版截屏逐像素核对）；
+  - Song Select 6 帧组（Back/Next/Play）0 普通、1..3 扫光循环（AnimeWait=4
+    个 30Hz tick）、4 按下、5 禁用；Exit 4 帧组 0/1/2/3；
+  - `menu_button_state.h` 纯状态机函数 + `srconfig_test` 帧矩阵；
+  - Cursor.png 菜单恒 frame0（原版所有菜单截屏 265/265 精确匹配），移除旧
+    250ms 帧 0/1 交替；
+- [x] Difficulty 选项（H/N/E 快捷键；Option 中 RankEasy/Normal/Hard 持久化；原版难度 UI 已做）
 - [x] Free Play（Title → Song Select → 双击/PLAY → reader → 曲末回选曲）
 - [x] 结果/重试/Continue（F2/F3：flow + continue_count/info）
 - [x] Free Play 运行时状态机（F0–F7：时钟/flow/reader/overlay/选项/时间线 profile）
