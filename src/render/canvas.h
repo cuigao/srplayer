@@ -9,6 +9,11 @@
 
 namespace sr::render {
 
+// Backdrop clear color used by every Reader rendering backend (SDL / GL).
+inline constexpr std::uint8_t kReaderClearR = 12;
+inline constexpr std::uint8_t kReaderClearG = 12;
+inline constexpr std::uint8_t kReaderClearB = 18;
+
 class Texture;
 
 enum class DrawOpKind {

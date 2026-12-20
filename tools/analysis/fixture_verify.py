@@ -14,7 +14,9 @@ Optional --with-original also runs:
 
 Pixel options:
   --pixel                  run fixture_pixel_verify.py (offline default-UI A/B
-                           + baseline SHA-256; no retail assets needed)
+                           + baseline SHA-256), default_menu_verify.py (default
+                           UI menu deterministic baseline) and reader_backend_verify.py
+                           (SDL vs OpenGL reader pixels); no retail assets needed
   --pixel-original         also compare local out/game-run/fb_pixel_* captures
                            and local Title/SongSelect/Option menu captures
   --pixel-update-baseline  rewrite tools/analysis/pixel_baseline.json
@@ -65,6 +67,11 @@ def main() -> int:
         elif args.pixel_original:
             pixel.append("--original")
         steps.append(("pixel", pixel))
+        default_menu = [str(TOOLS / "default_menu_verify.py")]
+        if args.pixel_update_baseline:
+            default_menu.append("--update-baseline")
+        steps.append(("default_menu", default_menu))
+        steps.append(("reader_backend", [str(TOOLS / "reader_backend_verify.py")]))
     if args.pixel_original:
         steps.append(("menu_pixel", [str(TOOLS / "menu_pixel_verify.py")]))
     ok = True

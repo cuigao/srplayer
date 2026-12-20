@@ -522,4 +522,8 @@ titleY     = 137 - clamp((tickIndex + 2) * 24, 0, 480)
   - 不再使用全局 tolerance=2。
 - 回归入口：`fixture_pixel_verify.py`（离线 default UI A/B+基线；20 个
   `--original` 本地捕获用例，含 SR09 全周期 225 帧、SR03 口型 172 帧、
-  SR03 空歌词 WordNormal/HQ 各24 帧）；`fixture_verify.py --pixel[/--pixel-original]`。
+  SR03 空歌词 WordNormal/HQ 各24 帧）；`fixture_verify.py --pixel[/--pixel-original]`
+  同时运行 `default_menu_verify.py`（default UI Title/Select/Option 确定性
+  SHA-256 基线）与 `reader_backend_verify.py`（SDL vs OpenGL 同一帧像素
+  max ≤1；共 6 个用例，覆盖 native lyric WordNormal/Off/HQ 与 AutoFree，
+  D-2026-12-20-17）。

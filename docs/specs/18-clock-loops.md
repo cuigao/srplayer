@@ -483,6 +483,8 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
     （`unselected_mod=255`，无默认高亮）/1 悬停蓝光/2 按下绿光；
   - Song Select 6 帧组 Back/Next/Play（`PatFocus=3, PatDown=1, PatDisable=1,
     AnimeWait=4`）：0 普通；1..3 悬停扫光循环（每 4 tick 换帧，12 tick=0.4s）；
+    逐帧边界 tick 0/3/4/7/8/11/12 → 帧 1/1/2/2/3/3/1，30Hz 换算 33ms=0→
+    34ms=1、999ms=29→1000ms=30（`srconfig_test`，D-2026-12-20-17）；
     4 按下；5 禁用（PLAY 当前难度谱面缺失）；
   - Exit 4 帧组（`PatFocus=1, PatDown=1, PatDisable=1`）：0 普通/1 焦点/2 按下/3 禁用。
 - 证据：`out/p1_title_{neutral,hover_option,down_option}.png`、

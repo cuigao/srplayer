@@ -2757,7 +2757,9 @@ int sr::app::runReaderApp(int argc, char** argv) {
                 glCanvas->endFrame();
                 ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
             } else {
-                SDL_SetRenderDrawColor(renderer, 12, 12, 18, 255);
+                SDL_SetRenderDrawColor(renderer, sr::render::kReaderClearR,
+                                       sr::render::kReaderClearG,
+                                       sr::render::kReaderClearB, 255);
                 SDL_RenderClear(renderer);
                 if (!calibrateMode) {
                     sr::render::drawReader(canvas, view, clef);

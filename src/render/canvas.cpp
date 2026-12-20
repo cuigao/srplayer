@@ -568,7 +568,9 @@ void GlCanvas::beginFrame(int drawableWidth, int drawableHeight) {
                   static_cast<GLsizei>(impl_->viewportWidth),
                   static_cast<GLsizei>(impl_->viewportHeight));
     api->Disable(GL_SCISSOR_TEST);
-    api->ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    api->ClearColor(static_cast<float>(kReaderClearR) / 255.0f,
+                    static_cast<float>(kReaderClearG) / 255.0f,
+                    static_cast<float>(kReaderClearB) / 255.0f, 1.0f);
     api->Clear(GL_COLOR_BUFFER_BIT);
     api->Enable(GL_BLEND);
     api->BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

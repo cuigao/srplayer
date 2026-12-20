@@ -125,3 +125,13 @@
     （Title/Select <=2，Option 仅透明度预览块 <=10）；
   - 修正 Song Select `_cn` 语言图优先、song_card (376,87)/song_data (439,332)/
     EXIT x=1065、移除 clone 调试文字；`fixture_verify --pixel-original` 接入。
+
+- [x] 第十二轮 GL/SDL 后端一致性与 default UI 菜单基线（D-2026-12-20-17）：
+  - `GlCanvas` 清屏色改为与 SDL 共用的 `(12,12,18)`（`kReaderClearR/G/B`）；
+    `reader_backend_verify.py` 6 用例 SDL vs OpenGL 全帧 max=1（gt1=0）；
+  - `default_menu_verify.py` 渲染 default UI Title 三态/Select initial/Option
+    fresh 两次并比对 SHA-256 基线 `default_menu_baseline.json`，接入
+    `fixture_verify.py --pixel`；
+  - C8 Song Select 扫光逐 tick 边界（0/3/4/7/8/11/12）与 30Hz 换算边界
+    （33/34/999/1000ms）单测补齐；文档过时的“难度折叠 UI 未做/精确对比待做”
+    描述清理。

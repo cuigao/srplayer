@@ -184,6 +184,9 @@
   UI pack，fresh/saved Option 截屏含预览块全 ≤2；滑块统一公式/速度反转；
   配置损坏/未知字段保留/越界边界与配置难度来源的 Reader 回退闭合
   （D-2026-12-20-16）；
+- GL/SDL 后端一致性与 default UI 菜单基线闭合：GL 清屏色对齐 SDL（共用常量），
+  6 用例 Reader SDL/GL 全帧 max=1；default UI Title/Select/Option 确定性
+  SHA-256 基线入库；C8 扫光逐 tick 边界单测与过时文档清理（D-2026-12-20-17）；
 - 菜单截图回归闭合：`--menu-shot` 钩子 + `menu_pixel_verify.py`；Title 三态/
   Song Select 三态/Option 默认与原版截屏对齐（<=2，含 CfgMesBox 预览块），并修正
   `_cn` 卡片语言、song_card/song_data/EXIT 坐标与调试文字（D-2026-12-20-14）；

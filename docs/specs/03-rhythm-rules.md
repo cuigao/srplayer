@@ -134,8 +134,11 @@ Grade grade =
 `R` 可重试。`--input-offset-ms` 提供输入延迟补偿参数（初版，默认 0）；
 `--calibrate` 提供 120 BPM 节拍、按键 phase 采样和 median；结果保存到用户配置
 （Windows 为 `%APPDATA%\srplayer\config.json`），启动时自动读取，命令行
-`--input-offset-ms` 可覆盖。用户配置还保存难度、UI pack、音乐/样本音量和限幅设置。
-难度折叠 UI 未做；原版 Continue/结算画面规范已完成（`specs/21`）。
+`--input-offset-ms` 可覆盖。用户配置还保存难度、UI pack、音乐/样本音量和
+Option/ConfigMenu `option` 块（出厂默认与边界见 `specs/21`、D-2026-12-20-16）；
+菜单已提供 Rank 难度选择与持久化，配置难度来自用户设置时 Reader 对缺失谱面
+按 Hard→Normal→Easy 自动回退到可用难度（显式 `--difficulty` 保持请求值）；
+原版 Continue/结算画面规范已完成（`specs/21`）。
 `srplayer` 已接入 `FreePlayFlow`（Intro→Play→Retry/Fade→结果码），
 Continue/GAME OVER 覆盖层与 Auto/Demo 说明牌由 UI pack 绘制；
 BGA/口型动画和歌词字号可用 `--anime` / `--word` 切换。训练器已支持 A-B 循环、

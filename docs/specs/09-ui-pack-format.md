@@ -244,7 +244,11 @@ srvalidate --ui assets/ui/default
 
 - 项目自有素材，可提交；
 - 保持与 `ui.json` 契约完全一致；
-- 只替换纹理/颜色，不改变布局和判定行为。
+- 只替换纹理/颜色，不改变布局和判定行为；
+- 菜单确定性基线：`python tools/analysis/default_menu_verify.py`
+  （Title neutral/hover/down、Song Select initial、Option fresh；同配置两次
+  渲染字节一致，SHA-256 存于 `tools/analysis/default_menu_baseline.json`；
+  更新用 `--update-baseline`，由 `fixture_verify.py --pixel` 自动执行）。
 
 ## 校验
 
@@ -264,11 +268,14 @@ srvalidate --ui assets/ui/default
 `srplayer`（统一菜单+Reader 可执行文件）会扫描 `assets/ui/`、`build/ui/`、`local/ui/` 下的 `ui.json`，Reader 面板
 提供运行时 UI pack 切换；切换会重新加载 pack 并清空纹理缓存。
 
-## 精确对比（待做）
+## 精确对比
 
 - 原版 1280×720、相同 FPSMode；
 - 录制/截图对比静态布局、音符、判定灯、分数、气槽、背景、歌词；
 - 纹理逐字节一致；
 - 静态坐标 ≤1px；
 - 动画帧序一致；
-- 文本字体/字号/颜色一致，平台字形差异需记录。
+- 文本字体/字号/颜色一致，平台字形差异需记录；
+- 状态：Reader 20 个原版捕获由 `fixture_pixel_verify.py --original` 覆盖，
+  Title/SongSelect/Option 原版截屏由 `menu_pixel_verify.py` 覆盖；default UI
+  菜单确定性基线由 `default_menu_verify.py` 覆盖（D-2026-12-20-14/16/17）。

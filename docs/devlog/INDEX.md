@@ -142,6 +142,7 @@
 | D-2026-12-20-14 | 2026-12-20 | 菜单截图回归（Title/SongSelect/Option）与语言/坐标修正 | 完成（--menu-shot 钩子；6 菜单状态 <=2、Option 仅 swatch<=10；menu_pixel_verify 接入 --pixel-original） | specs/09、18、tasks/render-layers、roadmap、src/app、src/import、tools、evidence/logs |
 | D-2026-12-20-15 | 2026-12-20 | P2 范围收口：回放对比、菜单渲染后端与窗口生命周期 | 完成（B4 flow_compare 闭合；菜单 GL/单窗口复用按范围延后；roadmap 清理） | specs/09、tasks/clock-chain、roadmap |
 | D-2026-12-20-16 | 2026-12-20 | Option 出厂默认值、CfgMesBox 预览与滑块公式修正 | 完成（无 SR.ini 原版重跑；fresh/saved Option 截屏 swatch max=1；srconfig/menu_pixel 全过） | specs/09、21、tasks/freeplay-flow、roadmap、src/app、src/ui、src/import、tools |
+| D-2026-12-20-17 | 2026-12-20 | GL/SDL 后端一致性、default UI 菜单基线与 C8 扫光逐 tick 边界 | 完成（SDL/GL 6 用例 max=1；default UI 菜单 SHA-256 基线入库；srconfig 边界/回归全过） | specs/03、05、09、18、21、tasks/render-layers、roadmap、src/render、src/reader、tools |
 
 ## 追加规则
 

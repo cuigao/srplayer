@@ -1,0 +1,92 @@
+2026-12-20 GL/SDL reader pixel parity, default UI menu baseline and C8 sweep tick boundaries (D-2026-12-20-17)
+
+Root cause of GL/SDL mismatch: GlCanvas::beginFrame cleared to (0,0,0) while SDL cleared to (12,12,18).
+Fix: shared kReaderClearR/G/B = 12/12/18 in src/render/canvas.h; GL and SDL now max=1.
+
+--- 15 C++ tests + srvalidate ---
+tests=15 failures=0
+errors=0 warnings=0
+
+--- default_menu_verify.py (each case rendered twice, byte A/B=0, SHA-256 baseline match) ---
+default menu title_neutral: sha256=4e9fb56baa30f282 A/B=0 baseline=match -> OK
+default menu title_hover_option: sha256=d902c7561e804b18 A/B=0 baseline=match -> OK
+default menu title_down_option: sha256=73f70b8013053e66 A/B=0 baseline=match -> OK
+default menu select_initial: sha256=9a1a5d3382731cd1 A/B=0 baseline=match -> OK
+default menu option_fresh: sha256=3479d86e4d03c001 A/B=0 baseline=match -> OK
+default menu verify: OK
+default menu title_neutral: sha256=4e9fb56baa30f282 A/B=0 baseline=match -> OK
+default menu title_hover_option: sha256=d902c7561e804b18 A/B=0 baseline=match -> OK
+default menu title_down_option: sha256=73f70b8013053e66 A/B=0 baseline=match -> OK
+default menu select_initial: sha256=9a1a5d3382731cd1 A/B=0 baseline=match -> OK
+default menu option_fresh: sha256=3479d86e4d03c001 A/B=0 baseline=match -> OK
+default menu verify: OK
+
+--- reader_backend_verify.py (SDL vs OpenGL full 1280x720 frame, tolerance <=1) ---
+reader backend t0_5: max=1 gt1=0 -> OK
+reader backend t2: max=1 gt1=0 -> OK
+reader backend t4_5: max=1 gt1=0 -> OK
+reader backend t2_word_off: max=1 gt1=0 -> OK
+reader backend t2_word_hq: max=1 gt1=0 -> OK
+reader backend t2_auto_free: max=1 gt1=0 -> OK
+reader backend verify: OK
+reader backend t0_5: max=1 gt1=0 -> OK
+reader backend t2: max=1 gt1=0 -> OK
+reader backend t4_5: max=1 gt1=0 -> OK
+reader backend t2_word_off: max=1 gt1=0 -> OK
+reader backend t2_word_hq: max=1 gt1=0 -> OK
+reader backend t2_auto_free: max=1 gt1=0 -> OK
+reader backend verify: OK
+
+--- fixture_verify.py --pixel summary ---
+fixture smoke: cases=11 failures=0
+--- smoke: OK (exit 0)
+cases=24 failures=0
+--- reader_compare: OK (exit 0)
+render cases=12 failures=0
+--- render_compare: OK (exit 0)
+wrote D:\BaiduNetdiskDownload\gm\srplayer\out\fixture_path_matrix\results.csv cases=40 failures=0
+--- path_matrix: OK (exit 0)
+--- jitter_offline: OK (exit 0)
+--- trainer_selftest: OK (exit 0)
+--- player_selftest: OK (exit 0)
+--- pixel: OK (exit 0)
+--- default_menu: OK (exit 0)
+--- reader_backend: OK (exit 0)
+--- fps144: OK (exit 0)
+overall: OK
+
+--- menu_pixel_verify.py (local retail captures) ---
+menu pixel title_neutral: max=2 tol=2 -> OK
+menu pixel title_hover: max=2 tol=2 -> OK
+menu pixel title_down: max=2 tol=2 -> OK
+menu pixel select_initial: max=1 tol=2 -> OK
+menu pixel select_hover: max=1 tol=2 -> OK
+menu pixel select_down: max=1 tol=2 -> OK
+menu pixel option_fresh: max=2 (outside swatch) swatch_max=1 -> OK
+menu pixel option_saved: max=2 (outside swatch) swatch_max=1 -> OK
+menu pixel verify: OK
+
+--- fixture_pixel_verify.py --original --jobs 4 (local retail captures) ---
+offline pixel play: frames=20 A/B=0 -> OK
+offline pixel auto: frames=20 A/B=0 -> OK
+original pixel abort: frames=13 tolerance=1 pixel compare: frames=13 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+original pixel capdemo: frames=91 tolerance=1 pixel compare: frames=91 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+original pixel clear: frames=8 tolerance=1 pixel compare: frames=8 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+original pixel fail: frames=5 tolerance=1 pixel compare: frames=5 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+original pixel fail_overlay: frames=12 tolerance=1 pixel compare: frames=12 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+original pixel hit: frames=19 tolerance=1 col1279<=2 pixel compare: frames=19 diff_pixels=0 gt1=0 max=2 -> OK -> OK
+original pixel lyricend: frames=10 tolerance=1 col1279<=2 pixel compare: frames=10 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+original pixel lyrics: frames=7 tolerance=1 col1279<=2 pixel compare: frames=7 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+original pixel retry: frames=12 tolerance=1 pixel compare: frames=12 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+original pixel sr03_echar: frames=172 tolerance=1 col1279<=2 pixel compare: frames=172 diff_pixels=0 gt1=0 max=2 -> OK -> OK
+original pixel sr03_lyric_empty: frames=24 tolerance=1 col1279<=2 pixel compare: frames=24 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+original pixel sr03_lyric_empty_hq: frames=24 tolerance=1 col1279<=2 pixel compare: frames=24 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+original pixel sr09_bganim: frames=70 tolerance=1 col1279<=2 pixel compare: frames=70 diff_pixels=0 gt1=0 max=2 -> OK -> OK
+original pixel sr09_bganim_early: frames=30 tolerance=1 col1279<=2 pixel compare: frames=30 diff_pixels=0 gt1=0 max=2 -> OK -> OK
+original pixel sr09_bganim_end: frames=21 tolerance=1 col1279<=2 pixel compare: frames=21 diff_pixels=0 gt1=0 max=2 -> OK -> OK
+original pixel sr09_cycle: frames=225 tolerance=1 col1279<=2 pixel compare: frames=225 diff_pixels=0 gt1=0 max=2 -> OK -> OK
+original pixel sr09_empty_press: frames=30 tolerance=1 col1279<=2 pixel compare: frames=30 diff_pixels=0 gt1=0 max=2 -> OK -> OK
+original pixel trans: frames=20 tolerance=1 col1279<=2 pixel compare: frames=20 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+original pixel trans12_full2: frames=64 tolerance=1 col1279<=2 pixel compare: frames=64 diff_pixels=0 gt1=0 max=2 -> OK -> OK
+original pixel trans4: frames=24 tolerance=1 col1279<=2 pixel compare: frames=24 diff_pixels=0 gt1=0 max=1 -> OK -> OK
+pixel verify: OK

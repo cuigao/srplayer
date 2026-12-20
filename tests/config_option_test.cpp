@@ -354,12 +354,20 @@ void testMenuButtonFrames() {
     // Song Select 6 frames: 0 normal, 1..3 focus sweep loop, 4 down, 5 disabled.
     expect(menuButtonFrame(6, kSongButtonFrameSpec, false, false, false, 0) == 0,
            "song normal frame 0");
+    expect(kSongButtonFrameSpec.animeWaitTicks == 4,
+           "song hover AnimeWait = 4 30Hz ticks");
     expect(menuButtonFrame(6, kSongButtonFrameSpec, true, false, false, 0) == 1,
            "song hover tick 0 -> frame 1");
+    expect(menuButtonFrame(6, kSongButtonFrameSpec, true, false, false, 3) == 1,
+           "song hover tick 3 -> frame 1 (wait boundary)");
     expect(menuButtonFrame(6, kSongButtonFrameSpec, true, false, false, 4) == 2,
            "song hover tick 4 -> frame 2");
+    expect(menuButtonFrame(6, kSongButtonFrameSpec, true, false, false, 7) == 2,
+           "song hover tick 7 -> frame 2 (wait boundary)");
     expect(menuButtonFrame(6, kSongButtonFrameSpec, true, false, false, 8) == 3,
            "song hover tick 8 -> frame 3");
+    expect(menuButtonFrame(6, kSongButtonFrameSpec, true, false, false, 11) == 3,
+           "song hover tick 11 -> frame 3 (wait boundary)");
     expect(menuButtonFrame(6, kSongButtonFrameSpec, true, false, false, 12) == 1,
            "song hover tick 12 -> frame 1 (loop)");
     expect(menuButtonFrame(6, kSongButtonFrameSpec, true, true, false, 8) == 4,
@@ -373,6 +381,9 @@ void testMenuButtonFrames() {
            "exit pressed frame 2");
     expect(menuButtonFrame(4, kSongExitFrameSpec, true, false, true, 0) == 3,
            "exit disabled frame 3");
+    expect(menuUiTick30(0) == 0, "30Hz tick conversion 0ms");
+    expect(menuUiTick30(33) == 0, "30Hz tick conversion 33ms");
+    expect(menuUiTick30(34) == 1, "30Hz tick conversion 34ms");
     expect(menuUiTick30(999) == 29, "30Hz tick conversion 999ms");
     expect(menuUiTick30(1000) == 30, "30Hz tick conversion 1000ms");
 }

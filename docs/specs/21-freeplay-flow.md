@@ -493,9 +493,12 @@ Word 模式进一步影响歌词字号：`WordHiQuality(2)` → 72px/4 行，
 | 标准设置 | — | `标准设置` ×3 | 重置 System / Music Action / Adventure 默认值 |
 
 持久化：`loadUserConfig/saveUserConfig` 读写 `option` 块（旧配置无该块时补默认值）；
-菜单中每次修改即时保存；选择 PLAY 时 `makeReaderArgs` 追加 Word/Anime/AutoFree
-参数（`--reader-arg` 在菜单参数之后解析，可覆盖）。Reader `saveCurrentConfig`
-保留未知/option 字段。默认 UI pack 含自有 `cfg_back/cfg_parts/cfg_mesbox`；
+`saveUserConfig` 合并已有合法 JSON，保留未知顶层/嵌套字段，损坏 JSON 载入回退
+出厂默认并在保存时重建，越界/错误类型按字段钳制或回退（`srconfig_test` 边界用例，
+D-2026-12-20-16）。菜单中每次修改即时保存；选择 PLAY 时 `makeReaderArgs` 追加
+Word/Anime/AutoFree 参数（`--reader-arg` 在菜单参数之后解析，可覆盖）。Reader
+`saveCurrentConfig` 保留未知/option 字段。配置难度在本地包无对应谱面时按
+Hard→Normal→Easy 回退到可用难度，显式 `--difficulty` 保留请求映射。默认 UI pack 含自有 `cfg_back/cfg_parts/cfg_mesbox`；
 渲染对照见 `out/config_fresh_orig.png`（无 SR.ini 出厂默认）与
 `out/config_orig2.png`（saved SR.ini 配置）对 clone Option 渲染，按钮/滑块/数字/
 预览块全部 ≤2 LSB（D-2026-12-20-16）。滑块统一公式 `trackX-1 + floor(position*163/range)`，
