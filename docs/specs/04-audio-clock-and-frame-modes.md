@@ -256,7 +256,20 @@ flow.trace state3 delta: 0×975, 1×977, 2×1
 
 输出延迟绝对值依赖驱动/硬件；`--output-latency-ms` 默认仍为0，`--audio-clock
 write|play` 可选 audible 估算；本机 WDM-KS loopback 约135ms仅作环境基线，
-不作为原版补偿。`srplayer` 实时模式、`srreplay` 回放和 `--fixed60`
+不作为原版补偿。
+
+### SDL2 vs DirectInput 输入路径探针（D-2026-12-21-03）
+
+用 `tools/win32/input/srinput_probe.cpp` + Interception 驱动级注入，在不经过
+srplayer 的情况下实测：
+- spin 轮询：SDL 中位 744us/p95 1561us，DirectInput 中位 691us/p95 1511us
+  （N=300/路径，timeout/mismatch/repeat=0）；
+- 轮询节拍主导：30Hz 中位 ~17.2ms/p95 ~32ms，60Hz ~8.75ms/16.1ms，
+  144Hz ~4.0ms/7.1ms，两路径一致；
+- A+S 同发：两路径 100/100 双键到达，A→S 顺序保持，到达差 p95 ~0.75ms；
+- 30 键扫描：两路径 30/30 scancode 匹配。
+探针需本地 Interception 驱动/DLL（`tools/analysis/input_latency_probe.py`，
+不可用时跳过）；不包含物理键盘硬件与声卡绝对延迟。`srplayer` 实时模式、`srreplay` 回放和 `--fixed60`
 （60Hz 渲染/输入节拍，音频主时钟与30Hz判定不变）已复核。
 
 ### 30 / 60 / 144Hz offset 分布

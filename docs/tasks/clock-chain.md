@@ -63,6 +63,10 @@
 - [x] `now` vs `streamPos` 逐帧对齐：`clock_pos1.log` 1404 个活跃 sample，
   `now-streamPos/2` 1276×0、82×-882、43×-3528、2×-1764、1×-2646；`now` 全部
   `882k+2`，差异为 Present 采样与上次缓存窗口的量子滞后（D-2026-12-20-03）
+- [x] SDL2 vs DirectInput 驱动→API 可读延时探针（D-2026-12-21-03）：
+  Interception 注入 + 最小 SDL/DInput probe；spin N=300 中位 SDL 744us /
+  DInput 691us；30/60/144Hz 轮询分布两路径一致；A+S 100/100 顺序保持；
+  30 键 sweep 全匹配。探针不包含物理键盘/声卡绝对延迟。
 - [~] DSound play/write 直接对比（阻塞：`PRIOLEVELNEEDED 0x88780046`）
 - [x] 输入事件 → 判定延迟：`clock_pos1.log` 23 次 0/15/16/32ms，中位 15ms；
   `dinput_trace2.log` 75 次 0/15/16/31ms，中位 15ms、p95 31ms

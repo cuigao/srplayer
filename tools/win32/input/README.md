@@ -50,3 +50,20 @@ python tools\win32\input\inject_keys.py --device 1 a:24 sleep:200 s:24
   `docs/devlog/2026-12-15-06-dinput-event-trace-and-judge-window.md`。
 - 用 WinForms TextBox 验证注入时，把 `ImeMode` 设为 `Disable`，否则
   中文输入法会吞掉按键。
+
+
+## SDL2 / DirectInput 延时探针（test-only）
+
+在 Interception 驱动可用时，可以构建最小探针并测驱动注入到用户态 API 可读延时：
+
+```powershell
+cmake -S tools/win32/input -B build-input-probe -G "Visual Studio 17 2022" -A x64
+cmake --build build-input-probe --config Release
+python tools\analysis\input_latency_probe.py
+```
+
+- `srinput_probe.exe --mode sdl|dinput --poll spin|30|60|144 --key a --trials N`
+  用 QPC 记录注入前后与 `SDL_PollEvent`/`GetDeviceData` 读取时刻；
+- `--keys a,s` 测同帧和弦，`--sweep` 扫全部 30 个游戏键位；
+- 依赖本地 Interception DLL/驱动，不参与 `srplayer` 构建和运行；结果写入
+  `out/input_latency_probe/`，缺依赖时脚本跳过。

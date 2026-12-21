@@ -1,0 +1,31 @@
+2026-12-21 SDL2 vs DirectInput keyboard latency/behavior probe (D-2026-12-21-03)
+
+Build:
+  cmake -S tools/win32/input -B build-input-probe -G "Visual Studio 17 2022" -A x64
+  cmake --build build-input-probe --config Release
+Run:
+  python tools/analysis/input_latency_probe.py
+
+Injection: Interception driver 8-byte InterceptionKeyStroke; QPC us.
+single-key A:
+  mode    poll  n    min  median  p95   max   mean  timeouts mismatch repeats
+  sdl     spin  300  251  744     1561  3419  826   0        0        0
+  dinput  spin  300  188  691     1511  2742  764   0        0        0
+  sdl     30    200  552  17177   31913 33571 17086 0        0        0
+  dinput  30    200  539  17302   32023 33699 17133 0        0        0
+  sdl     60    200  320  8757    16163 17149 8726  0        0        0
+  dinput  60    200  361  8747    16136 17070 8693  0        0        0
+  sdl     144   200  295  4004    7085  7823  3967  0        0        0
+  dinput  144   200  248  3950    7017  7896  3882  0        0        0
+
+A+S chord (spin, 100 trials):
+  sdl:    complete=100/100 order_a_then_s=100/100 delta median=2us p95=753us max=998us
+  dinput: complete=100/100 order_a_then_s=100/100 delta median=368us p95=748us max=968us
+  row timeouts/mismatches/repeats = 0/0/0 both
+
+30-key scancode sweep (spin):
+  sdl:    rows=30 matched=30 timeouts=0 mismatches=0 median=865us max=2890us
+  dinput: rows=30 matched=30 timeouts=0 mismatches=0 median=505us max=905us
+
+Boundary: probe measures Interception injection call (driver stack) -> user-mode
+API read; excludes physical keyboard input before driver and audio output latency.

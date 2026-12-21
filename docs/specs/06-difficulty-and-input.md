@@ -135,4 +135,9 @@ Reader 面板提供运行时 Difficulty 下拉框；切换会重载判定、重�
   （D-2026-12-20-10）：原版 `0x451CEB` 用 DirectInput 扫描码 `dwOfs` +
   `0x670A10` 表，忽略字符/布局；复刻 `laneForScancode(SDL_Scancode)` 使用
   SDL 物理 scancode，逐项映射同一表。
+- SDL2 vs DirectInput 驱动→API 可读延时探针（D-2026-12-21-03）：
+  本机 Interception 驱动注入下，spin 轮询 SDL 中位 744us（p95 1561us）/
+  DirectInput 691us（p95 1511us）；30/60/144Hz 轮询分别约 17.2/8.75/4.0ms，
+  两路径差异在噪声级；A+S 和弦 100/100 双键到达且顺序保持；30 键映射全部
+  匹配。测量不包含物理键盘硬件→驱动与声卡输出延迟。
 - 手柄/鼠标是否参与音游输入（DFM 未见相关控件）。

@@ -149,6 +149,7 @@
 | D-2026-12-20-21 | 2026-12-20 | 乐曲完整解包与运行时去 PAK | 完成（srimport --song 全量提取 Song/Key/audio/raw+menu_art；srplayer 移除 --game/HyPack；song_import_verify 回归通过） | specs/08、09、21、schemas、tasks/render-layers、roadmap、src/app、src/import、tools |
 | D-2026-12-21-01 | 2026-12-21 | ImGui 降级为可选叠层：游戏本体脱离 ImGui | 完成（SDL 菜单输入 + Canvas TextRenderer 回退；`--no-imgui` 无 imgui.init 完成菜单/Reader/训练循环；全套回归通过） | specs/09、18、21、tasks/render-layers、roadmap、README、GETTING_STARTED、src/app、src/reader、src/render、tools |
 | D-2026-12-21-02 | 2026-12-21 | 非 Windows 跨平台文字回退（stb_truetype） | 完成（TextRenderer 非 Windows stb 路径、字体候选/SR_FONT/--font、SR_TEXT_RENDERER=stb 验证；回归通过） | specs/09、21、tasks/render-layers、roadmap、README、src/render、CMake、tools |
+| D-2026-12-21-03 | 2026-12-21 | SDL2 vs DirectInput 键盘延时/行为探针（Interception） | 完成（spin/30/60/144Hz 分布、A+S 和弦、30 键 sweep；两路径延时同量级、顺序/映射一致） | specs/04、06、tasks/clock-chain、roadmap、tools/win32/input、tools/analysis |
 
 ## 追加规则
 

@@ -191,6 +191,9 @@
 - ImGui 降级为可选训练器/调试叠层：菜单输入与回退文字、Reader 游戏内容与
   回退全部走 SDL/GL Canvas；`--no-imgui` 纯游戏流程/CLI 训练参数闭合
   （D-2026-12-21-01）；
+- 输入路径探针闭合：Interception 驱动注入实测 SDL2 vs DirectInput 驱动→API
+  可读延时（spin 中位 0.74ms vs 0.69ms；30/60/144Hz 轮询一致）、A+S 和弦与
+  30 键映射一致（D-2026-12-21-03）；
 - 非 Windows 文字回退闭合：`TextRenderer` 增加 stb_truetype 栅格化路径
   （系统/指定字体，Canvas 输出；Windows 保持 GDI），`SR_TEXT_RENDERER=stb`
   交叉验证通过（D-2026-12-21-02）；
