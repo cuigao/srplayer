@@ -103,6 +103,28 @@ def main() -> int:
             ok = report(f"menu_{name}[{backend}]", good,
                         f"rc={result.returncode} modes={modes}") and ok
 
+    # 1b. Cross-platform stb_truetype fallback path (also compiled on Windows
+    #     for non-Windows parity); force it through SR_TEXT_RENDERER=stb.
+    stb_bmp = OUT / "select_stb.bmp"
+    if stb_bmp.exists():
+        stb_bmp.unlink()
+    stb_env = env.copy()
+    stb_env["SR_TEXT_RENDERER"] = "stb"
+    result = run([
+        "--songs", str(SONGS), "--ui", str(DEFAULT_UI), "--language", "en",
+        "--renderer", "sdl", "--no-imgui", "--menu-song", "DEMO",
+        "--menu-mouse", "700", "500", "--menu-shot", "select", str(stb_bmp),
+    ], stb_env)
+    stb_ok = False
+    if result.returncode == 0 and stb_bmp.exists():
+        pixels = np.asarray(Image.open(stb_bmp).convert("RGB")).astype(int)
+        # Text inside the otherwise flat placeholder song card must have
+        # dark glyph pixels (proves the stb rasterizer produced coverage).
+        inner = pixels[150:250, 500:780]
+        dark = int(((inner[:, :, 0] < 150) & (inner[:, :, 1] < 150)).sum())
+        stb_ok = dark > 50
+    ok = report("text_stb_fallback", stb_ok, f"rc={result.returncode}") and ok
+
     # 2. Reader screenshots with --no-imgui, SDL/GL parity.
     shots: dict[str, np.ndarray] = {}
     for backend in ("sdl", "gl"):

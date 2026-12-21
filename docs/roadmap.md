@@ -191,6 +191,9 @@
 - ImGui 降级为可选训练器/调试叠层：菜单输入与回退文字、Reader 游戏内容与
   回退全部走 SDL/GL Canvas；`--no-imgui` 纯游戏流程/CLI 训练参数闭合
   （D-2026-12-21-01）；
+- 非 Windows 文字回退闭合：`TextRenderer` 增加 stb_truetype 栅格化路径
+  （系统/指定字体，Canvas 输出；Windows 保持 GDI），`SR_TEXT_RENDERER=stb`
+  交叉验证通过（D-2026-12-21-02）；
 - 乐曲完整解包与运行时去 PAK 闭合：`srimport --song` 全量提取 Song/Key/
   audio/原始条目并生成 menu_art，`srplayer` 不再接受 `--game` 或读取 `.pak`；
   `song_import_verify.py` 接入回归（D-2026-12-20-21）；

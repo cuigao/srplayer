@@ -5,8 +5,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #ifdef _WIN32
@@ -14,6 +17,21 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#endif
+
+#ifdef SR_HAVE_STB_TRUETYPE
+#ifndef STBTT_STATIC
+#define STBTT_STATIC
+#endif
+#define STB_TRUETYPE_IMPLEMENTATION
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4505)
+#endif
+#include "imstb_truetype.h"
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 #endif
 
 namespace sr::render {
@@ -38,7 +56,117 @@ std::wstring toWide(const std::string& text) {
 }
 #endif
 
+#ifdef SR_HAVE_STB_TRUETYPE
+std::vector<int> decodeUtf8(const std::string& text) {
+    std::vector<int> result;
+    for (std::size_t i = 0; i < text.size();) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        int code = 0;
+        int length = 1;
+        if (c < 0x80) {
+            code = c;
+        } else if ((c & 0xE0) == 0xC0) {
+            code = c & 0x1F;
+            length = 2;
+        } else if ((c & 0xF0) == 0xE0) {
+            code = c & 0x0F;
+            length = 3;
+        } else if ((c & 0xF8) == 0xF0) {
+            code = c & 0x07;
+            length = 4;
+        } else {
+            result.push_back('?');
+            ++i;
+            continue;
+        }
+        if (i + static_cast<std::size_t>(length) > text.size()) {
+            result.push_back('?');
+            break;
+        }
+        bool valid = true;
+        for (int j = 1; j < length; ++j) {
+            const unsigned char cj = static_cast<unsigned char>(text[i + j]);
+            if ((cj & 0xC0) != 0x80) {
+                valid = false;
+                break;
+            }
+            code = (code << 6) | (cj & 0x3F);
+        }
+        if (!valid) {
+            result.push_back('?');
+            ++i;
+            continue;
+        }
+        result.push_back(code);
+        i += static_cast<std::size_t>(length);
+    }
+    return result;
+}
+
+bool readFontFile(const std::string& path, std::vector<unsigned char>* out) {
+    if (path.empty()) {
+        return false;
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return false;
+    }
+    in.seekg(0, std::ios::end);
+    const std::streamoff size = in.tellg();
+    if (size <= 0) {
+        return false;
+    }
+    in.seekg(0, std::ios::beg);
+    out->resize(static_cast<std::size_t>(size));
+    in.read(reinterpret_cast<char*>(out->data()), size);
+    return in.good() || in.gcount() == size;
+}
+
+std::vector<std::string> fontCandidates(const std::string& requested) {
+    std::vector<std::string> candidates;
+    auto add = [&](const std::string& value) {
+        if (!value.empty() &&
+            std::find(candidates.begin(), candidates.end(), value) == candidates.end()) {
+            candidates.push_back(value);
+        }
+    };
+    add(requested);
+    if (const char* env = std::getenv("SR_FONT"); env != nullptr) {
+        add(env);
+    }
+#ifdef _WIN32
+    add("C:/Windows/Fonts/msyh.ttc");
+    add("C:/Windows/Fonts/simhei.ttf");
+    add("C:/Windows/Fonts/simsun.ttc");
+    add("C:/Windows/Fonts/arial.ttf");
+#elif defined(__APPLE__)
+    add("/System/Library/Fonts/PingFang.ttc");
+    add("/System/Library/Fonts/STHeiti Medium.ttc");
+    add("/System/Library/Fonts/Supplemental/Arial Unicode.ttf");
+    add("/System/Library/Fonts/Supplemental/Arial.ttf");
+#else
+    add("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc");
+    add("/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc");
+    add("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc");
+    add("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+    add("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf");
+#endif
+    return candidates;
+}
+#endif
+
 } // namespace
+
+#ifdef SR_HAVE_STB_TRUETYPE
+struct TextRenderer::FontState {
+    std::vector<unsigned char> data;
+    stbtt_fontinfo info{};
+    std::string path;
+    bool ready = false;
+};
+#else
+struct TextRenderer::FontState {};
+#endif
 
 TextRenderer::TextRenderer(Backend backend, SDL_Renderer* renderer)
     : backend_(backend), renderer_(renderer) {}
@@ -47,6 +175,29 @@ TextRenderer::~TextRenderer() = default;
 
 void TextRenderer::clear() {
     cache_.clear();
+}
+
+void TextRenderer::setFontPath(const std::string& path) {
+    if (fontPath_ == path) {
+        return;
+    }
+    fontPath_ = path;
+    font_.reset();
+    cache_.clear();
+}
+
+TextRenderer::Entry* TextRenderer::store(const Key& key, int width, int height, int pad,
+                                         const std::vector<std::uint8_t>& rgba) {
+    Entry entry;
+    entry.width = width;
+    entry.height = height;
+    entry.pad = pad;
+    const int texW = width + pad * 2;
+    const int texH = height + pad * 2;
+    entry.texture = Texture::loadFromRgba(backend_, renderer_, texW, texH, rgba);
+    auto [it, inserted] = cache_.emplace(key, std::move(entry));
+    (void)inserted;
+    return &it->second;
 }
 
 TextRenderer::Entry* TextRenderer::get(const std::string& text, int pixelSize) {
@@ -58,7 +209,157 @@ TextRenderer::Entry* TextRenderer::get(const std::string& text, int pixelSize) {
     if (const auto it = cache_.find(key); it != cache_.end()) {
         return &it->second;
     }
+#ifdef SR_HAVE_STB_TRUETYPE
+    if (const char* env = std::getenv("SR_TEXT_RENDERER");
+        env != nullptr && std::string(env) == "stb") {
+        if (Entry* entry = rasterizeStb(text, pixelSize); entry != nullptr) {
+            return entry;
+        }
+    }
+#endif
 #ifdef _WIN32
+    if (Entry* entry = rasterizeGdi(text, pixelSize); entry != nullptr) {
+        return entry;
+    }
+#endif
+#ifdef SR_HAVE_STB_TRUETYPE
+    return rasterizeStb(text, pixelSize);
+#else
+    return nullptr;
+#endif
+}
+
+TextRenderer::Entry* TextRenderer::rasterizeStb(const std::string& text, int pixelSize) {
+#if !defined(SR_HAVE_STB_TRUETYPE)
+    (void)text;
+    (void)pixelSize;
+    return nullptr;
+#else
+    if (!font_) {
+        font_ = std::make_unique<FontState>();
+    }
+    if (!font_->ready) {
+        for (const std::string& candidate : fontCandidates(fontPath_)) {
+            std::vector<unsigned char> data;
+            if (!readFontFile(candidate, &data)) {
+                continue;
+            }
+            const int offset = stbtt_GetFontOffsetForIndex(data.data(), 0);
+            if (offset < 0) {
+                continue;
+            }
+            stbtt_fontinfo info{};
+            if (!stbtt_InitFont(&info, data.data(), offset)) {
+                continue;
+            }
+            font_->data = std::move(data);
+            font_->info = info;
+            font_->path = candidate;
+            font_->ready = true;
+            break;
+        }
+    }
+    if (!font_ || !font_->ready) {
+        return nullptr;
+    }
+
+    const stbtt_fontinfo& info = font_->info;
+    const float scale = stbtt_ScaleForPixelHeight(&info, static_cast<float>(pixelSize));
+    if (scale <= 0.0f) {
+        return nullptr;
+    }
+    int ascent = 0;
+    int descent = 0;
+    int lineGap = 0;
+    stbtt_GetFontVMetrics(&info, &ascent, &descent, &lineGap);
+    (void)lineGap;
+    const int ascentPx = std::max(1, static_cast<int>(std::ceil(ascent * scale)));
+    const int descentPx = std::max(0, static_cast<int>(std::ceil(-descent * scale)));
+    const int logicalH = std::max(1, ascentPx + descentPx);
+
+    const std::vector<int> codepoints = decodeUtf8(text);
+    if (codepoints.empty()) {
+        return nullptr;
+    }
+
+    float totalAdvance = 0.0f;
+    for (std::size_t i = 0; i < codepoints.size(); ++i) {
+        int advance = 0;
+        int bearing = 0;
+        stbtt_GetCodepointHMetrics(&info, codepoints[i], &advance, &bearing);
+        (void)bearing;
+        totalAdvance += static_cast<float>(advance) * scale;
+        if (i + 1 < codepoints.size()) {
+            totalAdvance += static_cast<float>(
+                                stbtt_GetCodepointKernAdvance(&info, codepoints[i],
+                                                              codepoints[i + 1])) *
+                            scale;
+        }
+    }
+    const int logicalW = std::max(1, static_cast<int>(std::ceil(totalAdvance)));
+    const int texW = logicalW + kPad * 2;
+    const int texH = logicalH + kPad * 2;
+    std::vector<std::uint8_t> rgba(static_cast<std::size_t>(texW) * texH * 4, 0);
+    for (std::size_t i = 0; i < rgba.size(); i += 4) {
+        rgba[i + 0] = 255;
+        rgba[i + 1] = 255;
+        rgba[i + 2] = 255;
+    }
+
+    float penX = 0.0f;
+    for (std::size_t i = 0; i < codepoints.size(); ++i) {
+        const int codepoint = codepoints[i];
+        int x0 = 0;
+        int y0 = 0;
+        int x1 = 0;
+        int y1 = 0;
+        stbtt_GetCodepointBitmapBox(&info, codepoint, scale, scale, &x0, &y0, &x1, &y1);
+        const int glyphW = std::max(0, x1 - x0);
+        const int glyphH = std::max(0, y1 - y0);
+        if (glyphW > 0 && glyphH > 0) {
+            std::vector<std::uint8_t> bitmap(static_cast<std::size_t>(glyphW) * glyphH, 0);
+            stbtt_MakeCodepointBitmap(&info, bitmap.data(), glyphW, glyphH, glyphW,
+                                      scale, scale, codepoint);
+            const int dstX = kPad + static_cast<int>(std::lround(penX)) + x0;
+            const int dstY = kPad + ascentPx + y0;
+            for (int gy = 0; gy < glyphH; ++gy) {
+                const int ty = dstY + gy;
+                if (ty < 0 || ty >= texH) {
+                    continue;
+                }
+                for (int gx = 0; gx < glyphW; ++gx) {
+                    const int tx = dstX + gx;
+                    if (tx < 0 || tx >= texW) {
+                        continue;
+                    }
+                    const std::uint8_t coverage = bitmap[static_cast<std::size_t>(gy) * glyphW + gx];
+                    std::uint8_t& alpha = rgba[(static_cast<std::size_t>(ty) * texW + tx) * 4 + 3];
+                    alpha = std::max(alpha, coverage);
+                }
+            }
+        }
+        int advance = 0;
+        int bearing = 0;
+        stbtt_GetCodepointHMetrics(&info, codepoint, &advance, &bearing);
+        (void)bearing;
+        penX += static_cast<float>(advance) * scale;
+        if (i + 1 < codepoints.size()) {
+            penX += static_cast<float>(
+                        stbtt_GetCodepointKernAdvance(&info, codepoint, codepoints[i + 1])) *
+                    scale;
+        }
+    }
+    const Key key{text, pixelSize};
+    return store(key, logicalW, logicalH, kPad, rgba);
+#endif
+}
+
+TextRenderer::Entry* TextRenderer::rasterizeGdi(const std::string& text, int pixelSize) {
+#if !defined(_WIN32)
+    (void)text;
+    (void)pixelSize;
+    return nullptr;
+#else
     const std::wstring wide = toWide(text);
     if (wide.empty()) {
         return nullptr;
@@ -129,17 +430,8 @@ TextRenderer::Entry* TextRenderer::get(const std::string& text, int pixelSize) {
     DeleteObject(font);
     DeleteDC(dc);
 
-    Entry entry;
-    entry.width = logicalW;
-    entry.height = logicalH;
-    entry.pad = kPad;
-    entry.texture = Texture::loadFromRgba(backend_, renderer_, texW, texH, rgba);
-    auto [it, inserted] = cache_.emplace(key, std::move(entry));
-    (void)inserted;
-    return &it->second;
-#else
-    (void)renderer_;
-    return nullptr;
+    const Key key{text, pixelSize};
+    return store(key, logicalW, logicalH, kPad, rgba);
 #endif
 }
 

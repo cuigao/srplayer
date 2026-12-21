@@ -5,6 +5,7 @@
 #include <SDL.h>
 
 #include <map>
+#include <memory>
 #include <string>
 
 namespace sr::render {
@@ -13,7 +14,8 @@ class Canvas;
 
 // Small Canvas-based text rasterizer for game-owned fallback/status text.
 // It never depends on ImGui: Windows uses GDI into an RGBA alpha texture;
-// other platforms report text as unavailable.
+// non-Windows (and Windows with SR_TEXT_RENDERER=stb) uses stb_truetype to
+// rasterize configured/system TTF/TTC fonts into the same RGBA texture form.
 class TextRenderer {
 public:
     TextRenderer(Backend backend, SDL_Renderer* renderer);
@@ -23,6 +25,7 @@ public:
     TextRenderer& operator=(const TextRenderer&) = delete;
 
     void clear();
+    void setFontPath(const std::string& path);
 
     // Width/height of the rasterized glyph box (0 if unsupported).
     bool measure(const std::string& text, int pixelSize, int* width, int* height);
@@ -64,9 +67,16 @@ private:
     };
 
     Entry* get(const std::string& text, int pixelSize);
+    Entry* rasterizeGdi(const std::string& text, int pixelSize);
+    Entry* rasterizeStb(const std::string& text, int pixelSize);
+    Entry* store(const Key& key, int width, int height, int pad,
+                 const std::vector<std::uint8_t>& rgba);
 
+    struct FontState;
     Backend backend_ = Backend::Sdl;
     SDL_Renderer* renderer_ = nullptr;
+    std::string fontPath_;
+    std::unique_ptr<FontState> font_;
     std::map<Key, Entry> cache_;
 };
 

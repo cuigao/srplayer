@@ -182,3 +182,12 @@
     CLI 控制参数；
   - 新增 `no_imgui_verify.py` 接入 `fixture_verify --pixel`，default UI
     select_initial 文字栅格化基线更新，统一回归全过。
+
+- [x] 第十八轮跨平台文字回退（D-2026-12-21-02）：
+  - `TextRenderer` 增加 stb_truetype 路径（STBTT_STATIC + `imstb_truetype.h`），
+    非 Windows 自动使用；Windows 保留 GDI，并支持 `SR_TEXT_RENDERER=stb` 强制
+    验证；
+  - UTF-8 码点解码、字宽/字距/基线、coverage alpha → RGBA 纹理 → Canvas；
+  - 字体候选覆盖 Linux/macOS，支持 `--font` 与 `SR_FONT`；CMake 检测
+    `imstb_truetype.h` 并定义 `SR_HAVE_STB_TRUETYPE`；
+  - `no_imgui_verify.py` 增加 `text_stb_fallback` 字形像素检查。

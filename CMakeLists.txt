@@ -125,6 +125,13 @@ if (SR_READER_DEPS_READY)
         SDL2::SDL2
         SDL2::SDL2_image
     )
+    # Cross-platform fallback text rasterizer uses the public-domain
+    # stb_truetype header shipped with the fetched ImGui dependency
+    # (imstb_truetype.h); Windows keeps GDI for original-parity fallback text.
+    if (EXISTS "${IMGUI_ROOT}/imstb_truetype.h")
+        target_include_directories(sr_render PRIVATE "${IMGUI_ROOT}")
+        target_compile_definitions(sr_render PRIVATE SR_HAVE_STB_TRUETYPE=1)
+    endif()
     if (WIN32)
         target_link_libraries(sr_render PUBLIC opengl32 gdi32)
     elseif (UNIX)

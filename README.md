@@ -33,6 +33,9 @@
   - 游戏本体（菜单输入/绘制、文字回退、Reader 画面与流程）完全由 SDL/GL
     Canvas 支撑，不依赖 ImGui；ImGui 仅用于可选训练器/调试面板，`--no-imgui`
     可完全关闭且全部流程仍可运行；
+  - 文字回退跨平台：Windows 用 GDI（保持原版旁路基线），非 Windows 用
+    stb_truetype 栅格化系统/指定字体（Noto/WenQuanYi/DejaVu/PingFang 等候选，
+    `SR_FONT` 或 `--font` 可覆盖），均通过 Canvas 绘制；
   - 直接 Reader 模式等价于原 `srreader`：带 `--song` / `--fixture` / `--screenshot`
     等参数时直接进入读谱器/训练器/无头 fixture；
   - SDL2 + SDL_Renderer / OpenGL 3.3 + Dear ImGui + miniaudio

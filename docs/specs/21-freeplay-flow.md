@@ -512,7 +512,7 @@ Title/Select/Option 与 Reader 之间不再销毁重建窗口或反复 `SDL_Init
 临时会话，`--fixture` 无头路径不创建窗口。`--app-trace <file>` 为测试钩子。交互规则（D-2026-12-20-19）：Title 菜单项
 单击触发（`--menu-click` 模拟）；Song Select `EXIT` 返回 Title 主菜单，Title
 `Quit` 才退出应用；菜单有 `ui.cursor` 时隐藏系统鼠标指针、Reader 恢复。
-无 ImGui 纯游戏路径（D-2026-12-21-01）：`--no-imgui` 关闭调试/训练面板，菜单
+无 ImGui 纯游戏路径（D-2026-12-21-01/02）：`--no-imgui` 关闭调试/训练面板，菜单
 输入、菜单/Reader 回退文字（`TextRenderer`）与 Reader 全部流程只走 SDL/GL
 Canvas；`music-volume/sample-volume/show-notes/draw-score` 等面板控制可由
 CLI 传入；`ensureImGui()` 仅在交互调试面板需要时懒创建并记录 `imgui.init`。

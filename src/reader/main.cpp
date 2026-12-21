@@ -870,6 +870,9 @@ int sr::app::runReaderApp(int argc, char** argv,
             std::cout << "renderer: " << (options.useOpenGl ? "OpenGL 3.3" : "SDL")
                       << std::endl;
             session->logScene("reader");
+            if (!options.font.empty() && std::filesystem::exists(options.font)) {
+                session->text().setFontPath(options.font.string());
+            }
         }
         SDL_Renderer* renderer = session != nullptr ? session->renderer() : nullptr;
 

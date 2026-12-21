@@ -1,0 +1,15 @@
+2026-12-21 Cross-platform text fallback (stb_truetype) for non-Windows (D-2026-12-21-02)
+
+- src/render/text_renderer.cpp: Windows GDI default; non-Windows stb_truetype path
+  via imstb_truetype.h (STBTT_STATIC, SR_HAVE_STB_TRUETYPE).
+- Font candidates: Linux Noto Sans CJK/WenQuanYi/DejaVu/Liberation;
+  macOS PingFang/STHeiti/Arial Unicode/Arial; override via --font or SR_FONT.
+- Windows cross-check forced stb path via SR_TEXT_RENDERER=stb.
+
+no-imgui text_stb_fallback: rc=0 -> OK
+no-imgui verify: OK
+
+15 *_test.exe: failures=0
+fixture_verify.py --pixel: overall OK
+menu_pixel_verify.py: OK
+fixture_pixel_verify.py --original --jobs 4: 20 captures OK

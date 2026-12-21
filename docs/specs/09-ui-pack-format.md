@@ -188,9 +188,11 @@ assets/ui/<pack>/
   `song.json.menu_art`）；运行时不再读取 `Song.pak` 或 `--game`；缺省时用文字回退。
   `--language zh`（原版 schinese）优先 `_cn` 资源，再 `zh/cn/en/ja`
   （`D-2026-12-20-14/21`）；菜单无额外 H/N/E 调试文字；
-- 菜单输入/回退文字不依赖 ImGui（D-2026-12-21-01）：菜单直接处理 SDL 事件，
-  缺 sprite/曲目图文字与状态行经 `render::TextRenderer`（GDI→Texture→Canvas）
-  绘制；`--no-imgui` 下不初始化 ImGui 且菜单完整可用。
+- 菜单输入/回退文字不依赖 ImGui（D-2026-12-21-01/02）：菜单直接处理 SDL
+  事件，缺 sprite/曲目图文字与状态行经 `render::TextRenderer` 绘制；Windows
+  用 GDI，非 Windows 用 stb_truetype（`SR_FONT`/`--font`、Noto/WenQuanYi/
+  DejaVu/PingFang 候选）栅格化到 RGBA 纹理再经 Canvas 绘制；`--no-imgui` 下
+  不初始化 ImGui 且菜单完整可用。
 - 菜单交互（D-2026-12-20-19）：Title 菜单项单击即触发（按下帧仍为 frame2），
   不再需要双击；Song Select 的 `EXIT` 返回 Title 而非退出程序；菜单有 `cursor`
   sprite 时隐藏系统鼠标指针（`ImGuiConfigFlags_NoMouseCursorChange`），Reader
