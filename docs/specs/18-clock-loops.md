@@ -481,8 +481,11 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
 - 状态帧：
   - Title（`NumBlock=3, PatFocus=1, PatDown=1, AnimeWait=8`）：0 普通全亮
     （`unselected_mod=255`，无默认高亮）/1 悬停蓝光/2 按下绿光；鼠标离开选项
-    清空高亮、点击不保留焦点、Select/Option 返回 Title 复位，仅键盘 Up/Down
-    保留焦点（D-2026-12-23-02）；
+    清空悬停高亮、点击不保留焦点、Select/Option 返回 Title 复位，仅键盘 Up/Down
+    保留焦点（D-2026-12-23-02）；左键在 Title 项按下后该项整个按住期间保持
+    frame2 绿色（光标移出仍保持），在按下项上松开才触发动作，移到别处松开取消；
+    `--menu-mouse-down` 保持绿色测试态，`--menu-click` 一帧模拟按下+松开
+    （D-2026-12-23-05）；
   - Song Select 6 帧组 Back/Next/Play（`PatFocus=3, PatDown=1, PatDisable=1,
     AnimeWait=4`）：0 普通；1..3 悬停扫光循环（每 4 tick 换帧，12 tick=0.4s）；
     逐帧边界 tick 0/3/4/7/8/11/12 → 帧 1/1/2/2/3/3/1，30Hz 换算 33ms=0→

@@ -68,6 +68,42 @@ def close_window(pid: int) -> None:
         pass
 
 
+def find_window(pid: int) -> int:
+    if sys.platform != "win32":
+        return 0
+    try:
+        user32 = ctypes.windll.user32
+        callback_type = ctypes.WINFUNCTYPE(
+            ctypes.c_bool, ctypes.c_void_p, ctypes.c_ssize_t)
+        user32.EnumWindows.argtypes = [callback_type, ctypes.c_ssize_t]
+        user32.GetWindowThreadProcessId.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
+        found: list[int] = []
+
+        def visit(hwnd, _lparam) -> bool:
+            owner = ctypes.c_ulong(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value == pid and user32.IsWindowVisible(hwnd):
+                found.append(int(hwnd))
+            return True
+
+        callback = callback_type(visit)
+        user32.EnumWindows(callback, 0)
+        return found[0] if found else 0
+    except Exception:
+        return 0
+
+
+def post_left_button(hwnd: int, down: bool) -> None:
+    user32 = ctypes.windll.user32
+    user32.PostMessageW.argtypes = [
+        ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_ssize_t]
+    lparam = (329 << 16) | 226
+    user32.PostMessageW(ctypes.c_void_p(hwnd), 0x0201 if down else 0x0202,
+                        1 if down else 0, lparam)
+
+
 def run_case(name: str, backend: str, args: list[str],
              trace: Path, ready, timeout: float) -> tuple[bool, list[str], str]:
     if trace.exists():
@@ -192,6 +228,92 @@ def verify_title_to_select(backend: str) -> bool:
     return good
 
 
+def verify_title_press_hold(backend: str) -> bool:
+    """Real SDL mouse events: down holds green (no action), release acts."""
+    if sys.platform != "win32":
+        print(f"menu transition title_press_hold[{backend}]: skipped (non-Win32)")
+        return True
+    trace = OUT / f"title_press_hold_{backend}.trace"
+    if trace.exists():
+        trace.unlink()
+    appdata = OUT / f"appdata_title_press_hold_{backend}"
+    if appdata.exists():
+        shutil.rmtree(appdata)
+    appdata.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env["APPDATA"] = str(appdata)
+    cmd = [
+        str(PLAYER), "--songs", str(SONGS), "--ui", str(UI),
+        "--language", "en", "--renderer", backend, "--no-imgui",
+        "--menu-mouse", "226", "329", "--app-trace", str(trace),
+    ]
+    proc = subprocess.Popen(cmd, cwd=ROOT, env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, encoding="utf-8", errors="replace")
+    detail: list[str] = []
+    ok = True
+    try:
+        deadline = time.time() + 6.0
+        hwnd = 0
+        while time.time() < deadline:
+            lines = parse_trace(trace)
+            if "menu.mode title" in lines:
+                hwnd = find_window(proc.pid)
+                if hwnd:
+                    break
+            if proc.poll() is not None:
+                break
+            time.sleep(0.03)
+        if not hwnd:
+            detail.append("window/menu not ready")
+            ok = False
+        else:
+            time.sleep(0.15)
+            post_left_button(hwnd, True)
+            time.sleep(0.40)
+            held_lines = parse_trace(trace)
+            if any(l.startswith("loading.start") for l in held_lines):
+                detail.append("action fired while mouse held (must show green until release)")
+                ok = False
+            post_left_button(hwnd, False)
+            deadline = time.time() + 6.0
+            while time.time() < deadline:
+                lines = parse_trace(trace)
+                if "loading.end title_to_select" in lines:
+                    break
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.04)
+            lines = parse_trace(trace)
+            if not ("loading.start title_to_select fade=32 black=4 reveal=32" in lines and
+                    "loading.end title_to_select" in lines):
+                detail.append("release did not start/complete Title->Select transition")
+                ok = False
+    finally:
+        close_window(proc.pid)
+        try:
+            stdout, _ = proc.communicate(timeout=3.0)
+        except subprocess.TimeoutExpired:
+            proc.terminate()
+            try:
+                stdout, _ = proc.communicate(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                stdout, _ = proc.communicate()
+    lines = parse_trace(trace)
+    if not check_single_window(lines, backend, detail):
+        ok = False
+    if stdout and any(tag in stdout for tag in (
+            "SDL_Init failed", "SDL_CreateWindow failed",
+            "SDL_CreateRenderer failed")):
+        print("menu transition verify: skipped (no SDL video device)")
+        return True
+    good = ok and not detail
+    print(f"menu transition title_press_hold[{backend}]: "
+          f"{'OK' if good else 'FAIL'}" + (f" ({'; '.join(detail)})" if detail else ""))
+    return good
+
+
 def verify_select_to_title(backend: str) -> bool:
     name = f"select_to_title_{backend}"
     trace = OUT / f"{name}.trace"
@@ -308,6 +430,7 @@ def main() -> int:
     ok = True
     for backend in ("sdl", "gl"):
         ok = verify_title_to_select(backend) and ok
+        ok = verify_title_press_hold(backend) and ok
         ok = verify_select_to_title(backend) and ok
         ok = verify_select_to_reader(backend) and ok
     print("menu transition verify:", "OK" if ok else "FAIL")

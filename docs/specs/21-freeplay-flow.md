@@ -583,6 +583,9 @@ for i = 0..8:
   Windmill 0..255、水平中线全 255、八叶径向锯齿；`Wait.BMP` 为 240×352
   24-bit RGB，仅顶部 240×72 卡参与加载目标帧。`default` 包使用项目自有公式
   生成的等价 PNG 与自有 240×72 加载卡；`original` 包仅本地导入原版 BMP。
+- Title 菜单按下特效：`TitlePressState` 独立于悬停焦点；按下项持续画 frame2
+  绿色到松开（拖出仍保持绿色），同项松开才触发动作并清除绿色，别处松开取消；
+  `loading.start` 在松开后（D-2026-12-23-05）。
 - 复刻契约：交互式菜单/Reader 共用 `AppSession` 的遮罩/加载纹理；Title→
   SongSelect、SongSelect→Title 与 SongSelect→Reader 先做 Wait 卡 crossfade、
   黑场，再以 Windmill/Swirl 揭示目标；Reader 入口 Swirl 从黑底揭示；flow

@@ -1,0 +1,49 @@
+2026-12-23 Title menu pressed-green dynamic effect (D-2026-12-23-05)
+
+Original dynamic capture:
+- Local gitignored out/probe_title_press/frames (capture.py, ~30fps):
+  Title hover Free Play blue; left mouse down at ~0.75s -> frame2 green
+  frames 21..41 (~0.7s hold); cursor dragged off at ~1.45s while held -> green
+  persists on pressed item frames 42..53; release off at ~1.85s cancels action
+  (green cleared, normal state, no transition).
+  Second press at ~3.26s -> green frames 95..118 (~0.8s hold); release on same
+  item ~4.08s -> blue hover frames 119..120, transition fade starts frame 121.
+- Earlier out/probe_title_exit/frames: press green 16..23, release hover blue
+  24..25, loading fade starts 26.
+- Conclusion: pressed green persists for whole left-button hold (even outside
+  item); action fires only on release over the same pressed item; release
+  outside cancels; after release hover state returns before loading transition.
+
+Implementation:
+- src/app/menu_button_state.h: TitlePressState (press/release/cancel,
+  visualIndex, pressedForVisual).
+- src/app/select_main.cpp: removed titlePressed bool; track SDL left
+  down/release/focus-lost; Title press latches hovered item on down, draws
+  frame2 green for pressed item while held, release over same item calls
+  activateTitle(index), release elsewhere cancels; --menu-mouse-down holds
+  green static, --menu-click completes press+release in one frame; activateTitle
+  cancels press.
+- tests/config_option_test.cpp: testTitlePress unit assertions.
+
+Verification:
+C++ tests (16 build-cmake/Release/*_test.exe): 16/16 exit 0
+  srconfig_test: config_option_test: ok (testTitlePress added)
+  srmask_test: mask_transition_test: ok
+  remaining 14: all ok
+
+python tools/analysis/menu_transition_verify.py: OK
+  title_to_select[sdl/gl]: OK
+  title_press_hold[sdl/gl]: OK (WM_LBUTTONDOWN held 0.4s -> no loading.start;
+    WM_LBUTTONUP -> loading.start title_to_select fade=32 black=4 reveal=32 +
+    loading.end; single window)
+  select_to_title[sdl/gl]: OK
+  select_to_reader[sdl/gl]: OK
+
+python tools/analysis/menu_pixel_verify.py: OK
+  (title_down green frame vs original max<=2 both backends, cross-backend <=1)
+python tools/analysis/player_selftest.py: ok
+python tools/analysis/continuous_app_verify.py: OK
+python tools/analysis/no_imgui_verify.py: OK
+python tools/analysis/fixture_verify.py --pixel: overall OK
+python tools/analysis/fixture_pixel_verify.py --original --jobs 4: OK
+  (20 original captures, diff_pixels=0)

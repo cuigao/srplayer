@@ -510,6 +510,17 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     `ui_pack_verify.py`、`fixture_verify.py --pixel` overall OK、
     `menu_pixel_verify.py`、`fixture_pixel_verify.py --original --jobs 4` 全过；
     证据 `docs/evidence/logs/2026-12-23-freeplay-fade-masks.txt`。
+- [x] Title 菜单按下绿色特效（D-2026-12-23-05）：
+  - 原版动态捕获：Title 项鼠标按下后整个按住期间保持 frame2 绿色（拖出选项仍
+    保持，release off 取消并回到普通/悬停），在按下项上松开后 1..2 帧转蓝 hover
+    才开始切页/loading；
+  - 新增 `TitlePressState`（press/release/cancel/visualIndex/pressedForVisual），
+    `select_main.cpp` 跟踪 SDL 左键按下/松开/焦点丢失，按下不触发，同项松开
+    触发 `activateTitle`，别处松开取消；`--menu-mouse-down` 保持绿色测试态，
+    `--menu-click` 一帧模拟按下+松开以保持截图/fixture 确定性；
+  - `srconfig_test` 新增 press/drag-out/release/cancel 断言；`menu_pixel_verify.py`
+    Title down 绿色帧原版对照通过（≤2）；`menu_transition_verify.py` 新增
+    `title_press_hold` 双后端真实 SDL 鼠标按下/松开 trace 检查；
 - [x] Free Play 加载卡与 Title↔Song Select 过场（D-2026-12-23-04）：
   - 原版动态捕获补齐 Title→Free Play、Song Select EXIT→Title，以及已有
     Song Select→Reader/Reader→Song Select：Title→Song Select 为 Wait 卡

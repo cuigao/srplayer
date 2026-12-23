@@ -146,6 +146,10 @@
   + 黑场再 Swirl；`loading.start/tick/phase/end` trace、输入锁定、default 自有
   240×72 PNG / local original Wait.BMP 入库隔离、双后端动态回归
   （D-2026-12-23-04）
+- [x] Title 菜单按下绿色特效：按下项按住期间保持 frame2 绿色（移出仍绿色）、
+  同项松开触发动作/别处松开取消、松开后回到 hover 再开始 loading 过场；
+  `TitlePressState` 单测、`menu_transition_verify.py` 真实 SDL 鼠标 press/hold/
+  release trace 双后端通过（D-2026-12-23-05）
 - [ ] 本地最高分（按需求跳过；延后）
 
 ### Phase 5：训练器
@@ -221,6 +225,10 @@
   Select→Reader 32 tick），随后黑场 + Windmill/Swirl 揭示；default 自有 240×72
   重绘 PNG，original 仅本地导入；`menu_transition_verify.py` 双后端三路径与
   loading trace 接入回归（D-2026-12-23-04）；
+- Title 菜单按下绿色特效：动态捕获确认按下后 frame2 绿色持续整个按住（拖出
+  仍保持），同项松开才触发动作/别处松开取消，松开后回 hover 再 loading；
+  `TitlePressState` + SDL 按下/松开/失焦接线，`menu_transition_verify.py`
+  新增 `title_press_hold` 双后端真实鼠标事件回归（D-2026-12-23-05）；
 - 非 Windows 文字回退闭合：`TextRenderer` 增加 stb_truetype 栅格化路径
   （系统/指定字体，Canvas 输出；Windows 保持 GDI），`SR_TEXT_RENDERER=stb`
   交叉验证通过（D-2026-12-21-02）；

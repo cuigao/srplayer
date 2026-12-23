@@ -469,6 +469,37 @@ void testTitleFocus() {
     expect(focus.activeIndex == -1, "mouse activity clears keyboard title focus");
 }
 
+void testTitlePress() {
+    using namespace sr::app;
+    TitlePressState press;
+    expect(!press.isPressed(), "title press starts idle");
+    press.press(4);
+    expect(press.isPressed() && press.visualIndex(4) == 4,
+           "title down presses hovered item");
+    expect(press.pressedForVisual(4), "pressed title item draws green frame 2");
+    expect(press.visualIndex(-1) == 4,
+           "title pressed item stays green after cursor leaves while held");
+    expect(press.release(-1) == -1 && !press.isPressed(),
+           "release outside cancels title action and clears green");
+    expect(press.visualIndex(-1) == -1, "canceled title press returns to hover rules");
+
+    press.press(4);
+    expect(press.release(4) == 4 && !press.isPressed(),
+           "release over pressed title item triggers action");
+    expect(press.visualIndex(4) == 4,
+           "after release hover still highlights item (blue frame 1)");
+    expect(!press.pressedForVisual(4), "after release green frame is cleared");
+
+    press.press(-1);
+    expect(!press.isPressed(), "press outside title items does not latch");
+    expect(press.release(4) == -1, "release over item without press does not activate");
+
+    press.press(6);
+    press.cancel();
+    expect(!press.isPressed() && press.release(6) == -1,
+           "focus loss cancels title press");
+}
+
 } // namespace
 
 int main() {
@@ -478,6 +509,7 @@ int main() {
     testConfigRoundTrip();
     testMenuButtonFrames();
     testTitleFocus();
+    testTitlePress();
     if (failures == 0) {
         std::cout << "config_option_test: ok\n";
     }

@@ -90,6 +90,36 @@ struct TitleFocusState {
     }
 };
 
+// Title button press lifecycle measured from the retail Title menu:
+//   left mouse down on item -> that item stays green (frame 2) for the whole
+//   hold, even if the cursor leaves the item; release over the same item
+//   triggers its action on release, release elsewhere cancels. Hover/focus
+//   state is separate, so a canceled press returns to normal hover rules.
+struct TitlePressState {
+    int pressedIndex = -1;
+
+    bool isPressed() const { return pressedIndex >= 0; }
+
+    void press(int itemIndex) { pressedIndex = itemIndex >= 0 ? itemIndex : -1; }
+
+    int release(int hoveredTitle) {
+        const int action =
+            pressedIndex >= 0 && pressedIndex == hoveredTitle ? pressedIndex : -1;
+        pressedIndex = -1;
+        return action;
+    }
+
+    void cancel() { pressedIndex = -1; }
+
+    int visualIndex(int hoveredIndex) const {
+        return pressedIndex >= 0 ? pressedIndex : hoveredIndex;
+    }
+
+    bool pressedForVisual(int itemIndex) const {
+        return pressedIndex >= 0 && pressedIndex == itemIndex;
+    }
+};
+
 inline constexpr MenuButtonFrameSpec kTitleButtonFrameSpec{1, 1, 0, 8};
 inline constexpr MenuButtonFrameSpec kSongButtonFrameSpec{3, 1, 1, 4};
 inline constexpr MenuButtonFrameSpec kSongExitFrameSpec{1, 1, 1, 4};

@@ -580,7 +580,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         bool simulatedClickPending = options.menuClick;
         const int menuCount = static_cast<int>(layout.titleTops.size());
         sr::app::TitleFocusState titleFocus;
-        bool titlePressed = false;
+        sr::app::TitlePressState titlePress;
         int songIndex = 0;
         int difficulty = sr::app::menuDifficultyIndex(userConfig.difficulty);
         const bool explicitDifficulty = !options.menuDifficulty.empty();
@@ -768,10 +768,9 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                       << " difficulty=" << menuDifficultyName(difficulty)
                       << " status=" << resume->status << std::endl;
         }
-        auto activateTitle = [&]() {
-            const int titleIndex = titleFocus.activeIndex;
+        auto activateTitle = [&](int titleIndex) {
+            titlePress.cancel();
             if (titleIndex == 4) {
-                titlePressed = false;
                 if (startMenuTransition(MenuAction::GotoSelect, kTitleToSelect)) {
                     return;
                 }
@@ -888,6 +887,9 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             bool keyE = false;
             bool clickedEvent = false;
             bool doubleClickedEvent = false;
+            bool mousePressedEvent = false;
+            bool mouseReleasedEvent = false;
+            bool pressCancelled = false;
             bool mouseActivity = false;
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
@@ -901,6 +903,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     mouseActivity = true;
                     inputMouseDown = true;
                     clickedEvent = true;
+                    mousePressedEvent = true;
                     const Uint64 now = SDL_GetTicks64();
                     if (lastClickTicks != 0 && now - lastClickTicks <= 400 &&
                         std::abs(lx - lastClickX) <= 4 && std::abs(ly - lastClickY) <= 4) {
@@ -912,6 +915,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 } else if (event.type == SDL_MOUSEBUTTONUP &&
                            event.button.button == SDL_BUTTON_LEFT) {
                     inputMouseDown = false;
+                    mouseReleasedEvent = true;
                 } else if (event.type == SDL_KEYDOWN && !event.key.repeat) {
                     switch (event.key.keysym.sym) {
                     case SDLK_UP: keyUp = true; break;
@@ -929,6 +933,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 } else if (event.type == SDL_WINDOWEVENT &&
                            event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                     inputMouseDown = false;
+                    pressCancelled = true;
                 }
             }
 
@@ -966,7 +971,6 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 options.menuMouseDown || simulatedClick || inputMouseDown;
             const bool clicked = simulatedClick || clickedEvent;
             const bool doubleClicked = doubleClickedEvent && !simulatedClick;
-            const bool singleClicked = clicked && !doubleClicked;
             const auto hover = [&](const sr::ui::Rect& rect) {
                 return mouseX >= rect.x && mouseX < rect.x + rect.w &&
                        mouseY >= rect.y && mouseY < rect.y + rect.h;
@@ -1003,14 +1007,38 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     titleFocus.onKeyDown(menuCount);
                 }
                 titleFocus.update(hoveredTitle);
-                titlePressed = hoveredTitle >= 0 &&
-                               hoveredTitle == titleFocus.activeIndex && mouseDown;
-                if (keyEnter && titleFocus.activeIndex >= 0) {
-                    activateTitle();
+                // Retail Title buttons turn green on left mouse down, remain
+                // green for the entire hold (even if the cursor leaves), and
+                // trigger their action only when released on the same item.
+                // --menu-mouse-down holds the synthetic pressed state without
+                // firing; --menu-click completes press+release on this frame
+                // to keep deterministic one-frame menu-shot hooks unchanged.
+                if (options.menuMouseDown && !titlePress.isPressed()) {
+                    titlePress.press(hoveredTitle);
                 }
-                if (singleClicked && hoveredTitle >= 0) {
-                    titleFocus.activeIndex = hoveredTitle;
-                    activateTitle();
+                if (mousePressedEvent) {
+                    titlePress.press(hoveredTitle);
+                }
+                if (pressCancelled) {
+                    titlePress.cancel();
+                }
+                if (keyEnter && titleFocus.activeIndex >= 0) {
+                    activateTitle(titleFocus.activeIndex);
+                }
+                if (simulatedClick) {
+                    if (hoveredTitle >= 0) {
+                        titleFocus.activeIndex = hoveredTitle;
+                        titlePress.press(hoveredTitle);
+                        const int action = titlePress.release(hoveredTitle);
+                        if (action >= 0) {
+                            activateTitle(action);
+                        }
+                    }
+                } else if (mouseReleasedEvent) {
+                    const int action = titlePress.release(hoveredTitle);
+                    if (action >= 0) {
+                        activateTitle(action);
+                    }
                 }
             } else if (!transitionLocked && mode == Mode::Select) {
                 if (keyUp ||
@@ -1140,16 +1168,18 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
 
             if (mode == Mode::Title) {
                 draw(canvas, ui.titleBack, 0, 0, kCanvasW, kCanvasH);
+                const int titleVisualIndex = titlePress.visualIndex(titleFocus.activeIndex);
                 for (int i = 0; i < menuCount; ++i) {
                     const int y = layout.titleTops[i];
-                    const bool selected = (i == titleFocus.activeIndex);
+                    const bool selected = (i == titleVisualIndex);
+                    const bool pressed = titlePress.pressedForVisual(i);
                     if (i < static_cast<int>(ui.titleItems.size()) &&
                         ui.titleItems[i].valid()) {
                         const Texture& texture = ui.titleItems[i];
                         int frameH = layout.titleFrameH;
                         const int frames = frameH > 0 ? texture.h / frameH : 1;
                         int frame = menuButtonFrame(frames, sr::app::kTitleButtonFrameSpec,
-                                                    selected, selected && titlePressed,
+                                                    selected, pressed,
                                                     false, 0);
                         int srcY = frame * frameH;
                         if (frameH <= 0 || srcY + frameH > texture.h) {
