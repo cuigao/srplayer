@@ -167,10 +167,12 @@ charset 134、quality 4、白色、bk 透明。真实目标是 **1152x38 颜色�
 
 ## 记录内容
 
-- D3D9：`Direct3DCreate9/Ex`、`CreateDevice/Ex`、`Present`、`CreateTexture`、
+- D3D9：`Direct3DCreate9/Ex`、`CreateDevice/Ex`、`Reset`、`Present`、`CreateTexture`、
   `SetTexture`、`SetSamplerState`、`SetRenderState`、`SetScissorRect`、
   `DrawPrimitive*`、`UpdateSurface/Texture`、`StretchRect`、
-  `IDirect3DTexture9::LockRect/UnlockRect`；
+  `IDirect3DTexture9::LockRect/UnlockRect`；`Reset` 记录
+  `d3d9.reset.before/after`（present 参数、screen、adapter_mode）；
+  `SRHOOK_VERBOSE=1` 额外记录 `d3d9.sampler_state`；
 - GDI/GDI+：`CreateDIBSection`、`BitBlt/StretchBlt`、`AlphaBlend/TransparentBlt`、
   `ExtTextOutW`、`TextOutW/A`、`GetGlyphOutlineW`、`CreateFontIndirectW/A`、`GdipCreateBitmap*`、
   `GdipDrawImageRectI`、`GdipSetInterpolationMode`；

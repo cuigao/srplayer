@@ -157,6 +157,7 @@
 | D-2026-12-23-05 | 2026-12-23 | Title 菜单按下绿色特效动态复刻 | 完成（原版动态捕获确认按下持续 frame2 绿色、移出仍保持、同项松开触发/别处松开取消；TitlePressState 状态机、SDL down/up 事件接线、srconfig 单测、menu_transition title_press_hold 双后端、像素与全套回归通过） | specs/09、18、21、tasks/freeplay-flow、roadmap、src/app、tests、tools |
 | D-2026-12-24-01 | 2026-12-24 | Demo 音频 EOF 卡死修复 | 完成（demo song.wav 8s→12s 覆盖谱面；Reader 音频模式以音频流时长为准并加 EOF 不重播防护；真实音频 flow 正常 Play→Track3→Fade→Done result 0；demo_audio_verify 接入回归） | specs/21、tasks/freeplay-flow、roadmap、src/reader、data/songs/demo、tools/analysis |
 | D-2026-12-24-02 | 2026-12-24 | 全屏/放大呈现双线性过滤 | 完成（输出尺寸≠1280×720 时 SDL 纹理含歌词 overlay 切 linear、GL 歌词 overlay 放大切 GL_LINEAR；1:1 保持 nearest；`--window-size` 钩子与 `window.scale` trace；fullscreen_scale_verify 接入回归；全套通过） | specs/17、21、tasks/freeplay-flow、roadmap、src/app、src/reader、src/render、tools/analysis |
+| D-2026-12-24-03 | 2026-12-24 | 原版全屏机制动态确认与放大对比评估 | 完成（hook 增加 D3D9 Reset 日志；实测原版 Full Reset(Windowed=0) 切 1280×720 显示模式、桌面/窗口 1280×720 无边框 topmost、终显缩放由 GPU/显示器完成不可软件截屏；算法对比 nearest/bilinear/bicubic/lanczos，决定保留 clone 桌面全屏+双线性） | specs/17、21、tasks/freeplay-flow、roadmap、tools/win32、tools/analysis |
 
 ## 追加规则
 

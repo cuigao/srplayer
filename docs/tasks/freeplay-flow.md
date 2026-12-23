@@ -544,6 +544,19 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     1280/1600 双后端 trace、SDL/GL 放大 parity max=1、双线性比最近邻更接近
     参考、真实 `window_mode=false` 桌面全屏 1920×1080 -> linear；
   - 证据 `docs/evidence/logs/2026-12-24-fullscreen-linear-scaling.txt`。
+- [x] 原版全屏机制确认与放大评估（D-2026-12-24-03）：
+  - `tools/win32/hook/hook.cpp` 新增 `IDirect3DDevice9::Reset` hook 日志
+    （present 参数、backbuffer、windowed、screen、adapter_mode）；
+  - 动态实测原版 `WindowMode=OFF`：初始 CreateDevice 窗口化 1280×720；
+    Reset 后 `windowed=0`、screen/adapter_mode/窗口均 1280×720、无边框
+    topmost；MINFILTER/MIPFILTER=POINT（1:1 输出，不参与面板缩放）；
+  - 独占全屏下 GDI 截屏仅得 1280×720 空白前缓冲，面板放大由 GPU/显示器
+    scaler 完成，软件无法测其像素；算法侧新增
+    `tools/analysis/upscale_algorithm_compare.py` 对比 nearest/bilinear/
+    bicubic/lanczos；
+  - 决定保留 clone 桌面原生全屏 + 双线性（不切系统显示模式），记录于
+    `docs/devlog/2026-12-24-03-original-fullscreen-compare.md` 与
+    `docs/evidence/logs/2026-12-24-original-fullscreen-compare.txt`。
 - [x] Free Play 加载卡与 Title↔Song Select 过场（D-2026-12-23-04）：
   - 原版动态捕获补齐 Title→Free Play、Song Select EXIT→Title，以及已有
     Song Select→Reader/Reader→Song Select：Title→Song Select 为 Wait 卡

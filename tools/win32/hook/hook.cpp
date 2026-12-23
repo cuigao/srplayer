@@ -1467,6 +1467,8 @@ using PFN_CreateDeviceEx = HRESULT(STDMETHODCALLTYPE*)(IDirect3D9Ex*, UINT, D3DD
                                                       IDirect3DDevice9Ex**);
 using PFN_Present = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const RECT*, const RECT*,
                                                 HWND, const RGNDATA*);
+using PFN_Reset = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*,
+                                              D3DPRESENT_PARAMETERS*);
 using PFN_CreateTexture = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, UINT, UINT,
                                                       DWORD, D3DFORMAT, D3DPOOL,
                                                       IDirect3DTexture9**, HANDLE*);
@@ -1507,6 +1509,7 @@ PFN_D3DCreate9Ex g_realCreate9Ex = nullptr;
 PFN_CreateDevice g_realCreateDevice = nullptr;
 PFN_CreateDeviceEx g_realCreateDeviceEx = nullptr;
 PFN_Present g_realPresent = nullptr;
+PFN_Reset g_realReset = nullptr;
 PFN_CreateTexture g_realCreateTexture = nullptr;
 PFN_UpdateSurface g_realUpdateSurface = nullptr;
 PFN_UpdateTexture g_realUpdateTexture = nullptr;
@@ -1929,6 +1932,54 @@ std::string TextureLabel(IDirect3DBaseTexture9* texture) {
     std::snprintf(buffer, sizeof(buffer), "tex%d(%ux%u,fmt%d)", it->second.id,
                   it->second.width, it->second.height, static_cast<int>(it->second.format));
     return buffer;
+}
+
+void LogResetDisplay(const char* op, HRESULT hr, const D3DPRESENT_PARAMETERS* pp,
+                     IDirect3DDevice9* device) {
+    const int screenWidth = GetSystemMetrics(SM_CXSCREEN);
+    const int screenHeight = GetSystemMetrics(SM_CYSCREEN);
+    UINT adapterWidth = 0;
+    UINT adapterHeight = 0;
+    D3DDISPLAYMODE mode{};
+    if (device != nullptr && SUCCEEDED(device->GetDisplayMode(0, &mode))) {
+        adapterWidth = mode.Width;
+        adapterHeight = mode.Height;
+    }
+    const HWND hwnd = pp != nullptr ? pp->hDeviceWindow : nullptr;
+    RECT wr{};
+    RECT cr{};
+    LONG style = 0;
+    LONG exStyle = 0;
+    if (hwnd != nullptr) {
+        GetWindowRect(hwnd, &wr);
+        GetClientRect(hwnd, &cr);
+        style = GetWindowLongW(hwnd, GWL_STYLE);
+        exStyle = GetWindowLongW(hwnd, GWL_EXSTYLE);
+    }
+    LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"%s\",\"hr\":0x%08lX,"
+           "\"bb\":\"%ux%u\",\"fmt\":%d,\"windowed\":%d,\"swap\":%d,"
+           "\"refresh\":%u,\"interval\":%u,\"flags\":0x%lX,"
+           "\"screen\":\"%dx%d\",\"adapter_mode\":\"%ux%u\",\"hwnd\":\"%p\","
+           "\"style\":\"0x%lX\",\"exstyle\":\"0x%lX\","
+           "\"winrect\":\"%ld,%ld,%ld,%ld\",\"client\":\"%ld,%ld\"}",
+           g_frame, NowSeconds(), op, static_cast<unsigned long>(hr),
+           pp ? pp->BackBufferWidth : 0, pp ? pp->BackBufferHeight : 0,
+           pp ? static_cast<int>(pp->BackBufferFormat) : 0,
+           pp ? static_cast<int>(pp->Windowed) : 0,
+           pp ? static_cast<int>(pp->SwapEffect) : 0,
+           pp ? pp->FullScreen_RefreshRateInHz : 0,
+           pp ? pp->PresentationInterval : 0,
+           pp ? static_cast<unsigned long>(pp->Flags) : 0,
+           screenWidth, screenHeight, adapterWidth, adapterHeight, hwnd, style,
+           exStyle, wr.left, wr.top, wr.right, wr.bottom, cr.right, cr.bottom);
+}
+
+HRESULT STDMETHODCALLTYPE HookedReset(IDirect3DDevice9* self,
+                                      D3DPRESENT_PARAMETERS* pp) {
+    LogResetDisplay("d3d9.reset.before", S_OK, pp, self);
+    HRESULT hr = g_realReset != nullptr ? g_realReset(self, pp) : E_FAIL;
+    LogResetDisplay("d3d9.reset.after", hr, pp, self);
+    return hr;
 }
 
 HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
@@ -2422,6 +2473,7 @@ void HookDevice(IDirect3DDevice9* device) {
     }
 
     g_realPresent = reinterpret_cast<PFN_Present>(vt[17]);
+    g_realReset = reinterpret_cast<PFN_Reset>(vt[16]);
     g_realCreateTexture = reinterpret_cast<PFN_CreateTexture>(vt[23]);
     g_realUpdateSurface = reinterpret_cast<PFN_UpdateSurface>(vt[30]);
     g_realUpdateTexture = reinterpret_cast<PFN_UpdateTexture>(vt[31]);
@@ -2439,6 +2491,7 @@ void HookDevice(IDirect3DDevice9* device) {
         reinterpret_cast<PFN_DrawIndexedPrimitiveUP>(vt[84]);
 
     vt[17] = reinterpret_cast<void*>(&HookedPresent);
+    vt[16] = reinterpret_cast<void*>(&HookedReset);
     vt[23] = reinterpret_cast<void*>(&HookedCreateTexture);
     vt[30] = reinterpret_cast<void*>(&HookedUpdateSurface);
     vt[31] = reinterpret_cast<void*>(&HookedUpdateTexture);

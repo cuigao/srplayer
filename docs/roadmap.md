@@ -238,6 +238,13 @@
   `GL_LINEAR`；新增 `--window-size` 截屏钩子与 `window.scale` trace；
   `fullscreen_scale_verify.py`（放大 SDL/GL parity max=1、双线性/最近邻
   对比、1920×1080 真实桌面全屏 trace）接入回归（D-2026-12-24-02）；
+- 原版全屏机制确认与放大评估：hook 新增 `d3d9.reset.before/after` 日志，
+  实测原版 Full 为 D3D9 `Reset(Windowed=0)` 独占 1280×720 显示模式
+  （桌面/窗口切为 1280×720、无边框 topmost），游戏内 MINFILTER/MIPFILTER
+  为 POINT 但 1:1 输出，最终缩放由 GPU/显示器完成且软件截屏不可见；
+  `upscale_algorithm_compare.py` 对比 nearest/bilinear/bicubic/lanczos
+  （nearest 39% 相邻行列重复、155k 像素 >8 差异），决定保留 clone 桌面
+  原生全屏 + 双线性算法放大（D-2026-12-24-03）；
 - 非 Windows 文字回退闭合：`TextRenderer` 增加 stb_truetype 栅格化路径
   （系统/指定字体，Canvas 输出；Windows 保持 GDI），`SR_TEXT_RENDERER=stb`
   交叉验证通过（D-2026-12-21-02）；
