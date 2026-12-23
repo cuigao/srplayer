@@ -62,6 +62,8 @@ struct Options {
     std::string menuSong;
     std::string menuDifficulty;
     std::string renderer = "sdl";
+    int windowWidth = 0;
+    int windowHeight = 0;
 };
 
 struct ButtonLayout {
@@ -138,6 +140,19 @@ Options parseOptions(int argc, char** argv) {
                 options.renderer != "opengl") {
                 throw std::runtime_error("unknown renderer: " + options.renderer);
             }
+        } else if (arg == "--window-size") {
+            const std::string size = value("--window-size");
+            const std::size_t sep = size.find_first_of("xX");
+            if (sep == std::string::npos) {
+                throw std::runtime_error("--window-size expects <W>x<H>");
+            }
+            const int width = std::stoi(size.substr(0, sep));
+            const int height = std::stoi(size.substr(sep + 1));
+            if (width <= 0 || height <= 0) {
+                throw std::runtime_error("--window-size expects positive dimensions");
+            }
+            options.windowWidth = width;
+            options.windowHeight = height;
         } else if (arg == "--play") {
             options.play = value("--play");
         } else if (arg == "--start-song") {
@@ -187,6 +202,7 @@ Options parseOptions(int argc, char** argv) {
                          "  --ui <dir>          UI pack (default: assets/ui/default)\n"
                          "  --language <code>   lyric/title language (default: zh)\n"
                          "  --renderer <sdl|gl> rendering backend (default: sdl)\n"
+                         "  --window-size <W>x<H>  override initial window/backbuffer size (testing)\n"
                          "  --select            start directly in Song Select\n"
                          "  --start-song <id>   start Song Select on a song\n"
                          "  --play <id>         launch one song and exit\n"
@@ -534,12 +550,14 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         AppSession* session = sessionSlot != nullptr ? sessionSlot->get() : nullptr;
         if (session == nullptr) {
             if (sessionSlot != nullptr) {
-                *sessionSlot =
-                    std::make_unique<AppSession>(backend, "Symphonic Rain - Free Play");
+                *sessionSlot = std::make_unique<AppSession>(
+                    backend, "Symphonic Rain - Free Play", options.windowWidth,
+                    options.windowHeight);
                 session = sessionSlot->get();
             } else {
-                ownedSession =
-                    std::make_unique<AppSession>(backend, "Symphonic Rain - Free Play");
+                ownedSession = std::make_unique<AppSession>(
+                    backend, "Symphonic Rain - Free Play", options.windowWidth,
+                    options.windowHeight);
                 session = ownedSession.get();
             }
         } else {

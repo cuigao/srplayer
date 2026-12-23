@@ -29,6 +29,8 @@ void SdlCanvas::copy(const Texture& texture, const SDL_Rect* src, const SDL_Rect
     if (renderer_ == nullptr || texture.get() == nullptr) {
         return;
     }
+    SDL_SetTextureScaleMode(texture.get(), linearScaling_ ? SDL_ScaleModeLinear
+                                                          : SDL_ScaleModeNearest);
     SDL_SetTextureColorMod(texture.get(), color.r, color.g, color.b);
     SDL_SetTextureAlphaMod(texture.get(), color.a);
     SDL_RenderCopy(renderer_, texture.get(), src, &dst);
@@ -145,6 +147,8 @@ void SdlCanvas::drawLyricOverlay(const std::uint8_t* base,
         }
         SDL_SetTextureBlendMode(lyricTexture_, SDL_BLENDMODE_NONE);
     }
+    SDL_SetTextureScaleMode(lyricTexture_, linearScaling_ ? SDL_ScaleModeLinear
+                                                          : SDL_ScaleModeNearest);
     SDL_UpdateTexture(lyricTexture_, nullptr, logical.data(), width * 4);
     SDL_Rect dstRect{x, y, width, height};
     SDL_RenderCopy(renderer_, lyricTexture_, nullptr, &dstRect);
@@ -750,13 +754,17 @@ void GlCanvas::drawLyricOverlay(const std::uint8_t* base,
     if (impl_->lyricTexture == 0) {
         api->GenTextures(1, &impl_->lyricTexture);
         api->BindTexture(GL_TEXTURE_2D, impl_->lyricTexture);
-        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                           scale == 1.0f ? GL_NEAREST : GL_LINEAR);
+        api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+                           scale == 1.0f ? GL_NEAREST : GL_LINEAR);
     }
     api->ActiveTexture(GL_TEXTURE0);
     api->BindTexture(GL_TEXTURE_2D, impl_->lyricTexture);
-    api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                       scale == 1.0f ? GL_NEAREST : GL_LINEAR);
+    api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+                       scale == 1.0f ? GL_NEAREST : GL_LINEAR);
     api->PixelStorei(GL_UNPACK_ALIGNMENT, 4);
     api->TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA,
                     GL_UNSIGNED_BYTE, logical.data());

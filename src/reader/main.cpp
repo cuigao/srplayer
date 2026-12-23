@@ -97,6 +97,8 @@ struct Options {
     double loopB = 0.0;
     int maxLoops = 0;
     bool useOpenGl = false;
+    int windowWidth = 0;
+    int windowHeight = 0;
     bool noLayout = false;
     bool quitOnEnd = false;
     sr::game::ClockMode clockMode = sr::game::ClockMode::Original;
@@ -152,6 +154,7 @@ void printUsage() {
         << "  --bganim-frame-ms <ms> BGANIM frame interval (0 = static first frame)\n"
         << "  --bganim-fade-ms <ms>  BGANIM group crossfade (0 = instant)\n"
         << "  --renderer <sdl|gl>    rendering backend (default: sdl)\n"
+        << "  --window-size <W>x<H>  override initial window/backbuffer size (testing)\n"
         << "  --no-layout            ignore layout.json, use ui.json geometry\n"
         << "  --quit-on-end          exit when the song ends (Free Play loop)\n"
         << "  --timing <legacy|precise>  timing profile (default: legacy)\n"
@@ -434,6 +437,19 @@ Options parseOptions(int argc, char** argv) {
             } else {
                 throw std::runtime_error("unknown renderer: " + mode);
             }
+        } else if (arg == "--window-size") {
+            const std::string size = value("--window-size");
+            const std::size_t sep = size.find_first_of("xX");
+            if (sep == std::string::npos) {
+                throw std::runtime_error("--window-size expects <W>x<H>");
+            }
+            const int width = std::stoi(size.substr(0, sep));
+            const int height = std::stoi(size.substr(sep + 1));
+            if (width <= 0 || height <= 0) {
+                throw std::runtime_error("--window-size expects positive dimensions");
+            }
+            options.windowWidth = width;
+            options.windowHeight = height;
         } else if (arg == "--screenshot") {
             options.screenshot = value("--screenshot");
         } else if (arg == "--help" || arg == "-h") {
@@ -869,14 +885,16 @@ int sr::app::runReaderApp(int argc, char** argv,
                     *sessionSlot = std::make_unique<AppSession>(
                         options.useOpenGl ? AppSession::Backend::Gl
                                           : AppSession::Backend::Sdl,
-                        "Symphonic Rain Reader");
+                        "Symphonic Rain Reader", options.windowWidth,
+                        options.windowHeight);
                 }
                 session = sessionSlot->get();
             } else {
                 ownedSession = std::make_unique<AppSession>(
                     options.useOpenGl ? AppSession::Backend::Gl
                                       : AppSession::Backend::Sdl,
-                    "Symphonic Rain Reader");
+                    "Symphonic Rain Reader", options.windowWidth,
+                    options.windowHeight);
                 session = ownedSession.get();
             }
             session->setTitle("Symphonic Rain Reader");

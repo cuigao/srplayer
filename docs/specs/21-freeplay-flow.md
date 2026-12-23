@@ -610,3 +610,28 @@ for i = 0..8:
   重播卡死；已将音频补到 12.0 秒（44100Hz mono 16-bit，529200 帧，尾段重复
   稳定秒段）并加入 EOF 防护。回归脚本 `tools/analysis/demo_audio_verify.py`
   用真实音频跑 demo 至 `flow: done, result 0`。
+
+## 17. 全屏/放大呈现过滤（D-2026-12-24-02）
+
+- 原版曲目画面是固定 1280×720 软件 framebuffer → 1280×720 `tex1` →
+  D3D9 单个 quad；clone 同样按 1280×720 逻辑画布合成，因此全屏必然是
+  1280×720 画面源放大。原版全屏的采样过滤尚无实测证据（`specs/17` 未决项），
+  clone 当前以平滑双线性呈现。
+- 输出尺寸恰好 1280×720（默认窗口态、`--screenshot`/`--menu-shot` 像素基线）
+  保持最近邻采样，不改谱号等内部最近邻缩放与像素对照。
+- 输出尺寸不是 1280×720（`SDL_WINDOW_FULLSCREEN_DESKTOP` 或缩放窗口）时：
+  - SDL 后端每帧由 `AppSession::beginFrame` 读取 `SDL_GetRendererOutputSize`，
+    设置 `SdlCanvas::setLinearScaling(true)`；`SdlCanvas::copy` 与
+    `drawLyricOverlay` 对所有纹理（UI/遮罩/加载卡/歌词 overlay）调用
+    `SDL_SetTextureScaleMode(..., SDL_ScaleModeLinear)`；
+  - GL 后端纹理本身使用 `GL_LINEAR`，`GlCanvas::drawLyricOverlay` 在
+    viewport scale != 1 时把歌词 overlay 纹理由 `GL_NEAREST` 切到 `GL_LINEAR`；
+  - 尺寸或过滤变化时 `--app-trace` 写入
+    `window.scale output=<W>x<H> filter=linear|nearest`（只在变化时写一次）。
+- 测试钩子 `--window-size <W>x<H>`（`srplayer` 菜单与 Reader）覆盖初始窗口/
+  backbuffer 尺寸，仅用于截屏验证；正常 Window/Full 切换与逻辑不变。
+- 回归 `tools/analysis/fullscreen_scale_verify.py`（接入
+  `fixture_verify.py --pixel`）：Reader 1280×720/1600×900 双后端截图与
+  trace、SDL/GL 放大 parity（max=1）、放大帧与双线性/最近邻上采样对比、
+  以及真实持久化 `window_mode=false` 桌面全屏 trace
+  （1920×1080 -> `window.scale output=1920x1080 filter=linear`）。

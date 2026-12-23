@@ -99,7 +99,11 @@ void setAppTracePath(const std::string& path) {
     }
 }
 
-AppSession::AppSession(Backend backend, const char* title) : backend_(backend) {
+AppSession::AppSession(Backend backend, const char* title, int windowWidth,
+                       int windowHeight)
+    : backend_(backend),
+      requestedWindowWidth_(windowWidth),
+      requestedWindowHeight_(windowHeight) {
     try {
         init(title);
     } catch (...) {
@@ -123,8 +127,12 @@ void AppSession::init(const char* title) {
     if (backend_ == Backend::Gl) {
         windowFlags |= SDL_WINDOW_OPENGL;
     }
+    const int createdWidth = requestedWindowWidth_ > 0 ? requestedWindowWidth_
+                                                       : sr::ui::kCanvasWidth;
+    const int createdHeight = requestedWindowHeight_ > 0 ? requestedWindowHeight_
+                                                         : sr::ui::kCanvasHeight;
     window_ = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                               sr::ui::kCanvasWidth, sr::ui::kCanvasHeight, windowFlags);
+                               createdWidth, createdHeight, windowFlags);
     if (window_ == nullptr) {
         throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
     }
@@ -580,14 +588,40 @@ void AppSession::newImGuiFrame() {
 }
 
 void AppSession::beginFrame(SDL_Color clear) {
+    int outputWidth = 0;
+    int outputHeight = 0;
+    bool linear = false;
     if (backend_ == Backend::Gl) {
         int drawableWidth = 0;
         int drawableHeight = 0;
         SDL_GL_GetDrawableSize(window_, &drawableWidth, &drawableHeight);
         glCanvas_->beginFrame(drawableWidth, drawableHeight, clear);
+        outputWidth = drawableWidth;
+        outputHeight = drawableHeight;
+        linear = drawableWidth != sr::ui::kCanvasWidth ||
+                 drawableHeight != sr::ui::kCanvasHeight;
     } else if (renderer_ != nullptr) {
+        if (SDL_GetRendererOutputSize(renderer_, &outputWidth, &outputHeight) != 0) {
+            outputWidth = sr::ui::kCanvasWidth;
+            outputHeight = sr::ui::kCanvasHeight;
+        }
+        linear = outputWidth != sr::ui::kCanvasWidth ||
+                 outputHeight != sr::ui::kCanvasHeight;
+        if (sdlCanvas_) {
+            sdlCanvas_->setLinearScaling(linear);
+        }
         SDL_SetRenderDrawColor(renderer_, clear.r, clear.g, clear.b, 255);
         SDL_RenderClear(renderer_);
+    }
+    if (outputWidth > 0 && outputHeight > 0 &&
+        (outputWidth != lastOutputWidth_ || outputHeight != lastOutputHeight_ ||
+         linear != lastOutputLinear_)) {
+        lastOutputWidth_ = outputWidth;
+        lastOutputHeight_ = outputHeight;
+        lastOutputLinear_ = linear;
+        appendTrace("window.scale output=" + std::to_string(outputWidth) + "x" +
+                    std::to_string(outputHeight) + " filter=" +
+                    (linear ? "linear" : "nearest"));
     }
 }
 

@@ -531,6 +531,19 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - 新增 `tools/analysis/demo_audio_verify.py` 接入 `fixture_verify.py`：
     真实音频 demo `--auto-free 1 --gauge 40 --no-intro --play` 13.6s 完成
     `Play→Track3→Fade→Done` result 0；`srvalidate data/songs/demo` 0/0。
+- [x] 全屏/放大呈现改双线性（D-2026-12-24-02）：
+  - `AppSession::beginFrame` 读取输出尺寸，仅当不为 1280×720 时切换
+    `SdlCanvas::setLinearScaling(true)`；`SdlCanvas::copy`/`drawLyricOverlay`
+    对纹理设 `SDL_ScaleModeLinear`；GL 歌词 overlay 在 viewport scale != 1
+    时由 `GL_NEAREST` 切到 `GL_LINEAR`；1:1 保持最近邻，不影响窗口像素基线；
+  - `--app-trace` 尺寸/过滤变化时记录
+    `window.scale output=<W>x<H> filter=linear|nearest`；
+  - `srplayer` 菜单/Reader 新增 `--window-size <W>x<H>` 测试钩子（仅覆盖
+    初始窗口/backbuffer 尺寸）；
+  - 新增 `fullscreen_scale_verify.py` 并接入 `fixture_verify.py --pixel`：
+    1280/1600 双后端 trace、SDL/GL 放大 parity max=1、双线性比最近邻更接近
+    参考、真实 `window_mode=false` 桌面全屏 1920×1080 -> linear；
+  - 证据 `docs/evidence/logs/2026-12-24-fullscreen-linear-scaling.txt`。
 - [x] Free Play 加载卡与 Title↔Song Select 过场（D-2026-12-23-04）：
   - 原版动态捕获补齐 Title→Free Play、Song Select EXIT→Title，以及已有
     Song Select→Reader/Reader→Song Select：Title→Song Select 为 Wait 卡

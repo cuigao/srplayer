@@ -28,6 +28,8 @@ Pixel options:
                            no retail assets needed (local game enables extra parity)
   demo_audio_verify.py    real-audio demo song advances past 8s to 12s end
                           (skips if no audio device)
+  fullscreen_scale_verify.py  upscaled/fullscreen frames use bilinear filtering
+                          (SDL/GL parity, trace, real fullscreen toggle)
   --pixel-original         also compare local out/game-run/fb_pixel_* captures
                            and local Title/SongSelect/Option menu captures
   --pixel-update-baseline  rewrite tools/analysis/pixel_baseline.json
@@ -71,6 +73,7 @@ def main() -> int:
         ("trainer_selftest", [str(TOOLS / "trainer_selftest.py")]),
         ("player_selftest", [str(TOOLS / "player_selftest.py")]),
         ("demo_audio", [str(TOOLS / "demo_audio_verify.py")]),
+        ("fullscreen_scale", [str(TOOLS / "fullscreen_scale_verify.py")]),
     ]
     if args.pixel or args.pixel_original or args.pixel_update_baseline:
         pixel = [str(TOOLS / "fixture_pixel_verify.py")]

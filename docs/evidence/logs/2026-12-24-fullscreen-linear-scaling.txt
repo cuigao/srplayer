@@ -1,0 +1,40 @@
+2026-12-24 Fullscreen/upscaled presentation linear filtering (D-2026-12-24-02)
+
+Changes:
+- src/render/canvas.h/.cpp: SdlCanvas::setLinearScaling; SdlCanvas::copy sets
+  SDL_SetTextureScaleMode on every texture per frame
+  (SDL_ScaleModeLinear when upscaled, SDL_ScaleModeNearest at 1:1);
+  SdlCanvas::drawLyricOverlay sets scale mode on the lyric overlay texture;
+  GlCanvas::drawLyricOverlay switches GL_NEAREST -> GL_LINEAR when viewport
+  scale != 1.
+- src/app/app_session.h/.cpp: beginFrame queries the output size and enables
+  linear scaling when output != 1280x720, logs
+  "window.scale output=<W>x<H> filter=linear|nearest" on change; optional
+  constructor window size args.
+- src/app/select_main.cpp, src/reader/main.cpp: test hook --window-size <W>x<H>
+  overrides initial window/backbuffer dimensions.
+- tools/analysis/fullscreen_scale_verify.py + fixture_verify.py wiring.
+
+Verification:
+python tools/analysis/fullscreen_scale_verify.py:
+  fullscreen sdl 1280: rc=0 size=(1280, 720) trace=window.scale output=1280x720 filter=nearest -> OK
+  fullscreen sdl 1600: rc=0 size=(1600, 900) trace=window.scale output=1600x900 filter=linear -> OK
+  fullscreen gl 1280: rc=0 size=(1280, 720) trace=window.scale output=1280x720 filter=nearest -> OK
+  fullscreen gl 1600: rc=0 size=(1600, 900) trace=window.scale output=1600x900 filter=linear -> OK
+  fullscreen scaled sdl/gl parity: max=1 gt1=0 -> OK
+  fullscreen upscale filter check: bilinear mean=0.464 gt8=12106 vs nearest mean=1.121 gt8=38838 -> OK
+  fullscreen desktop toggle: rc=0 expected='window.scale output=1920x1080 filter=linear' -> OK
+  fullscreen scale verify: OK
+
+16 C++ tests: all exit 0 (sraudio, srchartparse, srconfig, srdfm, sreffect,
+  srfreeplay, srhalo, srheadless, srheartbeat, srjudge, srkgo, srmask,
+  srsongs, srtimestretch, srui, srwater).
+
+python tools/analysis/fixture_verify.py --pixel: overall OK
+  --- fullscreen_scale: OK (exit 0)
+  --- pixel: OK; default_menu: OK; reader_backend: OK; continuous_app: OK;
+  --- mask_transition: OK; menu_transition: OK; ui_pack: OK;
+  --- song_import: OK; no_imgui: OK; fps144: OK
+python tools/analysis/menu_pixel_verify.py: OK
+python tools/analysis/fixture_pixel_verify.py --original --jobs 4:
+  20 original captures, diff_pixels=0, gt1=0, max<=2 -> OK

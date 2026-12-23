@@ -233,6 +233,11 @@
   覆盖 9s/10s 音符；Reader 有音频时以音频流时长为曲长，EOF 不再重播，正常
   `Play→Track3→Fade→Done`；`demo_audio_verify.py` 真实音频回归通过
   （D-2026-12-24-01）；
+- 全屏/放大呈现改双线性：SDL 输出尺寸不等于 1280×720 时逐帧切换纹理线性
+  过滤（含歌词 overlay），1:1 窗口保持最近邻；GL 歌词 overlay 放大时改
+  `GL_LINEAR`；新增 `--window-size` 截屏钩子与 `window.scale` trace；
+  `fullscreen_scale_verify.py`（放大 SDL/GL parity max=1、双线性/最近邻
+  对比、1920×1080 真实桌面全屏 trace）接入回归（D-2026-12-24-02）；
 - 非 Windows 文字回退闭合：`TextRenderer` 增加 stb_truetype 栅格化路径
   （系统/指定字体，Canvas 输出；Windows 保持 GDI），`SR_TEXT_RENDERER=stb`
   交叉验证通过（D-2026-12-21-02）；

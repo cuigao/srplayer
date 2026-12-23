@@ -31,7 +31,8 @@ class AppSession {
 public:
     enum class Backend { Sdl, Gl };
 
-    explicit AppSession(Backend backend, const char* title = "Symphonic Rain");
+    explicit AppSession(Backend backend, const char* title = "Symphonic Rain",
+                        int windowWidth = 0, int windowHeight = 0);
     ~AppSession();
 
     AppSession(const AppSession&) = delete;
@@ -106,6 +107,11 @@ private:
     void cleanup();
 
     Backend backend_ = Backend::Sdl;
+    int requestedWindowWidth_ = 0;
+    int requestedWindowHeight_ = 0;
+    int lastOutputWidth_ = -1;
+    int lastOutputHeight_ = -1;
+    bool lastOutputLinear_ = false;
     SDL_Window* window_ = nullptr;
     SDL_Renderer* renderer_ = nullptr;
     SDL_GLContext glContext_ = nullptr;

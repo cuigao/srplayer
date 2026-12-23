@@ -156,6 +156,7 @@
 | D-2026-12-23-04 | 2026-12-23 | Free Play 加载卡（Now Loading）与 Title↔Song Select 往返过场 | 完成（原版 Wait.BMP 顶部 240×72 卡在黑底 (1024,632)，线性 crossfade 32/16 tick + 黑场 + Windmill/Swirl；Song Select→Reader 同样先经过 Wait 卡；default 自绘 240×72 PNG + local original Wait.BMP；menu_transition_verify SDL/GL 三路径与全套回归通过） | specs/09、18、20、21、tasks/freeplay-flow、roadmap、src/render、src/app、src/ui、src/import、tests、tools |
 | D-2026-12-23-05 | 2026-12-23 | Title 菜单按下绿色特效动态复刻 | 完成（原版动态捕获确认按下持续 frame2 绿色、移出仍保持、同项松开触发/别处松开取消；TitlePressState 状态机、SDL down/up 事件接线、srconfig 单测、menu_transition title_press_hold 双后端、像素与全套回归通过） | specs/09、18、21、tasks/freeplay-flow、roadmap、src/app、tests、tools |
 | D-2026-12-24-01 | 2026-12-24 | Demo 音频 EOF 卡死修复 | 完成（demo song.wav 8s→12s 覆盖谱面；Reader 音频模式以音频流时长为准并加 EOF 不重播防护；真实音频 flow 正常 Play→Track3→Fade→Done result 0；demo_audio_verify 接入回归） | specs/21、tasks/freeplay-flow、roadmap、src/reader、data/songs/demo、tools/analysis |
+| D-2026-12-24-02 | 2026-12-24 | 全屏/放大呈现双线性过滤 | 完成（输出尺寸≠1280×720 时 SDL 纹理含歌词 overlay 切 linear、GL 歌词 overlay 放大切 GL_LINEAR；1:1 保持 nearest；`--window-size` 钩子与 `window.scale` trace；fullscreen_scale_verify 接入回归；全套通过） | specs/17、21、tasks/freeplay-flow、roadmap、src/app、src/reader、src/render、tools/analysis |
 
 ## 追加规则
 

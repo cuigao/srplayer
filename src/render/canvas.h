@@ -74,8 +74,15 @@ public:
 
     SDL_Renderer* renderer() const { return renderer_; }
 
+    // Smooth magnification of the 1280x720 logical scene (same source
+    // resolution as the original framebuffer -> D3D9 quad); 1:1 keeps
+    // nearest sampling so windowed pixel baselines stay exact.
+    void setLinearScaling(bool linear) { linearScaling_ = linear; }
+    bool linearScaling() const { return linearScaling_; }
+
 private:
     SDL_Renderer* renderer_ = nullptr;
+    bool linearScaling_ = false;
     SDL_Texture* lyricTexture_ = nullptr;
     int lyricTexW_ = 0;
     int lyricTexH_ = 0;
