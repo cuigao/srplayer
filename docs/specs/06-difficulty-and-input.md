@@ -128,6 +128,11 @@ else:
 
 Reader 面板提供运行时 Difficulty 下拉框；切换会重载判定、重置分数/气槽，并从当前音频位置继续。
 
+歌曲包仅含 `charts.hard`（`normal/easy` 为 `null` 或缺失）时，Normal/Easy 仍由
+hard 按上述折叠/Auto 规则派生，菜单曲目可用性、默认配置难度与 Reader 配置难度
+均将其视为可用，不强制回退到 Hard；显式 `--difficulty` 保持请求值
+（D-2026-12-23-01）。
+
 ## 待实测
 
 - 原版是否允许同一轨道上多个 Note 重叠。

@@ -190,6 +190,9 @@ tick,time,sample,key,lane,auto
   Easy 只保留 2..5，其余 auto
   Normal 保留 0..7
   ```
+  因此只要 `charts.hard` 可用，Normal/Easy 即视为可用（`null`/缺失不是“无此
+  难度”）；运行时不另载 normal/easy CSV，仍从 hard 派生并施加上述规则
+  （D-2026-12-23-01）。
 
 ## 歌词 CSV
 

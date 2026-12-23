@@ -144,8 +144,12 @@ std::vector<SongEntry> scanSongCatalog(const std::filesystem::path& root,
                 resolveMenuArt(manifest, entry.path(), "background", "songbg", language);
             const json::Value* charts = manifest.find("charts");
             song.hard = chartPresent(charts, "hard");
-            song.normal = chartPresent(charts, "normal");
-            song.easy = chartPresent(charts, "easy");
+            // Original song packages only ship the hard chart; Normal/Easy
+            // are produced from it by the engine's lane-collapse/Auto rules.
+            // A null or missing entry therefore means "derived", not absent.
+            const bool derivedFromHard = song.hard;
+            song.normal = chartPresent(charts, "normal") || derivedFromHard;
+            song.easy = chartPresent(charts, "easy") || derivedFromHard;
             songs.push_back(std::move(song));
         } catch (...) {
             // Skip malformed packages.

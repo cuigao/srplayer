@@ -731,13 +731,20 @@ int sr::app::runReaderApp(int argc, char** argv,
 
         const sr::format::SongPackage song =
             sr::format::loadSongPackage(options.song, options.language);
-        // The factory Rank is Normal, but local packages may only ship a hard
-        // chart. A config-derived difficulty falls back to an available chart
-        // instead of judging the hard note stream with Normal lane collapsing;
-        // an explicit CLI --difficulty keeps its requested lane mapping.
+        // Local packages may only ship a hard chart. Normal/Easy are then
+        // derived from it by the original lane-collapse/Auto rules, so a
+        // missing normal/easy CSV is still an available difficulty whenever
+        // the hard chart exists. Explicit CLI --difficulty keeps its request.
         const auto chartAvailable = [&song](sr::Difficulty difficulty) {
             const auto it = song.charts.find(sr::difficultyName(difficulty));
-            return it != song.charts.end() && !it->second.empty();
+            if (it != song.charts.end() && !it->second.empty()) {
+                return true;
+            }
+            if (difficulty != sr::Difficulty::Hard) {
+                const auto hard = song.charts.find("hard");
+                return hard != song.charts.end() && !hard->second.empty();
+            }
+            return false;
         };
         if (!options.difficultyProvided && !chartAvailable(options.difficulty)) {
             for (const auto candidate :
@@ -864,6 +871,11 @@ int sr::app::runReaderApp(int argc, char** argv,
             session->setCursorVisible(true);
             options.useOpenGl = session->isOpenGl();
             session->setSwapInterval(options.frameCapHz > 0 ? 0 : 1);
+            // Menu already restored the shared window; direct Reader launches
+            // apply the persisted Display Size option too (not for captures).
+            if (!screenshotMode) {
+                session->setWindowMode(userConfig.windowMode);
+            }
             if (options.frameCapHz > 0) {
                 std::cout << "frame cap: " << options.frameCapHz << " Hz" << std::endl;
             }
@@ -1133,6 +1145,10 @@ int sr::app::runReaderApp(int argc, char** argv,
             sr::app::UserConfig updated = sr::app::loadUserConfig();
             updated.musicVolume = musicVolume;
             updated.sampleVolume = sampleVolume;
+            updated.mainVolume =
+                std::clamp(static_cast<int>(std::lround(musicVolume * 100.0f)), 0, 100);
+            updated.keyVolume =
+                std::clamp(static_cast<int>(std::lround(sampleVolume * 100.0f)), 0, 100);
             updated.inputOffsetMs = inputOffsetMs;
             updated.difficulty = options.difficulty;
             updated.uiPack = options.ui.generic_string();

@@ -118,7 +118,10 @@ int optionSliderValueFromX(const OptionSliderSpec& spec, int mouseX) {
 }
 
 void syncOptionAudioVolumes(UserConfig& config) {
-    config.musicVolume = static_cast<float>(std::clamp(config.bgmVolume, 0, 100)) / 100.0f;
+    // Free Play has two audible layers: the song stream (Main Sound) and
+    // Key.pak keyboard samples (KeyBoard). BGM/VOICE/SE/REAR belong to
+    // menu/ADV/extra channels that this player does not mix.
+    config.musicVolume = static_cast<float>(std::clamp(config.mainVolume, 0, 100)) / 100.0f;
     config.sampleVolume = static_cast<float>(std::clamp(config.keyVolume, 0, 100)) / 100.0f;
 }
 

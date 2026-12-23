@@ -58,7 +58,8 @@ bool optionSliderNudged(UserConfig& config, const std::string& id, int direction
 // Resets the System (0), Music Action (1) or Adventure (2) group to defaults.
 void resetOptionGroup(UserConfig& config, int group);
 
-// Keeps the reader's effective gains in sync with the Option volume sliders.
+// Keeps the reader's effective gains in sync with the Option Main Sound and
+// KeyBoard sliders (musicVolume = mainVolume/100, sampleVolume = keyVolume/100).
 void syncOptionAudioVolumes(UserConfig& config);
 
 const char* optionWordArgument(int wordMode);

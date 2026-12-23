@@ -81,6 +81,8 @@ def main() -> int:
     base_env = os.environ.copy()
     appdata = OUT / "appdata"
     appdata.mkdir(parents=True, exist_ok=True)
+    (appdata / "srplayer").mkdir(parents=True, exist_ok=True)
+    (appdata / "srplayer" / "config.json").unlink(missing_ok=True)
     base_env["APPDATA"] = str(appdata)
     ok = True
 
@@ -136,7 +138,7 @@ def main() -> int:
             check_single_window(fixture_trace, backend) and
             scenes == ["scene.enter menu", "scene.enter reader", "scene.enter menu"] and
             "renderer: headless fixture" in result.stdout and
-            "menu: resumed song=DEMO difficulty=hard status=reader exited: 0"
+            "menu: resumed song=DEMO difficulty=normal status=reader exited: 0"
             in result.stdout)
         report(f"fixture_lifecycle[{backend}]", fixture_ok,
                f"rc={result.returncode} windows={sum(1 for l in fixture_trace if l.startswith('window.create '))}")

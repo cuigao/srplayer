@@ -45,7 +45,8 @@ int main() {
         expect(songs[0].id == "SR01", "sorted by id SR01");
         expect(songs[0].title == "Alpha", "en title");
         expect(songs[0].artist == "Composer A", "composer preferred");
-        expect(songs[0].hard && !songs[0].normal && !songs[0].easy, "SR01 charts");
+        expect(songs[0].hard && songs[0].normal && songs[0].easy,
+               "SR01 hard-only package derives normal/easy availability");
         expect(songs[1].id == "SR02", "sorted by id SR02");
         expect(songs[1].title == "BetaJa", "fallback to ja title");
         expect(songs[1].artist == "Arranger B", "arranger fallback");

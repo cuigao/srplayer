@@ -155,6 +155,9 @@ def run_reader(fixture_dir: Path, extra_args: list[str]):
             "--song", str(SONG),
             "--fixture", str(fixture_dir / "frames.csv"),
             "--fixture-inputs", str(fixture_dir / "inputs.csv"),
+            # Captured retail traces were recorded with the saved Hard rank;
+            # factory Normal now correctly derives Normal folding from hard.
+            "--difficulty", "hard",
             *extra_args,
         ],
         capture_output=True,

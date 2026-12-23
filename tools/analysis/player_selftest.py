@@ -14,6 +14,7 @@ Covers:
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -56,6 +57,9 @@ def main() -> int:
         print(f"player_selftest: missing {PLAYER}", file=sys.stderr)
         return 1
     make_fixture()
+    appdata_root = ROOT / "out" / "trainer_selftest" / "appdata"
+    (appdata_root / "srplayer").mkdir(parents=True, exist_ok=True)
+    (appdata_root / "srplayer" / "config.json").unlink(missing_ok=True)
     failures = 0
 
     def check(condition: bool, message: str) -> None:
@@ -88,8 +92,8 @@ def main() -> int:
     ])
     check(one_shot.returncode == 0, "one-shot --play exits 0")
     check("launch: --song" in one_shot.stdout, "one-shot prints launch args")
-    check("--difficulty hard" in one_shot.stdout and "--language en" in one_shot.stdout,
-          "one-shot forwards difficulty and language")
+    check("--difficulty normal" in one_shot.stdout and "--language en" in one_shot.stdout,
+          "one-shot forwards default Normal difficulty and language")
     check("renderer: headless fixture" in one_shot.stdout,
           "one-shot reader runs in-process headlessly")
     check("trainer.loop,1,0.5,1.1,0,21" in one_shot.stdout and
@@ -120,7 +124,7 @@ def main() -> int:
               "menu session produced launch request")
         check("renderer: headless fixture" in lifecycle.stdout,
               "menu lifecycle ran reader in-process")
-        check("menu: resumed song=DEMO difficulty=hard status=reader exited: 0"
+        check("menu: resumed song=DEMO difficulty=normal status=reader exited: 0"
               in lifecycle.stdout,
               "Song Select resumed with reader status and selection")
         for bad in ("srreader", "CreateProcess"):
@@ -198,11 +202,64 @@ def main() -> int:
             "--ui", str(ROOT / "assets" / "ui" / "default"), "--language", "en",
             "--reader-arg", "--fixture", "--reader-arg", str(FIXTURE),
         ])
+        check("--difficulty normal" in configured.stdout,
+              "persisted Normal difficulty reaches reader args")
         check("--word off" in configured.stdout, "persisted word_mode reaches reader args")
         check("--anime off" in configured.stdout, "persisted anime reaches reader args")
         check("--auto-free 1" in configured.stdout,
               "persisted auto_free reaches reader args")
     finally:
+        appdata_cfg.unlink(missing_ok=True)
+
+    # 3d. Option screen clicks really drive saved config and PLAY args:
+    #     Rank Easy -> input.difficulty=easy -> --difficulty easy;
+    #     Main Sound left arrow -> main_volume 95, audio.music_volume 0.95.
+    option_click_bmp = ROOT / "out" / "trainer_selftest" / "option_click.bmp"
+    appdata_cfg.unlink(missing_ok=True)
+    rank_click = run([
+        "--songs", str(ROOT / "data" / "songs"),
+        "--ui", str(ROOT / "assets" / "ui" / "default"),
+        "--menu-shot", "option", str(option_click_bmp),
+        "--menu-mouse", "900", "365", "--menu-click",
+    ])
+    click_video_unavailable = (
+        "SDL_Init failed" in rank_click.stderr or
+        "SDL_CreateWindow failed" in rank_click.stderr or
+        "SDL_CreateRenderer failed" in rank_click.stderr)
+    if click_video_unavailable:
+        print("player_selftest: Option click checks skipped (no SDL video device)")
+    else:
+        check(rank_click.returncode == 0, "Option RankEasy click exits 0")
+        saved_easy = json.loads(appdata_cfg.read_text(encoding="utf-8"))
+        check(saved_easy.get("input", {}).get("difficulty") == "easy",
+              "Option RankEasy persists input.difficulty=easy")
+        easy_launch = run([
+            "--play", "DEMO", "--songs", str(ROOT / "data" / "songs"),
+            "--ui", str(ROOT / "assets" / "ui" / "default"), "--language", "en",
+            "--reader-arg", "--fixture", "--reader-arg", str(FIXTURE),
+        ])
+        check("--difficulty easy" in easy_launch.stdout,
+              "saved Option Easy reaches PLAY reader args")
+
+        appdata_cfg.unlink(missing_ok=True)
+        main_click = run([
+            "--songs", str(ROOT / "data" / "songs"),
+            "--ui", str(ROOT / "assets" / "ui" / "default"),
+            "--menu-shot", "option", str(option_click_bmp),
+            "--menu-mouse", "886", "152", "--menu-click",
+        ])
+        check(main_click.returncode == 0, "Option Main Sound left arrow exits 0")
+        saved_main = json.loads(appdata_cfg.read_text(encoding="utf-8"))
+        check(saved_main.get("option", {}).get("main_volume") == 95 and
+              abs(saved_main.get("audio", {}).get("music_volume", 0.0) - 0.95) < 1e-4,
+              "Option Main Sound nudge persists main_volume=95 and music gains 0.95")
+        normal_launch = run([
+            "--play", "DEMO", "--songs", str(ROOT / "data" / "songs"),
+            "--ui", str(ROOT / "assets" / "ui" / "default"), "--language", "en",
+            "--reader-arg", "--fixture", "--reader-arg", str(FIXTURE),
+        ])
+        check("--difficulty normal" in normal_launch.stdout,
+              "fresh default Normal still reaches PLAY after volume edit")
         appdata_cfg.unlink(missing_ok=True)
 
     # 4. --reader-arg validation.

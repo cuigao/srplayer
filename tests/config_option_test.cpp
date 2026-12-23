@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <cmath>
 #include <iostream>
 #include <string>
 
@@ -43,6 +44,9 @@ void testDefaults() {
     expect(config.difficulty == sr::Difficulty::Normal, "default rank = Normal");
     expect(config.wordMode == 1, "default word mode = Normal");
     expect(config.anime, "default anime = ON");
+    expect(std::abs(config.musicVolume - 1.0f) < 0.001f &&
+               std::abs(config.sampleVolume - 1.0f) < 0.001f,
+           "default freeplay gains match Main 100 / Key 100");
 
     // Knob positions observed in the original ConfigMenu default screen.
     const auto& sliders = sr::app::optionSliders();
@@ -148,10 +152,18 @@ void testOptionButtons() {
 
 void testSlidersAndReset() {
     sr::app::UserConfig config;
+    expect(sr::app::optionSliderNudged(config, "main", -1), "nudge main down");
+    expect(config.mainVolume == 95, "main 100 - 5 = 95");
+    expect(config.musicVolume > 0.949f && config.musicVolume < 0.951f,
+           "musicVolume synced from Main Sound");
     expect(sr::app::optionSliderNudged(config, "bgm", -1), "nudge bgm down");
     expect(config.bgmVolume == 65, "bgm 70 - 5 = 65");
-    expect(config.musicVolume > 0.649f && config.musicVolume < 0.651f,
-           "musicVolume synced from BGM");
+    expect(config.musicVolume > 0.949f && config.musicVolume < 0.951f,
+           "BGM does not replace Free Play Main Sound gain");
+    expect(sr::app::optionSliderNudged(config, "key", -1), "nudge key down");
+    expect(config.keyVolume == 95, "key 100 - 5 = 95");
+    expect(config.sampleVolume > 0.949f && config.sampleVolume < 0.951f,
+           "sampleVolume synced from KeyBoard");
     for (int i = 0; i < 30; ++i) {
         sr::app::optionSliderNudged(config, "bgm", 1);
     }
@@ -174,6 +186,9 @@ void testSlidersAndReset() {
                config.anime && !config.autoFree && config.mainVolume == 100 &&
                config.keyVolume == 100 && !config.autoAdv,
            "Music normal set restores fresh defaults");
+    expect(std::abs(config.musicVolume - 1.0f) < 0.001f &&
+               std::abs(config.sampleVolume - 1.0f) < 0.001f,
+           "Music normal set resets Free Play gains to 1.0");
     expect(config.bgmVolume == 100, "Music normal set leaves System group untouched");
 
     sr::app::optionButtonPressed(config, "normal_set_system");
@@ -219,8 +234,10 @@ void testConfigRoundTrip() {
     original.autoFree = true;
     original.wordMode = 0;
     original.anime = false;
+    // Deliberately mismatch legacy audio.* with option Main/Key: loading a
+    // full option block derives the effective gains from Main/Key.
     original.musicVolume = 0.35f;
-    original.sampleVolume = 0.60f;
+    original.sampleVolume = 0.70f;
     expect(sr::app::saveUserConfig(original, path), "save config option block");
 
     const sr::app::UserConfig loaded = sr::app::loadUserConfig(path);
@@ -235,9 +252,9 @@ void testConfigRoundTrip() {
            "roundtrip adventure options");
     expect(!loaded.autoAdv && loaded.autoFree && loaded.wordMode == 0 && !loaded.anime,
            "roundtrip music action options");
-    expect(loaded.musicVolume > 0.349f && loaded.musicVolume < 0.351f &&
+    expect(loaded.musicVolume > 0.549f && loaded.musicVolume < 0.551f &&
                loaded.sampleVolume > 0.599f && loaded.sampleVolume < 0.601f,
-           "roundtrip audio gains");
+           "roundtrip audio gains derive from Main Sound / KeyBoard");
 
     // Legacy file without "option" keeps old fields and uses new defaults.
     const fs::path legacy = path.parent_path() / "legacy.json";
@@ -254,6 +271,20 @@ void testConfigRoundTrip() {
                !old.autoAdv && old.textSpeed == 100 && old.windowTransparency == 25 &&
                old.autoPlayWait == 2000 && old.difficulty == sr::Difficulty::Normal,
            "legacy file fills fresh option defaults");
+
+    // Full option block is canonical for Free Play gains over audio.*.
+    const fs::path canonical = path.parent_path() / "canonical.json";
+    writeFile(canonical,
+              "{\"format\":\"sr-config/1\",\"audio\":{\"music_volume\":0.1,"
+              "\"sample_volume\":0.1},\"option\":{\"main_volume\":40,"
+              "\"key_volume\":60}}");
+    const sr::app::UserConfig canonicalLoaded = sr::app::loadUserConfig(canonical);
+    expect(canonicalLoaded.mainVolume == 40 && canonicalLoaded.keyVolume == 60 &&
+               canonicalLoaded.musicVolume > 0.399f &&
+               canonicalLoaded.musicVolume < 0.401f &&
+               canonicalLoaded.sampleVolume > 0.599f &&
+               canonicalLoaded.sampleVolume < 0.601f,
+           "option Main/Key override legacy audio gains");
 
     // Corrupt JSON: load falls back to factory defaults, save replaces it.
     const fs::path corrupt = path.parent_path() / "corrupt.json";
@@ -284,8 +315,13 @@ void testConfigRoundTrip() {
     expect(withUnknown.bgmVolume == 40 && withUnknown.voiceVolume == 100 &&
                withUnknown.difficulty == sr::Difficulty::Easy,
            "unknown-field file keeps known values and fills defaults");
+    expect(std::abs(withUnknown.musicVolume - 0.5f) < 0.001f,
+           "partial option block preserves legacy audio gain");
     withUnknown.bgmVolume = 55;
     withUnknown.textSpeed = 10;
+    withUnknown.mainVolume = 50;
+    withUnknown.keyVolume = 60;
+    sr::app::syncOptionAudioVolumes(withUnknown);
     expect(sr::app::saveUserConfig(withUnknown, unknown),
            "save unknown-field file");
     {
@@ -308,14 +344,18 @@ void testConfigRoundTrip() {
         expect(option != nullptr && option->find("bgm_volume") != nullptr &&
                    option->find("text_speed") != nullptr &&
                    option->find("bgm_volume")->number == 55 &&
-                   option->find("text_speed")->number == 10,
+                   option->find("text_speed")->number == 10 &&
+                   option->find("main_volume")->number == 50 &&
+                   option->find("key_volume")->number == 60,
                "known option fields updated on save");
     }
     const sr::app::UserConfig reloadedUnknown = sr::app::loadUserConfig(unknown);
     expect(reloadedUnknown.bgmVolume == 55 && reloadedUnknown.textSpeed == 10 &&
                reloadedUnknown.difficulty == sr::Difficulty::Easy &&
                reloadedUnknown.musicVolume > 0.499f &&
-               reloadedUnknown.musicVolume < 0.501f,
+               reloadedUnknown.musicVolume < 0.501f &&
+               reloadedUnknown.sampleVolume > 0.599f &&
+               reloadedUnknown.sampleVolume < 0.601f,
            "unknown-field file roundtrips updated values");
 
     // Invalid types/out-of-range values fall back or clamp.
@@ -336,7 +376,7 @@ void testConfigRoundTrip() {
     expect(bad.bgmVolume == 100 && bad.voiceVolume == 0 && bad.textSpeed == 100 &&
                bad.windowTransparency == 0 && bad.autoPlayWait == 60000 &&
                bad.wordMode == 1 && bad.effectMode == 0 && bad.autoAdv &&
-               !bad.windowMode,
+               !bad.windowMode && bad.mainVolume == 100 && bad.keyVolume == 100,
            "option values clamp/fall back");
 
     fs::remove_all(path.parent_path(), ec);

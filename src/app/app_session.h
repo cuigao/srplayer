@@ -44,6 +44,9 @@ public:
     void setTitle(const std::string& title);
     void setCursorVisible(bool visible);
     void setSwapInterval(int interval);
+    // Option "Display Size": true = windowed 1280x720, false = desktop fullscreen.
+    void setWindowMode(bool windowed);
+    bool isWindowed() const;
 
     // ImGui is optional (debug/trainer panels only). Game menu/Reader paths
     // never require it; --no-imgui keeps it completely uninitialized.

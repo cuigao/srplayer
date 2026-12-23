@@ -190,6 +190,19 @@ UserConfig loadUserConfig(const std::filesystem::path& path) {
             config.autoFree = boolOr(*option, "auto_free", false);
             config.wordMode = wordModeOr(*option);
             config.anime = boolOr(*option, "anime", true);
+            // Music Action Main Sound / KeyBoard are the canonical Free Play
+            // gains. Legacy files without these fields keep audio.music_volume
+            // and audio.sample_volume untouched.
+            if (const auto* main = option->find("main_volume");
+                main != nullptr && main->isNumber()) {
+                config.musicVolume =
+                    static_cast<float>(std::clamp(config.mainVolume, 0, 100)) / 100.0f;
+            }
+            if (const auto* key = option->find("key_volume");
+                key != nullptr && key->isNumber()) {
+                config.sampleVolume =
+                    static_cast<float>(std::clamp(config.keyVolume, 0, 100)) / 100.0f;
+            }
         }
     } catch (const std::exception&) {
         return UserConfig{};

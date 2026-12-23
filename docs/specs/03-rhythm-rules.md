@@ -136,8 +136,10 @@ Grade grade =
 （Windows 为 `%APPDATA%\srplayer\config.json`），启动时自动读取，命令行
 `--input-offset-ms` 可覆盖。用户配置还保存难度、UI pack、音乐/样本音量和
 Option/ConfigMenu `option` 块（出厂默认与边界见 `specs/21`、D-2026-12-20-16）；
-菜单已提供 Rank 难度选择与持久化，配置难度来自用户设置时 Reader 对缺失谱面
-按 Hard→Normal→Easy 自动回退到可用难度（显式 `--difficulty` 保持请求值）；
+菜单已提供 Rank 难度选择与持久化：有 hard 谱面的包若缺 normal/easy CSV，
+按原版规则由 hard 派生 Normal/Easy 并视为可用，菜单/一次性 `--play`/Reader
+配置难度均直接使用请求的 Normal/Easy（显式 `--difficulty` 同样保持请求值；
+D-2026-12-23-01）；
 原版 Continue/结算画面规范已完成（`specs/21`）。
 `srplayer` 已接入 `FreePlayFlow`（Intro→Play→Retry/Fade→结果码），
 Continue/GAME OVER 覆盖层与 Auto/Demo 说明牌由 UI pack 绘制；

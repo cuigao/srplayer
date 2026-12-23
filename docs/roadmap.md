@@ -183,8 +183,8 @@
 - Option 出厂默认与 CfgMesBox 预览修正：无 SR.ini 重跑确认 speed100/
   transparency25/autoplay2000/AutoAdv OFF/Normal Normal；`cfg_mesbox` 加入
   UI pack，fresh/saved Option 截屏含预览块全 ≤2；滑块统一公式/速度反转；
-  配置损坏/未知字段保留/越界边界与配置难度来源的 Reader 回退闭合
-  （D-2026-12-20-16）；
+  配置损坏/未知字段保留/越界边界闭合；仅有 hard 包的 Normal/Easy 强制回退
+  已由 D-2026-12-23-01 的派生可用性取代（D-2026-12-20-16）；
 - GL/SDL 后端一致性与 default UI 菜单基线闭合：GL 清屏色对齐 SDL（共用常量），
   6 用例 Reader SDL/GL 全帧 max=1；default UI Title/Select/Option 确定性
   SHA-256 基线入库；C8 扫光逐 tick 边界单测与过时文档清理（D-2026-12-20-17）；
@@ -194,6 +194,10 @@
 - 输入路径探针闭合：Interception 驱动注入实测 SDL2 vs DirectInput 驱动→API
   可读延时（spin 中位 0.74ms vs 0.69ms；30/60/144Hz 轮询一致）、A+S 和弦与
   30 键映射一致（D-2026-12-21-03）；
+- Option 行为接线闭合：hard-only 包 Normal/Easy 派生可用并由菜单/一次性
+  `--play`/Reader 配置难度实际采用；Main Sound→歌曲流、KeyBoard→样本增益，
+  仅持久化项保持无效果；Window/Full 执行真实 SDL 窗口/全屏切换
+  （D-2026-12-23-01）；
 - 非 Windows 文字回退闭合：`TextRenderer` 增加 stb_truetype 栅格化路径
   （系统/指定字体，Canvas 输出；Windows 保持 GDI），`SR_TEXT_RENDERER=stb`
   交叉验证通过（D-2026-12-21-02）；

@@ -1,0 +1,52 @@
+2026-12-23 Option functional wiring (D-2026-12-23-01)
+
+Scope:
+- hard-only packages derive Normal/Easy availability in song catalog, menu,
+  one-shot --play and Reader config difficulty; Reader still loads hard notes
+  and applies Normal lane collapse / Easy 2..5 auto rules.
+- Option Main Sound -> musicVolume (song stream); KeyBoard -> sampleVolume
+  (Key.pak samples). Full option blocks canonicalize gains from Main/Key on
+  load; legacy/partial configs preserve audio.music_volume / sample_volume.
+  BGM/VOICE/SE/REAR have no Free Play sources and remain persisted only.
+- Option Window/Full calls AppSession::setWindowMode (1280x720 window vs
+  SDL_WINDOW_FULLSCREEN_DESKTOP); screenshot modes keep fixed canvas.
+- AutoAdv, text speed, auto-play wait, effect, place name, window alpha stay
+  persisted-only (ADV / no current consumer).
+
+C++ tests (build-cmake/Release/*_test.exe): 15/15 ok
+  config_option_test: ok (derived/default gains, canonical Main/Key precedence,
+    legacy/partial preservation, invalid clamp)
+  song_catalog_test: ok (hard-only package -> hard && normal && easy)
+
+python tools/analysis/player_selftest.py: player_selftest: ok
+  - default config -> PLAY --difficulty normal
+  - Option click RankEasy -> input.difficulty=easy -> PLAY --difficulty easy
+  - Option click Main Sound left arrow -> option.main_volume=95 and
+    audio.music_volume=0.95
+  - resumed menu difficulty=normal; persisted word/anime/auto-free reach args
+
+python tools/analysis/fixture_verify.py --pixel: overall: OK
+  smoke 11/11, reader_compare 24/24 (explicit --difficulty hard captures),
+  render_compare 12/12, path_matrix 40/40, jitter_offline OK,
+  trainer_selftest OK, player_selftest OK, pixel A/B OK,
+  default_menu OK, reader_backend OK, continuous_app OK, ui_pack OK,
+  song_import OK, no_imgui OK
+
+python tools/analysis/menu_pixel_verify.py: OK
+  SDL/GL title/select/option; option_fresh and option_saved swatch max=1,
+  all other diffs <=2; cross-backend max=1
+
+python tools/analysis/fixture_pixel_verify.py --original --jobs 4: pixel verify: OK
+  20 captures, all per-case diff_pixels=0 / gt1=0 (tolerance=1; selected cases
+  allow x=1279 max=2)
+
+Window mode trace check (local ad hoc, APPDATA config window_mode=false):
+  srplayer --songs data/songs --ui assets/ui/default --select --start-song DEMO
+           --menu-auto-quit --app-trace out/option_wiring_check/trace.txt
+  trace:
+    window.create backend=sdl handle=...
+    scene.enter menu
+    cursor.visible=0
+    menu.mode select
+    window.mode fullscreen
+    window.destroy handle=...

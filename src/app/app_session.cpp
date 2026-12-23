@@ -327,6 +327,27 @@ void AppSession::setSwapInterval(int interval) {
     }
 }
 
+bool AppSession::isWindowed() const {
+    if (window_ == nullptr) {
+        return true;
+    }
+    return (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) == 0;
+}
+
+void AppSession::setWindowMode(bool windowed) {
+    if (window_ == nullptr || isWindowed() == windowed) {
+        return;
+    }
+    if (windowed) {
+        SDL_SetWindowFullscreen(window_, 0);
+        SDL_SetWindowSize(window_, sr::ui::kCanvasWidth, sr::ui::kCanvasHeight);
+        SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    } else {
+        SDL_SetWindowFullscreen(window_, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    }
+    appendTrace(std::string("window.mode ") + (windowed ? "windowed" : "fullscreen"));
+}
+
 void AppSession::processEvent(const SDL_Event& event) {
     if (imgui_) {
         ImGui_ImplSDL2_ProcessEvent(&event);

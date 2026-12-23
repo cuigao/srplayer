@@ -470,3 +470,14 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     未知字段保留、越界/错误类型回退、旧配置与 missing 文件；15 测试、
     `fixture_verify --pixel`、`menu_pixel_verify`、`fixture_pixel_verify
     --original --jobs 4` 全过。
+- [x] Option 行为接线与派生难度（D-2026-12-23-01；supersedes 仅有 hard 包
+  强制回退 Hard 与 BGM→歌曲增益）：
+  - 歌曲目录/菜单/`--play` 一次性/Reader 配置难度统一把 hard-only 包的
+    Normal/Easy 视为由 hard 派生可用；默认 Normal 实际传入 `--difficulty normal`；
+  - Option `Main Sound`→`musicVolume`、`KeyBoard`→`sampleVolume`；完整 option
+    块读取时以 Main/Key 为准，旧配置保留 `audio.music_volume/sample_volume`；
+    BGM/VOICE/SE/REAR 无 Free Play 音源，仅持久化；ADV-only 选项保持仅保存；
+  - Display Window/Full 通过 `AppSession::setWindowMode` 执行真实窗口/桌面全屏
+    切换（截图/fixture 不改变画布）；
+  - `srconfig_test`/`song_catalog_test`/`player_selftest.py`（含 Option 点击→
+    配置→PLAY 参数/音量持久化）与全套 fixture 回归通过。

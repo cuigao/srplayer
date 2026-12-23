@@ -490,7 +490,21 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 std::cerr << "song not found: " << options.play << "\n";
                 return 1;
             }
-            const int difficulty = it->hard ? 0 : (it->normal ? 1 : 2);
+            int difficulty = sr::app::menuDifficultyIndex(userConfig.difficulty);
+            if (!options.menuDifficulty.empty()) {
+                difficulty = options.menuDifficulty == "hard" ? 0
+                             : options.menuDifficulty == "normal" ? 1
+                                                                  : 2;
+            }
+            if (!difficultyAvailable(*it, difficulty)) {
+                if (it->hard) {
+                    difficulty = 0;
+                } else if (it->normal) {
+                    difficulty = 1;
+                } else {
+                    difficulty = 2;
+                }
+            }
             const auto readerArgs = makeReaderArgs(*it, difficulty, options, uiDir, userConfig);
             std::cout << "launch: " << displayCommand(readerArgs) << std::endl;
             if (launchOut == nullptr) {
@@ -629,6 +643,9 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             !options.optionShot.empty() || !options.menuShotPath.empty();
         const std::string menuShotFile =
             !options.optionShot.empty() ? options.optionShot : options.menuShotPath;
+        if (!menuShot && session != nullptr) {
+            session->setWindowMode(userConfig.windowMode);
+        }
 
         auto launch = [&]() {
             if (!difficultyAvailable(songs[songIndex], difficulty)) {
@@ -682,6 +699,9 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 status = "cannot save config";
             }
             difficulty = sr::app::menuDifficultyIndex(userConfig.difficulty);
+            if (!menuShot && session != nullptr) {
+                session->setWindowMode(userConfig.windowMode);
+            }
         };
         bool inputMouseDown = false;
         Uint64 lastClickTicks = 0;
