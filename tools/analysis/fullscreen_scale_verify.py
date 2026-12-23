@@ -154,6 +154,40 @@ def main() -> int:
     else:
         ok = False
 
+    # Optional GL post-scale filters. Each must apply its own shader, emit the
+    # selection trace, and differ from the default direct-bilinear frame.
+    gl_default = scaled.get("gl")
+    for name in ("sharp", "fsr1", "bicubic"):
+        bmp = OUT / f"reader_gl_{name}.bmp"
+        trace = OUT / f"reader_gl_{name}.trace"
+        result = run([
+            "--song", str(DEMO), "--ui", str(DEFAULT_UI),
+            "--language", "zh", "--renderer", "gl", "--no-imgui",
+            "--time", "2", "--word", "hq", "--screenshot", str(bmp),
+            "--app-trace", str(trace), "--window-size", "1600x900",
+            "--scale-filter", name,
+        ], env)
+        lines = trace_lines(trace)
+        good = (
+            result.returncode == 0 and bmp.exists() and
+            Image.open(bmp).size == (1600, 900) and
+            any(line.startswith(f"window.scale.filter {name}") for line in lines)
+        )
+        delta_text = "n/a"
+        if good and gl_default is not None:
+            arr = load_rgb(bmp)
+            delta = float(np.abs(arr - gl_default).mean())
+            delta_text = f"{delta:.3f}"
+            good = delta > 0.05
+        elif good:
+            good = False
+        print(f"fullscreen gl filter {name}: rc={result.returncode} "
+              f"size={Image.open(bmp).size if bmp.exists() else None} "
+              f"diff_from_default={delta_text} -> {'OK' if good else 'FAIL'}")
+        if not good:
+            print((result.stdout + result.stderr)[-600:])
+        ok = ok and good
+
     if "sdl" in scaled and "sdl" in reference:
         src = Image.fromarray(reference["sdl"].astype(np.uint8), "RGB")
         scaled_arr = scaled["sdl"]

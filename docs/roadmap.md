@@ -245,6 +245,12 @@
   `upscale_algorithm_compare.py` 对比 nearest/bilinear/bicubic/lanczos
   （nearest 39% 相邻行列重复、155k 像素 >8 差异），决定保留 clone 桌面
   原生全屏 + 双线性算法放大（D-2026-12-24-03）；
+- 软缩放滤镜管线：GL 新增 1280×720 离屏 FBO 后缩放与
+  `--scale-filter bilinear|sharp|fsr1|bicubic`（默认 bilinear 直绘不变）；
+  sharp（整数 prescale，分数倍等同整帧双线性、2×/3× 清晰）、FSR1 EASU
+  12-tap 边缘自适应、Catmull-Rom bicubic；Iris Xe 1080p 基准：
+  bilinear 2.87ms / sharp 3.02ms / fsr1 5.86ms / bicubic 5.97ms，
+  默认保持 bilinear，fsr1/bicubic 作为高画质可选（D-2026-12-24-04）；
 - 非 Windows 文字回退闭合：`TextRenderer` 增加 stb_truetype 栅格化路径
   （系统/指定字体，Canvas 输出；Windows 保持 GDI），`SR_TEXT_RENDERER=stb`
   交叉验证通过（D-2026-12-21-02）；

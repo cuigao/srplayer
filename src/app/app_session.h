@@ -20,6 +20,7 @@ class GlCanvas;
 class SdlCanvas;
 class TextRenderer;
 class Texture;
+enum class ScaleFilter;
 }
 
 namespace sr::app {
@@ -52,6 +53,9 @@ public:
     // Option "Display Size": true = windowed 1280x720, false = desktop fullscreen.
     void setWindowMode(bool windowed);
     bool isWindowed() const;
+    // Post-upscale filter for output sizes other than 1280x720 (GL backend;
+    // SDL keeps texture-unit linear filtering). 1:1 rendering is unchanged.
+    void setScaleFilter(sr::render::ScaleFilter filter);
 
     // Loading-card crossfade shown while the menu prepares a screen/song
     // change. Target frame = black canvas + now_loading card at (1024,632);
@@ -92,6 +96,7 @@ public:
     void flushScene();
     void renderImGui();
     void present();
+    void finishGpu();
     bool captureScreenshot(const std::string& path);
 
     ImFont* uiFont() const { return uiFont_; }

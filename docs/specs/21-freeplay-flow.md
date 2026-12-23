@@ -620,6 +620,14 @@ for i = 0..8:
   1280×720；显示模式/桌面从 1920×1080 变为 1280×720），游戏侧仅以点采样
   1:1 输出 1280×720，最终放大由 GPU/显示器 scaler 完成且无法软件截屏。
   clone 决定保留桌面原生全屏 + 显式双线性算法放大，不切换系统显示模式。
+- GL 后端放大的可替换软缩放（D-2026-12-24-04）：`--scale-filter
+  bilinear|sharp|fsr1|bicubic`（默认 `bilinear`，保持原直绘路径与跨后端
+  parity）。非 bilinear 时先画到 1280×720 FBO，再由单 pass shader 输出到
+  输出分辨率（保留 1:1 窗口不变）：`sharp` 为 sharp-bilinear-simple 整数
+  prescale（分数倍等同整帧双线性，2×/3× 最近邻清晰，成本≈bilinear）、
+  `fsr1` 为 EASU 12-tap 边缘自适应（画质最高但 Iris Xe 1080p 开销约 2×）、
+  `bicubic` 为 Catmull-Rom 4×4（16 taps）。性能/画质数据见
+  `docs/devlog/2026-12-24-04-scale-filter-pipeline.md`。
 - 输出尺寸恰好 1280×720（默认窗口态、`--screenshot`/`--menu-shot` 像素基线）
   保持最近邻采样，不改谱号等内部最近邻缩放与像素对照。
 - 输出尺寸不是 1280×720（`SDL_WINDOW_FULLSCREEN_DESKTOP` 或缩放窗口）时：

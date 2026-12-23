@@ -47,6 +47,13 @@ bool load(Api& api, std::string* error) {
     SR_GL_LOAD(GetUniformLocation)
     SR_GL_LOAD(UniformMatrix4fv)
     SR_GL_LOAD(Uniform1i)
+    SR_GL_LOAD(Uniform2f)
+    SR_GL_LOAD(GenFramebuffers)
+    SR_GL_LOAD(DeleteFramebuffers)
+    SR_GL_LOAD(BindFramebuffer)
+    SR_GL_LOAD(FramebufferTexture2D)
+    SR_GL_LOAD(CheckFramebufferStatus)
+    SR_GL_LOAD(DrawBuffers)
     SR_GL_LOAD(VertexAttribPointer)
     SR_GL_LOAD(EnableVertexAttribArray)
     SR_GL_LOAD(ActiveTexture)
@@ -65,6 +72,7 @@ bool load(Api& api, std::string* error) {
     SR_GL_LOAD(Scissor)
     SR_GL_LOAD(DrawArrays)
     SR_GL_LOAD(ReadPixels)
+    SR_GL_LOAD(Finish)
 
 #undef SR_GL_LOAD
     return true;

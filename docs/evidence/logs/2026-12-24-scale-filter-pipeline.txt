@@ -1,0 +1,73 @@
+2026-12-24 Software scale filter pipeline + performance evaluation (D-2026-12-24-04)
+
+Research references:
+- NVIDIA Control Panel "Change Display Scaling": Integer Scaling = integer nearest;
+  GPU/display filter driver/panel dependent.
+- NVIDIA Developer Forums "NVIDIA Scaling Algorithms": scaling algorithm is part of
+  driver implementation, not public; display scaler is manufacturer dependent.
+- AMD AMDAMF / ProVideo docs: Bilinear 2x2 cheapest; Bicubic 4x4 smoother/less
+  artifacts; Polyphase multi-tap/multi-phase.
+- Intel display docs/DRM: default display filter medium/polyphase coefficients;
+  nearest-neighbor programmable separately; Integer/Retro scaling = nearest integer.
+  Intel dynamic resolution paper example: bilinear ~0.4ms vs bicubic ~3.5ms.
+- libretro sharp-bilinear-simple: integer prescale + hardware bilinear; exact integer
+  scales crisp, fractional floor(ratio)=1 degenerates to bilinear (no wobble).
+- AMD FidelityFX FSR1 EASU: 12-tap edge-adaptive spatial upscale, MIT license,
+  non-temporal; color clamp avoids ringing.
+
+Implementation:
+- gl_api: FBO / DrawBuffers / Uniform2f / Finish entry points.
+- canvas.h/.cpp: ScaleFilter {Bilinear, Fsr1, Bicubic, Sharp}; GlCanvas creates
+  1280x720 RGBA8 scene FBO + 4 post-scale shader programs.
+  Default Bilinear keeps original direct GL path (1:1 & 1600x900 sdl/gl parity
+  max=1 unchanged). Non-bilinear filters render scene to FBO only when output
+  != 1280x720 then single-pass scale to output viewport.
+  sharp = official sharp-bilinear-simple formula with integer prescale
+          floor(output/input): 1.25x/1.5x -> full-frame bilinear, 2x/3x -> crisp.
+  fsr1  = EASU 12-tap port (MIT AMD header attribution in shader comment).
+  bicubic = Catmull-Rom 4x4 (16 texelFetch).
+- app_session: setScaleFilter + trace "window.scale.filter <name>"; finishGpu().
+- select_main.cpp / reader/main.cpp: --scale-filter <bilinear|sharp|fsr1|bicubic>
+  (GL; default bilinear; menu selection shared to in-process Reader);
+  Reader --scale-bench <frames> test hook (vsync off, glFinish, 10% warmup).
+
+Performance (Intel Iris Xe Graphics, OpenGL 3.3, --scale-bench 300, 280 measured):
+  1920x1080:
+    bilinear (direct default) avg=2.870 min=2.208 p95=4.050 max=5.656
+    sharp                     avg=3.021 min=2.310 p95=4.406 max=5.761
+    fsr1                      avg=5.860 min=4.806 p95=7.033 max=8.570
+    bicubic                   avg=5.971 min=5.061 p95=7.295 max=8.368
+  1600x900:
+    bilinear                  avg=1.348 min=0.849 p95=2.320 max=3.729
+    sharp                     avg=1.683 min=0.798 p95=2.262 max=3.555
+    fsr1                      avg=2.006 min=1.554 p95=2.736 max=3.173
+    bicubic                   avg=1.855 min=1.379 p95=2.503 max=3.967
+  (repeat 1080p FSR1 runs ranged ~7.1-8.8ms, always ~2x bilinear; sharp ~= bilinear)
+
+Quality (local out/scale_probe, SR03 1600x900 screenshots vs default bilinear):
+  sharp   mean=0.605 max=49 gt8=23332
+  fsr1    mean=1.192 max=130 gt8=60559
+  bicubic mean=0.959 max=48 gt8=38947
+  crops: out/scale_probe/sr03_compare_crop.png, sr03_text_zoom.png
+Offline original-frame candidate comparison (D-2026-12-24-03):
+  nearest vs bilinear mean=2.310 max=163 gt8=155545
+  bicubic vs bilinear mean=0.801 max=34 gt8=20774
+  lanczos vs bilinear mean=1.170 max=53 gt8=54452
+
+Decision:
+- Default stays bilinear (direct GL / SDL linear): lowest overhead, temporally
+  stable, existing sdl/gl scaled parity max=1 unchanged.
+- Optional --scale-filter:
+  sharp   ~= bilinear cost, crisp 2x/3x integer (1440p/4K); 1.5x == full-frame bilinear.
+  fsr1    highest quality candidate, ~2x bilinear cost on Iris Xe 1080p -> opt-in
+          (60Hz/high quality), not default for rhythm performance.
+  bicubic Catmull-Rom 4x4, cost like fsr1, between bilinear/fsr1.
+- RCAS deferred: extra full-res sharpen pass would stack on already 2x FSR1 cost.
+
+Verification:
+- 16 C++ tests OK
+- python tools/analysis/fullscreen_scale_verify.py: OK
+  (default sdl/gl parity max=1; gl filter sharp/fsr1/bicubic trace+size+diff OK)
+- python tools/analysis/fixture_verify.py --pixel: overall OK
+- python tools/analysis/menu_pixel_verify.py: OK
+- python tools/analysis/fixture_pixel_verify.py --original --jobs 4: OK (20 captures)

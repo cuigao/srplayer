@@ -53,7 +53,9 @@
   - 气槽曲线与 `out/gauge.csv` 导出
   - 键位/左右手提示（`--hand-hints`）
   - `FIXED60` 固定 60Hz 渲染/输入轮询
-  - OpenGL 3.3 后端（`--renderer gl`，菜单与 Reader 均支持；SDLRenderer 仍为默认）
+  - OpenGL 3.3 后端（`--renderer gl`，菜单与 Reader 均支持；SDLRenderer 仍为默认）；
+    放大呈现支持 `--scale-filter bilinear|sharp|fsr1|bicubic`（GL，默认 bilinear；
+    sharp 在整数倍时保持像素锐利、分数倍时等同整帧双线性）
   - 开场幕布/标题（`--intro`，默认 2.7s pre-roll；RE 确认 60+21 tick）
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版

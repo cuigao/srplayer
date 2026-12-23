@@ -414,6 +414,209 @@ void main() {
 }
 )";
 
+const char* kScaleVertexShader = R"(#version 330 core
+layout(location = 0) in vec2 aPos;
+layout(location = 1) in vec2 aUv;
+out vec2 vUv;
+void main() {
+    vUv = aUv;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+}
+)";
+
+const char* kBilinearScaleFragmentShader = R"(#version 330 core
+in vec2 vUv;
+uniform sampler2D uTexture;
+out vec4 fragColor;
+void main() {
+    fragColor = vec4(texture(uTexture, vUv).rgb, 1.0);
+}
+)";
+
+const char* kBicubicScaleFragmentShader = R"(#version 330 core
+in vec2 vUv;
+uniform sampler2D uTexture;
+uniform vec2 uInputSize;
+out vec4 fragColor;
+float cubicWeight(float x) {
+    x = abs(x);
+    if (x < 1.0) return 1.5 * x * x * x - 2.5 * x * x + 1.0;
+    if (x < 2.0) return -0.5 * x * x * x + 2.5 * x * x - 4.0 * x + 2.0;
+    return 0.0;
+}
+vec3 fetchTexel(ivec2 p, ivec2 hi) {
+    return texelFetch(uTexture, clamp(p, ivec2(0), hi), 0).rgb;
+}
+void main() {
+    vec2 pp = vUv * uInputSize - 0.5;
+    vec2 base = floor(pp);
+    vec2 f = pp - base;
+    ivec2 b = ivec2(base);
+    ivec2 hi = ivec2(uInputSize) - 1;
+    vec3 sum = vec3(0.0);
+    float wsum = 0.0;
+    for (int j = -1; j <= 2; ++j) {
+        float wy = cubicWeight(float(j) - f.y);
+        for (int i = -1; i <= 2; ++i) {
+            float wx = cubicWeight(float(i) - f.x);
+            float w = wx * wy;
+            sum += fetchTexel(b + ivec2(i, j), hi) * w;
+            wsum += w;
+        }
+    }
+    fragColor = vec4(clamp(sum / max(wsum, 1e-5), 0.0, 1.0), 1.0);
+}
+)";
+
+const char* kSharpScaleFragmentShader = R"(#version 330 core
+in vec2 vUv;
+uniform sampler2D uTexture;
+uniform vec2 uInputSize;
+uniform vec2 uOutputSize;
+out vec4 fragColor;
+void main() {
+    vec2 texel = vUv * uInputSize;
+    vec2 texelFloored = floor(texel);
+    vec2 s = texel - texelFloored;
+    // Official sharp-bilinear-simple integer prescale: exact for integer
+    // multiples (2x/3x), reduces to bilinear at fractional scales (1.25x/1.5x)
+    // so scrolling notes do not wobble.
+    vec2 scale = max(floor(uOutputSize / uInputSize), vec2(1.0));
+    vec2 regionRange = 0.5 - 0.5 / scale;
+    vec2 centerDist = s - 0.5;
+    vec2 f = (centerDist - clamp(centerDist, -regionRange, regionRange)) * scale + 0.5;
+    vec2 modTexel = texelFloored + f;
+    fragColor = vec4(texture(uTexture, modTexel / uInputSize).rgb, 1.0);
+}
+)";
+
+// FidelityFX FSR 1.0 EASU (edge-adaptive spatial upscale).
+// Adapted from AMD's MIT-licensed FidelityFX-FSR / ffx_fsr1.h.
+// Copyright (c) 2021 Advanced Micro Devices, Inc.
+const char* kFsr1ScaleFragmentShader = R"(#version 330 core
+in vec2 vUv;
+uniform sampler2D uTexture;
+uniform vec2 uInputSize;
+out vec4 fragColor;
+float fsrMax3(vec3 c) { return max(c.r, max(c.g, c.b)); }
+vec3 fsrTonemap(vec3 c) { return c / (1.0 + fsrMax3(c)); }
+vec3 fsrUntonemap(vec3 c) { return c / max(1.0 - fsrMax3(c), 1e-4); }
+void fsrEasuSet(inout vec2 dir, inout float len, vec2 pp,
+                bool biS, bool biT, bool biU, bool biV,
+                float lA, float lB, float lC, float lD, float lE) {
+    float w = 0.0;
+    if (biS) w = (1.0 - pp.x) * (1.0 - pp.y);
+    if (biT) w = pp.x * (1.0 - pp.y);
+    if (biU) w = (1.0 - pp.x) * pp.y;
+    if (biV) w = pp.x * pp.y;
+    float dc = lD - lC;
+    float cb = lC - lB;
+    float lenX = max(abs(dc), abs(cb));
+    lenX = 1.0 / max(lenX, 3.05185e-5);
+    float dirX = lD - lB;
+    dir.x += dirX * w;
+    lenX = clamp(abs(dirX) * lenX, 0.0, 1.0);
+    len += lenX * lenX * w;
+    float ec = lE - lC;
+    float ca = lC - lA;
+    float lenY = max(abs(ec), abs(ca));
+    lenY = 1.0 / max(lenY, 3.05185e-5);
+    float dirY = lE - lA;
+    dir.y += dirY * w;
+    lenY = clamp(abs(dirY) * lenY, 0.0, 1.0);
+    len += lenY * lenY * w;
+}
+void fsrEasuTap(inout vec3 aC, inout float aW, vec2 off, vec2 dir, vec2 len,
+                float lob, float clp, vec3 c) {
+    vec2 v = vec2(off.x * dir.x + off.y * dir.y,
+                  off.x * (-dir.y) + off.y * dir.x);
+    v *= len;
+    float d2 = min(dot(v, v), clp);
+    float wB = 2.0 / 5.0 * d2 - 1.0;
+    float wA = lob * d2 - 1.0;
+    wB *= wB;
+    wA *= wA;
+    wB = 25.0 / 16.0 * wB - (25.0 / 16.0 - 1.0);
+    float w = wB * wA;
+    aC += c * w;
+    aW += w;
+}
+vec3 fsrEasuFetch(ivec2 p, ivec2 hi) {
+    return fsrTonemap(max(texelFetch(uTexture, clamp(p, ivec2(0), hi), 0).rgb,
+                          vec3(0.0)));
+}
+void main() {
+    vec2 inSize = uInputSize;
+    ivec2 hi = ivec2(inSize) - 1;
+    vec2 pp = vUv * inSize - 0.5;
+    vec2 fp = floor(pp);
+    pp -= fp;
+    ivec2 base = ivec2(fp);
+    vec3 tB = fsrEasuFetch(base + ivec2(0, -1), hi);
+    vec3 tC = fsrEasuFetch(base + ivec2(1, -1), hi);
+    vec3 tE = fsrEasuFetch(base + ivec2(-1, 0), hi);
+    vec3 tF = fsrEasuFetch(base + ivec2(0, 0), hi);
+    vec3 tG = fsrEasuFetch(base + ivec2(1, 0), hi);
+    vec3 tH = fsrEasuFetch(base + ivec2(2, 0), hi);
+    vec3 tI = fsrEasuFetch(base + ivec2(-1, 1), hi);
+    vec3 tJ = fsrEasuFetch(base + ivec2(0, 1), hi);
+    vec3 tK = fsrEasuFetch(base + ivec2(1, 1), hi);
+    vec3 tL = fsrEasuFetch(base + ivec2(2, 1), hi);
+    vec3 tN = fsrEasuFetch(base + ivec2(0, 2), hi);
+    vec3 tO = fsrEasuFetch(base + ivec2(1, 2), hi);
+    float lB = tB.b * 0.5 + (tB.r * 0.5 + tB.g);
+    float lC = tC.b * 0.5 + (tC.r * 0.5 + tC.g);
+    float lE = tE.b * 0.5 + (tE.r * 0.5 + tE.g);
+    float lF = tF.b * 0.5 + (tF.r * 0.5 + tF.g);
+    float lG = tG.b * 0.5 + (tG.r * 0.5 + tG.g);
+    float lH = tH.b * 0.5 + (tH.r * 0.5 + tH.g);
+    float lI = tI.b * 0.5 + (tI.r * 0.5 + tI.g);
+    float lJ = tJ.b * 0.5 + (tJ.r * 0.5 + tJ.g);
+    float lK = tK.b * 0.5 + (tK.r * 0.5 + tK.g);
+    float lL = tL.b * 0.5 + (tL.r * 0.5 + tL.g);
+    float lN = tN.b * 0.5 + (tN.r * 0.5 + tN.g);
+    float lO = tO.b * 0.5 + (tO.r * 0.5 + tO.g);
+    vec2 dir = vec2(0.0);
+    float len = 0.0;
+    fsrEasuSet(dir, len, pp, true, false, false, false, lB, lE, lF, lG, lJ);
+    fsrEasuSet(dir, len, pp, false, true, false, false, lC, lF, lG, lH, lK);
+    fsrEasuSet(dir, len, pp, false, false, true, false, lF, lI, lJ, lK, lN);
+    fsrEasuSet(dir, len, pp, false, false, false, true, lG, lJ, lK, lL, lO);
+    vec2 dir2 = dir * dir;
+    float dirR = dir2.x + dir2.y;
+    bool zro = dirR < (1.0 / 32768.0);
+    dirR = inversesqrt(max(dirR, 1e-12));
+    dirR = zro ? 1.0 : dirR;
+    dir.x = zro ? 1.0 : dir.x;
+    dir *= dirR;
+    len = len * 0.5;
+    len *= len;
+    float stretch = (dir.x * dir.x + dir.y * dir.y) /
+                    max(abs(dir.x), abs(dir.y));
+    vec2 len2 = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
+    float lob = 0.5 + ((1.0 / 4.0 - 0.04) - 0.5) * len;
+    float clp = 1.0 / lob;
+    vec3 min4 = min(min(tF, tG), min(tJ, tK));
+    vec3 max4 = max(max(tF, tG), max(tJ, tK));
+    vec3 aC = vec3(0.0);
+    float aW = 0.0;
+    fsrEasuTap(aC, aW, vec2( 0.0, -1.0) - pp, dir, len2, lob, clp, tB);
+    fsrEasuTap(aC, aW, vec2( 1.0, -1.0) - pp, dir, len2, lob, clp, tC);
+    fsrEasuTap(aC, aW, vec2(-1.0,  0.0) - pp, dir, len2, lob, clp, tE);
+    fsrEasuTap(aC, aW, vec2( 0.0,  0.0) - pp, dir, len2, lob, clp, tF);
+    fsrEasuTap(aC, aW, vec2( 1.0,  0.0) - pp, dir, len2, lob, clp, tG);
+    fsrEasuTap(aC, aW, vec2( 2.0,  0.0) - pp, dir, len2, lob, clp, tH);
+    fsrEasuTap(aC, aW, vec2(-1.0,  1.0) - pp, dir, len2, lob, clp, tI);
+    fsrEasuTap(aC, aW, vec2( 0.0,  1.0) - pp, dir, len2, lob, clp, tJ);
+    fsrEasuTap(aC, aW, vec2( 1.0,  1.0) - pp, dir, len2, lob, clp, tK);
+    fsrEasuTap(aC, aW, vec2( 2.0,  1.0) - pp, dir, len2, lob, clp, tL);
+    fsrEasuTap(aC, aW, vec2( 0.0,  2.0) - pp, dir, len2, lob, clp, tN);
+    fsrEasuTap(aC, aW, vec2( 1.0,  2.0) - pp, dir, len2, lob, clp, tO);
+    vec3 pix = min(max4, max(min4, aC / aW));
+    fragColor = vec4(clamp(fsrUntonemap(pix), 0.0, 1.0), 1.0);
+}
+)";
+
 } // namespace
 
 struct GlCanvas::Impl {
@@ -434,6 +637,24 @@ struct GlCanvas::Impl {
     int drawableWidth = 0;
     int drawableHeight = 0;
     unsigned int lyricTexture = 0;
+
+    ScaleFilter scaleFilter = ScaleFilter::Bilinear;
+    unsigned int scalePrograms[4] = {0, 0, 0, 0};
+    int scaleTextureLoc[4] = {-1, -1, -1, -1};
+    int scaleInputSizeLoc[4] = {-1, -1, -1, -1};
+    int scaleOutputSizeLoc[4] = {-1, -1, -1, -1};
+    unsigned int scaleVao = 0;
+    unsigned int scaleVbo = 0;
+    unsigned int sceneTexture = 0;
+    unsigned int sceneFbo = 0;
+    bool offscreenAvailable = false;
+    bool offscreenActive = false;
+    float outViewportX = 0.0f;
+    float outViewportY = 0.0f;
+    float outViewportWidth = 0.0f;
+    float outViewportHeight = 0.0f;
+    int outDrawableWidth = 0;
+    int outDrawableHeight = 0;
 };
 
 GlCanvas::GlCanvas() : impl_(new Impl()) {}
@@ -449,6 +670,23 @@ GlCanvas::~GlCanvas() {
         }
         if (impl_->lyricTexture != 0) {
             api->DeleteTextures(1, &impl_->lyricTexture);
+        }
+        if (impl_->sceneTexture != 0) {
+            api->DeleteTextures(1, &impl_->sceneTexture);
+        }
+        if (impl_->sceneFbo != 0) {
+            api->DeleteFramebuffers(1, &impl_->sceneFbo);
+        }
+        for (unsigned int program : impl_->scalePrograms) {
+            if (program != 0) {
+                api->DeleteProgram(program);
+            }
+        }
+        if (impl_->scaleVbo != 0) {
+            api->DeleteBuffers(1, &impl_->scaleVbo);
+        }
+        if (impl_->scaleVao != 0) {
+            api->DeleteVertexArrays(1, &impl_->scaleVao);
         }
         if (impl_->vbo != 0) {
             api->DeleteBuffers(1, &impl_->vbo);
@@ -549,8 +787,114 @@ bool GlCanvas::init(std::string* error) {
     api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
+    // Post-scale shaders: single full-screen quad over the 1280x720 scene FBO.
+    auto linkProgram = [&](const char* vertexSource, const char* fragmentSource,
+                           const char* label) -> GLuint {
+        const GLuint vs = compile(GL_VERTEX_SHADER, vertexSource);
+        if (vs == 0) {
+            return 0;
+        }
+        const GLuint fs = compile(GL_FRAGMENT_SHADER, fragmentSource);
+        if (fs == 0) {
+            api->DeleteShader(vs);
+            return 0;
+        }
+        const GLuint prog = api->CreateProgram();
+        api->AttachShader(prog, vs);
+        api->AttachShader(prog, fs);
+        api->LinkProgram(prog);
+        api->DeleteShader(vs);
+        api->DeleteShader(fs);
+        GLint status = 0;
+        api->GetProgramiv(prog, GL_LINK_STATUS, &status);
+        if (status == 0) {
+            char log[1024] = {};
+            api->GetProgramInfoLog(prog, sizeof(log) - 1, nullptr, log);
+            if (error != nullptr) {
+                *error = std::string(label) + " link failed: " + log;
+            }
+            api->DeleteProgram(prog);
+            return 0;
+        }
+        return prog;
+    };
+
+    impl_->scalePrograms[0] = linkProgram(kScaleVertexShader,
+                                          kBilinearScaleFragmentShader,
+                                          "bilinear scale");
+    impl_->scalePrograms[1] = linkProgram(kScaleVertexShader,
+                                          kFsr1ScaleFragmentShader,
+                                          "fsr1 scale");
+    impl_->scalePrograms[2] = linkProgram(kScaleVertexShader,
+                                          kBicubicScaleFragmentShader,
+                                          "bicubic scale");
+    impl_->scalePrograms[3] = linkProgram(kScaleVertexShader,
+                                          kSharpScaleFragmentShader,
+                                          "sharp scale");
+    for (int i = 0; i < 4; ++i) {
+        if (impl_->scalePrograms[i] == 0) {
+            return false;
+        }
+        impl_->scaleTextureLoc[i] =
+            api->GetUniformLocation(impl_->scalePrograms[i], "uTexture");
+        impl_->scaleInputSizeLoc[i] =
+            api->GetUniformLocation(impl_->scalePrograms[i], "uInputSize");
+        impl_->scaleOutputSizeLoc[i] =
+            api->GetUniformLocation(impl_->scalePrograms[i], "uOutputSize");
+    }
+
+    const float scaleVertices[] = {
+        -1.0f, -1.0f, 0.0f, 0.0f,
+         1.0f, -1.0f, 1.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f, -1.0f, 0.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 1.0f,
+        -1.0f,  1.0f, 0.0f, 1.0f,
+    };
+    api->GenVertexArrays(1, &impl_->scaleVao);
+    api->BindVertexArray(impl_->scaleVao);
+    api->GenBuffers(1, &impl_->scaleVbo);
+    api->BindBuffer(GL_ARRAY_BUFFER, impl_->scaleVbo);
+    api->BufferData(GL_ARRAY_BUFFER, sizeof(scaleVertices), scaleVertices, GL_STATIC_DRAW);
+    api->EnableVertexAttribArray(0);
+    api->VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
+                             reinterpret_cast<const void*>(0));
+    api->EnableVertexAttribArray(1);
+    api->VertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float),
+                             reinterpret_cast<const void*>(2 * sizeof(float)));
+
+    // 1280x720 offscreen scene target. Only used when the output size differs
+    // from the logical canvas; 1:1 windows keep the direct path.
+    api->GenTextures(1, &impl_->sceneTexture);
+    api->BindTexture(GL_TEXTURE_2D, impl_->sceneTexture);
+    api->PixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    api->TexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1280, 720, 0, GL_RGBA,
+                    GL_UNSIGNED_BYTE, nullptr);
+    api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    api->TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    api->GenFramebuffers(1, &impl_->sceneFbo);
+    api->BindFramebuffer(GL_FRAMEBUFFER, impl_->sceneFbo);
+    api->FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                              impl_->sceneTexture, 0);
+    const GLenum drawBuffer = GL_COLOR_ATTACHMENT0;
+    api->DrawBuffers(1, &drawBuffer);
+    const GLenum fboStatus = api->CheckFramebufferStatus(GL_FRAMEBUFFER);
+    api->BindFramebuffer(GL_FRAMEBUFFER, 0);
+    impl_->offscreenAvailable = fboStatus == GL_FRAMEBUFFER_COMPLETE;
+    if (!impl_->offscreenAvailable && error != nullptr) {
+        *error = "scene framebuffer incomplete";
+    }
+
     impl_->vertices.reserve(6 * 4096);
     return true;
+}
+
+void GlCanvas::setScaleFilter(ScaleFilter filter) {
+    if (impl_ != nullptr) {
+        impl_->scaleFilter = filter;
+    }
 }
 
 void GlCanvas::beginFrame(int drawableWidth, int drawableHeight, SDL_Color clear) {
@@ -558,20 +902,44 @@ void GlCanvas::beginFrame(int drawableWidth, int drawableHeight, SDL_Color clear
         return;
     }
     gl::Api* api = impl_->api;
-    impl_->drawableWidth = drawableWidth;
-    impl_->drawableHeight = drawableHeight;
+    impl_->outDrawableWidth = drawableWidth;
+    impl_->outDrawableHeight = drawableHeight;
 
     const float scale = std::min(static_cast<float>(drawableWidth) / kLogicalWidth,
                                  static_cast<float>(drawableHeight) / kLogicalHeight);
-    impl_->viewportWidth = kLogicalWidth * scale;
-    impl_->viewportHeight = kLogicalHeight * scale;
-    impl_->viewportX = (static_cast<float>(drawableWidth) - impl_->viewportWidth) * 0.5f;
-    impl_->viewportY = (static_cast<float>(drawableHeight) - impl_->viewportHeight) * 0.5f;
+    impl_->outViewportWidth = kLogicalWidth * scale;
+    impl_->outViewportHeight = kLogicalHeight * scale;
+    impl_->outViewportX = (static_cast<float>(drawableWidth) - impl_->outViewportWidth) * 0.5f;
+    impl_->outViewportY = (static_cast<float>(drawableHeight) - impl_->outViewportHeight) * 0.5f;
 
-    api->Viewport(static_cast<GLint>(impl_->viewportX),
-                  static_cast<GLint>(impl_->viewportY),
-                  static_cast<GLsizei>(impl_->viewportWidth),
-                  static_cast<GLsizei>(impl_->viewportHeight));
+    const bool useOffscreen = impl_->offscreenAvailable &&
+        impl_->scaleFilter != ScaleFilter::Bilinear &&
+        (drawableWidth != static_cast<int>(kLogicalWidth) ||
+         drawableHeight != static_cast<int>(kLogicalHeight));
+    impl_->offscreenActive = useOffscreen;
+    if (useOffscreen) {
+        api->BindFramebuffer(GL_FRAMEBUFFER, impl_->sceneFbo);
+        impl_->drawableWidth = static_cast<int>(kLogicalWidth);
+        impl_->drawableHeight = static_cast<int>(kLogicalHeight);
+        impl_->viewportWidth = kLogicalWidth;
+        impl_->viewportHeight = kLogicalHeight;
+        impl_->viewportX = 0.0f;
+        impl_->viewportY = 0.0f;
+        api->Viewport(0, 0, static_cast<GLsizei>(kLogicalWidth),
+                      static_cast<GLsizei>(kLogicalHeight));
+    } else {
+        api->BindFramebuffer(GL_FRAMEBUFFER, 0);
+        impl_->drawableWidth = drawableWidth;
+        impl_->drawableHeight = drawableHeight;
+        impl_->viewportWidth = impl_->outViewportWidth;
+        impl_->viewportHeight = impl_->outViewportHeight;
+        impl_->viewportX = impl_->outViewportX;
+        impl_->viewportY = impl_->outViewportY;
+        api->Viewport(static_cast<GLint>(impl_->viewportX),
+                      static_cast<GLint>(impl_->viewportY),
+                      static_cast<GLsizei>(impl_->viewportWidth),
+                      static_cast<GLsizei>(impl_->viewportHeight));
+    }
     api->Disable(GL_SCISSOR_TEST);
     api->ClearColor(static_cast<float>(clear.r) / 255.0f,
                     static_cast<float>(clear.g) / 255.0f,
@@ -599,9 +967,50 @@ void GlCanvas::beginFrame(int drawableWidth, int drawableHeight, SDL_Color clear
 
 void GlCanvas::endFrame() {
     flush();
-    if (impl_->api != nullptr) {
-        impl_->api->Disable(GL_SCISSOR_TEST);
+    if (impl_->api == nullptr) {
+        return;
     }
+    gl::Api* api = impl_->api;
+    api->Disable(GL_SCISSOR_TEST);
+    if (!impl_->offscreenActive) {
+        return;
+    }
+    impl_->offscreenActive = false;
+
+    const int filterIndex = impl_->scaleFilter == ScaleFilter::Fsr1 ? 1
+                          : impl_->scaleFilter == ScaleFilter::Bicubic ? 2
+                          : impl_->scaleFilter == ScaleFilter::Sharp ? 3 : 0;
+    const unsigned int scaleProgram = impl_->scalePrograms[filterIndex];
+    if (scaleProgram == 0) {
+        return;
+    }
+
+    api->BindFramebuffer(GL_FRAMEBUFFER, 0);
+    api->Viewport(0, 0, impl_->outDrawableWidth, impl_->outDrawableHeight);
+    api->Disable(GL_BLEND);
+    api->ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    api->Clear(GL_COLOR_BUFFER_BIT);
+
+    api->Viewport(static_cast<GLint>(std::lround(impl_->outViewportX)),
+                  static_cast<GLint>(std::lround(impl_->outViewportY)),
+                  static_cast<GLsizei>(std::lround(impl_->outViewportWidth)),
+                  static_cast<GLsizei>(std::lround(impl_->outViewportHeight)));
+    api->UseProgram(scaleProgram);
+    api->Uniform1i(impl_->scaleTextureLoc[filterIndex], 0);
+    if (filterIndex != 0) {
+        api->Uniform2f(impl_->scaleInputSizeLoc[filterIndex],
+                       kLogicalWidth, kLogicalHeight);
+    }
+    if (filterIndex == 3) {
+        api->Uniform2f(impl_->scaleOutputSizeLoc[filterIndex],
+                       impl_->outViewportWidth, impl_->outViewportHeight);
+    }
+    api->ActiveTexture(GL_TEXTURE0);
+    api->BindTexture(GL_TEXTURE_2D, impl_->sceneTexture);
+    api->BindVertexArray(impl_->scaleVao);
+    api->BindBuffer(GL_ARRAY_BUFFER, impl_->scaleVbo);
+    api->DrawArrays(GL_TRIANGLES, 0, 6);
+    api->Disable(GL_SCISSOR_TEST);
 }
 
 void GlCanvas::setClipRect(const SDL_Rect* rect) {

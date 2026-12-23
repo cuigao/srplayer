@@ -62,6 +62,8 @@ struct Options {
     std::string menuSong;
     std::string menuDifficulty;
     std::string renderer = "sdl";
+    std::string scaleFilter = "bilinear";
+    bool scaleFilterProvided = false;
     int windowWidth = 0;
     int windowHeight = 0;
 };
@@ -140,6 +142,13 @@ Options parseOptions(int argc, char** argv) {
                 options.renderer != "opengl") {
                 throw std::runtime_error("unknown renderer: " + options.renderer);
             }
+        } else if (arg == "--scale-filter") {
+            options.scaleFilter = value("--scale-filter");
+            if (options.scaleFilter != "bilinear" && options.scaleFilter != "fsr1" &&
+                options.scaleFilter != "bicubic" && options.scaleFilter != "sharp") {
+                throw std::runtime_error("unknown scale filter: " + options.scaleFilter);
+            }
+            options.scaleFilterProvided = true;
         } else if (arg == "--window-size") {
             const std::string size = value("--window-size");
             const std::size_t sep = size.find_first_of("xX");
@@ -202,6 +211,7 @@ Options parseOptions(int argc, char** argv) {
                          "  --ui <dir>          UI pack (default: assets/ui/default)\n"
                          "  --language <code>   lyric/title language (default: zh)\n"
                          "  --renderer <sdl|gl> rendering backend (default: sdl)\n"
+                         "  --scale-filter <bilinear|sharp|fsr1|bicubic>  GL upscale filter (default: bilinear)\n"
                          "  --window-size <W>x<H>  override initial window/backbuffer size (testing)\n"
                          "  --select            start directly in Song Select\n"
                          "  --start-song <id>   start Song Select on a song\n"
@@ -564,6 +574,15 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             session->setTitle("Symphonic Rain - Free Play");
         }
         session->setSwapInterval(1);
+        if (options.scaleFilterProvided && session != nullptr) {
+            session->setScaleFilter(options.scaleFilter == "fsr1"
+                                        ? sr::render::ScaleFilter::Fsr1
+                                    : options.scaleFilter == "bicubic"
+                                        ? sr::render::ScaleFilter::Bicubic
+                                    : options.scaleFilter == "sharp"
+                                        ? sr::render::ScaleFilter::Sharp
+                                        : sr::render::ScaleFilter::Bilinear);
+        }
         session->logScene("menu");
         session->setImGuiAllowed(!options.noImgui);
         SDL_Window* window = session->window();

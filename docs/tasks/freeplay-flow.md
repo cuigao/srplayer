@@ -557,6 +557,18 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - 决定保留 clone 桌面原生全屏 + 双线性（不切系统显示模式），记录于
     `docs/devlog/2026-12-24-03-original-fullscreen-compare.md` 与
     `docs/evidence/logs/2026-12-24-original-fullscreen-compare.txt`。
+- [x] 软缩放滤镜管线与性能评估（D-2026-12-24-04）：
+  - GL `GlCanvas` 增加 1280×720 FBO + 后缩放 shader（默认 bilinear 保持
+    原直绘路径，1:1/默认全屏 parity 不变）；新增 `--scale-filter
+    bilinear|sharp|fsr1|bicubic`（菜单与 Reader，trace `window.scale.filter`）
+    与 Reader `--scale-bench` 测试钩子；
+  - `sharp`=sharp-bilinear-simple 整数 prescale（分数倍等同整帧双线性，
+    2×/3× 清晰无 wobble）；`fsr1`=AMD MIT EASU 12-tap 边缘自适应；
+    `bicubic`=Catmull-Rom 4×4；
+  - Iris Xe 1080p `--scale-bench 300`：bilinear 2.87ms p95 4.05、
+    sharp 3.02ms p95 4.41、fsr1 5.86ms p95 7.03、bicubic 5.97ms p95 7.30
+    （FSR1/bicubic 约 2× bilinear）；决定默认 bilinear，滤镜作为可选；
+  - 证据 `docs/evidence/logs/2026-12-24-scale-filter-pipeline.txt`。
 - [x] Free Play 加载卡与 Title↔Song Select 过场（D-2026-12-23-04）：
   - 原版动态捕获补齐 Title→Free Play、Song Select EXIT→Title，以及已有
     Song Select→Reader/Reader→Song Select：Title→Song Select 为 Wait 卡

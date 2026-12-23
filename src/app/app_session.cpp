@@ -363,6 +363,21 @@ void AppSession::setWindowMode(bool windowed) {
     appendTrace(std::string("window.mode ") + (windowed ? "windowed" : "fullscreen"));
 }
 
+void AppSession::setScaleFilter(sr::render::ScaleFilter filter) {
+    const char* name = "bilinear";
+    if (filter == sr::render::ScaleFilter::Fsr1) {
+        name = "fsr1";
+    } else if (filter == sr::render::ScaleFilter::Bicubic) {
+        name = "bicubic";
+    } else if (filter == sr::render::ScaleFilter::Sharp) {
+        name = "sharp";
+    }
+    if (glCanvas_) {
+        glCanvas_->setScaleFilter(filter);
+    }
+    appendTrace(std::string("window.scale.filter ") + name);
+}
+
 bool AppSession::beginLoadingOverlay(const std::filesystem::path& cardPath) {
     loadingOverlayTexture_.reset();
     if (cardPath.empty() || window_ == nullptr ||
@@ -652,6 +667,12 @@ void AppSession::present() {
         }
     } else if (renderer_ != nullptr) {
         SDL_RenderPresent(renderer_);
+    }
+}
+
+void AppSession::finishGpu() {
+    if (backend_ == Backend::Gl && glApi_ != nullptr && glApi_->Finish != nullptr) {
+        glApi_->Finish();
     }
 }
 

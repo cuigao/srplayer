@@ -141,6 +141,14 @@ private:
     SDL_Rect clip_{0, 0, 0, 0};
 };
 
+// Post-scale filter used when the output drawable differs from 1280x720.
+enum class ScaleFilter {
+    Bilinear,
+    Fsr1,
+    Bicubic,
+    Sharp,
+};
+
 // OpenGL 3.3 sprite batch. Logical coordinates are 1280x720 with the origin at
 // the top left, matching SDL_RenderSetLogicalSize.
 class GlCanvas : public Canvas {
@@ -152,6 +160,7 @@ public:
     GlCanvas& operator=(const GlCanvas&) = delete;
 
     bool init(std::string* error = nullptr);
+    void setScaleFilter(ScaleFilter filter);
 
     // Called once per frame; computes the letterboxed viewport and clears.
     void beginFrame(int drawableWidth, int drawableHeight,

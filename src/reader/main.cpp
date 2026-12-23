@@ -97,6 +97,9 @@ struct Options {
     double loopB = 0.0;
     int maxLoops = 0;
     bool useOpenGl = false;
+    std::string scaleFilter = "bilinear";
+    bool scaleFilterProvided = false;
+    int scaleBenchFrames = 0;
     int windowWidth = 0;
     int windowHeight = 0;
     bool noLayout = false;
@@ -154,6 +157,8 @@ void printUsage() {
         << "  --bganim-frame-ms <ms> BGANIM frame interval (0 = static first frame)\n"
         << "  --bganim-fade-ms <ms>  BGANIM group crossfade (0 = instant)\n"
         << "  --renderer <sdl|gl>    rendering backend (default: sdl)\n"
+        << "  --scale-filter <bilinear|sharp|fsr1|bicubic>  GL upscale filter (default: bilinear)\n"
+        << "  --scale-bench <frames>  benchmark GL post-upscale frame time (testing)\n"
         << "  --window-size <W>x<H>  override initial window/backbuffer size (testing)\n"
         << "  --no-layout            ignore layout.json, use ui.json geometry\n"
         << "  --quit-on-end          exit when the song ends (Free Play loop)\n"
@@ -437,6 +442,13 @@ Options parseOptions(int argc, char** argv) {
             } else {
                 throw std::runtime_error("unknown renderer: " + mode);
             }
+        } else if (arg == "--scale-filter") {
+            options.scaleFilter = value("--scale-filter");
+            if (options.scaleFilter != "bilinear" && options.scaleFilter != "fsr1" &&
+                options.scaleFilter != "bicubic" && options.scaleFilter != "sharp") {
+                throw std::runtime_error("unknown scale filter: " + options.scaleFilter);
+            }
+            options.scaleFilterProvided = true;
         } else if (arg == "--window-size") {
             const std::string size = value("--window-size");
             const std::size_t sep = size.find_first_of("xX");
@@ -450,6 +462,11 @@ Options parseOptions(int argc, char** argv) {
             }
             options.windowWidth = width;
             options.windowHeight = height;
+        } else if (arg == "--scale-bench") {
+            options.scaleBenchFrames = std::stoi(value("--scale-bench"));
+            if (options.scaleBenchFrames <= 0) {
+                throw std::runtime_error("--scale-bench expects a positive frame count");
+            }
         } else if (arg == "--screenshot") {
             options.screenshot = value("--screenshot");
         } else if (arg == "--help" || arg == "-h") {
@@ -798,7 +815,8 @@ int sr::app::runReaderApp(int argc, char** argv,
                 std::cout << "layout: ui.json" << std::endl;
             }
         }
-        const bool screenshotMode = !options.screenshot.empty();
+        const bool benchmarkMode = options.scaleBenchFrames > 0;
+        const bool screenshotMode = !options.screenshot.empty() || benchmarkMode;
         const bool calibrateMode = options.calibrate;
         // The opening curtain pre-roll only runs when starting the song from the
         // very beginning in interactive mode. Everything that starts the clock
@@ -900,7 +918,20 @@ int sr::app::runReaderApp(int argc, char** argv,
             session->setTitle("Symphonic Rain Reader");
             session->setCursorVisible(true);
             options.useOpenGl = session->isOpenGl();
-            session->setSwapInterval(options.frameCapHz > 0 ? 0 : 1);
+            if (options.scaleFilterProvided) {
+                session->setScaleFilter(options.scaleFilter == "fsr1"
+                                            ? sr::render::ScaleFilter::Fsr1
+                                        : options.scaleFilter == "bicubic"
+                                            ? sr::render::ScaleFilter::Bicubic
+                                        : options.scaleFilter == "sharp"
+                                            ? sr::render::ScaleFilter::Sharp
+                                            : sr::render::ScaleFilter::Bilinear);
+            }
+            if (options.scaleBenchFrames > 0 && !options.scaleFilterProvided) {
+                options.scaleFilter = "bilinear";
+            }
+            session->setSwapInterval(
+                (options.frameCapHz > 0 || options.scaleBenchFrames > 0) ? 0 : 1);
             // Menu already restored the shared window; direct Reader launches
             // apply the persisted Display Size option too (not for captures).
             if (!screenshotMode) {
@@ -1252,6 +1283,10 @@ int sr::app::runReaderApp(int argc, char** argv,
         }
         bool loopStopRequested = false;
         std::uint64_t trainerFrameCount = 0;
+        const int benchmarkWarmup =
+            std::min(20, std::max(1, options.scaleBenchFrames / 10));
+        int benchmarkFrames = 0;
+        std::vector<double> benchmarkMs;
         std::int64_t fixtureLoopCycle = -1;
         struct LoopSnapshot {
             int score = 0;
@@ -2695,6 +2730,7 @@ int sr::app::runReaderApp(int argc, char** argv,
                 ImGui::Render();
             }
 
+            const Uint64 benchStart = SDL_GetPerformanceCounter();
             session->beginFrame(SDL_Color{sr::render::kReaderClearR,
                                           sr::render::kReaderClearG,
                                           sr::render::kReaderClearB, 255});
@@ -2723,7 +2759,20 @@ int sr::app::runReaderApp(int argc, char** argv,
                 session->renderImGui();
             }
 
-            if (screenshotMode) {
+            if (benchmarkMode) {
+                session->finishGpu();
+                const double elapsedMs =
+                    static_cast<double>(SDL_GetPerformanceCounter() - benchStart) *
+                    1000.0 / static_cast<double>(frequency);
+                if (benchmarkFrames >= benchmarkWarmup) {
+                    benchmarkMs.push_back(elapsedMs);
+                }
+                ++benchmarkFrames;
+                session->present();
+                if (benchmarkFrames >= options.scaleBenchFrames) {
+                    running = false;
+                }
+            } else if (screenshotMode) {
                 session->captureScreenshot(options.screenshot);
                 running = false;
             } else {
@@ -2766,6 +2815,30 @@ int sr::app::runReaderApp(int argc, char** argv,
                       << " last_score=" << last.score
                       << " last_gauge=" << last.gauge
                       << " stopped=" << (loopStopRequested ? 1 : 0) << '\n';
+        }
+        if (benchmarkMode && !benchmarkMs.empty()) {
+            double sum = 0.0;
+            double minMs = benchmarkMs.front();
+            double maxMs = benchmarkMs.front();
+            for (double ms : benchmarkMs) {
+                sum += ms;
+                minMs = std::min(minMs, ms);
+                maxMs = std::max(maxMs, ms);
+            }
+            std::sort(benchmarkMs.begin(), benchmarkMs.end());
+            const double p95Ms =
+                benchmarkMs[std::min<std::size_t>(benchmarkMs.size() - 1,
+                                                  benchmarkMs.size() * 95 / 100)];
+            const int width = options.windowWidth > 0 ? options.windowWidth : 1280;
+            const int height = options.windowHeight > 0 ? options.windowHeight : 720;
+            std::printf("scale_bench filter=%s backend=%s window=%dx%d frames=%zu "
+                        "avg_ms=%.3f min_ms=%.3f p95_ms=%.3f max_ms=%.3f\n",
+                        options.scaleFilter.c_str(),
+                        options.useOpenGl ? "gl" : "sdl",
+                        width, height, benchmarkMs.size(),
+                        sum / static_cast<double>(benchmarkMs.size()),
+                        minMs, p95Ms, maxMs);
+            std::fflush(stdout);
         }
 
         if (fixtureMode) {

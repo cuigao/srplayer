@@ -63,6 +63,21 @@ using GLintptr = std::ptrdiff_t;
 #ifndef GL_SCISSOR_TEST
 #define GL_SCISSOR_TEST 0x0C11
 #endif
+#ifndef GL_FRAMEBUFFER
+#define GL_FRAMEBUFFER 0x8D40
+#endif
+#ifndef GL_COLOR_ATTACHMENT0
+#define GL_COLOR_ATTACHMENT0 0x8CE0
+#endif
+#ifndef GL_FRAMEBUFFER_COMPLETE
+#define GL_FRAMEBUFFER_COMPLETE 0x8CD5
+#endif
+#ifndef GL_LINEAR
+#define GL_LINEAR 0x2601
+#endif
+#ifndef GL_NEAREST
+#define GL_NEAREST 0x2600
+#endif
 
 struct Api {
     void (*GenVertexArrays)(GLsizei, GLuint*) = nullptr;
@@ -88,6 +103,13 @@ struct Api {
     GLint (*GetUniformLocation)(GLuint, const GLchar*) = nullptr;
     void (*UniformMatrix4fv)(GLint, GLsizei, GLboolean, const GLfloat*) = nullptr;
     void (*Uniform1i)(GLint, GLint) = nullptr;
+    void (*Uniform2f)(GLint, GLfloat, GLfloat) = nullptr;
+    void (*GenFramebuffers)(GLsizei, GLuint*) = nullptr;
+    void (*DeleteFramebuffers)(GLsizei, const GLuint*) = nullptr;
+    void (*BindFramebuffer)(GLenum, GLuint) = nullptr;
+    void (*FramebufferTexture2D)(GLenum, GLenum, GLenum, GLuint, GLint) = nullptr;
+    GLenum (*CheckFramebufferStatus)(GLenum) = nullptr;
+    void (*DrawBuffers)(GLsizei, const GLenum*) = nullptr;
     void (*VertexAttribPointer)(GLuint, GLint, GLenum, GLboolean, GLsizei, const void*) = nullptr;
     void (*EnableVertexAttribArray)(GLuint) = nullptr;
     void (*ActiveTexture)(GLenum) = nullptr;
@@ -107,6 +129,7 @@ struct Api {
     void (*Scissor)(GLint, GLint, GLsizei, GLsizei) = nullptr;
     void (*DrawArrays)(GLenum, GLint, GLsizei) = nullptr;
     void (*ReadPixels)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*) = nullptr;
+    void (*Finish)() = nullptr;
 };
 
 // Resolves the entry points. Requires a current GL context.
