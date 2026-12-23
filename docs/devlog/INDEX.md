@@ -152,6 +152,7 @@
 | D-2026-12-21-03 | 2026-12-21 | SDL2 vs DirectInput 键盘延时/行为探针（Interception） | 完成（spin/30/60/144Hz 分布、A+S 和弦、30 键 sweep；两路径延时同量级、顺序/映射一致） | specs/04、06、tasks/clock-chain、roadmap、tools/win32/input、tools/analysis |
 | D-2026-12-23-01 | 2026-12-23 | Option 行为接线：派生难度可用性、Free Play 音量与窗口模式 | 完成（hard-only 派生 Normal/Easy 进入菜单/PLAY；Main→歌曲、Key→样本增益并统一配置优先级；Window/Full 真实 SDL 切换；ADV/无声源项仅保存；全套回归通过） | specs/03、06、08、21、tasks/freeplay-flow、roadmap、src/app、src/reader、tests、tools |
 | D-2026-12-23-02 | 2026-12-23 | Title 菜单悬停焦点修正（鼠标离开清空高亮、点击/返回不残留） | 完成（`TitleFocusState` 纯状态机；悬停离开/点击/模式返回清空高亮，仅键盘 Up/Down 保留焦点；单测/菜单像素/连续应用/全套回归通过） | specs/09、18、tasks/freeplay-flow、roadmap、src/app、tests |
+| D-2026-12-23-03 | 2026-12-23 | Free Play 开始 Swirl / 退出 Windmill 全屏遮罩过场 | 完成（入口 style 0x14 Swirl 黑底揭示 Reader；退出 style 0x1B Windmill 从最终关闭幕布帧揭示 Song Select；32×30Hz tick 阈值叠加；default 自有公式 PNG + local original BMP；SDL/GL/`--no-imgui` 单窗口动态验证，全套回归通过） | specs/09、18、20、21、tasks/freeplay-flow、roadmap、src/render、src/app、src/reader、src/ui、src/import、tests、tools |
 
 ## 追加规则
 

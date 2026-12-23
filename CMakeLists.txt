@@ -113,6 +113,7 @@ if (SR_READER_DEPS_READY)
         src/render/canvas.cpp
         src/render/gl_api.cpp
         src/render/lyrics.cpp
+        src/render/mask_transition.cpp
         src/render/texture.cpp
         src/render/reader_scene.cpp
         src/render/text_renderer.cpp
@@ -177,6 +178,9 @@ if (SR_READER_DEPS_READY)
 
     add_executable(srheadless_test tests/headless_canvas_test.cpp)
     target_link_libraries(srheadless_test PRIVATE sr_render)
+
+    add_executable(srmask_test tests/mask_transition_test.cpp)
+    target_link_libraries(srmask_test PRIVATE sr_render)
 
     add_executable(srtimestretch_test tests/time_stretch_test.cpp)
     target_link_libraries(srtimestretch_test PRIVATE sr_audio)
@@ -280,6 +284,7 @@ if (MSVC)
         target_compile_options(sr_render PRIVATE /W4 /permissive-)
         target_compile_options(srplayer PRIVATE /W4 /permissive-)
         target_compile_options(srheadless_test PRIVATE /W4 /permissive-)
+        target_compile_options(srmask_test PRIVATE /W4 /permissive-)
         target_compile_options(sr_imgui PRIVATE /W3 /permissive-)
         target_compile_options(sr_audio PRIVATE /W3 /permissive-)
         target_compile_options(srtimestretch_test PRIVATE /W4 /permissive-)
@@ -301,6 +306,7 @@ else()
         target_compile_options(sr_render PRIVATE -Wall -Wextra -Wpedantic)
         target_compile_options(srplayer PRIVATE -Wall -Wextra -Wpedantic)
         target_compile_options(srheadless_test PRIVATE -Wall -Wextra -Wpedantic)
+        target_compile_options(srmask_test PRIVATE -Wall -Wextra -Wpedantic)
         target_compile_options(sr_audio PRIVATE -Wall -Wextra -Wpedantic)
         target_compile_options(srtimestretch_test PRIVATE -Wall -Wextra -Wpedantic)
         target_compile_options(sraudio_test PRIVATE -Wall -Wextra -Wpedantic)

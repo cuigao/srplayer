@@ -3,6 +3,7 @@
 #include "render/canvas.h"
 #include "render/gl_api.h"
 #include "render/text_renderer.h"
+#include "render/texture.h"
 #include "ui/ui_pack.h"
 
 #include "imgui.h"
@@ -12,8 +13,10 @@
 
 #include <SDL_image.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -262,6 +265,8 @@ sr::render::TextRenderer& AppSession::text() {
 
 void AppSession::cleanup() {
     shutdownImGui();
+    maskOverlayTexture_.reset();
+    maskTransition_.reset();
     glCanvas_.reset();
     sdlCanvas_.reset();
     textRenderer_.reset();
@@ -346,6 +351,163 @@ void AppSession::setWindowMode(bool windowed) {
         SDL_SetWindowFullscreen(window_, SDL_WINDOW_FULLSCREEN_DESKTOP);
     }
     appendTrace(std::string("window.mode ") + (windowed ? "windowed" : "fullscreen"));
+}
+
+bool AppSession::beginMaskTransition(const std::filesystem::path& maskPath,
+                                     bool blackFrom,
+                                     const std::vector<std::uint8_t>* fromRgba) {
+    if (maskPath.empty() || window_ == nullptr ||
+        (backend_ == Backend::Sdl && renderer_ == nullptr)) {
+        return false;
+    }
+    sr::render::FadeMask mask;
+    if (!sr::render::loadFadeMask(maskPath, sr::ui::kCanvasWidth, sr::ui::kCanvasHeight,
+                                  mask)) {
+        return false;
+    }
+    clearMaskTransition();
+    if (!maskTransition_.begin(mask, fromRgba, blackFrom)) {
+        return false;
+    }
+    maskTransitionStartMs_ = 0;
+    maskTransitionPendingStart_ = true;
+    maskTransitionName_ = maskPath.stem().string();
+    maskOverlayProgress_ = -1;
+    logEvent(std::string("mask.start ") + maskTransitionName_ + " " +
+             (blackFrom ? "black" : "frame"));
+    return true;
+}
+
+void AppSession::clearMaskTransition() {
+    maskTransition_.reset();
+    maskOverlayTexture_.reset();
+    maskOverlayProgress_ = -1;
+    maskTransitionPendingStart_ = false;
+    maskTransitionName_.clear();
+}
+
+void AppSession::updateMaskTransition(std::uint64_t nowMs) {
+    if (!maskTransition_.active()) {
+        return;
+    }
+    if (maskTransitionPendingStart_) {
+        // Start the 32-tick clock on the first frame that actually draws the
+        // overlay so progress 0 is shown even if scene setup took a moment.
+        maskTransitionPendingStart_ = false;
+        maskTransitionStartMs_ = nowMs;
+    }
+    const std::uint64_t elapsed =
+        nowMs >= maskTransitionStartMs_ ? nowMs - maskTransitionStartMs_ : 0;
+    const int ticks = static_cast<int>(std::min<std::uint64_t>(
+        sr::render::MaskTransition::kMaxProgress, elapsed * 30u / 1000u));
+    maskTransition_.setProgress(ticks);
+    if (!maskTransition_.active()) {
+        logEvent(std::string("mask.end ") + maskTransitionName_);
+        maskOverlayTexture_.reset();
+        maskOverlayProgress_ = -1;
+        return;
+    }
+    if (ticks == maskOverlayProgress_) {
+        return;
+    }
+    if (!maskTransition_.buildOverlay()) {
+        clearMaskTransition();
+        return;
+    }
+    try {
+        maskOverlayTexture_ = std::make_unique<sr::render::Texture>(
+            sr::render::Texture::loadFromRgba(
+                backend_ == Backend::Gl ? sr::render::Backend::Gl
+                                        : sr::render::Backend::Sdl,
+                renderer_, maskTransition_.width(), maskTransition_.height(),
+                maskTransition_.overlay()));
+        maskOverlayProgress_ = ticks;
+        logEvent(std::string("mask.tick ") + maskTransitionName_ + " " +
+                 std::to_string(ticks));
+    } catch (const std::exception& e) {
+        std::cerr << "mask transition: " << e.what() << "\n";
+        clearMaskTransition();
+    }
+}
+
+void AppSession::drawMaskTransition(sr::render::Canvas& canvas) {
+    if (!maskTransition_.active()) {
+        return;
+    }
+    updateMaskTransition(SDL_GetTicks64());
+    if (!maskTransition_.active() || maskOverlayTexture_ == nullptr) {
+        return;
+    }
+    const SDL_Rect dst{0, 0, maskTransition_.width(), maskTransition_.height()};
+    canvas.copy(*maskOverlayTexture_, nullptr, dst, SDL_Color{255, 255, 255, 255});
+}
+
+std::vector<std::uint8_t> AppSession::captureFrameRgba() const {
+    std::vector<std::uint8_t> result;
+    if (window_ == nullptr) {
+        return result;
+    }
+    int width = 0;
+    int height = 0;
+    std::vector<std::uint8_t> physical;
+    if (backend_ == Backend::Gl) {
+        SDL_GL_GetDrawableSize(window_, &width, &height);
+        sr::render::gl::Api* api = sr::render::gl::api();
+        if (api == nullptr || width <= 0 || height <= 0) {
+            return result;
+        }
+        physical.resize(static_cast<std::size_t>(width) *
+                        static_cast<std::size_t>(height) * 4u);
+        api->PixelStorei(GL_PACK_ALIGNMENT, 1);
+        api->ReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE,
+                        physical.data());
+    } else {
+        if (renderer_ == nullptr ||
+            SDL_GetRendererOutputSize(renderer_, &width, &height) != 0 ||
+            width <= 0 || height <= 0) {
+            return result;
+        }
+        physical.resize(static_cast<std::size_t>(width) *
+                        static_cast<std::size_t>(height) * 4u);
+        if (SDL_RenderReadPixels(renderer_, nullptr, SDL_PIXELFORMAT_ABGR8888,
+                                 physical.data(), width * 4) != 0) {
+            return result;
+        }
+    }
+    const int logicalW = sr::ui::kCanvasWidth;
+    const int logicalH = sr::ui::kCanvasHeight;
+    result.resize(static_cast<std::size_t>(logicalW) *
+                  static_cast<std::size_t>(logicalH) * 4u, 255);
+    const double scale = std::min(static_cast<double>(width) / logicalW,
+                                  static_cast<double>(height) / logicalH);
+    if (scale <= 0.0) {
+        result.clear();
+        return result;
+    }
+    const double offsetX = (static_cast<double>(width) - logicalW * scale) * 0.5;
+    const double offsetY = (static_cast<double>(height) - logicalH * scale) * 0.5;
+    for (int y = 0; y < logicalH; ++y) {
+        const int sampleY = std::clamp(
+            static_cast<int>(offsetY + (y + 0.5) * scale), 0, height - 1);
+        const int srcY = backend_ == Backend::Gl ? (height - 1 - sampleY) : sampleY;
+        for (int x = 0; x < logicalW; ++x) {
+            const int sampleX = std::clamp(
+                static_cast<int>(offsetX + (x + 0.5) * scale), 0, width - 1);
+            const std::uint8_t* src =
+                physical.data() +
+                (static_cast<std::size_t>(srcY) * static_cast<std::size_t>(width) +
+                 static_cast<std::size_t>(sampleX)) * 4u;
+            std::uint8_t* dst =
+                result.data() +
+                (static_cast<std::size_t>(y) * static_cast<std::size_t>(logicalW) +
+                 static_cast<std::size_t>(x)) * 4u;
+            dst[0] = src[0];
+            dst[1] = src[1];
+            dst[2] = src[2];
+            dst[3] = 255;
+        }
+    }
+    return result;
 }
 
 void AppSession::processEvent(const SDL_Event& event) {

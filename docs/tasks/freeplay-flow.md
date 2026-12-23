@@ -487,3 +487,26 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - 仅键盘 Up/Down 保留焦点，鼠标移动/悬停重新接管并清除旧键盘焦点；
   - `srconfig_test` 覆盖悬停离开/点击/模式返回/键盘与鼠标切换；菜单像素、
     `continuous_app_verify.py`、`no_imgui_verify.py` 与全套回归通过。
+- [x] Free Play 全屏遮罩过场（D-2026-12-23-03）：
+  - 静态确认入口 `0x40352E` style `0x14`→`FadeMask07_Swirl.bmp`、退出
+    `0x46802F` style `0x1B`→`FadeMask14_Windmill.bmp`，`0x433010` 跳表
+    `0x0D..0x1F`→19 BMP；算法 `p=0..31: mask > 255-p*8`、`p>=32` 全揭示
+    （32×30Hz tick≈1.07s），原版 8-bit 灰度 Swirl/Windmill 亮度范围与
+    水平中线已记录；
+  - `src/import/ui_import.cpp` 新增 optional `fade_swirl`/`fade_windmill`；
+    本地 `original` 导入 38 张纹理；`generate_default_ui.py` 生成自有公式
+    等价 PNG（Swirl 54..255 / Windmill 0..255 八叶径向、中线 255），
+    `assets/ui/default` 重新生成并提交；`validateUiPack` 校验存在时 1280×720；
+  - 新增 `src/render/mask_transition.{h,cpp}`（SDL_image 遮罩读取 + 二值阈值
+    旧帧 RGBA 叠加）与 `tests/mask_transition_test.cpp`；`AppSession` 增加
+    begin/update/draw/clear/captureFrameRgba 及 `mask.start/tick/end` trace；
+    `reader/main.cpp` 入口从黑底 Swirl 揭示、退出在 present 前捕获最终关闭
+    幕布帧并在 resumed Song Select 上 Windmill 揭示；Esc 退出同样走 Windmill；
+    `select_main.cpp` 叠加过场并补 `--play` 使菜单 PLAY 自动推进 Reader；
+    fixture/screenshot/calibrate 跳过遮罩，SDL/GL 与 `--no-imgui` 均可用；
+  - 范围：原版入口前约 1s Song Select 变暗/`Now Loading` 加载画面不在本条，
+    Swirl 直接以黑底为旧画面；
+  - 验证：16 C++ 测试、`mask_transition_verify.py`（SDL/GL 32 tick/单窗口）、
+    `ui_pack_verify.py`、`fixture_verify.py --pixel` overall OK、
+    `menu_pixel_verify.py`、`fixture_pixel_verify.py --original --jobs 4` 全过；
+    证据 `docs/evidence/logs/2026-12-23-freeplay-fade-masks.txt`。

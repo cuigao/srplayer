@@ -502,6 +502,18 @@ ValidationReport validateUiPack(const UiPack& pack) {
         }
     }
 
+    for (const char* name : {"fade_swirl", "fade_windmill"}) {
+        const auto it = pack.sprites.find(name);
+        if (it == pack.sprites.end()) {
+            continue;
+        }
+        const Point size = imageSize(pack.root / it->second.file);
+        if (size.x != kCanvasWidth || size.y != kCanvasHeight) {
+            addIssue(report, true, std::string("fade mask '") + name +
+                                       "' must be 1280x720");
+        }
+    }
+
     if (pack.scoreDigits.size() != 9) {
         addIssue(report, true, "score_layout.digits must contain 9 positions");
     }

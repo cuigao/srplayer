@@ -269,6 +269,12 @@
     },
     "cfg_mesbox": {
       "file": "textures/cfg_mesbox.png"
+    },
+    "fade_swirl": {
+      "file": "textures/fade_swirl.png"
+    },
+    "fade_windmill": {
+      "file": "textures/fade_windmill.png"
     }
   },
   "screens": {

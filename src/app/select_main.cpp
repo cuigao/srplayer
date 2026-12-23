@@ -255,6 +255,7 @@ std::vector<std::string> makeReaderArgs(const sr::app::SongEntry& song,
     args.push_back(config.anime ? "on" : "off");
     args.push_back("--auto-free");
     args.push_back(config.autoFree ? "1" : "0");
+    args.push_back("--play");
     args.push_back("--quit-on-end");
     if (options.noImgui) {
         args.push_back("--no-imgui");
@@ -1135,6 +1136,13 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 const int cy = static_cast<int>(my * sy);
                 draw(canvas, ui.cursor, cx, cy, frameW, ui.cursor.h, 0, ui.cursor.h, 255,
                      0, frameW);
+            }
+
+            if (!menuShot && session != nullptr) {
+                // Continue an exit Windmill fade started by the Reader; it
+                // reveals this Song Select frame over the captured Reader
+                // frame for 32 30Hz ticks.
+                session->drawMaskTransition(canvas);
             }
 
             session->flushScene();

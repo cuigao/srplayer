@@ -42,6 +42,15 @@
 
 namespace {
 
+// Resolve a UI-pack sprite image path without assuming its file extension.
+std::filesystem::path uiSpritePath(const sr::ui::UiPack& pack, const char* name) {
+    const auto it = pack.sprites.find(name);
+    if (it == pack.sprites.end() || it->second.file.empty()) {
+        return {};
+    }
+    return pack.root / it->second.file;
+}
+
 struct Options {
     enum class TimingProfile { Legacy, Precise };
     enum class VisualMode { Refresh, Smooth30 };
@@ -695,6 +704,9 @@ int sr::app::runReaderApp(int argc, char** argv,
                           std::unique_ptr<AppSession>* sessionSlot) {
     try {
         Options options = parseOptions(argc, argv);
+        // True only when the continuous app already owns a menu window; used
+        // to arm the exit Windmill transition back to Song Select.
+        const bool launchedFromMenu = sessionSlot != nullptr && *sessionSlot != nullptr;
         const sr::app::UserConfig userConfig = sr::app::loadUserConfig();
 
         if (!options.inputOffsetProvided) {
@@ -888,6 +900,21 @@ int sr::app::runReaderApp(int argc, char** argv,
         }
         SDL_Renderer* renderer = session != nullptr ? session->renderer() : nullptr;
 
+        // Original Free Play FadeMask transitions (SR.exe 0x433010 / 0x4150F0):
+        // entry uses FadeMask07 Swirl from black; exit uses FadeMask14 Windmill
+        // from the last Reader frame while the next Song Select is revealed.
+        // Headless fixture / screenshot / calibration paths stay deterministic.
+        const bool fullScreenMaskEnabled =
+            session != nullptr && !fixtureMode && !screenshotMode && !calibrateMode;
+        const std::filesystem::path fadeSwirlPath =
+            fullScreenMaskEnabled ? uiSpritePath(uiPack, "fade_swirl")
+                                  : std::filesystem::path{};
+        const std::filesystem::path fadeWindmillPath =
+            fullScreenMaskEnabled ? uiSpritePath(uiPack, "fade_windmill")
+                                  : std::filesystem::path{};
+        const bool exitMaskAllowed =
+            fullScreenMaskEnabled && launchedFromMenu && !fadeWindmillPath.empty();
+
         const sr::render::Backend textureBackend =
             fixtureMode ? sr::render::Backend::Headless
                         : (session->isOpenGl() ? sr::render::Backend::Gl
@@ -1014,6 +1041,9 @@ int sr::app::runReaderApp(int argc, char** argv,
         }
 
         bool running = true;
+        bool exitMaskCapturePending = false;
+        bool exitMaskFrameCaptured = false;
+        std::vector<std::uint8_t> exitMaskFrameRgba;
         const bool flowEnabled = !screenshotMode && !calibrateMode;
         sr::game::FreePlayConfig flowConfig;
         flowConfig.clock = options.clockMode;
@@ -1475,6 +1505,9 @@ int sr::app::runReaderApp(int argc, char** argv,
                 if (!(flowEnabled &&
                       flow.phase() == sr::game::FreePlayPhase::Play)) {
                     running = false;
+                    if (exitMaskAllowed) {
+                        exitMaskCapturePending = true;
+                    }
                 }
             } else if (sym == SDLK_F12) {
                 if (!fixtureMode) {
@@ -1524,10 +1557,15 @@ int sr::app::runReaderApp(int argc, char** argv,
 
         updateLamp(0);
 
+        if (fullScreenMaskEnabled && !fadeSwirlPath.empty()) {
+            session->beginMaskTransition(fadeSwirlPath, true, nullptr);
+        }
+
         Uint64 lastCounter = SDL_GetPerformanceCounter();
         const Uint64 frequency = SDL_GetPerformanceFrequency();
 
         while (running) {
+            bool exitMaskFrame = false;
             ++trainerFrameCount;
             Uint64 nowCounter = 0;
             double dt = 0.0;
@@ -2046,6 +2084,12 @@ int sr::app::runReaderApp(int argc, char** argv,
                                       << flow.status().resultCode << std::endl;
                             if (options.quitOnEnd) {
                                 running = false;
+                                if (exitMaskAllowed) {
+                                    // Keep the final state-5 closed-curtain
+                                    // frame for the Windmill old-screen mask.
+                                    exitMaskFrame = true;
+                                    exitMaskCapturePending = true;
+                                }
                             }
                         }
                     }
@@ -2055,7 +2099,8 @@ int sr::app::runReaderApp(int argc, char** argv,
                     view.overlayVisible = flow.status().overlayVisible;
                     view.overlayFrame = flow.status().overlayFrame;
                     view.fadeCurtain =
-                        flow.phase() == sr::game::FreePlayPhase::Fade;
+                        flow.phase() == sr::game::FreePlayPhase::Fade ||
+                        exitMaskFrame;
                     view.fadeTicks = flow.status().fadeTicks;
 
                     const bool captionPhase =
@@ -2643,7 +2688,14 @@ int sr::app::runReaderApp(int argc, char** argv,
                 }
             }
             drawContinueFallback(*session, canvas, uiPack, view);
+            if (fullScreenMaskEnabled) {
+                session->drawMaskTransition(canvas);
+            }
             session->flushScene();
+            if (exitMaskCapturePending && !exitMaskFrameCaptured && session != nullptr) {
+                exitMaskFrameRgba = session->captureFrameRgba();
+                exitMaskFrameCaptured = !exitMaskFrameRgba.empty();
+            }
             if (imguiReady) {
                 session->renderImGui();
             }
@@ -2662,6 +2714,13 @@ int sr::app::runReaderApp(int argc, char** argv,
                         SDL_Delay(static_cast<Uint32>(remaining * 1000.0));
                     }
                 }
+            }
+            if (exitMaskCapturePending) {
+                if (exitMaskFrameCaptured) {
+                    session->beginMaskTransition(fadeWindmillPath, false,
+                                                 &exitMaskFrameRgba);
+                }
+                exitMaskCapturePending = false;
             }
             }
             // Original 0x451870 builds the visual entry with the current

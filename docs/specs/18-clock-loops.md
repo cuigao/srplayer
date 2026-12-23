@@ -107,7 +107,7 @@ C6–C8 是辅助时间线。
 | **C5** | 墙钟/限帧循环 | ms / QPC | 每帧 / `timeSetEvent 5ms` | 帧 delta、30/15FPS 限帧、定时器精度 | `[部分]` |
 | **C6** | 媒体/视频循环 | DirectShow 时间戳 | 媒体帧 | 开场/菜单视频、BGM/歌曲/SE 流 | `[静态]` |
 | **C7** | AVG/背景时间线 | BGA: 歌曲时间；AVG: `TStageUnit` 30Hz 场景 tick | 30Hz 场景/transition | BGA/ECHAR；AVG 水波/Halo/雪/雨（非曲目画面） | `[静态/实测]` |
-| **C8** | 菜单/UI 循环 | 事件/30Hz 菜单 tick | 按钮状态帧（AnimeWait）/Cursor | 按钮文字烘焙贴图；Title/SongSelect 按钮 hover/press/disabled 帧与光标；结果→选曲已确认（D-2026-12-20-11） | `[实测]` |
+| **C8** | 菜单/UI 循环 | 事件/30Hz 菜单 tick | 按钮状态帧（AnimeWait）/Cursor；Free Play 过场遮罩 32×30Hz tick | 按钮文字烘焙贴图；Title/SongSelect 按钮 hover/press/disabled 帧与光标；结果→选曲已确认（D-2026-12-20-11）；Swirl/Windmill 遮罩 32 tick 阈值揭示（D-2026-12-23-03） | `[实测]` |
 
 ## 5. 刷新对象清单
 
@@ -500,6 +500,17 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
   Song Select `EXIT` 返回 Title，菜单隐藏系统光标（`cursor.visible=0`），
   Reader 恢复（`cursor.visible=1`）。
 
+**FreePlayFadeMask** `[静态+实测]`（D-2026-12-23-03）
+- 时基：30Hz 逻辑 tick；32 tick（约 1.07 s）完成一次遮罩揭示；`AppSession`
+  用墙钟 `floor(elapsed*30/1000)` 映射 `p=0..32`，首次实际绘制对齐 `p=0`。
+- 周期/映射：`p=0..31` `threshold=p*8`，新画面条件 `mask > 255 - threshold`；
+  `p>=32` 全显示新画面（原版 `0x4231B0` 控制器 / `0x433010` / `0x4150F0`）。
+- 职责：入口 `Swirl`（`FadeMask07`）从黑底揭示 Reader；退出 `Windmill`
+  （`FadeMask14`）从最终关闭幕布/Reader 帧揭示 Song Select；与 state-5
+  纵向幕布独立，`--fixture`/`--screenshot`/`--calibrate` 跳过。
+- 证据：`out/fade_probe*` 捕获；`mask_transition_verify.py` 双后端
+  `mask.start/tick/end` 各 32 tick；`docs/evidence/logs/2026-12-23-freeplay-fade-masks.txt`。
+
 **CursorAnim** `[实测]`（D-2026-12-20-11）
 - 时基：菜单期间不切换帧。
 - 周期：资源 `Cursor.png` 64×32 = 2 帧 32×32（frame0 白色音符，frame1 彩色三连音）；
@@ -522,7 +533,8 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
 | seek/A-B | C1+C2 | 流位置重置、判定状态重建 | `[部分]` |
 | 曲末 | C1+C2 | `gauge>=40`，停止/结算 | `[实测]` |
 | 菜单→选曲→演奏 | C8→C1/C2/C3 | UI 状态切换（按钮文字/状态帧/光标已实测，D-2026-12-20-11） | `[实测]` |
-| 结果→选曲 | C8→C1/C2 | 结果码 0/1/2 都回选曲；仅 0 更新最高分 | `[静态/推导]` |
+| 结果→选曲 | C8→C1/C2 | 结果码 0/1/2 都回选曲；仅 0 更新最高分；返回时 32 tick Windmill 遮罩揭示选曲 | `[静态/推导+实测]` |
+| Free Play 过场遮罩 | C8 | 入口 Swirl 黑底 / 退出 Windmill 旧帧，30Hz×32 tick 二值阈值 | `[实测]` |
 | 视频→演奏 | C6→C1 | 媒体时间线切到音频时钟 | `[未决]` |
 | 背景切换 | C1+C7 | BGA cue 与歌曲时间对齐 | `[静态/推导]` |
 

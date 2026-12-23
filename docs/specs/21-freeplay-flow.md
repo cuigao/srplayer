@@ -385,7 +385,9 @@ else:                         ; clear
 - 每 tick 淡出 `[+150h..]` 的 19 条歌词/UI；
 - `[+284] > 0` 时跳过逐条动画（每 tick `[+140]++`）；
 - `[+140]` 到 `0x15` 后按 `+2D64`（abort）/气槽设置结果码；
-- 置 `[form+88]=1`、`[0x6D0440+20]=1` 交还外层。
+- 置 `[form+88]=1`、`[0x6D0440+20]=1` 交还外层；
+- 返回 Song Select 时外层 `0x467F10` 的 `0x46802F` 以 style `0x1B`
+  启动 `Windmill` 全屏遮罩过场（见第 15 节，独立于本 state-5 幕布）。
 
 ### state 6 重试 `0x4524A0`
 
@@ -553,3 +555,26 @@ for i = 0..8:
 - 前导零隐藏，个位始终显示（score=0 显示 `0`）；
 - `+2D6C` 变化位掩码只写不读：本模块内没有动画消费者，
   仅作为 out2 传给 `0x468200`，最终写入存档表 `0x6D0D78`（也无读取点）。
+
+## 15. Free Play 全屏遮罩过场 `[静态+实测]`（D-2026-12-23-03）
+
+| 方向 | 调用点 | style / 资源 | 旧画面 → 新画面 |
+|---|---|---|---|
+| 进入 Reader | `0x4032F0` → `0x40352E` `push 0x14; call 0x433340` | `0x14` → `FadeMask07_Swirl.bmp` | 黑屏 → Reader |
+| 返回 Song Select | `0x467F10` → `0x46802F` `push 0x1B; call 0x433340` | `0x1B` → `FadeMask14_Windmill.bmp` | Reader 最终关闭幕布帧 → Song Select |
+
+- `0x433010` 跳表 `0x4332F4` 将 style `0x0D..0x1F` 映射到
+  `FadeMask00..18` 共 19 张 BMP；`0x433340` 经 `0x414240`/`0x422AA0`/
+  `0x422C00`/`0x497E90`/`0x4998F0` → `0x433010` → `0x422D30`/`0x4230F0`。
+- 算法（`0x4231B0` 控制器，duration/speed=100，30Hz tick）：
+  `p=0..31` 时 `threshold=p*8`，新画面像素条件 `mask > 255 - threshold`；
+  `p>=32` 全显示新画面（约 1.07 s，详见 `specs/20` §12）。
+- 遮罩为 1280×720 8-bit grayscale BMP：Swirl 54..255 中心亮；
+  Windmill 0..255、水平中线全 255、八叶径向锯齿。`default` 包使用项目自有
+  公式生成的等价 PNG；`original` 包仅本地导入原版 BMP。
+- 复刻契约：交互式 Reader 入口以 `Swirl` 从黑底揭示；flow Done/Esc 返回时
+  在 present 前捕获最终关闭幕布/Reader 帧，present 后以 `Windmill` 在
+  resumed Song Select 上叠加揭示；`--fixture`/`--screenshot`/`--calibrate`
+  跳过遮罩。动态捕获（本地 `out/fade_probe*`）另观察到入口前 Song Select
+  约 1 s 变暗/`Now Loading` 加载画面，本任务仅实现两张 FadeMask，不含该
+  菜单 loading 画面。证据：`docs/devlog/2026-12-23-03-freeplay-fade-masks.md`。

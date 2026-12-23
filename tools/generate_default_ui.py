@@ -523,6 +523,55 @@ def make_cfg_mesbox() -> None:
     save(image, "cfg_mesbox.png")
 
 
+def make_fade_masks() -> None:
+    """Project-owned grayscale reveal masks for the Free Play transitions.
+
+    Original semantics (see specs/20-render-layers.md): a 1280x720 luminance
+    mask controls which pixels of the new screen become visible per 30Hz tick:
+
+        threshold = progress * 8
+        new visible where mask > 255 - threshold
+
+    * swirl: two-arm spiral centred on the screen, bright at the centre and
+      darkening/twisting outward (entry FadeMask07 equivalent);
+    * windmill: eight radial blades around the centre with a bright horizontal
+      seam line (exit FadeMask14 equivalent).
+
+    Geometry follows the measured retail behaviour, but every byte is
+    generated here from the formulas below - no original bitmap is embedded.
+    """
+    from math import atan2, cos, pi, sqrt
+    width, height = 1280, 720
+    cx, cy = 640.0, 360.0
+
+    swirl = bytearray(width * height)
+    windmill = bytearray(width * height)
+    two_pi = 2.0 * pi
+    for y in range(height):
+        dy = y - cy
+        row = y * width
+        for x in range(width):
+            dx = x - cx
+            radius = sqrt(dx * dx + dy * dy)
+            angle = atan2(dy, dx)
+            # Entry: bright core (255), mean falls ~0.22/px, two spiral arms
+            # growing with radius and winding ~0.07 rad/px. Clamp the same
+            # 54..255 luminance span as the retail mask so the reveal ends at
+            # the same tick.
+            swirl_value = round(
+                255.0 - 0.22 * radius
+                + 0.15 * radius * cos(2.0 * angle + 0.07 * radius - 1.8))
+            swirl[row + x] = max(54, min(255, swirl_value))
+            # Exit: 8 sawtooth blades: atan2(0/pi) ensures both sides of the
+            # horizontal midline evaluate to 255.
+            frac = (angle / two_pi * 8.0) % 1.0
+            windmill[row + x] = max(0, min(255, int(255.0 * (1.0 - frac))))
+    Image.frombytes("L", (width, height), bytes(swirl)).save(
+        TEX / "fade_swirl.png")
+    Image.frombytes("L", (width, height), bytes(windmill)).save(
+        TEX / "fade_windmill.png")
+
+
 def make_manifest() -> None:
     manifest = {
         "format": "sr-ui/1",
@@ -582,6 +631,8 @@ def make_manifest() -> None:
             "cfg_back": {"file": "textures/cfg_back.png"},
             "cfg_parts": {"file": "textures/cfg_parts.png"},
             "cfg_mesbox": {"file": "textures/cfg_mesbox.png"},
+            "fade_swirl": {"file": "textures/fade_swirl.png"},
+            "fade_windmill": {"file": "textures/fade_windmill.png"},
         },
         "screens": {
             "title": {
@@ -687,6 +738,7 @@ def main() -> None:
     make_cfg_back()
     make_cfg_parts()
     make_cfg_mesbox()
+    make_fade_masks()
     make_manifest()
     print(f"default UI written to {OUT}")
 

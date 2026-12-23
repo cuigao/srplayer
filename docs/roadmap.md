@@ -136,6 +136,10 @@
 - [x] Free Play（Title → Song Select → 双击/PLAY → reader → 曲末回选曲）
 - [x] 结果/重试/Continue（F2/F3：flow + continue_count/info）
 - [x] Free Play 运行时状态机（F0–F7：时钟/flow/reader/overlay/选项/时间线 profile）
+- [x] Free Play 全屏遮罩过场：进入 Reader 从黑底 `Swirl`（`fade_swirl`），
+  返回 Song Select 从最终关闭幕布/Reader 帧 `Windmill`（`fade_windmill`）揭示；
+  32×30Hz tick、`mask > 255 - p*8` 阈值，SDL/GL 与 `--no-imgui` 可用，
+  default 自有等价遮罩 PNG / local original BMP（D-2026-12-23-03）
 - [ ] 本地最高分（按需求跳过；延后）
 
 ### Phase 5：训练器
@@ -200,6 +204,11 @@
   （D-2026-12-23-01）；
 - Title 菜单焦点修正：鼠标悬停离开清空高亮、点击/模式返回不保留焦点，仅
   键盘 Up/Down 保留焦点，鼠标活动清除旧键盘焦点（D-2026-12-23-02）；
+- Free Play 全屏遮罩过场：入口 style `0x14` Swirl 从黑底揭示 Reader、
+  退出 style `0x1B` Windmill 从最终关闭幕布/Reader 帧揭示 Song Select；
+  32×30Hz tick 阈值遮罩，default 自有公式等价 PNG + local original BMP，
+  SDL/GL/`--no-imgui` 单窗口连续实测、`mask_transition_verify.py` 接入回归
+  （D-2026-12-23-03）；
 - 非 Windows 文字回退闭合：`TextRenderer` 增加 stb_truetype 栅格化路径
   （系统/指定字体，Canvas 输出；Windows 保持 GDI），`SR_TEXT_RENDERER=stb`
   交叉验证通过（D-2026-12-21-02）；

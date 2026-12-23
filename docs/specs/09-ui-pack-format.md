@@ -113,6 +113,7 @@ assets/ui/<pack>/
 | 大圆 | 34×38，1×7 |
 | 小圆 | 15×17，1×2 |
 | 幕布 | 1280×24，1×3 |
+| 遮罩（可选） | `fade_swirl` / `fade_windmill` 1280×720 8-bit 亮度图 |
 | 字母贴图 | 41×35，10×3，按轨道 0..29 排列 |
 
 ## 渲染器规则
@@ -248,7 +249,26 @@ srimport --ui --game <GAME_DIR> --out <UI_DIR>
 - 生成 `ui.json`（含 `screens`：`TitleBack/Title*/SSelBG/SSelFrame/SSelBtn*/Cursor`）；
 - 原版 UI pack 只保存在本地，不提交；
 - `continue_count` / `continue_info` 分别来自 `SongCount.png` / `SongCountYN.png`；`continue_count` 是 1×12 的 800×227 帧；
+- `fade_swirl` / `fade_windmill` 分别来自 `FadeMask07_Swirl.bmp` / `FadeMask14_Windmill.bmp`（1280×720 8-bit 灰度 BMP，可选 sprite）；本地 `original` 包导入后共 38 张纹理；
 - `frame_bottom` 原版可能没有独立纹理，导入后允许缺失并给出 warning，等待视觉对比阶段确认。
+
+## Free Play 全屏遮罩 sprite（可选）
+
+`ui.json.sprites` 可带 `fade_swirl`（入口 style `0x14`）与 `fade_windmill`
+（退出 style `0x1B`），均为 1280×720 亮度遮罩（PNG/BMP 均可，运行时经
+SDL_image 转 8-bit 灰度/亮度）：
+
+- `fade_swirl`：中心亮、向外变暗的旋涡场（原版范围 54..255）；
+- `fade_windmill`：围绕 `(640,360)` 的八叶径向锯齿，水平中线全亮
+  （原版范围 0..255）；
+- 遮罩进度 `p=0..31` 时 `threshold=p*8`，`mask > 255 - threshold` 处显示
+  新画面，`p>=32` 全显示新画面（原版 style 算法见 `specs/20` §12）；
+- `default` 包的两张 PNG 由 `tools/generate_default_ui.py::make_fade_masks()`
+  按等价数学公式生成，不包含原版位图字节；`original` 包由 `srimport --ui`
+  导入本地原版 BMP；
+- 遮罩 sprite 为可选：旧包缺失时跳过过场；存在时 `srvalidate` 校验尺寸必须
+  为 1280×720。`default` 生成器、提交资源与 `ui_pack_verify.py` 语义检查
+  同步覆盖该两个 sprite。
 
 ## default UI
 
@@ -260,6 +280,9 @@ srvalidate --ui assets/ui/default
 - 项目自有素材，可提交；
 - 保持与 `ui.json` 契约完全一致；
 - 只替换纹理/颜色，不改变布局和判定行为；
+- 遮罩纹理 `fade_swirl.png` / `fade_windmill.png` 为项目自有公式生成的
+  1280×720 8-bit 灰度 PNG，语义等价于原版 Swirl/Windmill 揭示方向与亮度范围
+  （54..255 / 0..255，中线全亮）；
 - 菜单确定性基线：`python tools/analysis/default_menu_verify.py`
   （Title neutral/hover/down、Song Select initial、Option fresh；SDL 与 GL 两后端
   各自同配置两次渲染字节一致，SHA-256 按后端存于
@@ -273,6 +296,7 @@ srvalidate --ui assets/ui/default
 - format / canvas；
 - 必需 sprite 是否存在；
 - sprite 图片尺寸与 cell/grid 是否匹配；
+- 可选遮罩 sprite `fade_swirl` / `fade_windmill` 存在时必须为 1280×720；
 - note/score/gauge/curtain 的固定尺寸；
 - 分数数字 9 位、大圆 5 个、小圆 10 个；
 - layout 是否越界；

@@ -2,12 +2,15 @@
 
 #include <SDL.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "render/gl_api.h"
+#include "render/mask_transition.h"
 
 struct ImFont;
 
@@ -16,6 +19,7 @@ class Canvas;
 class GlCanvas;
 class SdlCanvas;
 class TextRenderer;
+class Texture;
 }
 
 namespace sr::app {
@@ -47,6 +51,19 @@ public:
     // Option "Display Size": true = windowed 1280x720, false = desktop fullscreen.
     void setWindowMode(bool windowed);
     bool isWindowed() const;
+
+    // Original Free Play full-screen mask transitions (mode-9 style):
+    // entry = FadeMask07 Swirl from black, exit = FadeMask14 Windmill from the
+    // last closed-curtain Reader frame. The overlay is drawn over the live
+    // target scene until 32 30Hz ticks have elapsed.
+    bool beginMaskTransition(const std::filesystem::path& maskPath, bool blackFrom,
+                             const std::vector<std::uint8_t>* fromRgba = nullptr);
+    void clearMaskTransition();
+    void updateMaskTransition(std::uint64_t nowMs);
+    void drawMaskTransition(sr::render::Canvas& canvas);
+    bool maskTransitionActive() const { return maskTransition_.active(); }
+    // Capture the current back buffer as top-down logical 1280x720 RGBA8.
+    std::vector<std::uint8_t> captureFrameRgba() const;
 
     // ImGui is optional (debug/trainer panels only). Game menu/Reader paths
     // never require it; --no-imgui keeps it completely uninitialized.
@@ -93,6 +110,12 @@ private:
     ImFont* lyricFont_ = nullptr;
     std::filesystem::path defaultLyricFontPath_;
     std::map<std::string, ImFont*> extraFonts_;
+    sr::render::MaskTransition maskTransition_;
+    std::uint64_t maskTransitionStartMs_ = 0;
+    bool maskTransitionPendingStart_ = false;
+    std::string maskTransitionName_;
+    int maskOverlayProgress_ = -1;
+    std::unique_ptr<sr::render::Texture> maskOverlayTexture_;
 };
 
 void setAppTracePath(const std::string& path);

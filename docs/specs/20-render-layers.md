@@ -464,3 +464,38 @@ HitLamp 是单张 39×45 图，3 个显示 tick。
   sat_sub/sat_add 合成）；Windows 关闭 ImGui 近似歌词，非 Windows 保留
   fallback。GDI/DIB 初始化失败时 `nativeLyricsSupported()` 返回 false，
   自动回退 ImGui 文本，不会静默丢失歌词层。
+
+## 12. Free Play 全屏遮罩过场 `[静态+实测]`（D-2026-12-23-03）
+
+- **入口**：`0x4032F0` 内 `0x40352E` `push 0x14; call 0x433340` →
+  `0x433010` style `0x14` → `FadeMask07_Swirl.bmp`（`Swirl`）；旧画面为黑。
+- **退出**：外层 state 7 `0x467F10` 内 `0x46802F` `push 0x1B; call 0x433340`
+  → style `0x1B` → `FadeMask14_Windmill.bmp`（`Windmill`）；旧画面为 Reader
+  state-5 最终关闭幕布帧，新画面为 Song Select。
+- **stub/算法**：`0x433340` → `0x414240`/`0x422AA0`/`0x422C00`/`0x497E90`/
+  `0x4998F0` → `0x433010(style, from, to)` → `0x422D30`/`0x4230F0`；
+  mode 9 动态循环 `0x414430` → 类型 `0x0E` `0x4150F0` → `0x413DD0`。
+  `0x433010` 跳表 `0x4332F4` 将 style `0x0D..0x1F` 映到 `FadeMask00..18`
+  共 19 张 BMP；进度控制器 `0x4231B0`：`+0x14 = (+0x0C * +0x10)/100`，
+  传入 duration/speed 通常 `100`，`+0x10` 按 delta 累加。
+- **阈值**：`p` 每 30Hz tick +1；`p=0..31` 时 `threshold = p*8`，新画面
+  可见条件 `mask > 255 - threshold`（即 `mask + threshold > 255`）；
+  `p>=32` 全显示新画面；约 32 tick ≈ 1.07 s。渲染叠加旧画面 RGBA：
+  已揭示像素 `alpha=0`、未揭示 `alpha=255`，RGB 为旧帧颜色；`p=0` 全旧帧。
+- **遮罩资源**：原版为 1280×720 8-bit grayscale BMP；Swirl 54..255 中心亮；
+  Windmill 0..255、水平中线 `y=360` 全 255、围绕 `(640,360)` 的八叶径向
+  锯齿。`default` 包用 `generate_default_ui.py` 数学公式生成的 1280×720
+  8-bit PNG 等价替代（不嵌入原版字节），`original` 仅本地导入 BMP。
+- **实现契约**：交互式 Reader 入口以 `fade_swirl` 从黑底叠加揭示 Reader；
+  flow `Done`（或 Esc 退出）在 present 前捕获最终关闭幕布/Reader 帧，present
+  后以 `fade_windmill` 开始退出遮罩，resumed Song Select 绘制在叠加层下并
+  按 `p` 揭示；首次实际绘制启动 32-tick 计时（保证显示 p=0）；SDL/GL 同一
+  `AppSession` 叠加纹理与帧读回，不依赖 ImGui；`--fixture`/`--screenshot`/
+  `--calibrate` 跳过遮罩保持确定性。追踪：`mask.start <name> black|frame`、
+  `mask.tick <name> <p>`、`mask.end <name>`。既有 state-5 纵向
+  `drawFadeCurtain` 是独立层，继续保留。
+- **动态捕获**（本地 gitignored `out/fade_probe*`）：入口 Song Select 先约
+  1 s 变暗到黑屏（`Now Loading`），随后 Swirl 从黑屏揭示 Reader；退出在
+  Reader 关闭幕布后以 Windmill 揭示 Song Select；退出帧按 mask 阈值分类
+  误差约 0.15%（JPEG 近似）。本任务只复刻两张 FadeMask；入口前菜单 loading
+  变暗/`Now Loading` 不在实现范围，Swirl 直接以黑底为旧画面。

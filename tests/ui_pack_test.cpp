@@ -87,9 +87,10 @@ int main() {
     expect(pack.screens.option.background == "cfg_back", "option background sprite");
     expect(pack.screens.option.parts == "cfg_parts", "option parts sprite");
     expect(pack.screens.option.mesbox == "cfg_mesbox", "option mesbox sprite");
-    for (const char* sprite : {"cfg_back", "cfg_parts", "cfg_mesbox"}) {
+    for (const char* sprite : {"cfg_back", "cfg_parts", "cfg_mesbox",
+                               "fade_swirl", "fade_windmill"}) {
         expect(pack.sprites.count(sprite) == 1,
-               std::string("option sprite texture present: ") + sprite);
+               std::string("sprite texture present: ") + sprite);
     }
 
     const auto validation = sr::ui::validateUiPack(pack);

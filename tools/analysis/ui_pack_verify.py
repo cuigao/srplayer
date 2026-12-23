@@ -12,7 +12,9 @@ Checks:
         are identical;
       - every original sprite exists in default with identical cell/grid
         metadata (file name/extension and font family may differ);
-      - default may only add the optional frame_bottom sprite.
+      - default may only add the optional frame_bottom sprite; both packs
+        include fade_swirl/fade_windmill (default uses project-owned generated
+        PNG equivalents, original uses local FadeMask07/14 BMPs).
 """
 
 from __future__ import annotations
