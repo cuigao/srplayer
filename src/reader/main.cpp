@@ -1037,7 +1037,11 @@ int sr::app::runReaderApp(int argc, char** argv,
             duration = std::max(duration, note.time + 2.0);
         }
         if (audioReady) {
-            duration = std::max(duration, audio.durationSeconds());
+            // The decoded audio stream is the authoritative song clock. If a
+            // chart tail is longer than the audio, truncating at audio EOF
+            // keeps the stream-end transition reachable instead of retrying
+            // playback with a zero-frame cursor forever.
+            duration = audio.durationSeconds();
         }
 
         bool running = true;
@@ -1694,7 +1698,8 @@ int sr::app::runReaderApp(int argc, char** argv,
                 const bool canPlay =
                     !flowEnabled || flow.phase() == sr::game::FreePlayPhase::Play;
                 if (playing && canPlay && !audio.isPlaying()) {
-                    if (audio.positionSeconds() >= duration - 0.001) {
+                    if (audio.positionSeconds() >= duration - 0.001 ||
+                        audio.positionSeconds() >= audio.durationSeconds() - 0.001) {
                         playing = false;
                     } else {
                         audio.play();

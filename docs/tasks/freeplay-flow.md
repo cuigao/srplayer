@@ -521,6 +521,16 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
   - `srconfig_test` 新增 press/drag-out/release/cancel 断言；`menu_pixel_verify.py`
     Title down 绿色帧原版对照通过（≤2）；`menu_transition_verify.py` 新增
     `title_press_hold` 双后端真实 SDL 鼠标按下/松开 trace 检查；
+- [x] Demo 音频 EOF 卡死修复（D-2026-12-24-01）：
+  - `data/songs/demo/audio/song.wav` 原 8.0s、谱面最后音符 9.999989s，旧
+    `duration=max(11.999989,8.0)` 在 8.0s EOF 反复 `audio.play()` 卡死；音频
+    补到 12.0s（529200 帧，尾段重复稳定秒段）；
+  - `reader/main.cpp`：`audioReady` 时 `duration=audio.durationSeconds()`，
+    音频 EOF（`position >= duration-0.001` 或 `>= audio.durationSeconds()-0.001`）
+    不再重播并置 `playing=false`，正常进入 Track3/Fade/Done；
+  - 新增 `tools/analysis/demo_audio_verify.py` 接入 `fixture_verify.py`：
+    真实音频 demo `--auto-free 1 --gauge 40 --no-intro --play` 13.6s 完成
+    `Play→Track3→Fade→Done` result 0；`srvalidate data/songs/demo` 0/0。
 - [x] Free Play 加载卡与 Title↔Song Select 过场（D-2026-12-23-04）：
   - 原版动态捕获补齐 Title→Free Play、Song Select EXIT→Title，以及已有
     Song Select→Reader/Reader→Song Select：Title→Song Select 为 Wait 卡

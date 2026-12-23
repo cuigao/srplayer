@@ -229,6 +229,10 @@
   仍保持），同项松开才触发动作/别处松开取消，松开后回 hover 再 loading；
   `TitlePressState` + SDL 按下/松开/失焦接线，`menu_transition_verify.py`
   新增 `title_press_hold` 双后端真实鼠标事件回归（D-2026-12-23-05）；
+- Demo 音频 EOF 卡死修复：`data/songs/demo/audio/song.wav` 8.0s 补到 12.0s
+  覆盖 9s/10s 音符；Reader 有音频时以音频流时长为曲长，EOF 不再重播，正常
+  `Play→Track3→Fade→Done`；`demo_audio_verify.py` 真实音频回归通过
+  （D-2026-12-24-01）；
 - 非 Windows 文字回退闭合：`TextRenderer` 增加 stb_truetype 栅格化路径
   （系统/指定字体，Canvas 输出；Windows 保持 GDI），`SR_TEXT_RENDERER=stb`
   交叉验证通过（D-2026-12-21-02）；

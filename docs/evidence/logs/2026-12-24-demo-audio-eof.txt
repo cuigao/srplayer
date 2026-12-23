@@ -1,0 +1,41 @@
+2026-12-24 Demo audio EOF freeze fix (D-2026-12-24-01)
+
+Root cause:
+- data/songs/demo/audio/song.wav originally 44100 Hz mono 16-bit, 352800
+  frames = 8.0 s.
+- data/songs/demo/chart/hard.csv last notes at 9.0 s and 9.999989 s.
+- Reader duration = max(10, last note + 2 = 11.999989, audio 8.0) = 11.999989.
+- At 8.0s audio EOF: cursor=frameCount, playing=false, positionSeconds()=8.0.
+  Reader saw 8.0 < duration-0.001 and called audio.play() again; callback had
+  zero remaining frames and immediately set playing=false again, leaving time
+  stuck at 8.0s forever; flow streamEnded never became true.
+
+Implementation:
+- src/reader/main.cpp:
+  * audioReady -> duration = audio.durationSeconds() (authoritative stream
+    length); no-audio fallback remains max(10, note.time+2).
+  * audio branch refuses to restart at EOF when position >= duration-0.001 or
+    position >= audio.durationSeconds()-0.001; sets playing=false and the
+    existing view.time >= duration clamp triggers streamEnded.
+- data/songs/demo/audio/song.wav: kept first 8.0s and appended four copies of
+  the byte-identical steady second (seconds 1..2) -> 12.0s, 44100Hz mono
+  16-bit, 529200 frames; patched RIFF/data chunk sizes.
+- tools/analysis/demo_audio_verify.py: real audio run of demo with
+  --auto-free 1 --gauge 40 --no-intro --play --quit-on-end --word off
+  --no-imgui --flow-trace; waits for Play->Track3->Fade->Done and
+  "flow: done, result 0"; skips if audio device unavailable; added to
+  fixture_verify.py.
+
+Verification:
+srvalidate data/songs/demo: errors=0 warnings=0
+python tools/analysis/demo_audio_verify.py:
+  elapsed=13.64s rc=0 timeout=False phases=['Play','Track3','Fade','Done']
+  -> OK
+
+C++ tests (16): all exit 0 (including srfreeplay_test)
+python tools/analysis/fixture_verify.py --pixel: overall OK
+  (includes demo_audio, menu_transition title_press_hold, mask_transition,
+   ui_pack, no_imgui, default_menu, reader_backend, continuous_app, fps144)
+python tools/analysis/menu_pixel_verify.py: OK
+python tools/analysis/fixture_pixel_verify.py --original --jobs 4: OK
+  (20 captures, diff_pixels=0)

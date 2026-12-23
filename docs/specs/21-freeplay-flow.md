@@ -594,3 +594,19 @@ for i = 0..8:
   `--menu-shot`/`--menu-auto-quit`/`--menu-tick` 跳过或禁用过场保持确定性。
   证据：`docs/devlog/2026-12-23-03-freeplay-fade-masks.md`、
   `docs/devlog/2026-12-23-04-freeplay-loading-transitions.md`。
+
+## 16. 音频流时长与 EOF 安全（D-2026-12-24-01）
+
+- 有真实音频流时，Reader 的逻辑曲长 `duration` 以 `audio.durationSeconds()`
+  为准；`max(10, 最后音符 time + 2)` 仅用于无音频 `--no-audio`/未加载音频
+  的回退路径（fixture 仍按 fixture 帧/状态驱动）。
+- `AudioClock` 的 44100Hz/16-bit WAV 在 EOF 时 `cursor == frameCount` 且
+  `playing=false`；Reader 不得在 EOF 反复调用 `audio.play()`：若
+  `positionSeconds >= duration - 0.001` 或 `>= audio.durationSeconds()-0.001`
+  则结束播放，随后 `view.timeSeconds >= duration` 将时间钳制到曲长并触发
+  `streamEnded`，进入 Track3/Fade/Done。
+- 示例曲 `data/songs/demo`：原 `audio/song.wav` 仅 8.0 秒而谱面最后音符在
+  9.999989 秒，旧逻辑 `duration=max(11.999989, 8.0)` 导致 8.0 秒 EOF 处无限
+  重播卡死；已将音频补到 12.0 秒（44100Hz mono 16-bit，529200 帧，尾段重复
+  稳定秒段）并加入 EOF 防护。回归脚本 `tools/analysis/demo_audio_verify.py`
+  用真实音频跑 demo 至 `flow: done, result 0`。
