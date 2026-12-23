@@ -9,6 +9,7 @@ build/
 build-cmake/
 build-win32/
 build-input-probe/
+build-vision/
 out/
 
 # Analysis artifacts (derived from copyrighted game data / fonts; keep local)

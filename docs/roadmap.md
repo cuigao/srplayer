@@ -312,3 +312,10 @@
   Reader/训练器，PLAY 进程内启动 Reader 并返回选曲，删除 `CreateProcess/system`
   子进程路径；`player_selftest.py` 覆盖直接 Reader、菜单启动与返回恢复；
   14 单测、fixture 全套与原版像素 20 用例通过（`D-2026-12-20-07`）。
+- 视觉演奏闭环基线（D-2026-12-24-05）：`tools/vision` 独立 C++ 子工程
+  （LibTorch/模型/Interception 外部依赖，无 OpenCV），`srvision_verify.py`
+  collect/compare/baseline/check；SR01 原版与 clone 235/235 命中 0 Miss，
+  `baseline.json`（`play_ofs_px=10`）clone 235 Perfect score 68441，原版
+  233/224 Perfect（score 66095/56228）；修复 clone legacy 实时按键在
+  `deltaTicks==0` 帧被清空的问题；证据
+  `docs/evidence/logs/2026-12-24-srvision-baseline.txt`。

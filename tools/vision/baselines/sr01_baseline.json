@@ -1,0 +1,221 @@
+{
+  "schema": 2,
+  "created_at": "2026-12-24 05:12:54",
+  "tool": "srvision_verify.py",
+  "git_head": "9d0a24f",
+  "groups": {
+    "original": {
+      "n": 2,
+      "scores": [
+        66095,
+        56228
+      ],
+      "misses": [
+        0,
+        0
+      ],
+      "hits": [
+        235,
+        235
+      ],
+      "offset_ms_mean": [
+        1.9821006416751097,
+        2.5778453225261733
+      ],
+      "infer_avg_ms": [
+        7.89066784933173,
+        7.70337584786819
+      ],
+      "fps": [
+        59.9040527599179,
+        60.1277281437428
+      ],
+      "grade_counts_total": {
+        "Perfect": 457,
+        "Great": 13
+      },
+      "song": "SR01",
+      "profile": "tools/vision/profiles/baseline.json",
+      "model_sha256": "e07f6faf342ff1778458034551e64e3ef68eb534fcb81e649a1d0a207c951c7b",
+      "ok_runs": 2
+    },
+    "clone": {
+      "n": 2,
+      "scores": [
+        68441,
+        68441
+      ],
+      "misses": [
+        0,
+        0
+      ],
+      "hits": [
+        235,
+        235
+      ],
+      "offset_ms_mean": [
+        -20.01789935832489,
+        -22.01789935832489
+      ],
+      "infer_avg_ms": [
+        7.6114941931184,
+        8.06142774198944
+      ],
+      "fps": [
+        59.9881924024337,
+        59.9944845431956
+      ],
+      "grade_counts_total": {
+        "Perfect": 470
+      },
+      "song": "SR01",
+      "profile": "tools/vision/profiles/baseline.json",
+      "model_sha256": "e07f6faf342ff1778458034551e64e3ef68eb534fcb81e649a1d0a207c951c7b",
+      "ok_runs": 2
+    }
+  },
+  "runs": [
+    {
+      "run": "out/srv/orig_sr01_cal10_01",
+      "target": "original",
+      "song": "SR01",
+      "profile": "tools/vision/profiles/baseline.json",
+      "model_sha256": "e07f6faf342ff1778458034551e64e3ef68eb534fcb81e649a1d0a207c951c7b",
+      "model_device": "cuda:0",
+      "frames": 12345,
+      "fps": 59.9040527599179,
+      "infer_ms": {
+        "avg_ms": 7.89066784933173,
+        "max_ms": 94.2901,
+        "min_ms": 6.5591,
+        "n": 12345,
+        "p50_ms": 7.6666,
+        "p95_ms": 8.8665
+      },
+      "error": null,
+      "stop_reason": null,
+      "score": 66095,
+      "gauge": 59,
+      "result_code": 0,
+      "judge": {
+        "hits": 235,
+        "grade_counts": {
+          "Perfect": 233,
+          "Great": 2
+        },
+        "offset_ms_mean": 1.9821006416751097,
+        "offset_ms_pstdev": 13.277217360982434,
+        "offset_ms_abs_mean": 10.520239301394316,
+        "offset_ms_median": 0.7482993197278911,
+        "offset_ms_p10": -13.684807256235827,
+        "offset_ms_p90": 15.374149659863946
+      }
+    },
+    {
+      "run": "out/srv/orig_sr01_cal10_02",
+      "target": "original",
+      "song": "SR01",
+      "profile": "tools/vision/profiles/baseline.json",
+      "model_sha256": "e07f6faf342ff1778458034551e64e3ef68eb534fcb81e649a1d0a207c951c7b",
+      "model_device": "cuda:0",
+      "frames": 12384,
+      "fps": 60.1277281437428,
+      "infer_ms": {
+        "avg_ms": 7.70337584786819,
+        "max_ms": 24.4127,
+        "min_ms": 6.5315,
+        "n": 12384,
+        "p50_ms": 7.5775,
+        "p95_ms": 8.8051
+      },
+      "error": null,
+      "stop_reason": null,
+      "score": 56228,
+      "gauge": 59,
+      "result_code": 0,
+      "judge": {
+        "hits": 235,
+        "grade_counts": {
+          "Perfect": 224,
+          "Great": 11
+        },
+        "offset_ms_mean": 2.5778453225261733,
+        "offset_ms_pstdev": 16.072792746888215,
+        "offset_ms_abs_mean": 13.842090027500362,
+        "offset_ms_median": 5.374149659863946,
+        "offset_ms_p10": -20.9297052154195,
+        "offset_ms_p90": 21.065759637188208
+      }
+    },
+    {
+      "run": "out/srv/clone_sr01_cal10_01",
+      "target": "clone",
+      "song": "SR01",
+      "profile": "tools/vision/profiles/baseline.json",
+      "model_sha256": "e07f6faf342ff1778458034551e64e3ef68eb534fcb81e649a1d0a207c951c7b",
+      "model_device": "cuda:0",
+      "frames": 12003,
+      "fps": 59.9881924024337,
+      "infer_ms": {
+        "avg_ms": 7.6114941931184,
+        "max_ms": 27.4984,
+        "min_ms": 6.8769,
+        "n": 12003,
+        "p50_ms": 7.4964,
+        "p95_ms": 8.4659
+      },
+      "error": null,
+      "stop_reason": null,
+      "score": 68441,
+      "gauge": 59,
+      "result_code": 0,
+      "judge": {
+        "hits": 235,
+        "grade_counts": {
+          "Perfect": 235
+        },
+        "offset_ms_mean": -20.01789935832489,
+        "offset_ms_pstdev": 12.841434452820968,
+        "offset_ms_abs_mean": 20.01789935832489,
+        "offset_ms_median": -20.714285714285715,
+        "offset_ms_p10": -35.96371882086168,
+        "offset_ms_p90": -6.473922902494331
+      }
+    },
+    {
+      "run": "out/srv/clone_sr01_cal10_03",
+      "target": "clone",
+      "song": "SR01",
+      "profile": "tools/vision/profiles/baseline.json",
+      "model_sha256": "e07f6faf342ff1778458034551e64e3ef68eb534fcb81e649a1d0a207c951c7b",
+      "model_device": "cuda:0",
+      "frames": 11953,
+      "fps": 59.9944845431956,
+      "infer_ms": {
+        "avg_ms": 8.06142774198944,
+        "max_ms": 31.0175,
+        "min_ms": 6.8478,
+        "n": 11953,
+        "p50_ms": 7.9085,
+        "p95_ms": 9.0667
+      },
+      "error": null,
+      "stop_reason": "foreground_lost",
+      "score": 68441,
+      "gauge": 59,
+      "result_code": 0,
+      "judge": {
+        "hits": 235,
+        "grade_counts": {
+          "Perfect": 235
+        },
+        "offset_ms_mean": -22.01789935832489,
+        "offset_ms_pstdev": 10.429852500585133,
+        "offset_ms_abs_mean": 22.01789935832489,
+        "offset_ms_median": -18.151927437641724,
+        "offset_ms_p10": -32.233560090702944,
+        "offset_ms_p90": -5.1020408163265305
+      }
+    }
+  ]
+}

@@ -2015,10 +2015,19 @@ int sr::app::runReaderApp(int argc, char** argv,
                                 judgeLaneWindow(key.lane, clockWindow.loWords,
                                                 frameRawWords);
                             }
+                            pendingLanes.clear();
+                        } else if (fixtureMode) {
+                            // Fixture key pulses are one-frame edge events; the
+                            // recorded retail traces drop a pulse drained on a
+                            // delta==0 scan, so keep that replay behavior.
+                            pendingLanes.clear();
                         }
-                        // The retail update drains DInput every update; a key
-                        // drained on a delta==0 update is not judged later.
-                        pendingLanes.clear();
+                        // Real SDL key-down events are edge-triggered too, but a
+                        // key held across a delta==0 video frame is still down in
+                        // the retail DInput state at the next delta tick. Keep
+                        // real pending presses until the next delta>0 scan
+                        // instead of losing every press that arrives on an odd
+                        // 60fps frame (verified by srvision against SR.exe).
                     } else if (options.clockMode == sr::game::ClockMode::Precise) {
                         for (const auto& key : pendingLanes) {
                             judgeLane(key.lane, key.words);

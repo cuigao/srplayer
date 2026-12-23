@@ -99,6 +99,23 @@ TMusicUnit:
   - 歌词位置/字体。
 - 记录窗口分辨率、缩放方式、纹理过滤。
 
+## 闭环视觉演奏基线（srvision，D-2026-12-24-05）
+
+- 测试专用 C++ 工具 `tools/vision`（不入 `srplayer` 构建）：TorchScript/CUDA
+  推理 + DXGI 抓屏 + 30 键 Interception 注入，依赖（LibTorch、模型、拦截
+  DLL）全部外部可配置；客户区 ROI `(352,472,128,224)` 与 srplay 合成数据
+  坐标闭合，不依赖窗口边框。
+- `tools/analysis/srvision_verify.py collect-clone|collect-original` 运行原版
+  窗口化 1:1 或 clone（`--ui original`、1:1）并收集 JSONL/`judge`/`flow`；
+  `compare/baseline/check` 与 `tools/vision/baselines/sr01_baseline.json`
+  作为回归基线。SR01 实测：原版 235/235 命中 0 Miss（`baseline.json` 下
+  233–224 Perfect，score 66095/56228），clone 235 Perfect score 68441；
+  `legacy` 下原版 14 Great score 54419。基线依赖本机 GPU/显示，换环境重采。
+- clone legacy 实时输入：`deltaTicks==0` 的扫描帧不再清空真实 SDL 的
+  `pendingLanes`（保留到下一 delta>0 帧判定）；fixtureMode 语义不变。
+- 仅覆盖 1:1 1280×720 窗口化 + 原版 UI；不包含缩放全屏、default UI 重绘
+  差异或声卡/显示器绝对延迟。
+
 ## 证据保存
 
 - `evidence/logs/`：CSV/文本日志；

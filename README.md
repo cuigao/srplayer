@@ -49,6 +49,8 @@
   - A-B 循环上一轮成绩/判定统计与最近 3 轮历史
   - 循环历史可导出到 `out/loop_history.csv`
   - 逐次命中偏移明细可导出到 `out/offsets.csv`（tick/lane/grade/offset/sample/auto）
+  - legacy/original 时钟下真实 SDL 按键在 `deltaTicks==0` 的渲染帧保留到下一次
+    判定 tick（fixture 回放语义不变），由 `tools/vision` 视觉演奏复测发现并覆盖
   - A-B 循环明细可导出到 `out/loop_offsets.csv`（按 loop 分组）
   - 气槽曲线与 `out/gauge.csv` 导出
   - 键位/左右手提示（`--hand-hints`）
@@ -56,6 +58,9 @@
   - OpenGL 3.3 后端（`--renderer gl`，菜单与 Reader 均支持；SDLRenderer 仍为默认）；
     放大呈现支持 `--scale-filter bilinear|sharp|fsr1|bicubic`（GL，默认 bilinear；
     sharp 在整数倍时保持像素锐利、分数倍时等同整帧双线性）
+  - 视觉演奏/闭环基线工具在 `tools/vision/`（独立构建，LibTorch/模型/Interception
+    外部提供，不入 `srplayer` 或默认测试）：`srvision_player.exe` +
+    `tools/analysis/srvision_verify.py` + `tools/vision/baselines/sr01_baseline.json`
   - 开场幕布/标题（`--intro`，默认 2.7s pre-roll；RE 确认 60+21 tick）
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版

@@ -159,6 +159,7 @@
 | D-2026-12-24-02 | 2026-12-24 | 全屏/放大呈现双线性过滤 | 完成（输出尺寸≠1280×720 时 SDL 纹理含歌词 overlay 切 linear、GL 歌词 overlay 放大切 GL_LINEAR；1:1 保持 nearest；`--window-size` 钩子与 `window.scale` trace；fullscreen_scale_verify 接入回归；全套通过） | specs/17、21、tasks/freeplay-flow、roadmap、src/app、src/reader、src/render、tools/analysis |
 | D-2026-12-24-03 | 2026-12-24 | 原版全屏机制动态确认与放大对比评估 | 完成（hook 增加 D3D9 Reset 日志；实测原版 Full Reset(Windowed=0) 切 1280×720 显示模式、桌面/窗口 1280×720 无边框 topmost、终显缩放由 GPU/显示器完成不可软件截屏；算法对比 nearest/bilinear/bicubic/lanczos，决定保留 clone 桌面全屏+双线性） | specs/17、21、tasks/freeplay-flow、roadmap、tools/win32、tools/analysis |
 | D-2026-12-24-04 | 2026-12-24 | 软缩放滤镜管线与性能评估 | 完成（GL 1280×720 FBO + 后缩放 shader：bilinear/sharp/fsr1/bicubic；`--scale-filter`/`--scale-bench`；Iris Xe 1080p bilinear 2.87ms、sharp 3.02ms、fsr1 5.86ms、bicubic 5.97ms；默认 bilinear，滤镜可选；全套回归通过） | specs/17、21、tasks/freeplay-flow、roadmap、README、src/app、src/reader、src/render、tools/analysis |
+| D-2026-12-24-05 | 2026-12-24 | C++ 视觉演奏器移植与闭环基线 | 完成（`tools/vision` 独立 C++ 子工程，LibTorch/模型/Interception 外部可配置；客户区 ROI 与 srplay 合成坐标对齐；原版/clone 闭环 SR01 复测，`play_ofs_px=10` 基线；修复 clone legacy delta0 帧丢失真实按键；基线 JSON 与 check；16 测试与 fixture --pixel 全过） | specs/07、tools/vision、tools/analysis/srvision_verify.py、src/reader、README、roadmap |
 
 ## 追加规则
 

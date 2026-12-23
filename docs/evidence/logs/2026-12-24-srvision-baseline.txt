@@ -1,0 +1,71 @@
+2026-12-24 srvision C++ visual player + SR01 closed-loop baseline (D-2026-12-24-05)
+
+Environment: Windows x64, MSVC 14.44, CMake 3.31/Ninja, LibTorch 2.5.1+cu121,
+CUDA 12.1, NVIDIA T600 Laptop GPU (4GB), 1280x720 windowed target, model
+local/models/srplaynet/exported.pt sha256 e07f6faf342ff1778458034551e64e3ef68eb534fcb81e649a1d0a207c951c7b,
+interception.dll x64 device 1, OpenCV not used.
+
+Build:
+  cmake -S tools/vision -B build-vision -G Ninja -DCMAKE_BUILD_TYPE=Release -DSR_LIBTORCH_DIR=D:/temp/libtorch
+  cmake --build build-vision
+Products: build-vision/srvision_player.exe, srvision_tracker_test.exe
+Runtime PATH needs <libtorch>/lib and <libtorch>/bin.
+
+Coordinate closure (verified from srpnv3 01_make_dataset.py and screenshots):
+  sheet origin client = (267,450) = (360-8-85, 487-31-6)
+  model ROI 128x224: screen (360,503) -> client (352,472) = sheet+(85,22)
+  score digit0 segment A: client (221,547) (screenshot score=12345 decoded 0x6d/0x66/0x4f/0x5b/0x6)
+
+Model/output parity:
+  exported.pt on cloned SR03 t=35 crop: cuda x=101 cls=5 conf=0.9602 prob=0.9985;
+  cpu run identical; implementation uses CPU sigmoid + C++ NMS (no per-item torch ops).
+  CUDA init needs torch_cuda.dll explicitly loaded (MSVC dropped import lib otherwise).
+
+Closed-loop runs (SR01 Hard, --ui assets/ui/original, clone --renderer gl 1280x720,
+player Python orchestration only; original via srhook_launcher, no fixture env):
+  run                         profile  triggers  judge                      score  gauge result  notes
+  orig_sr01_01                legacy   235       221 Perfect / 14 Great     54419  59    0       235 hits
+  orig_sr01_cal10_01          cal10    235       233 Perfect / 2 Great      66095  59    0       235 hits
+  orig_sr01_cal10_02          cal10    235       224 Perfect / 11 Great     56228  59    0       235 hits
+  clone_sr01_01 (pre-fix)     legacy   235       123 Perfect / 113 Miss     5865   30    1       236 judge rows
+  clone_sr01_precise_01       precise  235       208 Perfect / 27 Great     47380  59    0       --clock precise
+  clone_sr01_legacy_01 (fix)  legacy   235       235 Perfect                68441  59    0       235 judge rows
+  clone_sr01_cal10_01         cal10    235       235 Perfect                68441  59    0       235 judge rows
+  clone_sr01_cal10_03         cal10    235       235 Perfect                68441  59    0       235 judge rows, stop=foreground_lost at natural close
+  (two parallel runs cal10_02 were discarded after adding the single-instance mutex;
+   they caused focus/GPU interference: original saw 0 judge hits, clone 22 Great.)
+
+latency (player JSONL summaries):
+  original cal10: fps ~59.9-60.1, infer avg 7.70-7.89 ms, p95 8.81-8.87 ms
+  clone cal10:    fps ~60.0,      infer avg 7.61-8.06 ms, p95 8.47-9.07 ms
+  frame interval avg ~16.67 ms, p95 ~17.08 ms
+
+Tuning:
+  original legacy mean delta +9.73 ms early (14 Great at +33..+41 ms);
+  play_ofs_px 12 -> 10 (about 2 px later) -> 2-11 Great left across two runs;
+  clone all Perfect under both ofs 12 and ofs 10 (raw offset anchor differs:
+  clone legacy reports note.tick - hiTick, original hook reports noteTime - cached now).
+
+Clone fix found by the vision baseline:
+  src/reader/main.cpp Original clock cleared pendingLanes on every shouldScan frame,
+  including deltaTicks==0 60fps frames. Real SDL keydown edge events arriving on
+  those frames were lost (~50%): pre-fix clone legacy 123 Perfect/113 Miss. Original
+  with the same 235 key pulses got 235/235 hits. Fix: keep real SDL pending keydowns
+  until next deltaTicks>0 scan; fixtureMode keeps old drain behavior (fixture tests
+  unchanged). Post-fix clone legacy 235/235 Perfect.
+
+Baseline / checks:
+  tools/vision/baselines/sr01_baseline.json: original n=2 (scores 66095/56228,
+  hits 235/235, misses 0/0, grade totals 457 Perfect/13 Great), clone n=2 (both
+  68441, 235 hits, 470 Perfect/0 Miss); profile tools/vision/profiles/baseline.json
+  (play_ofs_px=10); model sha recorded.
+  python tools/analysis/srvision_verify.py check --baseline tools/vision/baselines/sr01_baseline.json
+    --run out/srv/orig_sr01_cal10_01 --run out/srv/clone_sr01_cal10_03 -> srvision check: OK
+
+Regression:
+  16 C++ tests OK
+  srvision_tracker_test OK
+  python tools/analysis/fixture_verify.py --pixel -> overall OK (smoke, reader_compare,
+    render_compare, path_matrix, jitter_offline, trainer_selftest, player_selftest,
+    demo_audio, fullscreen_scale, pixel, default_menu, reader_backend, continuous_app,
+    mask_transition, menu_transition, ui_pack, song_import, no_imgui, fps144 all OK)
