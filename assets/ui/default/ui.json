@@ -275,6 +275,9 @@
     },
     "fade_windmill": {
       "file": "textures/fade_windmill.png"
+    },
+    "now_loading": {
+      "file": "textures/now_loading.png"
     }
   },
   "screens": {

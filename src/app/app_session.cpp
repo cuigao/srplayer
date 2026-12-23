@@ -2,6 +2,7 @@
 
 #include "render/canvas.h"
 #include "render/gl_api.h"
+#include "render/loading_overlay.h"
 #include "render/text_renderer.h"
 #include "render/texture.h"
 #include "ui/ui_pack.h"
@@ -266,6 +267,7 @@ sr::render::TextRenderer& AppSession::text() {
 void AppSession::cleanup() {
     shutdownImGui();
     maskOverlayTexture_.reset();
+    loadingOverlayTexture_.reset();
     maskTransition_.reset();
     glCanvas_.reset();
     sdlCanvas_.reset();
@@ -353,9 +355,54 @@ void AppSession::setWindowMode(bool windowed) {
     appendTrace(std::string("window.mode ") + (windowed ? "windowed" : "fullscreen"));
 }
 
+bool AppSession::beginLoadingOverlay(const std::filesystem::path& cardPath) {
+    loadingOverlayTexture_.reset();
+    if (cardPath.empty() || window_ == nullptr ||
+        (backend_ == Backend::Sdl && renderer_ == nullptr)) {
+        return false;
+    }
+    sr::render::LoadingOverlayFrame frame;
+    if (!sr::render::loadLoadingOverlay(cardPath, sr::ui::kCanvasWidth,
+                                        sr::ui::kCanvasHeight, frame)) {
+        return false;
+    }
+    try {
+        loadingOverlayTexture_ = std::make_unique<sr::render::Texture>(
+            sr::render::Texture::loadFromRgba(
+                backend_ == Backend::Gl ? sr::render::Backend::Gl
+                                        : sr::render::Backend::Sdl,
+                renderer_, frame.width, frame.height, frame.rgba));
+    } catch (const std::exception& e) {
+        std::cerr << "loading overlay: " << e.what() << "\n";
+        loadingOverlayTexture_.reset();
+        return false;
+    }
+    return true;
+}
+
+void AppSession::clearLoadingOverlay() {
+    loadingOverlayTexture_.reset();
+}
+
+void AppSession::drawLoadingOverlay(sr::render::Canvas& canvas, int progress,
+                                    int durationTicks) {
+    if (loadingOverlayTexture_ == nullptr) {
+        return;
+    }
+    const int alpha = sr::render::loadingFadeAlpha(progress, durationTicks);
+    if (alpha <= 0) {
+        return;
+    }
+    const SDL_Rect dst{0, 0, loadingOverlayTexture_->width(),
+                       loadingOverlayTexture_->height()};
+    canvas.copy(*loadingOverlayTexture_, nullptr, dst,
+                SDL_Color{255, 255, 255, static_cast<Uint8>(alpha)});
+}
+
 bool AppSession::beginMaskTransition(const std::filesystem::path& maskPath,
                                      bool blackFrom,
-                                     const std::vector<std::uint8_t>* fromRgba) {
+                                     const std::vector<std::uint8_t>* fromRgba,
+                                     int durationTicks) {
     if (maskPath.empty() || window_ == nullptr ||
         (backend_ == Backend::Sdl && renderer_ == nullptr)) {
         return false;
@@ -371,6 +418,7 @@ bool AppSession::beginMaskTransition(const std::filesystem::path& maskPath,
     }
     maskTransitionStartMs_ = 0;
     maskTransitionPendingStart_ = true;
+    maskTransitionDurationTicks_ = std::max(1, durationTicks);
     maskTransitionName_ = maskPath.stem().string();
     maskOverlayProgress_ = -1;
     logEvent(std::string("mask.start ") + maskTransitionName_ + " " +
@@ -399,7 +447,9 @@ void AppSession::updateMaskTransition(std::uint64_t nowMs) {
     const std::uint64_t elapsed =
         nowMs >= maskTransitionStartMs_ ? nowMs - maskTransitionStartMs_ : 0;
     const int ticks = static_cast<int>(std::min<std::uint64_t>(
-        sr::render::MaskTransition::kMaxProgress, elapsed * 30u / 1000u));
+        sr::render::MaskTransition::kMaxProgress,
+        elapsed * 30u * 32u /
+            static_cast<std::uint64_t>(1000 * maskTransitionDurationTicks_)));
     maskTransition_.setProgress(ticks);
     if (!maskTransition_.active()) {
         logEvent(std::string("mask.end ") + maskTransitionName_);

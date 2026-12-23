@@ -572,6 +572,35 @@ def make_fade_masks() -> None:
         TEX / "fade_windmill.png")
 
 
+def make_now_loading() -> None:
+    """Project-owned bottom-right loading card (240x72, black target bg).
+
+    Semantics mirror the retail Wait.bmp top card: white 'Now Loading' label,
+    small mascot at right and a thin underline on an opaque black background.
+    All pixels are drawn here from primitives - no retail bitmap data.
+    """
+    image = Image.new("RGB", (240, 72), (0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    label = "Now Loading"
+    label_font = font(30, bold=True)
+    x = 2
+    while draw.textbbox((0, 0), label, font=label_font)[2] > 192 and x > 0:
+        x -= 1
+        break
+    draw.text((2, 5), label, font=label_font, fill=(238, 241, 246))
+    # Own mascot glyph: a small singing note sprite at the right edge.
+    white = (232, 238, 246)
+    accent = (156, 78, 92)
+    draw.ellipse((209, 14, 229, 34), fill=(55, 44, 48), outline=white, width=2)
+    draw.ellipse((215, 21, 218, 25), fill=white)
+    draw.ellipse((222, 21, 225, 25), fill=white)
+    draw.arc((215, 24, 224, 30), 20, 160, fill=white, width=1)
+    draw.polygon([(217, 34), (211, 56), (231, 56)], fill=accent)
+    draw.rectangle((215, 46, 228, 49), fill=(28, 30, 36))
+    draw.line((0, 61, 239, 61), fill=(224, 228, 236), width=1)
+    save(image, "now_loading.png")
+
+
 def make_manifest() -> None:
     manifest = {
         "format": "sr-ui/1",
@@ -633,6 +662,7 @@ def make_manifest() -> None:
             "cfg_mesbox": {"file": "textures/cfg_mesbox.png"},
             "fade_swirl": {"file": "textures/fade_swirl.png"},
             "fade_windmill": {"file": "textures/fade_windmill.png"},
+            "now_loading": {"file": "textures/now_loading.png"},
         },
         "screens": {
             "title": {
@@ -739,6 +769,7 @@ def main() -> None:
     make_cfg_parts()
     make_cfg_mesbox()
     make_fade_masks()
+    make_now_loading()
     make_manifest()
     print(f"default UI written to {OUT}")
 

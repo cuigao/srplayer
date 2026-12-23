@@ -52,12 +52,23 @@ public:
     void setWindowMode(bool windowed);
     bool isWindowed() const;
 
+    // Loading-card crossfade shown while the menu prepares a screen/song
+    // change. Target frame = black canvas + now_loading card at (1024,632);
+    // alpha grows 0..255 over the requested 30Hz tick duration.
+    bool beginLoadingOverlay(const std::filesystem::path& cardPath);
+    void clearLoadingOverlay();
+    void drawLoadingOverlay(sr::render::Canvas& canvas, int progress, int durationTicks);
+    bool loadingOverlayReady() const { return loadingOverlayTexture_ != nullptr; }
+
     // Original Free Play full-screen mask transitions (mode-9 style):
     // entry = FadeMask07 Swirl from black, exit = FadeMask14 Windmill from the
     // last closed-curtain Reader frame. The overlay is drawn over the live
-    // target scene until 32 30Hz ticks have elapsed.
+    // target scene until 32 mask-progress ticks have elapsed. durationTicks
+    // is the number of 30Hz wall ticks needed to reach progress 32 (standard
+    // 32; the fast return-to-Title path measured at 16).
     bool beginMaskTransition(const std::filesystem::path& maskPath, bool blackFrom,
-                             const std::vector<std::uint8_t>* fromRgba = nullptr);
+                             const std::vector<std::uint8_t>* fromRgba = nullptr,
+                             int durationTicks = 32);
     void clearMaskTransition();
     void updateMaskTransition(std::uint64_t nowMs);
     void drawMaskTransition(sr::render::Canvas& canvas);
@@ -113,9 +124,11 @@ private:
     sr::render::MaskTransition maskTransition_;
     std::uint64_t maskTransitionStartMs_ = 0;
     bool maskTransitionPendingStart_ = false;
+    int maskTransitionDurationTicks_ = 32;
     std::string maskTransitionName_;
     int maskOverlayProgress_ = -1;
     std::unique_ptr<sr::render::Texture> maskOverlayTexture_;
+    std::unique_ptr<sr::render::Texture> loadingOverlayTexture_;
 };
 
 void setAppTracePath(const std::string& path);

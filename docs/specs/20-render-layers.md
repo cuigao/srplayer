@@ -465,13 +465,15 @@ HitLamp 是单张 39×45 图，3 个显示 tick。
   fallback。GDI/DIB 初始化失败时 `nativeLyricsSupported()` 返回 false，
   自动回退 ImGui 文本，不会静默丢失歌词层。
 
-## 12. Free Play 全屏遮罩过场 `[静态+实测]`（D-2026-12-23-03）
+## 12. Free Play 全屏遮罩与加载过场 `[静态+实测]`（D-2026-12-23-03/04）
 
-- **入口**：`0x4032F0` 内 `0x40352E` `push 0x14; call 0x433340` →
+- **进入 Reader**：`0x4032F0` 内 `0x40352E` `push 0x14; call 0x433340` →
   `0x433010` style `0x14` → `FadeMask07_Swirl.bmp`（`Swirl`）；旧画面为黑。
-- **退出**：外层 state 7 `0x467F10` 内 `0x46802F` `push 0x1B; call 0x433340`
-  → style `0x1B` → `FadeMask14_Windmill.bmp`（`Windmill`）；旧画面为 Reader
-  state-5 最终关闭幕布帧，新画面为 Song Select。
+- **进入 Song Select**：Title 点击 Free Play 或 Reader 返回外层 state 7
+  `0x467F10` 内 `0x46802F` `push 0x1B; call 0x433340` → style `0x1B` →
+  `FadeMask14_Windmill.bmp`（`Windmill`）；Title→Select 的旧画面为黑，
+  Reader→Select 的旧画面为 Reader state-5 最终关闭幕布帧。Title→Select 与
+  Song Select→Title 也使用同一 Windmill 以黑底揭示目标页。
 - **stub/算法**：`0x433340` → `0x414240`/`0x422AA0`/`0x422C00`/`0x497E90`/
   `0x4998F0` → `0x433010(style, from, to)` → `0x422D30`/`0x4230F0`；
   mode 9 动态循环 `0x414430` → 类型 `0x0E` `0x4150F0` → `0x413DD0`。
@@ -486,16 +488,36 @@ HitLamp 是单张 39×45 图，3 个显示 tick。
   Windmill 0..255、水平中线 `y=360` 全 255、围绕 `(640,360)` 的八叶径向
   锯齿。`default` 包用 `generate_default_ui.py` 数学公式生成的 1280×720
   8-bit PNG 等价替代（不嵌入原版字节），`original` 仅本地导入 BMP。
+- **加载卡过程**（原版 `Wait.bmp`/`now_loading`，`0x41cb70` 初始化时载入
+  `Wait.bmp` 至 `[app+0x138]`）：菜单切换先做线性 crossfade：
+  `out = (1-f)*old_scene + f*WaitFrame`，`f=t/N`；`WaitFrame` 是黑底
+  `1280x720`，左上加原版 240×72 卡（`Wait.BMP` 顶部 `240x72`，位置
+  `(1024,632)`，黑底、`Now Loading` 白字、右侧吉祥物、下划线）；`t=N` 显示
+  完整卡，下一 tick 进入纯黑等待；随后以 `Windmill` 从黑底揭示目标页。
+  实测（本地 gitignored `out/fade_probe*`、`out/probe_title_exit*`）：
+  - Title→Song Select：fade `N=32` tick、纯黑 `4` tick、Windmill `32` tick；
+  - Song Select→Title：fade `N=16` tick、纯黑 `3` tick、Windmill `16` tick
+    （返回 Title 路径进度为 2×；同一 Windmill 32 进度在 16 tick 内完成）；
+  - Song Select→Reader：fade `N=32` tick、纯黑 `19` tick（实际加载等待，
+    clone 用固定测量值做确定性等待）、Reader `Swirl` `32` tick；
+  - Reader→Song Select：不经过 Wait 卡，关闭幕布后直接 Windmill `32` tick。
+  返回 Title 的加速路径及 black hold 为动态捕获实测；fade 阶段 Wait 卡和旧
+  场景由同一线性权重混合（回归拟合 sum≈1，旧场景/黑底/卡白字系数和 1）。
 - **实现契约**：交互式 Reader 入口以 `fade_swirl` 从黑底叠加揭示 Reader；
   flow `Done`（或 Esc 退出）在 present 前捕获最终关闭幕布/Reader 帧，present
   后以 `fade_windmill` 开始退出遮罩，resumed Song Select 绘制在叠加层下并
-  按 `p` 揭示；首次实际绘制启动 32-tick 计时（保证显示 p=0）；SDL/GL 同一
+  按 `p` 揭示；Title→Select 与 Select→Title 使用 `now_loading` 线性 crossfade
+  + 黑场 + `fade_windmill` 从黑底揭示，并按 `loading.start/tick/phase/end`
+  记录 trace；首次实际绘制启动计时（保证显示 `p=0` 和 `f=0`）；SDL/GL 同一
   `AppSession` 叠加纹理与帧读回，不依赖 ImGui；`--fixture`/`--screenshot`/
-  `--calibrate` 跳过遮罩保持确定性。追踪：`mask.start <name> black|frame`、
-  `mask.tick <name> <p>`、`mask.end <name>`。既有 state-5 纵向
-  `drawFadeCurtain` 是独立层，继续保留。
-- **动态捕获**（本地 gitignored `out/fade_probe*`）：入口 Song Select 先约
-  1 s 变暗到黑屏（`Now Loading`），随后 Swirl 从黑屏揭示 Reader；退出在
-  Reader 关闭幕布后以 Windmill 揭示 Song Select；退出帧按 mask 阈值分类
-  误差约 0.15%（JPEG 近似）。本任务只复刻两张 FadeMask；入口前菜单 loading
-  变暗/`Now Loading` 不在实现范围，Swirl 直接以黑底为旧画面。
+  `--calibrate`/`--menu-shot`/`--menu-auto-quit`/`--menu-tick` 跳过或禁用过场
+  保持确定性。既有 state-5 纵向 `drawFadeCurtain` 是独立层，继续保留。
+- **遮罩/加载卡资源**：原版遮罩为 1280×720 8-bit grayscale BMP；Swirl
+  54..255 中心亮；Windmill 0..255、水平中线 `y=360` 全 255、围绕 `(640,360)`
+  的八叶径向锯齿。`default` 包用 `generate_default_ui.py` 数学公式生成的
+  1280×720 8-bit PNG 等价替代（不嵌入原版字节）及自有 240×72 `now_loading.png`；
+  `original` 仅本地导入 `FadeMask07/14` BMP 与 `Wait.BMP`（39 张纹理）。
+- **动态捕获**（本地 gitignored `out/fade_probe*`、`out/probe_title_exit*`）：
+  入口 Song Select 先 crossfade 到 Wait 卡（tick1..32）再黑屏后 Swirl 揭示
+  Reader；Title→Free Play 与 Song Select EXIT→Title 也经过同一 Wait 卡与
+  Windmill；退出帧按 mask 阈值分类误差约 0.15%（JPEG 近似）。

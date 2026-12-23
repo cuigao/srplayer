@@ -19,7 +19,10 @@ Pixel options:
                            (SDL vs OpenGL reader pixels) and continuous_app_verify.py
                            (single-window menu->reader->menu on both backends),
                            mask_transition_verify.py (Swirl entry / Windmill
-                           exit mask ticks on both backends) and
+                           exit mask ticks on both backends),
+                           menu_transition_verify.py (Title<->Song Select
+                           loading crossfade + Now Loading + Windmill, and
+                           Song Select->Reader loading on both backends) and
                            ui_pack_verify.py (default UI generator == committed pack,
                            ui.json/sprites/layout semantic parity vs fresh srimport --ui);
                            no retail assets needed (local game enables extra parity)
@@ -80,6 +83,7 @@ def main() -> int:
         steps.append(("reader_backend", [str(TOOLS / "reader_backend_verify.py")]))
         steps.append(("continuous_app", [str(TOOLS / "continuous_app_verify.py")]))
         steps.append(("mask_transition", [str(TOOLS / "mask_transition_verify.py")]))
+        steps.append(("menu_transition", [str(TOOLS / "menu_transition_verify.py")]))
         steps.append(("ui_pack", [str(TOOLS / "ui_pack_verify.py")]))
         steps.append(("song_import", [str(TOOLS / "song_import_verify.py")]))
         steps.append(("no_imgui", [str(TOOLS / "no_imgui_verify.py")]))

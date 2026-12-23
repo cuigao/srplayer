@@ -284,6 +284,14 @@ std::string displayCommand(const std::vector<std::string>& args) {
     return result;
 }
 
+fs::path uiSpritePath(const sr::ui::UiPack& pack, const char* name) {
+    const auto it = pack.sprites.find(name);
+    if (it == pack.sprites.end() || it->second.file.empty()) {
+        return {};
+    }
+    return pack.root / it->second.file;
+}
+
 sr::render::Backend textureBackend(const sr::app::AppSession& session) {
     return session.isOpenGl() ? sr::render::Backend::Gl : sr::render::Backend::Sdl;
 }
@@ -646,23 +654,113 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             session->setWindowMode(userConfig.windowMode);
         }
 
-        auto launch = [&]() {
+        // Standard Free Play menu transitions measured from the retail
+        // captures (30Hz update ticks):
+        //   Title -> Song Select : fade to Wait card 32, black 4, Windmill 32
+        //   Song Select -> Title : fade 16, black 3, Windmill 16 (2x progress)
+        //   Song Select -> Reader: fade 32, black 19, then Reader Swirl 32
+        struct MenuLoadingTiming {
+            int fadeTicks = 32;
+            int blackTicks = 4;
+            int maskTicks = 32;
+        };
+        constexpr MenuLoadingTiming kTitleToSelect{32, 4, 32};
+        constexpr MenuLoadingTiming kSelectToTitle{16, 3, 16};
+        constexpr MenuLoadingTiming kSelectToReader{32, 19, 32};
+        enum class MenuAction { None, GotoSelect, GotoTitle, LaunchReader };
+        enum class MenuLoadingPhase { None, FadeToLoading, Black, MaskReveal };
+        struct MenuTransitionState {
+            MenuLoadingPhase phase = MenuLoadingPhase::None;
+            MenuAction action = MenuAction::None;
+            MenuLoadingTiming timing;
+            std::uint64_t startMs = 0;
+            int rawTicks = 0;
+            int loggedRawTick = -1;
+        };
+        const auto menuActionName = [](MenuAction action) {
+            switch (action) {
+            case MenuAction::GotoSelect: return "title_to_select";
+            case MenuAction::GotoTitle: return "select_to_title";
+            case MenuAction::LaunchReader: return "select_to_reader";
+            default: return "none";
+            }
+        };
+        const fs::path loadingCardPath = uiSpritePath(pack, "now_loading");
+        const fs::path windmillMaskPath = uiSpritePath(pack, "fade_windmill");
+        const bool menuTransitionsEnabled =
+            !menuShot && !options.menuAutoQuit && options.menuTick30 < 0 &&
+            session != nullptr && !loadingCardPath.empty() &&
+            !windmillMaskPath.empty();
+        MenuTransitionState transition;
+
+        std::vector<std::string> queuedReaderArgs;
+        std::string queuedSongId;
+        int queuedDifficulty = -1;
+        const auto prepareLaunch = [&]() -> bool {
             if (!difficultyAvailable(songs[songIndex], difficulty)) {
                 status = "difficulty not available";
-                return;
+                return false;
             }
-            auto readerArgs = makeReaderArgs(songs[songIndex], difficulty, options, uiDir,
-                                             userConfig);
+            auto readerArgs = makeReaderArgs(songs[songIndex], difficulty, options,
+                                             uiDir, userConfig);
             std::cout << "launch: " << displayCommand(readerArgs) << std::endl;
             if (launchOut == nullptr) {
                 status = "launcher unavailable";
+                return false;
+            }
+            queuedReaderArgs = std::move(readerArgs);
+            queuedSongId = songs[songIndex].id;
+            queuedDifficulty = difficulty;
+            return true;
+        };
+        const auto commitLaunch = [&]() {
+            if (launchOut == nullptr || queuedReaderArgs.empty()) {
                 return;
             }
-            launchOut->readerArgs = std::move(readerArgs);
-            launchOut->songId = songs[songIndex].id;
-            launchOut->difficulty = difficulty;
+            launchOut->readerArgs = std::move(queuedReaderArgs);
+            launchOut->songId = std::move(queuedSongId);
+            launchOut->difficulty = queuedDifficulty;
+            queuedReaderArgs.clear();
             launchRequested = true;
             running = false;
+        };
+        const auto launch = [&]() {
+            if (prepareLaunch()) {
+                commitLaunch();
+            }
+        };
+        const auto startMenuTransition = [&](MenuAction action,
+                                             const MenuLoadingTiming& timing) -> bool {
+            if (!menuTransitionsEnabled || session == nullptr) {
+                return false;
+            }
+            if (!session->beginLoadingOverlay(loadingCardPath)) {
+                return false;
+            }
+            transition = MenuTransitionState{};
+            transition.phase = MenuLoadingPhase::FadeToLoading;
+            transition.action = action;
+            transition.timing = timing;
+            transition.startMs = SDL_GetTicks64();
+            transition.loggedRawTick = 0;
+            session->logEvent(std::string("loading.start ") +
+                              menuActionName(action) + " fade=" +
+                              std::to_string(timing.fadeTicks) + " black=" +
+                              std::to_string(timing.blackTicks) + " reveal=" +
+                              std::to_string(timing.maskTicks));
+            return true;
+        };
+        const auto requestMenuLaunch = [&]() {
+            if (!menuTransitionsEnabled) {
+                launch();
+                return;
+            }
+            if (!prepareLaunch()) {
+                return;
+            }
+            if (!startMenuTransition(MenuAction::LaunchReader, kSelectToReader)) {
+                commitLaunch();
+            }
         };
 
         if (resume != nullptr && !resume->status.empty()) {
@@ -673,6 +771,10 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         auto activateTitle = [&]() {
             const int titleIndex = titleFocus.activeIndex;
             if (titleIndex == 4) {
+                titlePressed = false;
+                if (startMenuTransition(MenuAction::GotoSelect, kTitleToSelect)) {
+                    return;
+                }
                 mode = Mode::Select;
                 titleFocus.reset();
                 art.index = -1;
@@ -719,6 +821,60 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             return std::pair<int, int>{
                 static_cast<int>(static_cast<long long>(wx) * kCanvasW / ww),
                 static_cast<int>(static_cast<long long>(wy) * kCanvasH / wh)};
+        };
+        const auto advanceMenuTransition = [&](std::uint64_t nowMs) {
+            if (transition.phase == MenuLoadingPhase::None) {
+                return;
+            }
+            const std::uint64_t elapsed =
+                nowMs >= transition.startMs ? nowMs - transition.startMs : 0;
+            const int rawTicks = static_cast<int>(elapsed * 30u / 1000u);
+            if (transition.phase == MenuLoadingPhase::FadeToLoading ||
+                transition.phase == MenuLoadingPhase::Black) {
+                transition.rawTicks = rawTicks;
+                if (rawTicks != transition.loggedRawTick) {
+                    transition.loggedRawTick = rawTicks;
+                    session->logEvent(std::string("loading.tick ") +
+                                      menuActionName(transition.action) + " " +
+                                      std::to_string(rawTicks));
+                }
+            }
+            if (transition.phase == MenuLoadingPhase::FadeToLoading &&
+                rawTicks > transition.timing.fadeTicks) {
+                transition.phase = MenuLoadingPhase::Black;
+                session->clearLoadingOverlay();
+                session->logEvent(std::string("loading.phase ") +
+                                  menuActionName(transition.action) + " black");
+            }
+            if (transition.phase == MenuLoadingPhase::Black &&
+                rawTicks >= transition.timing.fadeTicks +
+                                 transition.timing.blackTicks + 1) {
+                const MenuAction action = transition.action;
+                if (action == MenuAction::GotoSelect ||
+                    action == MenuAction::GotoTitle) {
+                    if (action == MenuAction::GotoSelect) {
+                        mode = Mode::Select;
+                        titleFocus.reset();
+                        art.index = -1;
+                        status.clear();
+                        ensurePlayableDifficulty();
+                    } else {
+                        mode = Mode::Title;
+                        titleFocus.reset();
+                        status.clear();
+                    }
+                    session->clearLoadingOverlay();
+                    session->beginMaskTransition(windmillMaskPath, true, nullptr,
+                                                 transition.timing.maskTicks);
+                    transition.phase = MenuLoadingPhase::MaskReveal;
+                    session->logEvent(std::string("loading.phase ") +
+                                      menuActionName(action) + " reveal");
+                } else if (action == MenuAction::LaunchReader) {
+                    session->logEvent("loading.phase select_to_reader launch");
+                    session->logEvent("loading.end select_to_reader");
+                    commitLaunch();
+                }
+            }
         };
         while (running) {
             bool keyUp = false;
@@ -779,6 +935,20 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             if (mode == Mode::Select) {
                 loadSongArt(*session, songs, songIndex, art);
             }
+            const std::uint64_t loopNowMs = SDL_GetTicks64();
+            advanceMenuTransition(loopNowMs);
+            if (session != nullptr) {
+                session->updateMaskTransition(loopNowMs);
+            }
+            if (transition.phase == MenuLoadingPhase::MaskReveal &&
+                session != nullptr && !session->maskTransitionActive()) {
+                session->logEvent(std::string("loading.end ") +
+                                  menuActionName(transition.action));
+                transition = MenuTransitionState{};
+            }
+            const bool transitionLocked =
+                transition.phase != MenuLoadingPhase::None ||
+                (session != nullptr && session->maskTransitionActive());
 
             const bool simulatedClick = simulatedClickPending;
             simulatedClickPending = false;
@@ -806,7 +976,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 return it == layout.buttons.end() ? nullptr : &it->second.rect;
             };
 
-            if (mode == Mode::Title) {
+            if (!transitionLocked && mode == Mode::Title) {
                 // Original Title has no default highlight: unselected items
                 // draw frame 0 at full brightness, hover draws frame 1 and
                 // mouse-down draws frame 2 (green).
@@ -842,7 +1012,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     titleFocus.activeIndex = hoveredTitle;
                     activateTitle();
                 }
-            } else if (mode == Mode::Select) {
+            } else if (!transitionLocked && mode == Mode::Select) {
                 if (keyUp ||
                     keyLeft) {
                     songIndex = (songIndex + static_cast<int>(songs.size()) - 1) %
@@ -855,12 +1025,15 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     ensurePlayableDifficulty();
                 }
                 if (keyEscape) {
-                    mode = Mode::Title;
-                    titleFocus.reset();
-                    status.clear();
+                    if (!startMenuTransition(MenuAction::GotoTitle,
+                                             kSelectToTitle)) {
+                        mode = Mode::Title;
+                        titleFocus.reset();
+                        status.clear();
+                    }
                 }
                 if (keyEnter) {
-                    launch();
+                    requestMenuLaunch();
                 }
                 if (keyH) {
                     difficulty = 0;
@@ -884,15 +1057,18 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                         songIndex = (songIndex + 1) % static_cast<int>(songs.size());
                         ensurePlayableDifficulty();
                     } else if (exit != nullptr && hover(*exit)) {
-                        mode = Mode::Title;
-                        titleFocus.reset();
-                        status.clear();
+                        if (!startMenuTransition(MenuAction::GotoTitle,
+                                                 kSelectToTitle)) {
+                            mode = Mode::Title;
+                            titleFocus.reset();
+                            status.clear();
+                        }
                     } else if ((play != nullptr && hover(*play)) ||
                                (doubleClicked && hover(layout.frame))) {
-                        launch();
+                        requestMenuLaunch();
                     }
                 }
-            } else {
+            } else if (!transitionLocked) {
                 // Option / ConfigMenu. The original form is mouse-driven.
                 if (keyEscape) {
                     mode = Mode::Title;
@@ -955,7 +1131,11 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 lastLoggedMode = mode;
                 session->logEvent(std::string("menu.mode ") + modeName(mode));
             }
-            session->beginFrame(SDL_Color{8, 10, 16, 255});
+            const SDL_Color clearColor =
+                transition.phase == MenuLoadingPhase::Black
+                    ? SDL_Color{0, 0, 0, 255}
+                    : SDL_Color{8, 10, 16, 255};
+            session->beginFrame(clearColor);
             sr::render::Canvas& canvas = session->canvas();
 
             if (mode == Mode::Title) {
@@ -1138,10 +1318,20 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                      0, frameW);
             }
 
+            if (transition.phase == MenuLoadingPhase::Black) {
+                canvas.fillRect(SDL_Rect{0, 0, kCanvasW, kCanvasH},
+                                SDL_Color{0, 0, 0, 255});
+            } else if (transition.phase == MenuLoadingPhase::FadeToLoading &&
+                       session != nullptr) {
+                const int progress =
+                    std::min(transition.rawTicks, transition.timing.fadeTicks);
+                session->drawLoadingOverlay(canvas, progress,
+                                            transition.timing.fadeTicks);
+            }
+
             if (!menuShot && session != nullptr) {
-                // Continue an exit Windmill fade started by the Reader; it
-                // reveals this Song Select frame over the captured Reader
-                // frame for 32 30Hz ticks.
+                // Continue a Reader-return or menu Windmill fade; it reveals
+                // the target screen over the captured/black old frame.
                 session->drawMaskTransition(canvas);
             }
 

@@ -556,12 +556,14 @@ for i = 0..8:
 - `+2D6C` 变化位掩码只写不读：本模块内没有动画消费者，
   仅作为 out2 传给 `0x468200`，最终写入存档表 `0x6D0D78`（也无读取点）。
 
-## 15. Free Play 全屏遮罩过场 `[静态+实测]`（D-2026-12-23-03）
+## 15. Free Play 全屏遮罩与加载卡过场 `[静态+实测]`（D-2026-12-23-03/04）
 
-| 方向 | 调用点 | style / 资源 | 旧画面 → 新画面 |
+| 方向 | 调用点/行为 | style / 资源 | 旧画面 → 新画面 |
 |---|---|---|---|
 | 进入 Reader | `0x4032F0` → `0x40352E` `push 0x14; call 0x433340` | `0x14` → `FadeMask07_Swirl.bmp` | 黑屏 → Reader |
-| 返回 Song Select | `0x467F10` → `0x46802F` `push 0x1B; call 0x433340` | `0x1B` → `FadeMask14_Windmill.bmp` | Reader 最终关闭幕布帧 → Song Select |
+| Reader 返回 Song Select | `0x467F10` → `0x46802F` `push 0x1B; call 0x433340` | `0x1B` → `FadeMask14_Windmill.bmp` | Reader 最终关闭幕布帧 → Song Select |
+| Title → Song Select | 点击 Free Play 后的菜单加载过场 | `Wait.bmp` 加载卡 → Windmill | Title（crossfade Wait 卡）→ 黑 → Windmill 揭示 Song Select |
+| Song Select → Title | EXIT / Esc 返回主菜单 | `Wait.bmp` 加载卡 → Windmill | Song Select（crossfade Wait 卡）→ 黑 → Windmill 揭示 Title |
 
 - `0x433010` 跳表 `0x4332F4` 将 style `0x0D..0x1F` 映射到
   `FadeMask00..18` 共 19 张 BMP；`0x433340` 经 `0x414240`/`0x422AA0`/
@@ -569,12 +571,23 @@ for i = 0..8:
 - 算法（`0x4231B0` 控制器，duration/speed=100，30Hz tick）：
   `p=0..31` 时 `threshold=p*8`，新画面像素条件 `mask > 255 - threshold`；
   `p>=32` 全显示新画面（约 1.07 s，详见 `specs/20` §12）。
+- 加载卡 `Wait.bmp` 由 `0x41cb70` 初始化载入 `[app+0x138]`；目标帧是黑底
+  1280×720 上 `(1024,632)` 处的 240×72 卡（原版 BMP 顶部，含 `Now Loading`
+  白字、吉祥物、下划线），交叉淡变 `out=(1-f)*old+f*WaitFrame`。
+- 实测 tick（本地原版捕获 `out/fade_probe*`、`out/probe_title_exit*`）：
+  - Title→Song Select：fade32 + 黑4 + Windmill32；
+  - Song Select→Title：fade16 + 黑3 + Windmill16（返回路径进度 2×）；
+  - Song Select→Reader：fade32 + 黑19 + Swirl32；
+  - Reader→Song Select：关闭幕布后 Windmill32（无加载卡）。
 - 遮罩为 1280×720 8-bit grayscale BMP：Swirl 54..255 中心亮；
-  Windmill 0..255、水平中线全 255、八叶径向锯齿。`default` 包使用项目自有
-  公式生成的等价 PNG；`original` 包仅本地导入原版 BMP。
-- 复刻契约：交互式 Reader 入口以 `Swirl` 从黑底揭示；flow Done/Esc 返回时
-  在 present 前捕获最终关闭幕布/Reader 帧，present 后以 `Windmill` 在
-  resumed Song Select 上叠加揭示；`--fixture`/`--screenshot`/`--calibrate`
-  跳过遮罩。动态捕获（本地 `out/fade_probe*`）另观察到入口前 Song Select
-  约 1 s 变暗/`Now Loading` 加载画面，本任务仅实现两张 FadeMask，不含该
-  菜单 loading 画面。证据：`docs/devlog/2026-12-23-03-freeplay-fade-masks.md`。
+  Windmill 0..255、水平中线全 255、八叶径向锯齿；`Wait.BMP` 为 240×352
+  24-bit RGB，仅顶部 240×72 卡参与加载目标帧。`default` 包使用项目自有公式
+  生成的等价 PNG 与自有 240×72 加载卡；`original` 包仅本地导入原版 BMP。
+- 复刻契约：交互式菜单/Reader 共用 `AppSession` 的遮罩/加载纹理；Title→
+  SongSelect、SongSelect→Title 与 SongSelect→Reader 先做 Wait 卡 crossfade、
+  黑场，再以 Windmill/Swirl 揭示目标；Reader 入口 Swirl 从黑底揭示；flow
+  Done/Esc 返回在 present 前捕获最终关闭幕布/Reader 帧，present 后以 Windmill
+  揭示 resumed Song Select。`--fixture`/`--screenshot`/`--calibrate`/
+  `--menu-shot`/`--menu-auto-quit`/`--menu-tick` 跳过或禁用过场保持确定性。
+  证据：`docs/devlog/2026-12-23-03-freeplay-fade-masks.md`、
+  `docs/devlog/2026-12-23-04-freeplay-loading-transitions.md`。

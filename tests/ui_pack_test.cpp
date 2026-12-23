@@ -88,7 +88,7 @@ int main() {
     expect(pack.screens.option.parts == "cfg_parts", "option parts sprite");
     expect(pack.screens.option.mesbox == "cfg_mesbox", "option mesbox sprite");
     for (const char* sprite : {"cfg_back", "cfg_parts", "cfg_mesbox",
-                               "fade_swirl", "fade_windmill"}) {
+                               "fade_swirl", "fade_windmill", "now_loading"}) {
         expect(pack.sprites.count(sprite) == 1,
                std::string("sprite texture present: ") + sprite);
     }

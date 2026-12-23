@@ -510,3 +510,32 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     `ui_pack_verify.py`、`fixture_verify.py --pixel` overall OK、
     `menu_pixel_verify.py`、`fixture_pixel_verify.py --original --jobs 4` 全过；
     证据 `docs/evidence/logs/2026-12-23-freeplay-fade-masks.txt`。
+- [x] Free Play 加载卡与 Title↔Song Select 过场（D-2026-12-23-04）：
+  - 原版动态捕获补齐 Title→Free Play、Song Select EXIT→Title，以及已有
+    Song Select→Reader/Reader→Song Select：Title→Song Select 为 Wait 卡
+    crossfade 32 tick + 黑 4 tick + Windmill 32 tick；Song Select→Title 为
+    crossfade 16 tick + 黑 3 tick + Windmill 16 tick（返回路径 2×进度）；
+    Song Select→Reader 为 crossfade 32 tick + 黑 19 tick + Swirl 32 tick；
+    Reader→Song Select 关闭幕布后直接 Windmill 32 tick；
+  - 原版 `Wait.bmp`（`0x681b48`，`0x41cb70` 载入 `[app+0x138]`）为 240×352
+    RGB，顶部 240×72 是完整 `Now Loading` 卡（黑底、白字、右侧吉祥物、
+    下划线）；目标帧黑底 1280×720 上在 `(1024,632)` 绘制卡片，crossfade
+    公式 `out=(1-f)*old+f*WaitFrame`（画面拟合系数旧场景/卡/黑底和≈1）；
+  - `src/import/ui_import.cpp` 新增 optional `now_loading = Wait.BMP`，本地
+    `original` 导入 39 张纹理；`generate_default_ui.py::make_now_loading()`
+    生成自有 240×72 PNG（黑底白字+自绘音符吉祥物+下划线），default 包与
+    manifest 同步；`validateUiPack` 校验 `now_loading` 宽 240 高≥72；
+  - 新增 `src/render/loading_overlay.{h,cpp}`（顶部 240×72 卡装载到黑底
+    1280×720 目标帧 + `loadingFadeAlpha`）；`AppSession` 新增
+    `beginLoadingOverlay/clearLoadingOverlay/drawLoadingOverlay`，遮罩支持
+    `durationTicks` 参数（标准 32，返回 Title 路径 16 进度 tick）；
+  - `select_main.cpp` 增加菜单 loading 状态机（FadeToLoading→Black→
+    MaskReveal）：Title→Select 与 Select→Title/EXIT/Esc 使用 Wait 卡 +
+    Windmill；Select→Reader 使用 Wait 卡 + 黑场后提交 Reader（随后 Reader
+    Swirl/退出 Windmill）；输入在过场期间锁定；`loading.start/tick/phase/end`
+    写入 `--app-trace`；`--menu-shot`/`--menu-auto-quit`/`--menu-tick`/
+    `--auto-launch` 绕过/禁用保持截图与 fixture 确定性；
+  - 新增 `menu_transition_verify.py`（SDL/GL 三路径：Title→Select、
+    Select→Title、Select→Reader→Select，单窗口与 trace/顺序断言）并接入
+    `fixture_verify.py --pixel`；`srmask_test` 覆盖 loading target/alpha；
+    `ui_pack_verify.py`/`player_selftest.py`/`continuous_app_verify.py` 通过。

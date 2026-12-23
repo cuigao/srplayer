@@ -66,6 +66,7 @@ constexpr TextureSpec kTextures[] = {
     {"cfg_mesbox", "CfgMesBox.png", 0, 0, 0, 0, false, true},
     {"fade_swirl", "FadeMask07_Swirl.bmp", 0, 0, 0, 0, false, true},
     {"fade_windmill", "FadeMask14_Windmill.bmp", 0, 0, 0, 0, false, true},
+    {"now_loading", "Wait.BMP", 0, 0, 0, 0, false, true},
 };
 
 json::Value makeRect(int x, int y, int w, int h) {

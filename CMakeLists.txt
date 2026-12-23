@@ -113,6 +113,7 @@ if (SR_READER_DEPS_READY)
         src/render/canvas.cpp
         src/render/gl_api.cpp
         src/render/lyrics.cpp
+        src/render/loading_overlay.cpp
         src/render/mask_transition.cpp
         src/render/texture.cpp
         src/render/reader_scene.cpp

@@ -513,6 +513,13 @@ ValidationReport validateUiPack(const UiPack& pack) {
                                        "' must be 1280x720");
         }
     }
+    if (const auto it = pack.sprites.find("now_loading"); it != pack.sprites.end()) {
+        const Point size = imageSize(pack.root / it->second.file);
+        if (size.x != 240 || size.y < 72) {
+            addIssue(report, true,
+                     "now_loading must be 240x72 or taller (top 240x72 card)");
+        }
+    }
 
     if (pack.scoreDigits.size() != 9) {
         addIssue(report, true, "score_layout.digits must contain 9 positions");

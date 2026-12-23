@@ -140,6 +140,12 @@
   返回 Song Select 从最终关闭幕布/Reader 帧 `Windmill`（`fade_windmill`）揭示；
   32×30Hz tick、`mask > 255 - p*8` 阈值，SDL/GL 与 `--no-imgui` 可用，
   default 自有等价遮罩 PNG / local original BMP（D-2026-12-23-03）
+- [x] Free Play 加载卡与主菜单往返过场：Title→Free Play 与 Song Select
+  EXIT/Esc→Title 使用 `now_loading`（原版 `Wait.BMP`）线性 crossfade（32/16
+  tick）+ 黑场 + Windmill 揭示；Song Select→Reader 也先经过 Wait 卡 crossfade
+  + 黑场再 Swirl；`loading.start/tick/phase/end` trace、输入锁定、default 自有
+  240×72 PNG / local original Wait.BMP 入库隔离、双后端动态回归
+  （D-2026-12-23-04）
 - [ ] 本地最高分（按需求跳过；延后）
 
 ### Phase 5：训练器
@@ -209,6 +215,12 @@
   32×30Hz tick 阈值遮罩，default 自有公式等价 PNG + local original BMP，
   SDL/GL/`--no-imgui` 单窗口连续实测、`mask_transition_verify.py` 接入回归
   （D-2026-12-23-03）；
+- Free Play 加载卡与主菜单往返过场：补测 Title→Free Play 与 Song Select
+  EXIT/Esc→Title；原版 `Wait.bmp` 顶部 240×72 `Now Loading` 卡在黑底
+  `(1024,632)`，线性 crossfade（Title→Select 32 tick、Select→Title 16 tick、
+  Select→Reader 32 tick），随后黑场 + Windmill/Swirl 揭示；default 自有 240×72
+  重绘 PNG，original 仅本地导入；`menu_transition_verify.py` 双后端三路径与
+  loading trace 接入回归（D-2026-12-23-04）；
 - 非 Windows 文字回退闭合：`TextRenderer` 增加 stb_truetype 栅格化路径
   （系统/指定字体，Canvas 输出；Windows 保持 GDI），`SR_TEXT_RENDERER=stb`
   交叉验证通过（D-2026-12-21-02）；

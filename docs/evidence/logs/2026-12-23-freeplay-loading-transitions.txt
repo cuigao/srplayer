@@ -1,0 +1,78 @@
+2026-12-23 Free Play loading card / Title<->Free Play transitions (D-2026-12-23-04)
+
+Original analysis:
+- Capture root (local gitignored): out/probe_title_exit/frames + capture.py,
+  and existing out/fade_probe*, out/fade_probe_exit.
+- Local retail Game.pak Wait.BMP: uncompressed 253496 bytes, decoded 240x352
+  24-bit RGB. Top 240x72 is the complete Now Loading card (black bg, white
+  "Now Loading" text, right mascot, underline); remaining 10 x 28px strips are
+  not used in the captured menu transitions.
+- SR.exe: "Wait.bmp" string VA 0x681b48; 0x41cb70 init path pushes it at
+  0x41cd69 -> 0x492fa0 load into [app+0x138]; object created by 0x4151a0.
+- Title -> Song Select (click Free Play), measured from capture frames:
+  fade to Wait card 32 ticks (1.07s) -> pure black 4 ticks -> Windmill reveal
+  32 ticks (1.07s). Wait full frame shown 1 tick before black.
+- Song Select -> Title (EXIT; same menu exit path as Esc):
+  fade 16 ticks (0.53s) -> pure black 3 ticks -> Windmill reveal 16 ticks
+  (2x progress, same 32 mask progress steps).
+- Song Select -> Reader (PLAY): fade 32 ticks -> black hold ~19 ticks
+  (actual loading wait) -> Reader Swirl 32 ticks.
+- Reader -> Song Select: no Wait card; closed-curtain final frame -> Windmill
+  32 ticks.
+- Crossfade fit from screenshots (frames 26..57 etc): out = a*WaitFrame +
+  b*old_scene, a≈t/N, b≈1-a, sum≈1.00. WaitFrame is black 1280x720 with
+  top-left 240x72 Wait card at logical (1024,632).
+- Retail pack isolation: original Wait.BMP only local/assets/ui/original
+  (gitignored) via srimport; default uses generated 240x72 own redraw.
+
+Implementation:
+- src/import/ui_import.cpp: optional now_loading = Wait.BMP; local original
+  pack now 39 textures.
+- tools/generate_default_ui.py: make_now_loading() own 240x72 PNG (black bg,
+  white Now Loading text, own mascot, underline); default ui.json sprite.
+- src/ui/ui_pack.cpp: validate now_loading width 240, height >=72.
+- src/render/loading_overlay.{h,cpp}: SDL_image top 240x72 card -> opaque black
+  1280x720 target at (1024,632); loadingFadeAlpha 0..255.
+- src/app/app_session.{h,cpp}: loading overlay texture/draw with alpha; mask
+  transition durationTicks parameter (32 standard, 16 fast return path).
+- src/app/select_main.cpp: transition state machine Title->Select (fade32,
+  black4, Windmill32), Select->Title (fade16, black3, Windmill16),
+  Select->Reader (fade32, black19, commit Reader); input lock; trace
+  loading.start/tick/phase/end; menu-shot/menu-auto-quit/menu-tick/auto-launch
+  bypass or skip.
+- tests/mask_transition_test.cpp: loading alpha boundaries + default card
+  target frame black/card artwork/too-small reject.
+
+C++ tests (16 build-cmake/Release/*_test.exe): 16/16 exit 0
+  srmask_test: mask_transition_test: ok
+  srui_test: ui_pack_test: ok
+  remaining 14: all ok
+
+python tools/analysis/menu_transition_verify.py: OK
+  title_to_select[sdl]: OK; select_to_title[sdl]: OK;
+  select_to_reader[sdl]: OK; same three [gl]: OK
+  (loading fade/black/reveal tick counts + mask ticks + single window +
+   Reader flow done result 0 + resumed DEMO)
+local original UI pack dynamic check (out/original_transition_probe,
+  --ui assets/ui/original, Title->Free Play): loading.end title_to_select +
+  mask.end fade_windmill present -> OK (39-texture local pack, gitignored)
+
+python tools/analysis/mask_transition_verify.py: OK (SDL/GL)
+python tools/analysis/ui_pack_verify.py: OK
+  default_committed_matches_generator: files=41 -> OK
+  default_srvalidate: errors=0 warnings=0 -> OK
+  original_import: textures=39 layout=True -> OK
+  original_default_semantics: semantic match -> OK
+  original_layout_json: widgets=33 -> OK
+  original_srvalidate: errors=0 warnings=1 (optional frame_bottom) -> OK
+  local_original_pack_current: assets/ui/original/ui.json equals fresh import -> OK
+python tools/analysis/player_selftest.py: player_selftest: ok
+python tools/analysis/continuous_app_verify.py: OK (SDL/GL single window)
+python tools/analysis/fixture_verify.py --pixel: overall: OK
+  smoke 11/11, reader_compare 24/24, render_compare 12/12, path_matrix 40/40,
+  jitter_offline OK, trainer_selftest OK, player_selftest OK, pixel OK,
+  default_menu OK, reader_backend OK, continuous_app OK, mask_transition OK,
+  menu_transition OK, ui_pack OK, song_import OK, no_imgui OK, fps144 OK
+python tools/analysis/menu_pixel_verify.py: OK (SDL/GL max<=2, cross <=1)
+python tools/analysis/fixture_pixel_verify.py --original --jobs 4: OK
+  20 captures, diff_pixels=0 gt1=0, tolerance=1, selected x=1279 <=2

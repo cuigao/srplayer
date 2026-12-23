@@ -1,3 +1,4 @@
+#include "render/loading_overlay.h"
 #include "render/mask_transition.h"
 
 #include <cstdint>
@@ -168,6 +169,60 @@ int main() {
     FadeMask bad;
     expect(!invalid.begin(bad, nullptr, true), "invalid mask rejected");
     expect(!invalid.active(), "failed begin stays inactive");
+
+    // Loading card crossfade contract: fade alpha 0..255 and black target
+    // canvas with the 240x72 card at (1024,632).
+    expect(sr::render::loadingFadeAlpha(0, 32) == 0,
+           "loading alpha 0 at progress 0");
+    expect(sr::render::loadingFadeAlpha(16, 32) == 128,
+           "loading alpha 128 at half of 32 ticks");
+    expect(sr::render::loadingFadeAlpha(32, 32) == 255,
+           "loading alpha 255 at end of 32 ticks");
+    expect(sr::render::loadingFadeAlpha(8, 16) == 128,
+           "loading alpha 128 at half of 16 ticks");
+    expect(sr::render::loadingFadeAlpha(100, 32) == 255,
+           "loading alpha clamps to 255");
+
+    sr::render::LoadingOverlayFrame loadingFrame;
+    expect(sr::render::loadLoadingOverlay(
+               pack / "textures" / "now_loading.png", 1280, 720, loadingFrame),
+           "default now_loading card builds 1280x720 loading target");
+    if (loadingFrame.valid()) {
+        const std::size_t blackPixel = (10u * 1280u + 10u) * 4u;
+        expect(loadingFrame.rgba[blackPixel + 0] == 0 &&
+                   loadingFrame.rgba[blackPixel + 1] == 0 &&
+                   loadingFrame.rgba[blackPixel + 2] == 0 &&
+                   loadingFrame.rgba[blackPixel + 3] == 255,
+               "loading target outside card is opaque black");
+        int nonBlack = 0;
+        for (int y = 0; y < sr::render::kLoadingCardHeight; ++y) {
+            for (int x = 0; x < sr::render::kLoadingCardWidth; ++x) {
+                const std::size_t i =
+                    ((static_cast<std::size_t>(sr::render::kLoadingCardY + y) *
+                          1280u +
+                      static_cast<std::size_t>(sr::render::kLoadingCardX + x)) *
+                     4u);
+                if (loadingFrame.rgba[i] != 0 || loadingFrame.rgba[i + 1] != 0 ||
+                    loadingFrame.rgba[i + 2] != 0) {
+                    ++nonBlack;
+                }
+                if (loadingFrame.rgba[i + 3] != 255) {
+                    expect(false, "loading target card alpha must be opaque");
+                    break;
+                }
+            }
+        }
+        expect(nonBlack > 1000, "loading target card contains artwork");
+    } else {
+        expect(false, "loading target must be valid");
+    }
+    sr::render::LoadingOverlayFrame badLoading;
+    expect(!sr::render::loadLoadingOverlay(
+               pack / "textures" / "cursor.png", 1280, 720, badLoading),
+           "loading card smaller than 240x72 rejected");
+    expect(!sr::render::loadLoadingOverlay(pack / "textures" / "missing.png",
+                                           1280, 720, badLoading),
+           "missing loading card rejected");
 
     if (failures == 0) {
         std::cout << "mask_transition_test: ok\n";
