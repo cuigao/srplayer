@@ -68,6 +68,15 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
 
+Windows 一键构建（输出到 `build-cmake\Release`，与启动脚本一致）：
+
+```powershell
+.\build_srplayer.bat                 # 构建 srplayer / srimport / srvalidate / srreplay / srchart / srdfm / srkgo
+.\build_srplayer.bat --tests         # 同时构建 16 个 C++ 测试程序
+.\build_srplayer.bat --all           # 构建全部 CMake 默认目标
+.\build_srplayer.bat --fetch-deps    # local\deps 缺失时先运行 tools\fetch_deps.ps1
+```
+
 ### 读谱器依赖
 
 `srplayer` 需要 SDL2、SDL2_image、Dear ImGui 和 miniaudio（含 stb_vorbis）。仓库不提交这些依赖，先下载到
