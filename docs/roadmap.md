@@ -198,6 +198,8 @@
   `--play`/Reader 配置难度实际采用；Main Sound→歌曲流、KeyBoard→样本增益，
   仅持久化项保持无效果；Window/Full 执行真实 SDL 窗口/全屏切换
   （D-2026-12-23-01）；
+- Title 菜单焦点修正：鼠标悬停离开清空高亮、点击/模式返回不保留焦点，仅
+  键盘 Up/Down 保留焦点，鼠标活动清除旧键盘焦点（D-2026-12-23-02）；
 - 非 Windows 文字回退闭合：`TextRenderer` 增加 stb_truetype 栅格化路径
   （系统/指定字体，Canvas 输出；Windows 保持 GDI），`SR_TEXT_RENDERER=stb`
   交叉验证通过（D-2026-12-21-02）；

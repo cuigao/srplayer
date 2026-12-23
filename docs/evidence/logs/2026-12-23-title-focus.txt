@@ -1,0 +1,32 @@
+2026-12-23 Title focus hover fix (D-2026-12-23-02)
+
+Change:
+- Added TitleFocusState (menu_button_state.h): hover dominates; leaving title
+  items clears highlight; click does not persist focus; keyboard Up/Down keeps
+  explicit focus; mouse activity clears old keyboard focus; reset on mode leave
+  and return to Title.
+- select_main.cpp uses titleFocus.activeIndex, marks SDL mouse motion/button
+  activity, and calls reset when activating Select/Option or returning Title
+  via Esc/EXIT/Back.
+
+Tests:
+- srconfig_test.exe: config_option_test: ok
+  testTitleFocus covers hover leave, click/return reset, keyboard Down/Up,
+    Up wrap from none, hover precedence, mouse activity clearing keyboard focus.
+- All 15 build-cmake/Release/*_test.exe: ok
+
+python tools/analysis/menu_pixel_verify.py: OK
+  Title neutral/hover/down + Select + Option, SDL/GL max<=2, cross-backend max=1
+
+python tools/analysis/player_selftest.py: player_selftest: ok
+
+python tools/analysis/continuous_app_verify.py: OK
+  SDL/GL single-window menu->reader->menu, single click Title/Option/Select EXIT
+
+python tools/analysis/no_imgui_verify.py: OK
+
+python tools/analysis/fixture_verify.py --pixel: overall: OK
+  smoke 11/11, reader_compare 24/24, render_compare 12/12, path_matrix 40/40,
+  jitter_offline OK, trainer_selftest OK, player_selftest OK, pixel OK,
+  default_menu OK, reader_backend OK, continuous_app OK, ui_pack OK,
+  song_import OK, no_imgui OK

@@ -428,6 +428,47 @@ void testMenuButtonFrames() {
     expect(menuUiTick30(1000) == 30, "30Hz tick conversion 1000ms");
 }
 
+void testTitleFocus() {
+    using namespace sr::app;
+    TitleFocusState focus;
+    expect(focus.activeIndex == -1, "title focus starts with no highlight");
+    focus.update(-1);
+    expect(focus.activeIndex == -1, "mouse outside title leaves no highlight");
+
+    focus.update(6);
+    expect(focus.activeIndex == 6, "title hover highlights hovered item");
+    focus.update(-1);
+    expect(focus.activeIndex == -1,
+           "leaving title items clears hover highlight (no sticky focus)");
+
+    // A click sets no sticky key focus; only an explicit keyboard press does.
+    focus.update(6);
+    focus.reset();
+    focus.update(-1);
+    expect(focus.activeIndex == -1, "mode return clears old title focus");
+
+    focus.onKeyDown(8);
+    focus.update(-1);
+    expect(focus.activeIndex == 0, "keyboard Down starts focus at item 0");
+    focus.onKeyDown(8);
+    focus.update(-1);
+    expect(focus.activeIndex == 1, "keyboard Down moves title focus");
+    focus.onKeyUp(8);
+    focus.update(-1);
+    expect(focus.activeIndex == 0, "keyboard Up moves title focus");
+    focus.update(4);
+    expect(focus.activeIndex == 4, "hover takes priority over keyboard focus");
+    focus.update(-1);
+    expect(focus.activeIndex == -1, "hover clears stale keyboard focus on leave");
+
+    focus.onKeyUp(8);
+    focus.update(-1);
+    expect(focus.activeIndex == 7, "keyboard Up from none wraps to last item");
+    focus.onMouseActivity();
+    focus.update(-1);
+    expect(focus.activeIndex == -1, "mouse activity clears keyboard title focus");
+}
+
 } // namespace
 
 int main() {
@@ -436,6 +477,7 @@ int main() {
     testSlidersAndReset();
     testConfigRoundTrip();
     testMenuButtonFrames();
+    testTitleFocus();
     if (failures == 0) {
         std::cout << "config_option_test: ok\n";
     }

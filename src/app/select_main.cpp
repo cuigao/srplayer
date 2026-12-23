@@ -570,9 +570,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         session->logEvent(std::string("menu.mode ") + modeName(mode));
         bool simulatedClickPending = options.menuClick;
         const int menuCount = static_cast<int>(layout.titleTops.size());
-        int titleIndex = -1;
-        int titleKeyIndex = -1;
-        int titleActiveIndex = -1;
+        sr::app::TitleFocusState titleFocus;
         bool titlePressed = false;
         int songIndex = 0;
         int difficulty = sr::app::menuDifficultyIndex(userConfig.difficulty);
@@ -672,13 +670,16 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                       << " status=" << resume->status << std::endl;
         }
         auto activateTitle = [&]() {
+            const int titleIndex = titleFocus.activeIndex;
             if (titleIndex == 4) {
                 mode = Mode::Select;
+                titleFocus.reset();
                 art.index = -1;
                 status.clear();
                 ensurePlayableDifficulty();
             } else if (titleIndex == 6) {
                 mode = Mode::Option;
+                titleFocus.reset();
                 status.clear();
             } else if (titleIndex == menuCount - 1 && titleIndex == 7) {
                 SDL_Event quit;
@@ -730,13 +731,17 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
             bool keyE = false;
             bool clickedEvent = false;
             bool doubleClickedEvent = false;
+            bool mouseActivity = false;
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
                 if (event.type == SDL_QUIT) {
                     running = false;
+                } else if (event.type == SDL_MOUSEMOTION) {
+                    mouseActivity = true;
                 } else if (event.type == SDL_MOUSEBUTTONDOWN &&
                            event.button.button == SDL_BUTTON_LEFT) {
                     const auto [lx, ly] = toLogicalMouse(event.button.x, event.button.y);
+                    mouseActivity = true;
                     inputMouseDown = true;
                     clickedEvent = true;
                     const Uint64 now = SDL_GetTicks64();
@@ -804,6 +809,9 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 // Original Title has no default highlight: unselected items
                 // draw frame 0 at full brightness, hover draws frame 1 and
                 // mouse-down draws frame 2 (green).
+                if (mouseActivity) {
+                    titleFocus.onMouseActivity();
+                }
                 int hoveredTitle = -1;
                 for (int i = 0; i < menuCount; ++i) {
                     const int w = (i < static_cast<int>(ui.titleItems.size()) &&
@@ -818,22 +826,19 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                     }
                 }
                 if (keyUp) {
-                    titleKeyIndex = (titleKeyIndex <= 0 ? menuCount : titleKeyIndex) - 1;
+                    titleFocus.onKeyUp(menuCount);
                 }
                 if (keyDown) {
-                    titleKeyIndex = (titleKeyIndex + 1) % menuCount;
+                    titleFocus.onKeyDown(menuCount);
                 }
-                titleIndex = hoveredTitle >= 0 ? hoveredTitle : titleKeyIndex;
-                titleActiveIndex = titleIndex;
-                titlePressed = hoveredTitle >= 0 && hoveredTitle == titleIndex &&
-                               mouseDown;
-                if ((keyEnter) &&
-                    titleIndex >= 0) {
+                titleFocus.update(hoveredTitle);
+                titlePressed = hoveredTitle >= 0 &&
+                               hoveredTitle == titleFocus.activeIndex && mouseDown;
+                if (keyEnter && titleFocus.activeIndex >= 0) {
                     activateTitle();
                 }
                 if (singleClicked && hoveredTitle >= 0) {
-                    titleKeyIndex = hoveredTitle;
-                    titleIndex = hoveredTitle;
+                    titleFocus.activeIndex = hoveredTitle;
                     activateTitle();
                 }
             } else if (mode == Mode::Select) {
@@ -850,6 +855,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 }
                 if (keyEscape) {
                     mode = Mode::Title;
+                    titleFocus.reset();
                     status.clear();
                 }
                 if (keyEnter) {
@@ -878,6 +884,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                         ensurePlayableDifficulty();
                     } else if (exit != nullptr && hover(*exit)) {
                         mode = Mode::Title;
+                        titleFocus.reset();
                         status.clear();
                     } else if ((play != nullptr && hover(*play)) ||
                                (doubleClicked && hover(layout.frame))) {
@@ -888,6 +895,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 // Option / ConfigMenu. The original form is mouse-driven.
                 if (keyEscape) {
                     mode = Mode::Title;
+                    titleFocus.reset();
                     optionDragSlider.clear();
                 }
                 // Finish/release slider drag.
@@ -901,6 +909,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                         if (std::string(button.id) == "back") {
                             persistOptions();
                             mode = Mode::Title;
+                            titleFocus.reset();
                             optionDragSlider.clear();
                         } else if (sr::app::optionButtonPressed(userConfig, button.id)) {
                             persistOptions();
@@ -952,7 +961,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
                 draw(canvas, ui.titleBack, 0, 0, kCanvasW, kCanvasH);
                 for (int i = 0; i < menuCount; ++i) {
                     const int y = layout.titleTops[i];
-                    const bool selected = (i == titleActiveIndex);
+                    const bool selected = (i == titleFocus.activeIndex);
                     if (i < static_cast<int>(ui.titleItems.size()) &&
                         ui.titleItems[i].valid()) {
                         const Texture& texture = ui.titleItems[i];

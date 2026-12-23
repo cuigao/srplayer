@@ -172,6 +172,9 @@ assets/ui/<pack>/
 - `title.selected_frame` 指定焦点/悬停帧号（原版 1）；未选中项用 `unselected_mod`
   调制 RGB，原版实测为 **255**（全亮 frame0，D-2026-12-20-11；旧 110 推断作废）；
 - Title 无默认高亮：悬停/键盘焦点画 frame1，鼠标按下画 frame2（D-2026-12-20-11）；
+  鼠标移出选项区域清除高亮、点击菜单项不保留焦点、从 Select/Option 返回复位；
+  仅键盘 Up/Down 保留焦点，鼠标移动/悬停接管时清除旧焦点（`TitleFocusState`，
+  D-2026-12-23-02）；
 - Song Select 按钮状态帧（D-2026-12-20-11）：6 帧组（Back/Next/Play）0 普通、
   1..3 悬停扫光循环（`AnimeWait=4` 个 30Hz tick/帧）、4 按下、5 禁用；
   4 帧组（Exit）0 普通、1 焦点、2 按下、3 禁用；PLAY 在当前难度谱面缺失时禁用；

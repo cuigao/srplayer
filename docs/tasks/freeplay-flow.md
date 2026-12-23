@@ -481,3 +481,9 @@ tests/freeplay_flow_test.cpp      F0/F1 测试
     切换（截图/fixture 不改变画布）；
   - `srconfig_test`/`song_catalog_test`/`player_selftest.py`（含 Option 点击→
     配置→PLAY 参数/音量持久化）与全套 fixture 回归通过。
+- [x] Title 菜单悬停焦点修正（D-2026-12-23-02）：
+  - 新增 `TitleFocusState` 纯状态机；鼠标离开 Title 选项区域清空高亮，
+    点击菜单项不再写入持久 `titleKeyIndex`，从 Select/Option 返回 Title 重置焦点；
+  - 仅键盘 Up/Down 保留焦点，鼠标移动/悬停重新接管并清除旧键盘焦点；
+  - `srconfig_test` 覆盖悬停离开/点击/模式返回/键盘与鼠标切换；菜单像素、
+    `continuous_app_verify.py`、`no_imgui_verify.py` 与全套回归通过。

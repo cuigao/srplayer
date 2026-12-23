@@ -48,6 +48,48 @@ inline int menuButtonFrame(int frameCount, const MenuButtonFrameSpec& spec,
     return 0;
 }
 
+// Title menu focus: hover dominates while the pointer is on an item; leaving
+// the item area clears highlight unless keyboard Up/Down is actively driving
+// focus. Clicking an item never persists a sticky focus index.
+struct TitleFocusState {
+    int keyIndex = -1;
+    int activeIndex = -1;
+
+    void reset() {
+        keyIndex = -1;
+        activeIndex = -1;
+    }
+
+    void onMouseActivity() { keyIndex = -1; }
+
+    void onKeyUp(int menuCount) {
+        if (menuCount <= 0) {
+            activeIndex = -1;
+            return;
+        }
+        keyIndex = (keyIndex <= 0 ? menuCount : keyIndex) - 1;
+        activeIndex = keyIndex;
+    }
+
+    void onKeyDown(int menuCount) {
+        if (menuCount <= 0) {
+            activeIndex = -1;
+            return;
+        }
+        keyIndex = (keyIndex + 1) % menuCount;
+        activeIndex = keyIndex;
+    }
+
+    void update(int hoveredTitle) {
+        if (hoveredTitle >= 0) {
+            keyIndex = -1;
+            activeIndex = hoveredTitle;
+        } else {
+            activeIndex = keyIndex;
+        }
+    }
+};
+
 inline constexpr MenuButtonFrameSpec kTitleButtonFrameSpec{1, 1, 0, 8};
 inline constexpr MenuButtonFrameSpec kSongButtonFrameSpec{3, 1, 1, 4};
 inline constexpr MenuButtonFrameSpec kSongExitFrameSpec{1, 1, 1, 4};
