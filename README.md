@@ -87,6 +87,15 @@ cmake --build build --config Release --target srplayer
 .\build\Release\srplayer.exe --song data\songs\demo --ui assets\ui\default
 ```
 
+也可以直接双击仓库根目录的启动脚本（使用 `build-cmake\Release\srplayer.exe`，
+可追加任意 `srplayer` 参数）：
+
+- `start_srplayer_default.bat`：`--ui assets\ui\default`；
+- `start_srplayer_original.bat`：`--ui assets\ui\original`。本地缺少
+  `assets\ui\original\ui.json` 时会用 `srimport --ui` 从本地
+  `archive\Symphonic Rain` 自动导入一次；`original` 资源仍只保存在本地、
+  不入库。
+
 默认使用音频时钟；按空格播放/暂停，时间滑块会 seek 音频。
 音游键位使用 US 物理位置：
 
