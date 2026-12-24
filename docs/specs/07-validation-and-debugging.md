@@ -153,6 +153,15 @@ TMusicUnit:
   额外抖动的主要来源。高精度锚点外推实验未能降抖已回退；修复需高频输入
   时间戳来源。audio-trigger 仿真：理想音频触发 σ≤2–3ms 可全 Perfect，
   但外部 harness 经当前 precise 映射的 444-note 全 Perfect 仍仅约 78%。
+- **D-2026-12-24-10**：precise 高频输入时间戳 + 音频回调锚点修复
+  （`2026-12-24-precise-input-poll-fix.txt`）：1kHz Win32
+  `GetAsyncKeyState` 线程 QPC 记录按下沿（检测延迟 mean 1.17ms/std
+  0.59ms）；`AudioClock` 在 audio callback 发布 cursor+steady_clock
+  锚点（seqlock），消除 441 帧/9.19ms 回调边界被 60Hz 帧观察时刻标记的
+  0..9.2ms 锯齿。SR01 235/235 + SR08 310/310 全 Perfect（545/545，
+  mean 1.90ms/std3.46ms/max10.02ms）；`--no-precise-input-poll` 可回退。
+  仿真新增 D-10 精确模型（99.924% Perfect、444-note 全 Perfect ~71.4%），
+  旧矩阵模型保留用于复现历史。
 
 ## 证据保存
 

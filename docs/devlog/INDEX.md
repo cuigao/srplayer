@@ -164,6 +164,7 @@
 | D-2026-12-24-07 | 2026-12-24 | 多时钟时序模型、抖动仿真与实测对拍 | 完成（specs/22 多时钟事件图 + 全部抖动来源 + 最优/平均/最差；`srvision_timing_sim.py` 抖动 sweep/敏感度/对拍；标称 precise 99.58% Perfect/0.424% Great vs 实测 99.59/0.413，legacy 99.93/0.067 vs 99.94/0.064，original 100/0.004 vs 99.97/0.032；结论：窗口容差解释 legacy 更稳，precise 无窗口最敏感） | specs/22、specs/07、tools/analysis、docs/evidence、src/reader日志列、roadmap |
 | D-2026-12-24-08 | 2026-12-24 | 原版/legacy 统一判定模型修正 | 完成（supersedes D-07 原版 26ms 有效阈值/cached 窗口口径；统一 30/40ms 窗口 + 13.333ms 阈值，original bias6.1/legacy6.3 + cached-now 滞后6.1；重跑仿真：nominal original 99.94/0.057、legacy 99.93/0.067；scale2 original 98.52 vs legacy 98.37；撤回“原版明显更稳”结论） | specs/22、specs/07、tools/analysis、docs/evidence、docs/devlog、roadmap |
 | D-2026-12-24-09 | 2026-12-24 | precise 时间戳映射测量与 audio-trigger 仿真 | 完成（live trace 增加 event_ts/handle_now/anchor/raw_words/handle_qpc 测试列；实测 SDL timestamp≈事件泵时刻、handle delay 1.5–16.3ms std4.7ms、anchor 刷新导致 clamp；旧锚点外推实验未降抖已回退；audio-trigger 仿真表明理想 σ≤2–3ms 可全 Perfect、外部当前映射 444-note 全 Perfect 仅~78%） | specs/22、specs/07、tools/analysis、docs/evidence、src/reader日志列、roadmap |
+| D-2026-12-24-10 | 2026-12-24 | precise 高频输入时间戳与音频回调锚点 | 完成（默认 precise 启用 1kHz Win32 QPC 输入 poll + AudioClock 回调 cursor/steady_clock 锚点；检测延迟 1.17ms/std0.59ms；SR01 235/235 + SR08 310/310 全 Perfect（545/545，mean1.90/std3.46/max10.02ms）；`--no-precise-input-poll` 可回退；仿真新增 fixed precise 99.924% Perfect/约71% 444整曲全 Perfect） | specs/22、specs/07、src/reader、src/audio、tools/analysis、docs/evidence、docs/devlog、roadmap |
 
 ## 追加规则
 

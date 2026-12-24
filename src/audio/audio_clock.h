@@ -42,6 +42,12 @@ public:
     double durationSeconds() const;
     double positionSeconds() const;
     std::int64_t positionTicks(int tickRate = 88200) const;
+    // Audio-callback anchor for the write cursor: the cursor value and the
+    // monotonic timestamp (AudioClock::monotonicSeconds domain) when the last
+    // callback published it. Returns false before the first callback.
+    bool positionAnchor(bool audible, int tickRate,
+                        std::int64_t& words, double& seconds) const;
+    static double monotonicSeconds();
     // Write cursor minus one output period: closer to what the device is
     // actually playing. positionSeconds/Ticks remain the write position.
     double outputLatencySeconds() const;

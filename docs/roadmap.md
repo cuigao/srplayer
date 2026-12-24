@@ -340,3 +340,14 @@
   显示理想音频触发 σ≤2–3ms 可全 Perfect，外部当前 precise 映射 444-note
   全 Perfect 仅约 78%。证据
   `docs/evidence/logs/2026-12-24-precise-mapping-probe.txt`。
+- precise 高频输入时间戳 + 音频回调锚点修复（D-2026-12-24-10）：1kHz
+  Win32 QPC poll 线程（检测延迟 1.17ms±0.59ms）+ audio callback
+  cursor/steady_clock 锚点，消除 SDL 泵延迟与 441 帧/9.19ms 锚点锯齿。
+  SR01 235/235 + SR08 310/310 全 Perfect（545/545，mean 1.90ms/std3.46ms/
+  max |err|10.02ms）；默认 `--clock precise` 启用，
+  `--no-precise-input-poll` 回退。仿真新增 D-10 模型：
+  per-note Perfect 99.924%/Great 0.076%，444-note 全 Perfect ~71.4%；
+  audio-trigger 表同时保留旧/新映射，外部 harness 仍受 0.15% 长尾限制
+  （σ_audio=0 时 444-note 全 Perfect ~78%）。证据
+  `docs/evidence/logs/2026-12-24-precise-input-poll-fix.txt` 与
+  `docs/evidence/logs/2026-12-24-srvision-timing-sim.txt`。

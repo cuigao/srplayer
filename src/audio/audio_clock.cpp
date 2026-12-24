@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -131,6 +132,13 @@ std::string stemLower(const std::filesystem::path& path) {
     return stem;
 }
 
+std::uint64_t steadyNowNs() {
+    return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch())
+            .count());
+}
+
 } // namespace
 
 struct AudioClock::Impl {
@@ -155,6 +163,11 @@ struct AudioClock::Impl {
     std::vector<Voice> voices;
 
     std::atomic<std::uint64_t> cursor{0};
+    // Seqlock-protected callback cursor anchor: writes happen only on the
+    // audio callback thread; readers retry if a write overlaps.
+    std::atomic<std::uint64_t> anchorSeq{0};
+    std::atomic<std::uint64_t> anchorFrames{0};
+    std::atomic<std::uint64_t> anchorTimeNs{0};
     std::atomic<bool> playing{false};
     std::atomic<float> musicVolume{1.0f};
     std::atomic<float> sampleVolume{1.0f};
@@ -165,6 +178,38 @@ struct AudioClock::Impl {
     TimeStretch stretch;
     std::atomic<bool> stretchReady{false};
     std::atomic<std::uint64_t> seekRequest{static_cast<std::uint64_t>(-1)};
+
+    void publishCallbackCursor(std::uint64_t frames) {
+        const std::uint64_t seq = anchorSeq.load(std::memory_order_relaxed);
+        anchorSeq.store(seq + 1, std::memory_order_release);
+        anchorFrames.store(frames, std::memory_order_relaxed);
+        anchorTimeNs.store(steadyNowNs(), std::memory_order_relaxed);
+        anchorSeq.store(seq + 2, std::memory_order_release);
+    }
+
+    void storeCallbackCursor(std::uint64_t frames) {
+        cursor.store(frames, std::memory_order_relaxed);
+        publishCallbackCursor(frames);
+    }
+
+    bool readCallbackAnchor(std::uint64_t& frames, double& seconds) const {
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            const std::uint64_t seq1 = anchorSeq.load(std::memory_order_acquire);
+            if ((seq1 & 1U) != 0U) {
+                continue;
+            }
+            const std::uint64_t f = anchorFrames.load(std::memory_order_relaxed);
+            const std::uint64_t t = anchorTimeNs.load(std::memory_order_relaxed);
+            std::atomic_thread_fence(std::memory_order_acquire);
+            const std::uint64_t seq2 = anchorSeq.load(std::memory_order_acquire);
+            if (seq1 == seq2) {
+                frames = f;
+                seconds = static_cast<double>(t) / 1e9;
+                return seq1 != 0;
+            }
+        }
+        return false;
+    }
 
     static void dataCallback(ma_device* device, void* output, const void* input,
                              ma_uint32 frameCount) {
@@ -179,7 +224,7 @@ struct AudioClock::Impl {
             const std::uint64_t pendingSeek = self->seekRequest.exchange(
                 static_cast<std::uint64_t>(-1), std::memory_order_relaxed);
             if (pendingSeek != static_cast<std::uint64_t>(-1)) {
-                self->cursor.store(pendingSeek, std::memory_order_relaxed);
+                self->storeCallbackCursor(pendingSeek);
                 if (self->stretchReady.load(std::memory_order_relaxed)) {
                     self->stretch.seek(pendingSeek, self->samples.data(), self->frameCount,
                                        self->playbackRate.load(std::memory_order_relaxed));
@@ -204,7 +249,7 @@ struct AudioClock::Impl {
                         for (std::uint64_t i = 0; i < availableSamples; ++i) {
                             out[i] *= gain;
                         }
-                        self->cursor.store(current + availableFrames, std::memory_order_relaxed);
+                        self->storeCallbackCursor(current + availableFrames);
                     }
                     if (availableSamples < requested) {
                         self->playing.store(false, std::memory_order_relaxed);
@@ -233,7 +278,7 @@ struct AudioClock::Impl {
                     const auto advance = static_cast<std::uint64_t>(
                         std::llround(static_cast<double>(frameCount) * rate));
                     const auto nextCursor = (std::min)(self->frameCount, current + advance);
-                    self->cursor.store(nextCursor, std::memory_order_relaxed);
+                    self->storeCallbackCursor(nextCursor);
                     if (nextCursor >= self->frameCount) {
                         self->playing.store(false, std::memory_order_relaxed);
                     }
@@ -242,7 +287,7 @@ struct AudioClock::Impl {
                 std::uint64_t advancing = current;
                 self->stretch.process(advancing, self->samples.data(), self->frameCount, rate, out,
                                       static_cast<std::size_t>(frameCount), gain);
-                self->cursor.store(advancing, std::memory_order_relaxed);
+                self->storeCallbackCursor(advancing);
                 if (advancing >= self->frameCount) {
                     self->playing.store(false, std::memory_order_relaxed);
                 }
@@ -498,6 +543,28 @@ std::int64_t AudioClock::positionTicks(int tickRate) const {
     }
     const auto cursor = impl_->cursor.load();
     return ticksFromFrames(cursor, impl_->sampleRate, tickRate);
+}
+
+bool AudioClock::positionAnchor(bool audible, int tickRate,
+                                std::int64_t& words, double& seconds) const {
+    if (impl_ == nullptr || impl_->sampleRate == 0) {
+        return false;
+    }
+    std::uint64_t frames = 0;
+    double timeSeconds = 0.0;
+    if (!impl_->readCallbackAnchor(frames, timeSeconds)) {
+        return false;
+    }
+    const auto position = audible
+                              ? audibleFrames(frames, impl_->outputLatencyFrames)
+                              : frames;
+    words = ticksFromFrames(position, impl_->sampleRate, tickRate);
+    seconds = timeSeconds;
+    return true;
+}
+
+double AudioClock::monotonicSeconds() {
+    return static_cast<double>(steadyNowNs()) / 1e9;
 }
 
 double AudioClock::outputLatencySeconds() const {

@@ -188,8 +188,17 @@ DEFAULT_PARAMS = {
     "hook_cached_lag_mean_ms": 6.1,
     "hook_cached_lag_sigma_ms": 1.0,
     # clone precise event-timestamp/anchor phase residual (bounded) + Gaussian
+    # (historical D-09 mapping used by matrix_v2)
     "precise_phase_half_ms": 6.0,
     "precise_clock_sigma": 0.8,
+    # Default precise mapping since D-10: high-rate QPC poll + audio-callback
+    # cursor anchor; residual is the poll detection delay (~0.6 ms std) plus
+    # callback-anchor stamping jitter, measured over SR01+SR08 full runs.
+    "bias_precise_fixed": 1.9,
+    "precise_fixed_sigma": 0.5,
+    "precise_fixed_measured_mean_ms": 1.90,
+    "precise_fixed_measured_std_ms": 3.46,
+    "precise_fixed_measured_notes": 545,
     # clone legacy measured window distribution (probe: 30ms 59%, 40ms 41%)
     "legacy_windows_ms": [30.0, 40.0],
     "legacy_window_probs": [0.59, 0.41],
@@ -328,20 +337,26 @@ def run_sim(p, n, seed):
 
 
 def audio_trigger_table(p, n=100000, seed=20261225):
-    """Audio-cue key model: ideal audio clock vs current precise mapping."""
+    """Audio-cue key model: ideal audio clock vs external precise mappings."""
     rows = []
     for sigma in (0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0):
         rng = np.random.default_rng(seed + int(sigma * 1000))
         ideal = rng.normal(0.0, sigma, n)
         ideal_p = float(np.mean(np.abs(ideal) <= PERFECT_MS))
         # External audio-triggered harness still passes through clone precise
-        # event timestamp/anchor mapping (bounded phase + Gaussian + tail).
+        # event timestamp/anchor mapping and the shared long tail. Report both
+        # the historical D-09 mapping and the D-10 QPC-poll/callback-anchor one.
         tail_mask = rng.random(n) < p["tail_prob"]
+        tail = np.where(tail_mask, rng.normal(0.0, p["tail_sigma"], n), 0.0)
         ext = (ideal
                + rng.uniform(-p["precise_phase_half_ms"], p["precise_phase_half_ms"], n)
                + rng.normal(0.0, p["precise_clock_sigma"], n)
-               + np.where(tail_mask, rng.normal(0.0, p["tail_sigma"], n), 0.0))
+               + tail)
         ext_p = float(np.mean(np.abs(ext) <= PERFECT_MS))
+        ext_fixed = (ideal
+                     + rng.normal(0.0, p["precise_fixed_sigma"], n)
+                     + tail)
+        ext_fixed_p = float(np.mean(np.abs(ext_fixed) <= PERFECT_MS))
         rows.append({
             "sigma_audio_ms": sigma,
             "ideal_precise_perfect_rate": ideal_p,
@@ -350,8 +365,23 @@ def audio_trigger_table(p, n=100000, seed=20261225):
             "external_song444_all_perfect_prob": ext_p ** 444,
             "external_mean_ms": float(np.mean(ext)),
             "external_std_ms": float(np.std(ext)),
+            "external_fixed_perfect_rate": ext_fixed_p,
+            "external_fixed_song444_all_perfect_prob": ext_fixed_p ** 444,
+            "external_fixed_mean_ms": float(np.mean(ext_fixed)),
+            "external_fixed_std_ms": float(np.std(ext_fixed)),
         })
     return rows
+
+
+def precise_fixed_model(p, n, seed):
+    """Model the D-10 default precise clock (shared vision + callback anchor)."""
+    rng = np.random.default_rng(seed)
+    e, _, _ = simulate_vision_error(rng, p, n, 1.0)
+    err = e + p["bias_precise_fixed"] + rng.normal(0.0, p["precise_fixed_sigma"], n)
+    grades = grades_from_distance(err, rng, PERFECT_MS)
+    metrics = metrics_from(err, grades)
+    metrics["song444_all_perfect_prob"] = metrics["perfect_rate"] ** 444
+    return metrics
 
 
 def source_sensitivity(p, n, seed):
@@ -406,7 +436,7 @@ def theoretical_bounds(p):
     }
 
 
-def render_text(measured, probes, sim, bounds, sensitivity, audio_rows):
+def render_text(measured, probes, sim, bounds, sensitivity, audio_rows, fixed_model):
     lines = []
     lines.append("srvision multi-clock timing model / Monte Carlo report")
     lines.append("=" * 72)
@@ -459,15 +489,25 @@ def render_text(measured, probes, sim, bounds, sensitivity, audio_rows):
                      f"sim Perfect {sim_g['Perfect']}/{sim_total} ({100*sim_g['Perfect']/sim_total:.2f}%), "
                      f"Great {sim_g['Great']}/{sim_total} ({100*sim_g['Great']/sim_total:.3f}%)")
     lines.append("")
-    lines.append("Audio-trigger key model (ideal audio clock vs external harness with")
-    lines.append("current clone precise event/anchor mapping; 444-note song all-perfect):")
-    lines.append("  sigma_ms  ideal Perfect%  444-all%     external Perfect%  444-all%   ext mean/std")
+    lines.append("Audio-trigger key model (ideal audio clock vs external harness;")
+    lines.append("444-note song all-perfect; old=D-09 mapping, fixed=D-10 QPC-poll/anchor):")
+    lines.append("  sigma_ms  ideal Perfect%  444-all%   old Perfect%  444-all%  fixed Perfect%  444-all%  fixed std")
     for row in audio_rows:
         lines.append(f"  {row['sigma_audio_ms']:8.1f}  {row['ideal_precise_perfect_rate']*100:10.5f}  "
                      f"{row['ideal_song444_all_perfect_prob']*100:9.5f}  "
                      f"{row['external_precise_perfect_rate']*100:10.5f}  "
                      f"{row['external_song444_all_perfect_prob']*100:9.5f}  "
-                     f"{row['external_mean_ms']:7.2f}/{row['external_std_ms']:5.2f}")
+                     f"{row['external_fixed_perfect_rate']*100:11.5f}  "
+                     f"{row['external_fixed_song444_all_perfect_prob']*100:9.5f}  "
+                     f"{row['external_fixed_std_ms']:5.2f}")
+    lines.append("")
+    lines.append("D-10 precise mapping fix (measured full SR01 235/235 + SR08 310/310")
+    lines.append("all Perfect, 545 notes, mean ~1.9 ms, std ~3.46 ms, |err| max 10.02 ms;")
+    lines.append("poll detection delay mean ~1.17 ms std ~0.59 ms):")
+    lines.append(f"  modeled fixed precise: Perfect {fixed_model['perfect_rate']*100:.4f}%  "
+                 f"Great {fixed_model['great_rate']*100:.4f}%  "
+                 f"mean {fixed_model['mean']:.2f} std {fixed_model['std']:.2f} ms  "
+                 f"444-all {fixed_model['song444_all_perfect_prob']*100:.4f}%")
     lines.append("")
     lines.append("Deterministic theoretical bounds:")
     for k, val in bounds.items():
@@ -506,14 +546,16 @@ def main(argv=None):
     bounds = theoretical_bounds(p)
     sensitivity = source_sensitivity(p, min(args.n, 50000), args.seed + 7)
     audio_rows = audio_trigger_table(p, min(args.n, 100000), args.seed + 9)
+    fixed_model = precise_fixed_model(p, args.n, args.seed + 11)
     report = {"params": p, "measured": measured, "probes": probes, "simulated": sim,
-              "bounds": bounds, "sensitivity": sensitivity, "audio_trigger": audio_rows}
+              "bounds": bounds, "sensitivity": sensitivity, "audio_trigger": audio_rows,
+              "precise_fixed_model": fixed_model}
     out_json = Path(args.out_json)
     out_txt = Path(args.out_txt)
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_txt.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    text = render_text(measured, probes, sim, bounds, sensitivity, audio_rows)
+    text = render_text(measured, probes, sim, bounds, sensitivity, audio_rows, fixed_model)
     out_txt.write_text(text, encoding="utf-8")
     print(text)
     return 0

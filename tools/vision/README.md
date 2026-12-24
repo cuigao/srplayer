@@ -164,6 +164,13 @@ python tools/analysis/srvision_verify.py check `
   选择并校验 `original_song_check`。
 - clone 新增 test-only `--live-judge-trace <csv>` 流式 judge 输出（逐 note
   flush），用于短前缀扫描；完整运行仍写 `--judge-trace`。
+- clone `--clock precise` 在 Windows 默认启用高频输入时间戳 + 音频回调
+  锚点（D-2026-12-24-10）：1kHz Win32 QPC poll（检测延迟约 1.17ms±0.59ms）
+  与 `AudioClock` dataCallback 发布的 cursor/steady_clock 锚点，替代 SDL
+  事件泵时间戳与 60Hz 帧观察锚点；`--no-precise-input-poll` 可回退旧路径，
+  fixture/截图/校准模式不启用。SR01+SR08 整曲实测 545/545 Perfect；
+  D-10 后定时阈值保持不变（`lead_ms=-19`）。旧 `matrix_v2` 中
+  `clone_precise` 的 13 个 Great 是修复前映射结果，保留为历史基线。
 
 全 11 个可玩槽位已导入 `data/songs/`（本地忽略）：`SR01–SR10、SR12`；
 其中 SR02/SR12 谱面相同。全曲矩阵命令：
@@ -212,6 +219,10 @@ python tools/analysis/srvision_matrix.py --root out/srv/matrix_v2 `
   clone precise 事件时间戳映射与 60Hz 视觉采样共同造成的随机尾部。若需
   绝对稳定全 Perfect，需要改进 clone precise 的事件时间戳/时钟锚点或
   降低宿主机抖动，而不是继续调固定像素阈值。
+- D-2026-12-24-10 已修复 clone precise 默认映射；使用固定
+  `srvision_clone_precise.json` 复测 SR01 235/235、SR08 310/310 全
+  Perfect（545/545，mean 1.90ms/std3.46ms/max |err|10.02ms）。完整 11 曲
+  矩阵尚未用新默认映射重跑，上述 `matrix_v2` 保留为修复前历史基线。
 
 ## 原版采集注意事项
 

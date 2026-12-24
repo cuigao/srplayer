@@ -2,6 +2,17 @@
 
 #include <SDL.h>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <mmsystem.h>
+#endif
+
 #include "imgui.h"
 
 #include "app/app_session.h"
@@ -25,19 +36,24 @@
 #include "ui/ui_pack.h"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -124,6 +140,8 @@ struct Options {
     std::filesystem::path flowTrace;
     std::filesystem::path judgeTrace;
     std::filesystem::path liveJudgeTrace;
+    bool preciseInputPoll = true;
+    bool preciseInputPollProvided = false;
     // Headless fixture replay: drive the reader main loop from recorded
     // audio/delta/input frames without SDL, audio device or rendering.
     std::filesystem::path fixtureFrames;
@@ -175,6 +193,8 @@ void printUsage() {
         << "  --flow-trace <csv>    write per-frame Free Play trace\n"
         << "  --judge-trace <csv>  write per-note judgement records\n"
         << "  --live-judge-trace <csv>  stream/flush judgements (testing)\n"
+        << "  --precise-input-poll  precise clock: force high-rate Win32 input QPC poller (default on)\n"
+        << "  --no-precise-input-poll  precise clock: use legacy SDL event timestamp/mapping\n"
         << "  --fixture <frames.csv>  headless fixture replay (no window/audio/render)\n"
         << "  --fixture-inputs <csv>   fixture DInput events\n"
         << "  --fixture-trace <csv>    tee fixture frame/hit trace to a file\n"
@@ -388,6 +408,12 @@ Options parseOptions(int argc, char** argv) {
             options.judgeTrace = value("--judge-trace");
         } else if (arg == "--live-judge-trace") {
             options.liveJudgeTrace = value("--live-judge-trace");
+        } else if (arg == "--precise-input-poll") {
+            options.preciseInputPoll = true;
+            options.preciseInputPollProvided = true;
+        } else if (arg == "--no-precise-input-poll") {
+            options.preciseInputPoll = false;
+            options.preciseInputPollProvided = true;
         } else if (arg == "--fixture") {
             options.fixtureFrames = value("--fixture");
         } else if (arg == "--fixture-inputs") {
@@ -515,8 +541,112 @@ Options parseOptions(int argc, char** argv) {
             options.visualMode = Options::VisualMode::Smooth30;
         }
     }
+    if (options.preciseInputPollProvided && options.preciseInputPoll &&
+        options.clockMode != sr::game::ClockMode::Precise) {
+        throw std::invalid_argument(
+            "--precise-input-poll requires --clock precise");
+    }
     return options;
 }
+
+#ifdef _WIN32
+struct PreciseInputEvent {
+    int lane = -1;
+    long long qpc = 0;
+    bool down = false;
+};
+
+// Test-only high-rate key timestamp source for the precise clock. A dedicated
+// high-priority thread polls the OS async key state at ~1 kHz and stamps the
+// transition with QPC, independent of the 60 Hz SDL event pump. The main loop
+// later maps that QPC to audio words using the latest audio anchor.
+class PreciseInputPoller {
+public:
+    ~PreciseInputPoller() { stop(); }
+
+    bool start(std::string& error) {
+        if (started_) {
+            return true;
+        }
+        error.clear();
+        running_.store(true, std::memory_order_release);
+        try {
+            thread_ = std::thread(&PreciseInputPoller::loop, this);
+        } catch (const std::exception& e) {
+            running_.store(false, std::memory_order_release);
+            error = std::string("cannot start precise input poller: ") + e.what();
+            return false;
+        }
+        started_ = true;
+        return true;
+    }
+
+    void stop() {
+        if (!started_) {
+            return;
+        }
+        running_.store(false, std::memory_order_release);
+        if (thread_.joinable()) {
+            thread_.join();
+        }
+        started_ = false;
+    }
+
+    void drain(std::vector<PreciseInputEvent>& out) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        out.insert(out.end(), queue_.begin(), queue_.end());
+        queue_.clear();
+    }
+
+private:
+    static long long qpcNow() {
+        LARGE_INTEGER value{};
+        QueryPerformanceCounter(&value);
+        return static_cast<long long>(value.QuadPart);
+    }
+
+    void loop() {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        timeBeginPeriod(1);
+        // Lane order matches Injector/kKeyChars and laneForScancode.
+        static constexpr int kVks[30] = {
+            'A', 'S', 'D', 'F', 'J', 'K', 'L', VK_OEM_1, 'G', 'H',
+            'Q', 'W', 'E', 'R', 'U', 'I', 'O', 'P', 'T', 'Y',
+            'Z', 'X', 'C', 'V', 'M', VK_OEM_COMMA, VK_OEM_PERIOD,
+            VK_OEM_2, 'B', 'N',
+        };
+        std::array<bool, 30> down{};
+        while (running_.load(std::memory_order_acquire)) {
+            const long long qpc = qpcNow();
+            std::array<PreciseInputEvent, 30> batch{};
+            int count = 0;
+            for (int lane = 0; lane < 30; ++lane) {
+                const bool now =
+                    (GetAsyncKeyState(kVks[lane]) & 0x8000) != 0;
+                if (now != down[static_cast<std::size_t>(lane)]) {
+                    down[static_cast<std::size_t>(lane)] = now;
+                    batch[static_cast<std::size_t>(count++)] =
+                        PreciseInputEvent{lane, qpc, now};
+                }
+            }
+            if (count > 0) {
+                std::lock_guard<std::mutex> lock(mutex_);
+                for (int i = 0; i < count; ++i) {
+                    queue_.push_back(batch[static_cast<std::size_t>(i)]);
+                }
+            }
+            Sleep(1);
+        }
+        timeEndPeriod(1);
+    }
+
+    std::thread thread_;
+    std::atomic<bool> running_{false};
+    bool started_ = false;
+    std::mutex mutex_;
+    std::vector<PreciseInputEvent> queue_;
+};
+#endif
 
 int laneForScancode(SDL_Scancode code) {
     switch (code) {
@@ -1137,11 +1267,40 @@ int sr::app::runReaderApp(int argc, char** argv,
             heartbeat.setTimerSource(sr::game::TimerSource::Simulated);
         }
         double fixtureFrameNow = 0.0;
+#ifdef _WIN32
+        const bool preciseInputPollActive =
+            options.preciseInputPoll && !fixtureMode && !screenshotMode &&
+            !calibrateMode &&
+            options.clockMode == sr::game::ClockMode::Precise;
+#else
+        const bool preciseInputPollActive = false;
+#endif
         const auto monotonicNow = [&] {
-            return fixtureMode ? fixtureFrameNow
-                               : static_cast<double>(SDL_GetTicks64()) / 1000.0;
+            if (fixtureMode) {
+                return fixtureFrameNow;
+            }
+            if (!preciseInputPollActive) {
+                return static_cast<double>(SDL_GetTicks64()) / 1000.0;
+            }
+            const Uint64 freq = SDL_GetPerformanceFrequency();
+            return freq == 0 ? static_cast<double>(SDL_GetTicks64()) / 1000.0
+                             : static_cast<double>(SDL_GetPerformanceCounter()) /
+                                   static_cast<double>(freq);
         };
         heartbeat.reset(monotonicNow());
+#ifdef _WIN32
+        PreciseInputPoller preciseInputPoller;
+        bool preciseInputPollerStarted = false;
+        if (preciseInputPollActive) {
+            std::string pollerError;
+            if (!preciseInputPoller.start(pollerError)) {
+                std::cerr << "srplayer: " << pollerError << "\n";
+                return 1;
+            }
+            preciseInputPollerStarted = true;
+            std::cout << "input: precise high-rate Win32 QPC poller" << std::endl;
+        }
+#endif
         std::int64_t audioAnchorWords = 0;
         std::int64_t lastAudioWords = -1;
         double audioAnchorSeconds = monotonicNow();
@@ -1651,7 +1810,8 @@ int sr::app::runReaderApp(int argc, char** argv,
                     playing &&
                     (!flowEnabled ||
                      flow.phase() == sr::game::FreePlayPhase::Play);
-                if (lane >= 0 && canJudge && options.autoFree == 0) {
+                if (lane >= 0 && canJudge && options.autoFree == 0 &&
+                    !preciseInputPollActive) {
                     const auto nowWords = currentRawWords();
                     if (flowEnabled &&
                         options.clockMode == sr::game::ClockMode::Original) {
@@ -1698,6 +1858,9 @@ int sr::app::runReaderApp(int argc, char** argv,
 
         Uint64 lastCounter = SDL_GetPerformanceCounter();
         const Uint64 frequency = SDL_GetPerformanceFrequency();
+        const double steadyMinusQpc =
+            sr::audio::AudioClock::monotonicSeconds() -
+            static_cast<double>(lastCounter) / static_cast<double>(frequency);
 
         while (running) {
             bool exitMaskFrame = false;
@@ -2061,6 +2224,61 @@ int sr::app::runReaderApp(int argc, char** argv,
                     !screenshotMode &&
                     (!flowEnabled ||
                      flow.phase() == sr::game::FreePlayPhase::Play);
+#ifdef _WIN32
+                if (preciseInputPollerStarted) {
+                    std::vector<PreciseInputEvent> polled;
+                    preciseInputPoller.drain(polled);
+                    if (playing && judgeActive && options.autoFree == 0) {
+                        std::int64_t mapAnchorWords = audioAnchorWords;
+                        double mapAnchorSeconds = audioAnchorSeconds;
+                        double eventClockOffset = 0.0;
+                        std::int64_t callbackWords = 0;
+                        double callbackSeconds = 0.0;
+                        if (audioReady &&
+                            audio.positionAnchor(options.playPositionClock,
+                                                 static_cast<int>(song.tickRate),
+                                                 callbackWords, callbackSeconds)) {
+                            mapAnchorWords = callbackWords;
+                            mapAnchorSeconds = callbackSeconds;
+                            eventClockOffset = steadyMinusQpc;
+                        }
+                        const double mapNow = monotonicNow() + eventClockOffset;
+                        const auto maxWords = static_cast<std::int64_t>(
+                            std::llround(duration *
+                                         static_cast<double>(song.tickRate)));
+                        const auto mappedNow = sr::game::TimelineClock::wordsAt(
+                            mapAnchorWords, mapAnchorSeconds, mapNow,
+                            static_cast<int>(song.tickRate), maxWords);
+                        for (const auto& input : polled) {
+                            if (!input.down) {
+                                continue;
+                            }
+                            const double eventSeconds =
+                                static_cast<double>(input.qpc) /
+                                    static_cast<double>(frequency) +
+                                eventClockOffset;
+                            const auto mapped = std::clamp<std::int64_t>(
+                                sr::game::TimelineClock::wordsAt(
+                                    mapAnchorWords, mapAnchorSeconds,
+                                    eventSeconds,
+                                    static_cast<int>(song.tickRate),
+                                    maxWords),
+                                0, mappedNow);
+                            PendingLaneKey pending;
+                            pending.lane = input.lane;
+                            pending.words = std::max<std::int64_t>(
+                                0, mapped - latencyWords);
+                            pending.eventTsMs = eventSeconds * 1000.0;
+                            pending.handleNowMs = mapNow * 1000.0;
+                            pending.anchorSeconds = mapAnchorSeconds;
+                            pending.anchorWords = mapAnchorWords;
+                            pending.rawWords = mappedNow;
+                            pending.handleQpc = input.qpc;
+                            pendingLanes.push_back(pending);
+                        }
+                    }
+                }
+#endif
                 const bool shouldScan =
                     !flowEnabled ||
                     options.clockMode == sr::game::ClockMode::Precise ||
@@ -2900,6 +3118,9 @@ int sr::app::runReaderApp(int argc, char** argv,
             }
             previousFrameTimeSeconds = view.timeSeconds;
         }
+#ifdef _WIN32
+        preciseInputPoller.stop();
+#endif
 
         if (loopCount > 0 && !loopHistory.empty()) {
             const LoopSnapshot& last = loopHistory.back();

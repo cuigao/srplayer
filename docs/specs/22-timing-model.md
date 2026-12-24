@@ -128,6 +128,19 @@ raw offset = note.tick - words  （正=偏早，负=偏晚；原始误差）
   - 尝试用旧锚点外推/插值事件 timestamp 的实验实现未能降低抖动（handle delay
     仍 std 4.59 ms、offset std 5.45 ms），已回退；修复需高频输入时间戳
     来源（Raw Input/独立线程 QPC）。
+- **D-2026-12-24-10 修复后（当前默认）**：独立 1kHz Win32
+  `GetAsyncKeyState` 线程以 QPC 记录按下沿（实测检测延迟 mean ~1.17ms、
+  std ~0.59ms），`AudioClock` 在音频回调更新 cursor 时发布
+  `(cursorFrames, steady_clock)` 锚点（消除 441 帧/9.19ms 回调边界被
+  60Hz 帧观察时刻标记的锯齿）；`--no-precise-input-poll` 可回退旧路径。
+  - SR01 全曲 235/235 Perfect：offset mean +1.96ms、std 3.32ms、
+    max |error| 10.02ms；
+  - SR08 全曲 310/310 Perfect（matrix_v2 中曾失败）：mean +1.88ms、
+    std 3.59ms、max 9.60ms；
+  - 两首合计 545/545 Perfect，mean ~1.90ms、std ~3.46ms；固定
+    `lead_ms=-19` 无需重调（回调锚点带来的均值移动恰与旧 profile 对齐）。
+  - 仅提高 poll 频率而不修锚点时仍有 +5.37ms 早偏、2 个 +16ms Great，
+    offset std 3.79ms；说明事件时间戳与锚点时间两者都需要修。
 
 ### 2.4 视觉演奏器（srvision）自身
 
@@ -183,16 +196,20 @@ V_k = k*T_v + φ_v (T_v=16.67ms)
 200,000 样本/点，seed=20261224）。模型参数来自实测推理/帧间隔、原版
 窗口分布、clone legacy 窗口采样和控制参数；未逐帧拟合具体歌曲。
 
-### 4.1 标称点（scale=1.0）仿真 vs 实测
+### 4.1 标称点（scale=1.0）仿真 vs 实测（matrix_v2，D-10 修复前）
 
 | 目标 | 实测 Perfect / Great | 仿真 Perfect / Great | 实测误差均值/std (ms) | 仿真 (ms) |
 |---|---:|---:|---:|---:|
-| clone precise | 99.59% / 0.413% | 99.58% / 0.424% | 0.87 / 5.54 | 0.88 / 4.96 |
+| clone precise（旧映射） | 99.59% / 0.413% | 99.58% / 0.424% | 0.87 / 5.54 | 0.88 / 4.96 |
 | clone legacy | 99.94% / 0.064% | 99.93% / 0.067% | -10.76 / 11.04 | -10.75 / 10.81 |
 | original | 99.97% / 0.032% (3146/3147) | 99.94% / 0.057% (199886/200000) | delta -4.60 / 10.86 | delta -4.90 / 10.86；理论 raw -11.00 / 10.82 |
 
-说明：
+说明（D-10 修复后的默认 precise 另见 2.3）：
 
+- D-10 默认精确模型（`bias_precise_fixed=1.9`,
+  `precise_fixed_sigma=0.5`）仿真 per-note Perfect 99.924% / Great
+  0.076%，444-note 整曲全 Perfect 约 71.4%；与 SR01+SR08 实测
+  545/545 Perfect 一致（高于 matrix_v2 旧映射的 99.58%/0.424%）。
 - 统一口径修正：original 与 legacy 使用相同的 30/40ms `[lo,hi]` 窗口、
   `wait~U(0,W)` 和 1176 words Perfect 阈值；区别只有 profile bias
   （original 6.1ms、legacy 6.3ms）和 hook 观测换算。两者标称
@@ -256,21 +273,23 @@ original 在统一模型后几乎完全相同，单因素 4ms 下约 99.3–99.5
 
 `srvision_timing_sim.py` 增加 audio-trigger 仿真（n=100k；444-note 整曲）：
 
-| σ_audio | ideal precise Perfect% | ideal 444-note 全 Perfect% | 外部 harness（含当前 precise 映射）Perfect% | 外部 444-note 全 Perfect% |
-|---:|---:|---:|---:|---:|
-| 0 ms | 100.000 | 100.000 | 99.945 | 78.33 |
-| 1 ms | 100.000 | 100.000 | 99.951 | 80.44 |
-| 2 ms | 100.000 | 100.000 | 99.946 | 78.68 |
-| 3 ms | 100.000 | 100.000 | 99.791 | 39.50 |
-| 4 ms | 99.913 | 67.95 | 99.020 | 1.26 |
-| 6 ms | 97.385 | 0.00078 | 94.366 | ~0 |
-| 8 ms | 90.567 | ~0 | 87.317 | ~0 |
+| σ_audio | ideal precise Perfect% | ideal 444-note 全 Perfect% | 旧映射外部 Perfect% | 旧映射 444 全 Perfect% | D-10 固定映射外部 Perfect% | D-10 固定映射 444 全 Perfect% |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 ms | 100.000 | 100.000 | 99.938 | 75.93 | 99.943 | 77.63 |
+| 1 ms | 100.000 | 100.000 | 99.947 | 79.03 | 99.950 | 80.09 |
+| 2 ms | 100.000 | 100.000 | 99.949 | 79.73 | 99.955 | 81.89 |
+| 3 ms | 100.000 | 100.000 | 99.771 | 36.13 | 99.928 | 72.63 |
+| 4 ms | 99.913 | 67.95 | 98.963 | 0.98 | 99.840 | 49.12 |
+| 6 ms | 97.385 | 0.00078 | 94.552 | ~0 | 97.267 | 0.00045 |
+| 8 ms | 90.567 | ~0 | 87.299 | ~0 | 90.431 | ~0 |
 
 - 理想机器音频时钟触发（无 video/pump 映射、σ≤2–3ms）可以稳定全 Perfect；
-  但外部 harness 仍经过 clone precise 的事件/锚点映射，即使 σ_audio=0，
-  444-note 整曲全 Perfect 也只有约 78%（映射相位+0.15%长尾）；
-- 人耳-动作同步随机抖动通常 >6ms，precise 下整曲全 Perfect 不现实，听觉
-  玩家更依赖 legacy/original 窗口容差，或需先修复 precise 输入时间戳来源。
+  外部 harness 即使使用 D-10 固定映射（消除了 ±6ms 相位惩罚），仍受
+  0.15% 长尾和视觉/推理链限制，σ_audio=0 时 444-note 全 Perfect 约 78%；
+  要进一步提高外部 harness 的整曲全 Perfect 概率需降低长尾率而非继续调偏置；
+- 人耳-动作同步随机抖动通常 >6ms，precise 下整曲全 Perfect 不现实；听觉
+  玩家更依赖 legacy/original 窗口容差。D-10 后机器/高频输入路径的精确
+  时钟抖动已降到与共享视觉链同量级（std ~3.46ms）。
 
 ---
 
@@ -287,13 +306,13 @@ original 在统一模型后几乎完全相同，单因素 4ms 下约 99.3–99.5
    几乎一致（scale=2.0：legacy 98.37% vs original 98.52%；scale=3.0：
    95.21% vs 95.31%）。原版与 legacy 的可观测差异主要来自 hook
    cached-now 锚点和约 0.2ms bias，而不是机制差距。
-4. 若目标是稳定 11 曲全 Perfect：仅改视觉提前量无法消除随机尾部和
-   precise 的事件时间戳相位；应优先处理 precise 时钟锚点/事件时间戳
-   抖动、宿主调度长尾，或使用固定可复现时钟测试模式；仅调固定
-   `lead_ms` 只能移动平均值，不能降低峰峰值。
-5. precise 映射实测显示 SDL event timestamp 实际是事件泵时刻，且
-   handleKeyDown 刷新 anchor 导致 clamp，主循环泵延迟（mean 7.6ms/std
-   4.7ms）直接进入误差；修复必须换成高频输入时间戳来源（D-2026-12-24-09）。
-   audio-trigger 仿真表明理想音频触发（σ≤2–3ms）可全 Perfect；但走
-   当前 precise 映射的外部 harness 仍只有约 78% 的 444-note 全 Perfect
-   概率。
+4. 若目标是稳定 11 曲全 Perfect：D-10 已消除 precise 的事件泵延迟与帧
+   观察锚点锯齿（默认 precise 两首整曲 545/545 Perfect、std 3.46ms），
+   剩余瓶颈回到共享视觉链、整像素量化和 0.15% 长尾；继续仅调固定
+   `lead_ms` 只能移动均值，不能降低峰峰值。
+5. D-09 定位旧 precise 映射的 SDL event timestamp/锚点 clamp/主循环泵延迟
+   （mean 7.6ms/std 4.7ms）；D-10 用独立 1kHz QPC 输入线程（检测延迟
+   mean 1.17ms/std 0.59ms）+ 音频回调 cursor 锚点替代，并将 precise 默认
+   误差 std 从 ~5.5ms 降至 ~3.46ms。audio-trigger 仿真表明理想音频触发
+   σ≤2–3ms 可全 Perfect；外部 harness 在 D-10 映射下仍主要受 0.15% 长尾
+   限制（444-note 全 Perfect 约 78%）。

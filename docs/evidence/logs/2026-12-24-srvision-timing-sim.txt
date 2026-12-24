@@ -42,17 +42,22 @@ Simulated vs measured at nominal (scale=1.0):
   clone_original: measured Perfect 3145/3147 (99.94%), Great 2/3147 (0.064%); sim Perfect 199865/200000 (99.93%), Great 134/200000 (0.067%)
   original: measured Perfect 3146/3147 (99.97%), Great 1/3147 (0.032%); sim Perfect 199886/200000 (99.94%), Great 114/200000 (0.057%)
 
-Audio-trigger key model (ideal audio clock vs external harness with
-current clone precise event/anchor mapping; 444-note song all-perfect):
-  sigma_ms  ideal Perfect%  444-all%     external Perfect%  444-all%   ext mean/std
-       0.0   100.00000  100.00000    99.94500   78.32783     0.00/ 3.60
-       0.5   100.00000  100.00000    99.93200   73.93213    -0.01/ 3.65
-       1.0   100.00000  100.00000    99.95100   80.44364    -0.01/ 3.73
-       2.0   100.00000  100.00000    99.94600   78.67657    -0.00/ 4.12
-       3.0   100.00000  100.00000    99.79100   39.49757    -0.00/ 4.68
-       4.0    99.91300   67.94660    99.02000    1.26176    -0.01/ 5.38
-       6.0    97.38500    0.00078    94.36600    0.00000     0.00/ 7.00
-       8.0    90.56700    0.00000    87.31700    0.00000    -0.00/ 8.75
+Audio-trigger key model (ideal audio clock vs external harness;
+444-note song all-perfect; old=D-09 mapping, fixed=D-10 QPC-poll/anchor):
+  sigma_ms  ideal Perfect%  444-all%   old Perfect%  444-all%  fixed Perfect%  444-all%  fixed std
+       0.0   100.00000  100.00000    99.93800   75.92946     99.94300   77.63497   0.77
+       0.5   100.00000  100.00000    99.93400   74.59201     99.93500   74.92416   0.93
+       1.0   100.00000  100.00000    99.94700   79.02686     99.95000   80.08709   1.24
+       2.0   100.00000  100.00000    99.94900   79.73211     99.95500   81.88577   2.13
+       3.0   100.00000  100.00000    99.77100   36.13436     99.92800   72.62978   3.10
+       4.0    99.91300   67.94660    98.96300    0.97712     99.84000   49.11681   4.08
+       6.0    97.38500    0.00078    94.55200    0.00000     97.26700    0.00045   6.04
+       8.0    90.56700    0.00000    87.29900    0.00000     90.43100    0.00000   8.00
+
+D-10 precise mapping fix (measured full SR01 235/235 + SR08 310/310
+all Perfect, 545 notes, mean ~1.9 ms, std ~3.46 ms, |err| max 10.02 ms;
+poll detection delay mean ~1.17 ms std ~0.59 ms):
+  modeled fixed precise: Perfect 99.9240%  Great 0.0760%  mean 1.90 std 3.48 ms  444-all 71.3503%
 
 Deterministic theoretical bounds:
   perfect_half_window_ms: 13.333333333333332

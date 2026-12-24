@@ -1,0 +1,60 @@
+2026-12-24 precise input poll + callback audio anchor fix (D-2026-12-24-10)
+
+Root cause found in D-09 probe:
+  1. SDL event.key.timestamp == event-pump time, not hardware/injection time.
+  2. handleKeyDown refreshed audio anchor at handle time, so event <= anchor
+     clamped to handle-time cursor.
+  3. Audio cursor advances in audio callbacks (period 441 frames = 9.19ms at
+     48kHz), while the reader observed it only at 60Hz frames. Recording the
+     frame-observation time as the cursor anchor injected a 0..9.2ms sawtooth
+     error (anchor words were always multiples of 441).
+
+Fix (default for --clock precise on Windows; --no-precise-input-poll restores
+legacy SDL timestamp path):
+  - Dedicated TIME_CRITICAL Win32 poller samples GetAsyncKeyState at ~1kHz and
+    stamps key transitions with QPC while playing (independent of 60Hz pump).
+  - AudioClock publishes a seqlock-protected (cursor, steady_clock) anchor from
+    the audio callback itself via positionAnchor(); QPC<->steady clock calibrated
+    once, and precise input maps event QPC directly to words with that anchor.
+  - Fixture replay is unchanged; default tests unchanged.
+
+Measured runs (profile srvision_clone_precise.json, lead_ms=-19, horizon 22):
+
+Old mapping probe (D-09, 65 notes):
+  Perfect 65/65, offset mean -0.25ms std 5.63ms
+  handle_qpc - injected_qpc mean 7.61ms std 4.67ms (1.48..16.32)
+
+New poll only, still frame-observed anchor (66 notes):
+  Perfect 64/66, Great 2/66 (+16.26 / +16.03ms early)
+  offset mean +5.37ms std 3.79ms
+  poll_qpc - injected_qpc mean 1.10ms std 0.54ms (0.20..2.58)
+  => higher-rate timestamp removed pump delay, but frame-anchor sawtooth still
+     gave early bias and outliers.
+
+New poll + audio-callback anchor, short SR01 (66 notes):
+  Perfect 66/66
+  offset mean +1.05ms std 3.09ms (-4.77..+8.10)
+  poll_qpc - injected_qpc mean 1.17ms std 0.58ms
+
+Full SR01 (235 notes):
+  Perfect 235/235, score 68441, gauge 59, result 0
+  offset mean +1.96ms std 3.32ms, min -6.84, max +10.02, |err|p95 6.38
+  poll detection delay mean 1.16ms std 0.57ms (0.12..2.90)
+
+Full SR08 (310 notes; previously failed in matrix_v2):
+  Perfect 310/310, score 91766, gauge 59, result 0
+  offset mean +1.88ms std 3.59ms, min -7.40, max +9.60, |err|p95 7.66
+  poll detection delay mean 1.18ms std 0.60ms (0.16..2.88)
+
+Combined new full runs: 545/545 Perfect, mean ~1.90ms, std ~3.46ms,
+max |error| 10.02ms (< 13.33ms threshold).
+
+Simulator update (docs/evidence/logs/2026-12-24-srvision-timing-sim.txt):
+  - historical matrix_v2 model kept (old precise phase+sigma) for exact
+    simulated-vs-measured reproduction;
+  - new default precise model (bias 1.9, residual sigma 0.5) reproduces
+    ~99.924% Perfect / 0.076% Great per note, 444-note all-perfect ~71%;
+    measured 545/545 is consistent with this.
+  - audio-trigger table now shows both old and fixed mappings: fixed mapping
+    removes the phase penalty for moderate audio sigma, leaving the shared
+    0.15% long-tail as the main limit for external harness all-perfect.
