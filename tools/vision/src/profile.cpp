@@ -90,6 +90,7 @@ void Profile::applyJson(const std::string& text) {
         trigger.scheduledTrigger = boolOr(*t, "scheduled_trigger", trigger.scheduledTrigger);
         trigger.holdMs = numberOr(*t, "hold_ms", trigger.holdMs);
         trigger.scheduleHorizonMs = numberOr(*t, "schedule_horizon_ms", trigger.scheduleHorizonMs);
+        trigger.usePresentQpc = boolOr(*t, "use_present_qpc", trigger.usePresentQpc);
     }
     if (const auto* l = root.find("lifecycle"); l != nullptr && l->isObject()) {
         lifecycle.lostFrames = intOr(*l, "lost_frames", lifecycle.lostFrames);
@@ -186,6 +187,7 @@ std::string Profile::resolvedJson() const {
     tg["scheduled_trigger"] = Value::makeBool(trigger.scheduledTrigger);
     tg["hold_ms"] = Value::makeNumber(trigger.holdMs);
     tg["schedule_horizon_ms"] = Value::makeNumber(trigger.scheduleHorizonMs);
+    tg["use_present_qpc"] = Value::makeBool(trigger.usePresentQpc);
     root["trigger"] = std::move(tg);
 
     Value lc = Value::makeObject();

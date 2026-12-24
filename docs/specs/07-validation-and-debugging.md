@@ -162,6 +162,13 @@ TMusicUnit:
   mean 1.90ms/std3.46ms/max10.02ms）；`--no-precise-input-poll` 可回退。
   仿真新增 D-10 精确模型（99.924% Perfect、444-note 全 Perfect ~71.4%），
   旧矩阵模型保留用于复现历史。
+- **D-2026-12-24-11**：vision harness 使用 DXGI `LastPresentTime` 作为帧
+  内容时钟（`trigger.use_present_qpc`，默认 true；非法则回退 acquire QPC），
+  从 tracker 速度和 `dueQpc` 中剔除抓屏/获取时间戳滞后（原版实测
+  acquire-present mean 0.98ms/std1.65ms/max12.09ms；clone 0.10/0.11ms）。
+  原版整曲 SR01 235/235 Perfect（matrix_v2 修复前 234/235），clone
+  precise/original 短前缀 66/66、66/66 Perfect。证据
+  `docs/evidence/logs/2026-12-24-vision-present-qpc.txt`。
 
 ## 证据保存
 

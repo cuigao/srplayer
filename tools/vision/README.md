@@ -153,6 +153,11 @@ python tools/analysis/srvision_verify.py check `
 
 - `trigger.pre_lookahead=false`：关闭 `x<high OR x_pre<pre` 双分支，只保留
   单触发线；`legacy.json` 默认仍为 true。
+- `trigger.use_present_qpc=true`：使用 DXGI `LastPresentTime` 作为帧内容
+  时钟（tracker feed 与 `dueQpc` 预测；present 非法时自动回退 acquire QPC），
+  剔除抓屏/获取时间戳滞后；在 `srvision_*`、`baseline.json`、`legacy.json`
+  中显式启用（D-2026-12-24-11）。原版短前缀实测 acquire-present
+  mean0.98ms/std1.65ms/max12.09ms；原版整曲 SR01 235/235 Perfect。
 - `trigger.scheduled_trigger=true`：不再等下一张抓屏帧才按键；根据回归速度
   计算通过触发线的 QPC 时刻，由独立 TIME_CRITICAL 线程在预测时刻注入
   （`lead_ms` 为毫秒级提前/推迟；`schedule_horizon_ms` 控制提前多早锁定

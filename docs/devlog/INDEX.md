@@ -165,6 +165,7 @@
 | D-2026-12-24-08 | 2026-12-24 | 原版/legacy 统一判定模型修正 | 完成（supersedes D-07 原版 26ms 有效阈值/cached 窗口口径；统一 30/40ms 窗口 + 13.333ms 阈值，original bias6.1/legacy6.3 + cached-now 滞后6.1；重跑仿真：nominal original 99.94/0.057、legacy 99.93/0.067；scale2 original 98.52 vs legacy 98.37；撤回“原版明显更稳”结论） | specs/22、specs/07、tools/analysis、docs/evidence、docs/devlog、roadmap |
 | D-2026-12-24-09 | 2026-12-24 | precise 时间戳映射测量与 audio-trigger 仿真 | 完成（live trace 增加 event_ts/handle_now/anchor/raw_words/handle_qpc 测试列；实测 SDL timestamp≈事件泵时刻、handle delay 1.5–16.3ms std4.7ms、anchor 刷新导致 clamp；旧锚点外推实验未降抖已回退；audio-trigger 仿真表明理想 σ≤2–3ms 可全 Perfect、外部当前映射 444-note 全 Perfect 仅~78%） | specs/22、specs/07、tools/analysis、docs/evidence、src/reader日志列、roadmap |
 | D-2026-12-24-10 | 2026-12-24 | precise 高频输入时间戳与音频回调锚点 | 完成（默认 precise 启用 1kHz Win32 QPC 输入 poll + AudioClock 回调 cursor/steady_clock 锚点；检测延迟 1.17ms/std0.59ms；SR01 235/235 + SR08 310/310 全 Perfect（545/545，mean1.90/std3.46/max10.02ms）；`--no-precise-input-poll` 可回退；仿真新增 fixed precise 99.924% Perfect/约71% 444整曲全 Perfect） | specs/22、specs/07、src/reader、src/audio、tools/analysis、docs/evidence、docs/devlog、roadmap |
+| D-2026-12-24-11 | 2026-12-24 | vision harness LastPresentTime 帧时钟 | 完成（`trigger.use_present_qpc` 默认 true，使用 DXGI LastPresentTime 做 tracker/due_qpc 时钟，非法回退 acquire；原版 acquire-present mean0.98/std1.65/max12.09ms、clone 0.10/0.11ms；原版整曲 SR01 235/235 Perfect（前 234/235），clone precise/original 短前缀全 Perfect；全矩阵未重跑） | tools/vision、profiles、specs/07、roadmap、docs/evidence、docs/devlog |
 
 ## 追加规则
 

@@ -1,0 +1,38 @@
+2026-12-24 vision harness LastPresentTime frame clock (D-2026-12-24-11)
+
+Change:
+  - add trigger.use_present_qpc (default true, explicit in all profiles);
+  - srvision_player uses FrameView.presentQpc = DXGI FrameInfo.LastPresentTime
+    as the frame-content clock for tracker feed and scheduled dueQpc when valid
+    (presentQpc > 0, <= acquireQpc, age < 100ms), otherwise falls back to
+    acquire qpc;
+  - frame log now records qpc (content clock used), present_qpc, acquire_qpc.
+
+Measured acquireQpc - presentQpc:
+  clone precise short SR01:
+    frames=3265, mean 0.10ms, std 0.11ms, p95 0.19ms, max 5.80ms
+  original short SR01:
+    frames=4198, mean 0.98ms, std 1.65ms, p95 4.72ms, max 12.09ms
+  => on the original display path the capture/acquire timestamp can lag the
+     actual presented frame by ~1ms mean and up to 12ms, which the new clock
+     removes from tracker v and dueQpc calculation.
+
+Runs (fixed cross-song profiles, no per-song override):
+  clone precise SR01 short, use_present_qpc=true, srvision_clone_precise:
+    66/66 Perfect, off_mean +0.85ms, std 2.79ms, min -4.95, max +6.38
+    (previous short D-10 poll+anchor without present clock: 66/66 Perfect,
+     mean +1.05ms, std 3.09ms, min -4.77, max +8.10)
+  original short SR01, use_present_qpc=true, srvision_original:
+    67/67 Perfect, off_mean +0.65ms, score 16193, gauge 57, result 0
+  original full SR01, srvision_original (lead_ms=-35.2, horizon=30):
+    235/235 Perfect, score 68441, gauge 59, result 0, off_mean 3.58ms
+    (matrix_v2 pre-D11 SR01: 234/235, 1 Great)
+  clone original short SR01, srvision_clone_original:
+    66/66 Perfect, off_mean -11.69ms, score/gauge result same short prefix
+
+Notes:
+  - This is a harness timing source improvement, not a judge-rule change;
+    clone precise D-10 high-rate input/callback anchor remains in effect.
+  - Full 11-song matrix was not re-run after D-11; existing matrix_v2 remains
+    the pre-fix historical baseline. Longer-horizon/dynamic rescheduling and
+    inference-pipeline decoupling are still pending.

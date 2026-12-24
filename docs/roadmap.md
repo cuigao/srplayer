@@ -351,3 +351,11 @@
   （σ_audio=0 时 444-note 全 Perfect ~78%）。证据
   `docs/evidence/logs/2026-12-24-precise-input-poll-fix.txt` 与
   `docs/evidence/logs/2026-12-24-srvision-timing-sim.txt`。
+- vision harness `LastPresentTime` 帧时钟（D-2026-12-24-11）：
+  `trigger.use_present_qpc` 默认启用，用 DXGI 呈现时间替代 acquire 时刻
+  做 tracker feed 与 `due_qpc` 预测（无效则回退）。实测 acquire-present
+  原版 mean0.98ms/std1.65ms/max12.09ms、clone mean0.10/std0.11ms；原版
+  整曲 SR01 235/235 Perfect（matrix_v2 前 234/235），三套 profile 的短
+  前缀均 66/67 全 Perfect。证据
+  `docs/evidence/logs/2026-12-24-vision-present-qpc.txt`。全 11 曲矩阵
+  未重跑；更长程动态预测与异步推理仍待做。

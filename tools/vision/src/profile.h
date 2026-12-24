@@ -43,6 +43,9 @@ struct TriggerProfile {
     bool scheduledTrigger = false;
     double holdMs = 33.34;
     double scheduleHorizonMs = 30.0;
+    // Use DXGI LastPresentTime as the frame-content clock for tracking and
+    // scheduled triggers (falls back to capture QPC if absent/invalid).
+    bool usePresentQpc = true;
 };
 
 struct LifecycleProfile {

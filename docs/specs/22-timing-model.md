@@ -159,8 +159,10 @@ V_k = k*T_v + φ_v (T_v=16.67ms)
 ```
 
 - 实测整体共享视觉误差 `e` 的标称 std 约 3.45 ms（核心），叠加
-  4 ms 有界相位残差、6 ms clone precise 时钟相位残差、0.15% 概率的
-  15 ms 长尾后，精确复现实测判定率（见第 4 节）。
+  4 ms 有界相位残差、0.15% 概率的 15 ms 长尾后……（原 precise 额外
+  6 ms 相位残差已由 D-10 高频输入时间戳 + 音频回调锚点消除；D-11 起
+  harness 以 DXGI `LastPresentTime` 作为帧内容时钟，从 tracker/`dueQpc`
+  剔除 acquire-present 滞后，原版实测 mean 0.98ms/std 1.65ms/max 12ms）。
 
 ---
 

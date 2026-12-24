@@ -450,7 +450,13 @@ public:
             done_ = true;
             return;
         }
-        const long long qpc = frame.qpc;
+        const long long acquireQpc = frame.qpc;
+        long long qpc = acquireQpc;
+        if (profile_.trigger.usePresentQpc && frame.presentQpc > 0 &&
+            frame.presentQpc <= acquireQpc &&
+            acquireQpc - frame.presentQpc < msToQpc(100.0)) {
+            qpc = frame.presentQpc;
+        }
         const double tMs = qpcToMs(qpc - qpcStart_);
         const int frameId = stats_.frames;
         const double frameDeltaMs = stats_.frames > 0 ? qpcToMs(qpc - prevQpc_) : 0.0;
@@ -609,6 +615,10 @@ public:
         appendInt(line, frameId);
         line += ",\"qpc\":";
         appendInt(line, qpc);
+        line += ",\"present_qpc\":";
+        appendInt(line, frame.presentQpc);
+        line += ",\"acquire_qpc\":";
+        appendInt(line, acquireQpc);
         line += ",\"t_ms\":";
         appendNumber(line, tMs, 3);
         line += ",\"dt_ms\":";

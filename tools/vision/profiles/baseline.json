@@ -28,7 +28,8 @@
     "pre_lookahead": true,
     "scheduled_trigger": false,
     "hold_ms": 33.34,
-    "schedule_horizon_ms": 30.0
+    "schedule_horizon_ms": 30.0,
+    "use_present_qpc": true
   },
   "lifecycle": {
     "lost_frames": 5,
