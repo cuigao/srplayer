@@ -1,0 +1,51 @@
+2026-12-24 matrix_v3 precise baseline and dynamic-reschedule experiment (D-2026-12-25-01)
+
+A. matrix_v3_precise (D-10 poll+callback anchor + D-11 presentQpc,
+   profile: lead_ms=-19, horizon=22, use_present_qpc=true, no dynamic updates):
+  SR01 235: 235 Perfect, mean +1.11 std 4.23
+  SR02 247: 247 Perfect, mean +3.37 std 2.39
+  SR03 276: 276 Perfect, mean +1.48 std 4.68
+  SR04 212: 212 Perfect, mean +3.13 std 3.01
+  SR05 414: 414 Perfect, mean +1.65 std 3.89
+  SR06 444: 444 Perfect, mean +2.32 std 3.38
+  SR07 203: 203 Perfect, mean +1.48 std 3.83
+  SR08 310: 310 Perfect, mean +1.91 std 4.08
+  SR09 304: 304 Perfect, mean +2.63 std 3.27
+  SR10 255: 254 Perfect/1 Great, mean +1.65 std 4.27
+  SR12 247: 247 Perfect, mean +3.16 std 4.96
+  TOTAL: 3146/3147 Perfect, 1 Great, 0 Miss, 10/11 songs all-Perfect.
+  (matrix_v2 pre-D10/D11: 3134/3147 Perfect, 13 Great, 5/11 songs.)
+  SR10 Great: +21.85ms early; frame 5840 x sequence 96,90,84,72 caused
+  dueQpc clamp/immediate inject (old static short horizon still best here).
+
+B. Dynamic long-horizon rescheduling experiment (not retained):
+  Implemented generation-tagged due updates, old-event fallback, xFit
+  regression smoothed prediction, schedule_max_update_ms=8 gate,
+  schedule_min_frames=5, update epsilon 0.25ms, horizon=60ms, lead=-23.
+  Small probes looked good:
+    SR01 short 66/66 Perfect (std 2.44-3.09ms)
+    SR10 first 115s 177/177 Perfect mean -0.41 std 2.82 max|err|6.69
+    SR08 full 310/310 Perfect mean -0.12 std 2.88 max|err|6.56
+  Full 11-song matrices exposed unstable behavior under frame drops:
+    v4 naive updates: 3085 Perfect/62 Great; early Great last update
+      delta -12.6..-23.3ms when x jumped 86->74 / dropped frames.
+    v5 xFit + max_update_ms=8: 3133 Perfect/12 Great/2 Miss
+      (SR01 233/2G, SR02 246/1Miss, SR03 276, SR04 211/1G,
+       SR05 411/3G, SR06 444, SR07 201/2G, SR08 310, SR09 303/1G,
+       SR10 253/2G, SR12 245/1G/1Miss).
+  Conclusion: under host capture-frame drops (dt>25ms), regression velocity
+  and pixel-step aliasing are still too noisy; long-horizon updates can
+  shift dueQpc earlier/later by ~15-21ms and are worse than static short
+  horizon (D-10 matrix_v3: 10/11 all Perfect, 1 Great). All dynamic
+  scheduler code/profile changes were reverted; only the static working
+  tree (D-11 + verify focus IME fix) remains.
+
+C. Test harness IME focus fix (retained in tools/analysis/srvision_verify.py):
+  On this host a Chinese IME/input context left the foreground thread
+  receiving VK_PROCESSKEY/composition instead of SDL WM_KEYDOWN; synthetic
+  Interception/GetAsyncKeyState still worked for precise poll, while
+  clone legacy (SDL timestamp path) got judge=0.
+  focus_window now sends WM_INPUTLANGCHANGEREQUEST with en-US HKL after
+  bringing the target to foreground. After fix clone_original short SR01
+  returns 21/21 Perfect (30s) and 66/66 Perfect (55s).
+  Debug keydown logging used during diagnosis was removed from reader.

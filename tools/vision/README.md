@@ -228,6 +228,14 @@ python tools/analysis/srvision_matrix.py --root out/srv/matrix_v2 `
   `srvision_clone_precise.json` 复测 SR01 235/235、SR08 310/310 全
   Perfect（545/545，mean 1.90ms/std3.46ms/max |err|10.02ms）。完整 11 曲
   矩阵尚未用新默认映射重跑，上述 `matrix_v2` 保留为修复前历史基线。
+- D-2026-12-25-01：`matrix_v3_precise` 全 11 曲实测 **10/11 曲全 Perfect、
+  3146/3147 Perfect、1 Great、0 Miss**（唯一 Great 在 SR10 +21.85ms 早，
+  轨迹单帧跳变）；长程动态重排实验（horizon60 + 逐帧更新 generation +
+  xFit + max_update_ms）在整曲矩阵中因掉帧/像素跳变退化（v4 62G；
+  v5 12G+2Miss），已全部回退，保留静态 D-10/D-11 配置。
+- `srvision_verify.py::focus_window` 修复测试机 IME 抢占输入导致 SDL 收不到
+  合成 WM_KEYDOWN 的问题（发送 en-US `WM_INPUTLANGCHANGEREQUEST`），
+  clone original 短测恢复 21/21、66/66 Perfect。
 
 ## 原版采集注意事项
 

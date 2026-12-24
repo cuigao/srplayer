@@ -359,3 +359,9 @@
   前缀均 66/67 全 Perfect。证据
   `docs/evidence/logs/2026-12-24-vision-present-qpc.txt`。全 11 曲矩阵
   未重跑；更长程动态预测与异步推理仍待做。
+- matrix_v3_precise 全 11 曲验证（D-2026-12-25-01）：D-10/D-11 默认配置
+  得到 **10/11 曲全 Perfect、3146/3147 Perfect、1 Great、0 Miss**；
+  长程动态重排实验 v4/v5 因掉帧/像素跳变退化（62G / 12G+2Miss）已全部
+  回退，保留静态 horizon22/lead-19。同步修复 verify 焦点 IME，使
+  clone original 恢复正常判定。证据
+  `docs/evidence/logs/2026-12-24-matrix-v3-and-dynamic-experiment.txt`。

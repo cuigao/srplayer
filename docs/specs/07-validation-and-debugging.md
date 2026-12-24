@@ -169,6 +169,13 @@ TMusicUnit:
   原版整曲 SR01 235/235 Perfect（matrix_v2 修复前 234/235），clone
   precise/original 短前缀 66/66、66/66 Perfect。证据
   `docs/evidence/logs/2026-12-24-vision-present-qpc.txt`。
+- **D-2026-12-25-01**：`matrix_v3_precise` 全 11 曲实测 **10/11 全 Perfect、
+  3146/3147 Perfect、1 Great、0 Miss**（修复前 matrix_v2 5/11、3134/3147、
+  13 Great）；长程动态重排实验 v4（3085/62G）、v5（xFit+max_update8ms，
+  3133/12G/2Miss）在掉帧/像素跳变下显著退化，已回退，保留 D-10/D-11 静态
+  配置。附带修复测试焦点 IME：`focus_window` 发送
+  `WM_INPUTLANGCHANGEREQUEST` en-US，clone original 恢复 66/66。证据
+  `docs/evidence/logs/2026-12-24-matrix-v3-and-dynamic-experiment.txt`。
 
 ## 证据保存
 

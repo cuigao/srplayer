@@ -189,6 +189,21 @@ def focus_window(hwnd):
     user32.BringWindowToTop(hwnd)
     time.sleep(0.10)
     user32.keybd_event(0x12, 0, 2, 0)
+    # Some hosts leave the foreground thread attached to an IME input context
+    # that turns injected letter keys into VK_PROCESSKEY/composition events;
+    # refresh the window's input language with an explicit en-US request so
+    # synthetic keyboard events reach SDL/WM_KEYDOWN again.
+    try:
+        user32.LoadKeyboardLayoutW.restype = ctypes.c_void_p
+        user32.LoadKeyboardLayoutW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint]
+        hkl = user32.LoadKeyboardLayoutW("00000409", 0x00000001)
+        if hkl:
+            user32.PostMessageW.argtypes = [wt.HWND, ctypes.c_uint, wt.WPARAM, wt.LPARAM]
+            user32.PostMessageW.restype = wt.BOOL
+            user32.PostMessageW(hwnd, 0x0050, 0, ctypes.c_ssize_t(hkl))
+            time.sleep(0.08)
+    except Exception:
+        pass
     time.sleep(0.35)
 
 
