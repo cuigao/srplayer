@@ -327,6 +327,33 @@ def run_sim(p, n, seed):
     return results
 
 
+def audio_trigger_table(p, n=100000, seed=20261225):
+    """Audio-cue key model: ideal audio clock vs current precise mapping."""
+    rows = []
+    for sigma in (0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 6.0, 8.0):
+        rng = np.random.default_rng(seed + int(sigma * 1000))
+        ideal = rng.normal(0.0, sigma, n)
+        ideal_p = float(np.mean(np.abs(ideal) <= PERFECT_MS))
+        # External audio-triggered harness still passes through clone precise
+        # event timestamp/anchor mapping (bounded phase + Gaussian + tail).
+        tail_mask = rng.random(n) < p["tail_prob"]
+        ext = (ideal
+               + rng.uniform(-p["precise_phase_half_ms"], p["precise_phase_half_ms"], n)
+               + rng.normal(0.0, p["precise_clock_sigma"], n)
+               + np.where(tail_mask, rng.normal(0.0, p["tail_sigma"], n), 0.0))
+        ext_p = float(np.mean(np.abs(ext) <= PERFECT_MS))
+        rows.append({
+            "sigma_audio_ms": sigma,
+            "ideal_precise_perfect_rate": ideal_p,
+            "ideal_song444_all_perfect_prob": ideal_p ** 444,
+            "external_precise_perfect_rate": ext_p,
+            "external_song444_all_perfect_prob": ext_p ** 444,
+            "external_mean_ms": float(np.mean(ext)),
+            "external_std_ms": float(np.std(ext)),
+        })
+    return rows
+
+
 def source_sensitivity(p, n, seed):
     """One-at-a-time component sigma sweep at 0..4 ms (baseline others unchanged)."""
     sources = ["x_quant", "predict", "capture", "input", "infer", "scheduler"]
@@ -379,7 +406,7 @@ def theoretical_bounds(p):
     }
 
 
-def render_text(measured, probes, sim, bounds, sensitivity):
+def render_text(measured, probes, sim, bounds, sensitivity, audio_rows):
     lines = []
     lines.append("srvision multi-clock timing model / Monte Carlo report")
     lines.append("=" * 72)
@@ -432,6 +459,16 @@ def render_text(measured, probes, sim, bounds, sensitivity):
                      f"sim Perfect {sim_g['Perfect']}/{sim_total} ({100*sim_g['Perfect']/sim_total:.2f}%), "
                      f"Great {sim_g['Great']}/{sim_total} ({100*sim_g['Great']/sim_total:.3f}%)")
     lines.append("")
+    lines.append("Audio-trigger key model (ideal audio clock vs external harness with")
+    lines.append("current clone precise event/anchor mapping; 444-note song all-perfect):")
+    lines.append("  sigma_ms  ideal Perfect%  444-all%     external Perfect%  444-all%   ext mean/std")
+    for row in audio_rows:
+        lines.append(f"  {row['sigma_audio_ms']:8.1f}  {row['ideal_precise_perfect_rate']*100:10.5f}  "
+                     f"{row['ideal_song444_all_perfect_prob']*100:9.5f}  "
+                     f"{row['external_precise_perfect_rate']*100:10.5f}  "
+                     f"{row['external_song444_all_perfect_prob']*100:9.5f}  "
+                     f"{row['external_mean_ms']:7.2f}/{row['external_std_ms']:5.2f}")
+    lines.append("")
     lines.append("Deterministic theoretical bounds:")
     for k, val in bounds.items():
         lines.append(f"  {k}: {val}")
@@ -468,14 +505,15 @@ def main(argv=None):
     sim = run_sim(p, args.n, args.seed)
     bounds = theoretical_bounds(p)
     sensitivity = source_sensitivity(p, min(args.n, 50000), args.seed + 7)
+    audio_rows = audio_trigger_table(p, min(args.n, 100000), args.seed + 9)
     report = {"params": p, "measured": measured, "probes": probes, "simulated": sim,
-              "bounds": bounds, "sensitivity": sensitivity}
+              "bounds": bounds, "sensitivity": sensitivity, "audio_trigger": audio_rows}
     out_json = Path(args.out_json)
     out_txt = Path(args.out_txt)
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_txt.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    text = render_text(measured, probes, sim, bounds, sensitivity)
+    text = render_text(measured, probes, sim, bounds, sensitivity, audio_rows)
     out_txt.write_text(text, encoding="utf-8")
     print(text)
     return 0

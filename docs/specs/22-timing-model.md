@@ -116,6 +116,18 @@ raw offset = note.tick - words  （正=偏早，负=偏晚；原始误差）
 - 误差源除了共享视觉触发误差，还直接包含 SDL 事件时间戳映射与音频锚点
   `wordsAt` 的抖动；窗口无法吸收。`matrix_v2` 中 mean 0.87 ms、std
   5.54 ms、范围 -34.60..+19.98 ms，13 个 Great 全部是 |error|>13.33 ms。
+- 映射链路实测（D-2026-12-24-09，65 notes 短前缀）：
+  - `event.key.timestamp` 与 handle 时刻只差 0–1 ms（mean 0, std 0.27）：
+    在 Windows/SDL 上它基本是**事件泵处理时刻**，不是硬件注入时刻；
+  - `handleKeyDown` 调用 `currentRawWords()` 会把 anchor 刷新到 handle 时刻，
+    event timestamp ≤ anchor 使 `wordsAt` clamp 到 anchorWords；precise 实际
+    使用 handle 时刻的音频位置；
+  - `handle_qpc - srvision 注入 qpc`：mean 7.61 ms、std 4.67 ms、范围
+    1.48–16.32 ms（60Hz 主循环泵延迟），这正是 precise std≈5.5 ms 的主要
+    来源之一；
+  - 尝试用旧锚点外推/插值事件 timestamp 的实验实现未能降低抖动（handle delay
+    仍 std 4.59 ms、offset std 5.45 ms），已回退；修复需高频输入时间戳
+    来源（Raw Input/独立线程 QPC）。
 
 ### 2.4 视觉演奏器（srvision）自身
 
@@ -240,6 +252,26 @@ original 在统一模型后几乎完全相同，单因素 4ms 下约 99.3–99.5
   Great/Good 甚至 Miss 的可能；只有缩短时延/降低尾长或扩大窗口（但
   legacy 窗口是真实判定语义不能改）才能降低最坏风险。
 
+### 4.5 audio-trigger key 模型（替换视频触发）
+
+`srvision_timing_sim.py` 增加 audio-trigger 仿真（n=100k；444-note 整曲）：
+
+| σ_audio | ideal precise Perfect% | ideal 444-note 全 Perfect% | 外部 harness（含当前 precise 映射）Perfect% | 外部 444-note 全 Perfect% |
+|---:|---:|---:|---:|---:|
+| 0 ms | 100.000 | 100.000 | 99.945 | 78.33 |
+| 1 ms | 100.000 | 100.000 | 99.951 | 80.44 |
+| 2 ms | 100.000 | 100.000 | 99.946 | 78.68 |
+| 3 ms | 100.000 | 100.000 | 99.791 | 39.50 |
+| 4 ms | 99.913 | 67.95 | 99.020 | 1.26 |
+| 6 ms | 97.385 | 0.00078 | 94.366 | ~0 |
+| 8 ms | 90.567 | ~0 | 87.317 | ~0 |
+
+- 理想机器音频时钟触发（无 video/pump 映射、σ≤2–3ms）可以稳定全 Perfect；
+  但外部 harness 仍经过 clone precise 的事件/锚点映射，即使 σ_audio=0，
+  444-note 整曲全 Perfect 也只有约 78%（映射相位+0.15%长尾）；
+- 人耳-动作同步随机抖动通常 >6ms，precise 下整曲全 Perfect 不现实，听觉
+  玩家更依赖 legacy/original 窗口容差，或需先修复 precise 输入时间戳来源。
+
 ---
 
 ## 5. 结论
@@ -259,3 +291,9 @@ original 在统一模型后几乎完全相同，单因素 4ms 下约 99.3–99.5
    precise 的事件时间戳相位；应优先处理 precise 时钟锚点/事件时间戳
    抖动、宿主调度长尾，或使用固定可复现时钟测试模式；仅调固定
    `lead_ms` 只能移动平均值，不能降低峰峰值。
+5. precise 映射实测显示 SDL event timestamp 实际是事件泵时刻，且
+   handleKeyDown 刷新 anchor 导致 clamp，主循环泵延迟（mean 7.6ms/std
+   4.7ms）直接进入误差；修复必须换成高频输入时间戳来源（D-2026-12-24-09）。
+   audio-trigger 仿真表明理想音频触发（σ≤2–3ms）可全 Perfect；但走
+   当前 precise 映射的外部 harness 仍只有约 78% 的 444-note 全 Perfect
+   概率。

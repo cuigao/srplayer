@@ -1079,7 +1079,10 @@ int sr::app::runReaderApp(int argc, char** argv,
         if (!screenshotMode && !calibrateMode && !options.liveJudgeTrace.empty()) {
             liveJudgeOut.open(options.liveJudgeTrace, std::ios::binary | std::ios::trunc);
             if (liveJudgeOut) {
-                liveJudgeOut << "note_tick,lane,grade,offset_words,auto,lo_words,hi_words\n";
+                liveJudgeOut << "note_tick,lane,grade,offset_words,auto,lo_words,hi_words,"
+                                "event_ts_ms,handle_now_ms,anchor_ms,anchor_words,"
+                                "raw_words,handle_qpc\n";
+                liveJudgeOut << std::fixed << std::setprecision(3);
                 liveJudgeOut.flush();
             } else {
                 std::cerr << "cannot open live judge trace: " << options.liveJudgeTrace << "\n";
@@ -1146,6 +1149,13 @@ int sr::app::runReaderApp(int argc, char** argv,
         struct PendingLaneKey {
             int lane = -1;
             std::int64_t words = 0;
+            // Test-only precise-clock mapping metadata (live judge trace).
+            double eventTsMs = 0.0;
+            double handleNowMs = 0.0;
+            double anchorSeconds = 0.0;
+            std::int64_t anchorWords = 0;
+            std::int64_t rawWords = 0;
+            long long handleQpc = 0;
         };
         std::vector<PendingLaneKey> pendingLanes;
         bool anyKeyPressed = false;
@@ -1507,6 +1517,12 @@ int sr::app::runReaderApp(int argc, char** argv,
         // --live-judge-trace can record the actual [lo,hi] window used.
         std::int64_t lastJudgeLoWords = 0;
         std::int64_t lastJudgeHiWords = 0;
+        double lastKeyEventTsMs = 0.0;
+        double lastKeyHandleNowMs = 0.0;
+        double lastKeyAnchorSeconds = 0.0;
+        std::int64_t lastKeyAnchorWords = 0;
+        std::int64_t lastKeyRawWords = 0;
+        long long lastKeyHandleQpc = 0;
 
         const auto applyJudgement =
             [&](const std::optional<sr::game::Judgement>& judgement) {
@@ -1526,7 +1542,9 @@ int sr::app::runReaderApp(int argc, char** argv,
                         const auto& records = judge.hitRecords();
                         if (liveJudgeWritten > records.size()) {
                             liveJudgeWritten = 0;
-                            liveJudgeOut << "note_tick,lane,grade,offset_words,auto,lo_words,hi_words\n";
+                            liveJudgeOut << "note_tick,lane,grade,offset_words,auto,lo_words,hi_words,"
+                                            "event_ts_ms,handle_now_ms,anchor_ms,anchor_words,"
+                                            "raw_words,handle_qpc\n";
                         }
                         for (; liveJudgeWritten < records.size(); ++liveJudgeWritten) {
                             const auto& record = records[liveJudgeWritten];
@@ -1535,7 +1553,13 @@ int sr::app::runReaderApp(int argc, char** argv,
                                          << record.offsetWords << ','
                                          << (record.autoPlay ? 1 : 0) << ','
                                          << lastJudgeLoWords << ','
-                                         << lastJudgeHiWords << '\n';
+                                         << lastJudgeHiWords << ','
+                                         << lastKeyEventTsMs << ','
+                                         << lastKeyHandleNowMs << ','
+                                         << (lastKeyAnchorSeconds * 1000.0) << ','
+                                         << lastKeyAnchorWords << ','
+                                         << lastKeyRawWords << ','
+                                         << lastKeyHandleQpc << '\n';
                         }
                         liveJudgeOut.flush();
                     }
@@ -1649,7 +1673,16 @@ int sr::app::runReaderApp(int argc, char** argv,
                                 eventSeconds,
                                 static_cast<int>(song.tickRate), nowWords) -
                                 latencyWords);
-                        pendingLanes.push_back(PendingLaneKey{lane, words});
+                        PendingLaneKey pending;
+                        pending.lane = lane;
+                        pending.words = words;
+                        pending.eventTsMs = timestampMs;
+                        pending.handleNowMs = now * 1000.0;
+                        pending.anchorSeconds = audioAnchorSeconds;
+                        pending.anchorWords = audioAnchorWords;
+                        pending.rawWords = nowWords;
+                        pending.handleQpc = static_cast<long long>(SDL_GetPerformanceCounter());
+                        pendingLanes.push_back(pending);
                     } else {
                         judgeLane(lane, nowWords);
                     }
@@ -2075,6 +2108,12 @@ int sr::app::runReaderApp(int argc, char** argv,
                         // 60fps frame (verified by srvision against SR.exe).
                     } else if (options.clockMode == sr::game::ClockMode::Precise) {
                         for (const auto& key : pendingLanes) {
+                            lastKeyEventTsMs = key.eventTsMs;
+                            lastKeyHandleNowMs = key.handleNowMs;
+                            lastKeyAnchorSeconds = key.anchorSeconds;
+                            lastKeyAnchorWords = key.anchorWords;
+                            lastKeyRawWords = key.rawWords;
+                            lastKeyHandleQpc = key.handleQpc;
                             judgeLane(key.lane, key.words);
                         }
                         pendingLanes.clear();

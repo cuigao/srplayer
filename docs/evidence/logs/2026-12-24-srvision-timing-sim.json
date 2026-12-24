@@ -1128,5 +1128,79 @@
         "original_great_rate": 0.00608
       }
     ]
-  }
+  },
+  "audio_trigger": [
+    {
+      "sigma_audio_ms": 0.0,
+      "ideal_precise_perfect_rate": 1.0,
+      "ideal_song444_all_perfect_prob": 1.0,
+      "external_precise_perfect_rate": 0.99945,
+      "external_song444_all_perfect_prob": 0.7832783302858692,
+      "external_mean_ms": 0.003603512440180334,
+      "external_std_ms": 3.5965014633853043
+    },
+    {
+      "sigma_audio_ms": 0.5,
+      "ideal_precise_perfect_rate": 1.0,
+      "ideal_song444_all_perfect_prob": 1.0,
+      "external_precise_perfect_rate": 0.99932,
+      "external_song444_all_perfect_prob": 0.7393212825793402,
+      "external_mean_ms": -0.008745734737245811,
+      "external_std_ms": 3.651939417236971
+    },
+    {
+      "sigma_audio_ms": 1.0,
+      "ideal_precise_perfect_rate": 1.0,
+      "ideal_song444_all_perfect_prob": 1.0,
+      "external_precise_perfect_rate": 0.99951,
+      "external_song444_all_perfect_prob": 0.804436441324016,
+      "external_mean_ms": -0.01232709630100168,
+      "external_std_ms": 3.732738044636783
+    },
+    {
+      "sigma_audio_ms": 2.0,
+      "ideal_precise_perfect_rate": 1.0,
+      "ideal_song444_all_perfect_prob": 1.0,
+      "external_precise_perfect_rate": 0.99946,
+      "external_song444_all_perfect_prob": 0.7867657229809815,
+      "external_mean_ms": -0.0033774319785411784,
+      "external_std_ms": 4.1175813400885
+    },
+    {
+      "sigma_audio_ms": 3.0,
+      "ideal_precise_perfect_rate": 1.0,
+      "ideal_song444_all_perfect_prob": 1.0,
+      "external_precise_perfect_rate": 0.99791,
+      "external_song444_all_perfect_prob": 0.39497568558281804,
+      "external_mean_ms": -0.0046945637920386305,
+      "external_std_ms": 4.681609206164115
+    },
+    {
+      "sigma_audio_ms": 4.0,
+      "ideal_precise_perfect_rate": 0.99913,
+      "ideal_song444_all_perfect_prob": 0.679465968820993,
+      "external_precise_perfect_rate": 0.9902,
+      "external_song444_all_perfect_prob": 0.012617617739643538,
+      "external_mean_ms": -0.008181668172298468,
+      "external_std_ms": 5.383391180648514
+    },
+    {
+      "sigma_audio_ms": 6.0,
+      "ideal_precise_perfect_rate": 0.97385,
+      "ideal_song444_all_perfect_prob": 7.77102767857815e-06,
+      "external_precise_perfect_rate": 0.94366,
+      "external_song444_all_perfect_prob": 6.578132937745432e-12,
+      "external_mean_ms": 0.0005139885127785272,
+      "external_std_ms": 6.998151117054163
+    },
+    {
+      "sigma_audio_ms": 8.0,
+      "ideal_precise_perfect_rate": 0.90567,
+      "ideal_song444_all_perfect_prob": 7.846429289890585e-20,
+      "external_precise_perfect_rate": 0.87317,
+      "external_song444_all_perfect_prob": 7.04481932720191e-27,
+      "external_mean_ms": -0.003781324089294185,
+      "external_std_ms": 8.746356156183648
+    }
+  ]
 }

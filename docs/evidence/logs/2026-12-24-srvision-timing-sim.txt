@@ -42,6 +42,18 @@ Simulated vs measured at nominal (scale=1.0):
   clone_original: measured Perfect 3145/3147 (99.94%), Great 2/3147 (0.064%); sim Perfect 199865/200000 (99.93%), Great 134/200000 (0.067%)
   original: measured Perfect 3146/3147 (99.97%), Great 1/3147 (0.032%); sim Perfect 199886/200000 (99.94%), Great 114/200000 (0.057%)
 
+Audio-trigger key model (ideal audio clock vs external harness with
+current clone precise event/anchor mapping; 444-note song all-perfect):
+  sigma_ms  ideal Perfect%  444-all%     external Perfect%  444-all%   ext mean/std
+       0.0   100.00000  100.00000    99.94500   78.32783     0.00/ 3.60
+       0.5   100.00000  100.00000    99.93200   73.93213    -0.01/ 3.65
+       1.0   100.00000  100.00000    99.95100   80.44364    -0.01/ 3.73
+       2.0   100.00000  100.00000    99.94600   78.67657    -0.00/ 4.12
+       3.0   100.00000  100.00000    99.79100   39.49757    -0.00/ 4.68
+       4.0    99.91300   67.94660    99.02000    1.26176    -0.01/ 5.38
+       6.0    97.38500    0.00078    94.36600    0.00000     0.00/ 7.00
+       8.0    90.56700    0.00000    87.31700    0.00000    -0.00/ 8.75
+
 Deterministic theoretical bounds:
   perfect_half_window_ms: 13.333333333333332
   worst_vision_no_tail_ms: 18.449344262295085

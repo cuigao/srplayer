@@ -333,3 +333,10 @@
   标称仿真 original 99.94%、legacy 99.93%、precise 99.58% Perfect；
   scale=2 时 legacy 98.37% vs original 98.52%（几乎一致），precise 81.42%；
   证据 `docs/evidence/logs/2026-12-24-srvision-timing-sim.txt/.json`。
+- precise 时间戳映射测量与 audio-trigger 仿真（D-2026-12-24-09）：实测
+  SDL event timestamp 基本是事件泵时刻，handle 比注入晚 1.5–16.3ms
+  （std4.7ms），precise 额外抖动主要来自主循环泵延迟和锚点 clamp；高精度
+  锚点外推实验无效已回退，修复需独立高频输入时间戳。audio-trigger 仿真
+  显示理想音频触发 σ≤2–3ms 可全 Perfect，外部当前 precise 映射 444-note
+  全 Perfect 仅约 78%。证据
+  `docs/evidence/logs/2026-12-24-precise-mapping-probe.txt`。

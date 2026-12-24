@@ -1,0 +1,54 @@
+2026-12-24 precise clock mapping instrumentation probe (D-2026-12-24-09)
+
+Setup:
+  srplayer --clock precise, SR01, srvision_clone_precise.json (scheduled, lead -19,
+  horizon22), 55s prefix, live judge trace extended with:
+    event_ts_ms (SDL event.key.timestamp)
+    handle_now_ms (monotonicNow*1000 at handleKeyDown)
+    anchor_ms (audioAnchorSeconds*1000)
+    anchor_words/raw_words, hi_words (= judge mapped words), handle_qpc
+  srvision vision.jsonl key down qpc compared to clone handle_qpc.
+
+Probe A (original precise implementation, 65 notes):
+  handle_now - event_ts_ms: mean 0.000 ms, std 0.266 ms, max 1.0 ms
+  handle_now - anchor_ms:   mean 0.000 ms, std 0.000 ms (anchor refreshed inside
+                            handleKeyDown via currentRawWords() before precise wordsAt)
+  mapped hi_words - anchor_words: -88..0 words (0..1 ms); eventSeconds <= anchorSeconds
+    so wordsAt clamps to anchorWords in most events
+  handle_qpc - srvision keydown_qpc: mean 7.61 ms, std 4.67 ms, min 1.48, max 16.32 ms
+  judge offset: mean -0.25 ms, std 5.63 ms, min -8.87, max +7.09 ms (65/65 Perfect)
+
+Interpretation:
+  - On this Windows/SDL build, event.key.timestamp is effectively the SDL pump/
+    handling millisecond (same as handle_now to within ~1 ms), NOT the hardware
+    keydown / Interception injection time.
+  - handleKeyDown calls currentRawWords() before computing precise words, which
+    refreshes (anchorWords,anchorSeconds) to handle time; event timestamp <= anchor
+    so wordsAt clamps to anchorWords. Precise error therefore includes the whole
+    main-loop input pump delay (1.5..16.3 ms, std 4.67 ms), matching the observed
+    precise jitter (std ~5.5 ms).
+  - This is an implementation-level mapping limitation, not merely a window
+    tolerance difference.
+
+Probe B (experimental snapshot/pre-anchor interpolation, reverted after test):
+  Captured anchors before currentRawWords() and mapped event timestamp using
+  last-frame anchor / previous anchor bracket:
+  handle_now - anchor_ms: mean 16.80 ms (last-frame anchor)
+  mapped hi_words - anchor_words: ~15.7 ms extrapolation
+  handle_qpc - keydown_qpc: still mean 7.13 ms, std 4.59 ms, max 15.83 ms
+  judge offset: mean +3.10 ms, std 5.45 ms (66/66 Perfect)
+  => anchor math alone does not remove jitter because SDL event timestamp itself
+     is already delayed to pump time; reverted to preserve recorded baseline (only
+     trace columns kept).
+
+Next fix direction for precise:
+  Acquire key events with a high-rate timestamp independent of the 60 Hz render
+  pump (dedicated Raw Input / message thread capturing QPC at OS arrival, or a
+  high-priority input thread polling key state at >=1 kHz) and map that QPC to
+  audio words with bracketing anchors. Simulator audio-trigger table shows the
+  theoretical potential (see 2026-12-24-srvision-timing-sim.txt):
+    ideal audio clock sigma=0..2 ms -> precise Perfect ~100%, 444-note all-perfect ~100%;
+    sigma=4 ms -> Perfect 99.913%, 444-note all-perfect 67.9%;
+    sigma=6 ms -> Perfect 97.385%, 444-note all-perfect 0.00078%;
+    external harness with current precise mapping: even sigma=0 -> 99.945%
+    Perfect (444-note all-perfect ~78%) limited by mapping phase/tail.

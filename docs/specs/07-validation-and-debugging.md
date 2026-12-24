@@ -147,6 +147,12 @@ TMusicUnit:
 - 结论：离散多时钟相位是抖动主体；窗口容差解释 legacy/original 比
   precise 稳，精确模式无窗口吸收；仅调 lead_ms 只能移动均值，不能降低
   峰峰值。
+- **D-2026-12-24-09**：precise 映射实测（`2026-12-24-precise-mapping-probe.txt`）
+  发现 SDL event timestamp≈事件泵时刻，handle 比实际注入晚 1.5–16.3ms
+  （std4.7ms），且 `handleKeyDown` 刷新 anchor 后被 clamp；这是 precise
+  额外抖动的主要来源。高精度锚点外推实验未能降抖已回退；修复需高频输入
+  时间戳来源。audio-trigger 仿真：理想音频触发 σ≤2–3ms 可全 Perfect，
+  但外部 harness 经当前 precise 映射的 444-note 全 Perfect 仍仅约 78%。
 
 ## 证据保存
 
