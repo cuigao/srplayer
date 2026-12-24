@@ -160,6 +160,7 @@
 | D-2026-12-24-03 | 2026-12-24 | 原版全屏机制动态确认与放大对比评估 | 完成（hook 增加 D3D9 Reset 日志；实测原版 Full Reset(Windowed=0) 切 1280×720 显示模式、桌面/窗口 1280×720 无边框 topmost、终显缩放由 GPU/显示器完成不可软件截屏；算法对比 nearest/bilinear/bicubic/lanczos，决定保留 clone 桌面全屏+双线性） | specs/17、21、tasks/freeplay-flow、roadmap、tools/win32、tools/analysis |
 | D-2026-12-24-04 | 2026-12-24 | 软缩放滤镜管线与性能评估 | 完成（GL 1280×720 FBO + 后缩放 shader：bilinear/sharp/fsr1/bicubic；`--scale-filter`/`--scale-bench`；Iris Xe 1080p bilinear 2.87ms、sharp 3.02ms、fsr1 5.86ms、bicubic 5.97ms；默认 bilinear，滤镜可选；全套回归通过） | specs/17、21、tasks/freeplay-flow、roadmap、README、src/app、src/reader、src/render、tools/analysis |
 | D-2026-12-24-05 | 2026-12-24 | C++ 视觉演奏器移植与闭环基线 | 完成（`tools/vision` 独立 C++ 子工程，LibTorch/模型/Interception 外部可配置；客户区 ROI 与 srplay 合成坐标对齐；原版/clone 闭环 SR01 复测，`play_ofs_px=10` 基线；修复 clone legacy delta0 帧丢失真实按键；基线 JSON 与 check；16 测试与 fixture --pixel 全过） | specs/07、tools/vision、tools/analysis/srvision_verify.py、src/reader、README、roadmap |
+| D-2026-12-24-06 | 2026-12-24 | 全 SR 曲目闭环矩阵与跨曲目 profile 分析 | 完成（11 个可玩槽位全部导入并整曲测试；单触发线 + QPC 定时注入 + 三套跨曲目 profile；v2 矩阵 original 10/11 曲全 Perfect/1 Great，clone_original 9/11/2 Great，clone_precise 5/11/13 Great，0 Miss；无单 profile 全 11 曲 0 Great，已完成失败归因，不按曲目调参） | specs/07、tools/vision、tools/analysis/srvision_matrix.py、docs/devlog、README、roadmap |
 
 ## 追加规则
 

@@ -24,7 +24,11 @@
     "pre_x_base": 57.5,
     "start_min_x": 60.0,
     "lead_ms": 0.0,
-    "hold_frames": 2
+    "hold_frames": 2,
+    "pre_lookahead": true,
+    "scheduled_trigger": false,
+    "hold_ms": 33.34,
+    "schedule_horizon_ms": 30.0
   },
   "lifecycle": {
     "lost_frames": 5,

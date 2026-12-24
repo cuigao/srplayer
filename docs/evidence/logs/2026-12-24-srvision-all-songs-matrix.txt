@@ -1,0 +1,84 @@
+2026-12-24 srvision all-SR-songs matrix (D-2026-12-24-06)
+
+Scope:
+  Imported all 11 playable original slots via srimport --game archive/Symphonic Rain:
+  SR01 SR02 SR03 SR04 SR05 SR06 SR07 SR08 SR09 SR10 SR12
+  (local data/songs/*, gitignored; SR02/SR12 share the same chart)
+  Each profile is fixed across all songs; no per-song overrides.
+
+New tooling/behavior:
+  trigger.pre_lookahead=false  -> single crossing (no x<high OR x_pre<pre branch)
+  trigger.scheduled_trigger=true -> QPC-predicted line crossing + high-priority
+    scheduler thread injection between captured frames; trigger.lead_ms is the
+    time lead/lag (negative = later), schedule_horizon_ms controls prediction
+    lock-in horizon, hold_ms=33.34.
+  high priority player + capture thread + timeBeginPeriod(1); script sets target
+  game process HIGH_PRIORITY_CLASS for both original and clone.
+  clone reader --live-judge-trace <csv> streams/flushes per-note judgements.
+  original collect --select-next N (NEXT/BEFORE clicks; original launches at SR01).
+  tools/analysis/srvision_matrix.py runs profile x song full-song matrix.
+
+Profiles (current, matrix_v2):
+  original:       scheduled, play_ofs_px=18, lead_ms=-35.2, horizon=30, warmup 10
+  clone_original: scheduled, play_ofs_px=18, lead_ms=-22.7, horizon=22, warmup 10
+  clone_precise:  scheduled, play_ofs_px=18, lead_ms=-19.0, horizon=22, warmup 10
+
+Tuning iterations:
+  v1 (lead -42 / -17 / -17.5 horizon30) full matrix out/srv/matrix_all3:
+    original:       10/11 songs not all perfect; 26 Great total (9 songs had 1-7,
+                    all late systematic bias / spike outliers)
+    clone_original: 10/11 songs all Perfect; SR05 2 Great raw +18.98/+15.07ms
+    clone_precise:  5/11 songs all Perfect; 12 Great (borderline +13.4..14.4 and
+                    outliers -36..+19.8)
+  v2 changes + single-song sanity:
+    original SR01 standalone: 235/235 Perfect (score 68441, delta min/max -25.1/+29.8)
+    clone_precise SR01 standalone (horizon22, lead -19): 235/235 Perfect (68441)
+    clone_original SR05 standalone (lead -22.7, horizon22): 414/414 Perfect (124110)
+
+v2 full matrix (out/srv/matrix_v2; 33 full runs; 9441 total notes per target/clock):
+  profile          all-perfect songs  Perfect    Great  Miss  notes
+  original         10/11              3146/3147  1      0     3147
+  clone_original    9/11              3145/3147  2      0     3147
+  clone_precise     5/11              3134/3147  13     0     3147
+  per-song (v2):
+    song  original              clone_original          clone_precise
+    SR01  234P/1G score 67238   235P 68441              235P 68441
+    SR02  247P 72173            247P 72173              247P 72173
+    SR03  276P 81192            276P 81192              276P 81192
+    SR04  212P 61288            212P 61288              212P 61288
+    SR05  414P 124110           414P 124110             412P/2G 122004
+    SR06  444P 133440           443P/1G 132237          440P/4G 130428
+    SR07  203P 58489            203P 58489              202P/1G 57286
+    SR08  310P 91766            309P/1G 90563           308P/2G 89360
+    SR09  304P 89900            304P 89900              302P/2G 88394
+    SR10  255P 74661            255P 74661              253P/2G 72255
+    SR12  247P 72173            247P 72173              247P 72173
+
+v2 failures:
+  original SR01: Great delta -57.61ms, dist 37.6ms, trigger frame dt16.17ms
+    infer 7.17ms, schedule margin 3.06ms (isolated; same profile standalone 235P).
+  clone_original SR06: Great raw -23.65ms (trigger dt16.54 infer6.97 margin6.38);
+    SR08: Great raw -74.01ms (dt16.65 infer7.15 margin5.19); worker keydown actual
+    qpc matched due within 0.01ms; isolated late window/clock anomalies.
+  clone_precise: 13 Great; most early +13.4..+20ms at x=75/76 with small schedule
+    margin 1.7..5.1ms; late outliers SR08 -34.6ms (x=63, v=-127.7 regression
+    velocity anomaly) and earlier v1 -27.7/-36.2/-20; raw offsets otherwise
+    centered near 0 (means per song ~ -0.6..+2.9ms).
+  Failure classification: no systematic per-song threshold/lead bias remains after
+    v2; residual failures are 1-4 note random tails from discrete 60Hz visual
+    sampling/integer x, host scheduling/GPU/DWM jitter, original 10ms quantized
+    judge clock, and clone precise event-timestamp/anchor jitter (no tolerance
+    window in precise mode). No single cross-song profile achieved 11/11 all
+    Perfect in this pass; no per-song overrides were used.
+
+Regression:
+  python tools/analysis/fixture_verify.py --pixel -> overall: OK (after matrix changes)
+  C++ regression: 16 existing C++ tests OK; srvision_tracker_test OK; py_compile OK
+
+Artifacts:
+  tools/vision/profiles/srvision_original.json
+  tools/vision/profiles/srvision_clone_original.json
+  tools/vision/profiles/srvision_clone_precise.json
+  tools/vision/baselines/sr_all_v2_matrix.json
+  tools/analysis/srvision_matrix.py
+  out/srv/matrix_v1 (matrix_all3) and out/srv/matrix_v2 logs (ignored)

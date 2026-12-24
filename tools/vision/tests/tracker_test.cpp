@@ -76,6 +76,17 @@ void testLegacyTrigger() {
     const auto leadFire = evaluateTrigger(makeTrack(100, 80.0, 76.0, -300.0), lead);
     expect(leadFire.fire, "lead_ms=50 at v=-300px/s shifts by 15px and fires at x=80");
     expectNear(leadFire.leadPx, 15.0, 1e-9, "lead_px");
+
+    // Single-crossing mode: pre_lookahead=false suppresses the x_pre branch.
+    TriggerProfile single = trigger;
+    single.preLookahead = false;
+    const auto earlyBranch = evaluateTrigger(makeTrack(100, 71.5, 69.0, -240.0), single);
+    expect(!earlyBranch.fire, "single crossing: x_pre branch is disabled");
+    const auto normalBranch = evaluateTrigger(makeTrack(100, 70.0, 66.0, -240.0), single);
+    expect(normalBranch.fire, "single crossing: direct x crossing still fires");
+    single.leadMs = 50.0;
+    const auto leadSingle = evaluateTrigger(makeTrack(100, 80.0, 76.0, -300.0), single);
+    expect(leadSingle.fire, "single crossing + lead_ms fires by effective x");
 }
 
 void testTrackerVelocityAndAssociation() {

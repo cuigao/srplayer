@@ -198,6 +198,23 @@ def clear_topmost(hwnd):
     user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0002 | 0x0001)  # HWND_NOTOPMOST
 
 
+def click_client(hwnd, cx, cy, settle=0.25):
+    if user32 is None or not hwnd:
+        return
+    client = _client_on_desktop(hwnd)
+    if client is None:
+        return
+    saved = POINT()
+    user32.GetCursorPos(ctypes.byref(saved))
+    user32.SetCursorPos(client["x"] + int(cx), client["y"] + int(cy))
+    time.sleep(0.20)
+    user32.mouse_event(0x0002, 0, 0, 0, 0)
+    time.sleep(0.18)
+    user32.mouse_event(0x0004, 0, 0, 0, 0)
+    time.sleep(settle)
+    user32.SetCursorPos(saved.x, saved.y)
+
+
 def click_rel(hwnd, fx, fy, settle=0.2):
     if user32 is None or not hwnd:
         return
@@ -273,6 +290,33 @@ def pids_for_image(image_name):
 def kill_pid_tree(pid):
     subprocess.run(["taskkill", "/F", "/PID", str(pid), "/T"], capture_output=True)
     time.sleep(0.2)
+
+
+def set_high_priority(pid):
+    """Raise the target game process priority for both targets (fair test env)."""
+    if os.name != "nt":
+        return False
+    import ctypes
+    kernel32 = ctypes.windll.kernel32
+    PROCESS_SET_INFORMATION = 0x0200
+    HIGH_PRIORITY_CLASS = 0x00000080
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.OpenProcess.argtypes = [ctypes.c_uint, ctypes.c_bool, ctypes.c_uint]
+    kernel32.SetPriorityClass.restype = ctypes.c_bool
+    kernel32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    kernel32.CloseHandle.restype = ctypes.c_bool
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel32.OpenProcess(PROCESS_SET_INFORMATION, False, int(pid))
+    if not handle:
+        return False
+    try:
+        return bool(kernel32.SetPriorityClass(handle, HIGH_PRIORITY_CLASS))
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def pid_alive(pid):
+    return bool(pids_for_image("SR.exe") and pid in pids_for_image("SR.exe"))
 
 
 def player_env(libtorch_dir):
@@ -376,12 +420,14 @@ def collect_clone(args, run_dir):
 
     flow_csv = run_dir / "clone_flow.csv"
     judge_csv = run_dir / "clone_judge.csv"
+    live_judge_csv = run_dir / "clone_live_judge.csv"
     cmd = [
         str(CLONE), "--song", str(song_dir), "--ui", str(ui_dir),
         "--language", "zh", "--renderer", args.renderer, "--no-imgui",
-        "--difficulty", args.difficulty,
+        "--difficulty", args.difficulty, "--clock", args.clock,
         "--window-size", "1280x720", "--play", "--quit-on-end", "--word", "hq",
         "--flow-trace", str(flow_csv), "--judge-trace", str(judge_csv),
+        "--live-judge-trace", str(live_judge_csv),
     ]
     if args.auto_free:
         cmd += ["--auto-free", str(args.auto_free)]
@@ -393,7 +439,7 @@ def collect_clone(args, run_dir):
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=clone_out, stderr=clone_err)
     meta = {
         "target": "clone", "song": args.song, "ui": str(ui_dir), "renderer": args.renderer,
-        "difficulty": args.difficulty,
+        "difficulty": args.difficulty, "clock": args.clock,
         "clone_cmd": cmd, "duration_s": args.duration,
         "profile": str(args.profile), "model": str(args.model),
     }
@@ -402,10 +448,12 @@ def collect_clone(args, run_dir):
         if window is None:
             raise RuntimeError(f"clone window not found (pid {proc.pid}, exit={proc.poll()})")
         focus_window(window["hwnd"])
+        set_high_priority(proc.pid)
         # Re-read client origin after focus (topmost does not change size).
         window = find_window(proc.pid) or window
         meta["clone_window"] = window
         meta["clone_pid"] = proc.pid
+        meta["process_priority"] = "high"
 
         if args.pre_player_delay > 0:
             time.sleep(args.pre_player_delay)
@@ -602,6 +650,7 @@ def collect_original(args, run_dir):
         "target": "original", "song": args.song, "duration_s": args.duration,
         "profile": str(args.profile), "model": str(args.model),
         "sr_ini": str(srini), "sr_ini_changed_for_windowed": ini_changed,
+        "select_next": args.select_next,
         "launcher_cmd": launcher_cmd,
     }
     sr_pid = 0
@@ -621,15 +670,35 @@ def collect_original(args, run_dir):
         if window is None:
             raise RuntimeError(f"original window not found (pid {sr_pid})")
         focus_window(window["hwnd"])
+        set_high_priority(sr_pid)
+        meta["process_priority"] = "high"
         time.sleep(args.original_start_delay)
 
-        # Title -> Free Play -> PLAY (same relative click path as the local
-        # original fixture helper; relies on the game's persisted song slot).
-        click_rel(window["hwnd"], 0.5, 0.40, settle=0.5)
+        def focused_click_rel(fx, fy, settle):
+            focus_window(window["hwnd"])
+            time.sleep(0.20)
+            click_rel(window["hwnd"], fx, fy, settle=settle)
+
+        def focused_click_client(cx, cy, settle):
+            focus_window(window["hwnd"])
+            time.sleep(0.20)
+            click_client(window["hwnd"], cx, cy, settle=settle)
+
+        # Title -> Free Play -> (Song Select navigation) -> PLAY.
+        focused_click_rel(0.5, 0.40, settle=0.5)
         time.sleep(2.2)
-        click_rel(window["hwnd"], 0.177, 0.457, settle=0.5)
+        focused_click_rel(0.177, 0.457, settle=0.5)
         time.sleep(3.0)
-        click_rel(window["hwnd"], 0.5, 0.929, settle=0.15)
+        if args.select_next:
+            # Original Song Select: BEFORE (248,588,168x46) / NEXT (863,588,168x46).
+            if args.select_next > 0:
+                for _ in range(args.select_next):
+                    focused_click_client(947, 611, settle=0.45)
+            else:
+                for _ in range(-args.select_next):
+                    focused_click_client(332, 611, settle=0.45)
+            time.sleep(0.6)
+        focused_click_rel(0.5, 0.929, settle=0.15)
 
         player_proc, player_cmd, p_out, p_err = start_player(args, run_dir, sr_pid, args.duration)
         meta["player_cmd"] = player_cmd
@@ -730,16 +799,17 @@ def parse_vision(path):
     return result
 
 
-def parse_clone(run_dir):
-    out = {"judge": [], "flow": None, "grade_counts": {}}
-    jpath = run_dir / "clone_judge.csv"
-    if jpath.exists():
-        with open(jpath, newline="", encoding="utf-8-sig") as f:
+def _read_judge_csv(path):
+    rows = []
+    if not path.exists():
+        return rows
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        try:
             for row in csv.DictReader(f):
                 try:
                     grade = row.get("grade", "")
-                    offset_words = int(row.get("offset_words", "0"))
-                    out["judge"].append({
+                    offset_words = int(row.get("offset_words", "0") or 0)
+                    rows.append({
                         "note_tick": int(row.get("note_tick", "0") or 0),
                         "lane": int(row.get("lane", "0") or 0),
                         "grade": grade,
@@ -747,9 +817,21 @@ def parse_clone(run_dir):
                         "offset_ms": offset_words / WORDS_PER_MS,
                         "auto": int(row.get("auto", "0") or 0),
                     })
-                    out["grade_counts"][grade] = out["grade_counts"].get(grade, 0) + 1
                 except Exception:
                     continue
+        except Exception:
+            pass
+    return rows
+
+
+def parse_clone(run_dir):
+    out = {"judge": [], "flow": None, "grade_counts": {}}
+    full_rows = _read_judge_csv(run_dir / "clone_judge.csv")
+    live_rows = _read_judge_csv(run_dir / "clone_live_judge.csv")
+    judge = full_rows if len(full_rows) >= len(live_rows) else live_rows
+    out["judge"] = judge
+    for row in judge:
+        out["grade_counts"][row["grade"]] = out["grade_counts"].get(row["grade"], 0) + 1
     fpath = run_dir / "clone_flow.csv"
     if fpath.exists():
         with open(fpath, newline="", encoding="utf-8-sig") as f:
@@ -1109,6 +1191,7 @@ def main(argv=None):
     add_common_collect_args(p_clone)
     p_clone.add_argument("--renderer", default="gl", choices=("sdl", "gl"))
     p_clone.add_argument("--difficulty", default="hard", choices=("hard", "normal", "easy"))
+    p_clone.add_argument("--clock", default="original", choices=("original", "precise"))
     p_clone.add_argument("--ui", default=str(DEFAULT_UI.relative_to(ROOT)))
     p_clone.add_argument("--pre-player-delay", type=float, default=0.0)
     p_clone.add_argument("--auto-free", type=int, default=0)
@@ -1118,6 +1201,8 @@ def main(argv=None):
     add_common_collect_args(p_orig)
     p_orig.add_argument("--original-start-delay", type=float, default=2.0)
     p_orig.add_argument("--result-settle", type=float, default=2.0)
+    p_orig.add_argument("--select-next", type=int, default=0,
+                        help="click NEXT N times on original Song Select before PLAY")
     p_orig.add_argument("--allow-existing-sr", action="store_true")
 
     p_cmp = sub.add_parser("compare", help="summarize and compare run directories")

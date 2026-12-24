@@ -17,6 +17,7 @@
 
 #include <windows.h>
 #include <bcrypt.h>
+#include <mmsystem.h>
 
 #include <algorithm>
 #include <array>
@@ -34,6 +35,11 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <queue>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -70,6 +76,10 @@ long long qpcNow() {
 
 double qpcToMs(long long delta) {
     return static_cast<double>(delta) * 1000.0 / static_cast<double>(gQpcFreq.QuadPart);
+}
+
+long long msToQpc(double ms) {
+    return static_cast<long long>(std::llround(ms * 0.001 * static_cast<double>(gQpcFreq.QuadPart)));
 }
 
 std::string jsonString(const std::string& text) {
@@ -288,26 +298,29 @@ public:
     }
 
     void line(const std::string& text) {
+        std::lock_guard<std::mutex> lock(mutex_);
         if (out_) {
             out_ << text << '\n';
         }
     }
 
     void flush() {
+        std::lock_guard<std::mutex> lock(mutex_);
         if (out_) {
             out_.flush();
         }
     }
 
 private:
+    std::mutex mutex_;
     std::ofstream out_;
 };
 
 struct PlayerStats {
     int frames = 0;
     int triggers = 0;
-    int keyDowns = 0;
-    int keyUps = 0;
+    std::atomic<int> keyDowns{0};
+    std::atomic<int> keyUps{0};
     int scoreEvents = 0;
     int errors = 0;
     long long firstQpc = 0;
@@ -364,6 +377,11 @@ public:
           qpcStart_(qpcStart),
           tracker_(profile.tracker, profile.lifecycle) {}
 
+    ~Player() {
+        stopScheduler();
+        injector_.releaseAll();
+    }
+
     bool init(std::string& error) {
         if (profile_.capture.roiW != 128 || profile_.capture.roiH != 224) {
             error = "model ROI must be 128x224 (got " + std::to_string(profile_.capture.roiW) + "x" +
@@ -398,6 +416,11 @@ public:
             }
         }
         laneHold_.fill(0);
+        if (profile_.trigger.scheduledTrigger) {
+            schedStop_.store(false);
+            schedulerStarted_ = true;
+            schedThread_ = std::thread(&Player::schedulerLoop, this);
+        }
         error.clear();
         return true;
     }
@@ -411,6 +434,14 @@ public:
     const std::string& stopReason() const { return stopReason_; }
 
     void onFrame(const FrameView& frame) {
+        if (schedError_.load()) {
+            std::string message;
+            {
+                std::lock_guard<std::mutex> lock(schedErrorMutex_);
+                message = schedErrorText_;
+            }
+            throw std::runtime_error(message.empty() ? "scheduler failed" : message);
+        }
         if (!injector_.dryRun() && GetForegroundWindow() != window_.hwnd) {
             // Never inject into another application. Near the natural end of a
             // song the target can lose foreground while closing; stop cleanly
@@ -441,17 +472,20 @@ public:
 
         // Advance hold timers at the start of each new presented frame. This is
         // frame-based like the legacy player, but releases even if the note was
-        // temporarily missed by the detector.
-        for (int lane = 0; lane < Injector::kKeyCount; ++lane) {
-            if (laneHold_[static_cast<std::size_t>(lane)] > 0) {
-                --laneHold_[static_cast<std::size_t>(lane)];
-                if (laneHold_[static_cast<std::size_t>(lane)] == 0) {
-                    std::string error;
-                    if (!injector_.release(lane, error)) {
-                        throw std::runtime_error("key release failed: " + error);
+        // temporarily missed by the detector. Scheduled trigger mode uses the
+        // high-priority worker thread's wall-clock hold instead.
+        if (!profile_.trigger.scheduledTrigger) {
+            for (int lane = 0; lane < Injector::kKeyCount; ++lane) {
+                if (laneHold_[static_cast<std::size_t>(lane)] > 0) {
+                    --laneHold_[static_cast<std::size_t>(lane)];
+                    if (laneHold_[static_cast<std::size_t>(lane)] == 0) {
+                        std::string error;
+                        if (!injector_.release(lane, error)) {
+                            throw std::runtime_error("key release failed: " + error);
+                        }
+                        ++stats_.keyUps;
+                        logKey("up", lane, frameId, qpc, tMs, -1, "hold");
                     }
-                    ++stats_.keyUps;
-                    logKey("up", lane, frameId, qpc, tMs, -1, "hold");
                 }
             }
         }
@@ -476,6 +510,46 @@ public:
             }
             NoteTrack* track = tracker_.feed(tMs / 1000.0, static_cast<double>(det.x), det.cls);
             if (track->played) {
+                continue;
+            }
+            if (profile_.trigger.scheduledTrigger) {
+                const double line = profile_.trigger.maxXBase + profile_.trigger.playOfsPx;
+                if (track->x0 < profile_.trigger.startMinX || track->recent.size() < 4 || track->v >= -20.0) {
+                    continue;
+                }
+                const double dtMs = (line - track->x) / track->v * 1000.0;
+                const double dueRelMs = dtMs - profile_.trigger.leadMs;
+                // Arm ~1-2 frames before the target time so the regression
+                // velocity is extrapolated over a short interval (longer
+                // horizons amplify pixel-step kinks in the rendered x track).
+                if (dueRelMs > profile_.trigger.scheduleHorizonMs || dueRelMs < -150.0) {
+                    continue;
+                }
+                long long dueQpc = qpc + msToQpc(dueRelMs);
+                const long long nowQpc = qpcNow();
+                if (dueQpc < nowQpc) {
+                    dueQpc = nowQpc;
+                }
+                track->played = true;
+                ++stats_.triggers;
+                TriggerResult trigger;
+                trigger.fire = true;
+                trigger.x = track->x;
+                trigger.xPre = track->xPre;
+                trigger.leadPx = -track->v * profile_.trigger.leadMs / 1000.0;
+                logTrigger(*track, trigger, frameId, qpc, tMs, true, dueQpc,
+                            qpcToMs(dueQpc - nowQpc));
+                {
+                    ScheduledEvent event;
+                    event.dueQpc = dueQpc;
+                    event.frameId = frameId;
+                    event.lane = det.cls;
+                    event.trackId = track->id;
+                    event.release = false;
+                    std::lock_guard<std::mutex> lock(schedMutex_);
+                    schedQueue_.push(event);
+                }
+                schedCv_.notify_one();
                 continue;
             }
             const TriggerResult trigger = srvision::evaluateTrigger(*track, profile_.trigger);
@@ -586,11 +660,20 @@ public:
     // Release any still-held lane after capture stopped and log it as an 'up'
     // event so every logged key-down has a matching key-up.
     void finalize() {
+        stopScheduler();
         const long long qpc = qpcNow();
         const double tMs = qpcToMs(qpc - qpcStart_);
         for (int lane = 0; lane < Injector::kKeyCount; ++lane) {
             if (laneHold_[static_cast<std::size_t>(lane)] > 0) {
                 laneHold_[static_cast<std::size_t>(lane)] = 0;
+                std::string error;
+                if (injector_.release(lane, error)) {
+                    ++stats_.keyUps;
+                    logKey("up", lane, stats_.frames, qpc, tMs, -1, "shutdown");
+                }
+            }
+            if (laneDown_[static_cast<std::size_t>(lane)]) {
+                laneDown_[static_cast<std::size_t>(lane)] = false;
                 std::string error;
                 if (injector_.release(lane, error)) {
                     ++stats_.keyUps;
@@ -607,8 +690,8 @@ public:
         root["type"] = Value::makeString("summary");
         root["frames"] = Value::makeNumber(stats_.frames);
         root["triggers"] = Value::makeNumber(stats_.triggers);
-        root["key_downs"] = Value::makeNumber(stats_.keyDowns);
-        root["key_ups"] = Value::makeNumber(stats_.keyUps);
+        root["key_downs"] = Value::makeNumber(stats_.keyDowns.load());
+        root["key_ups"] = Value::makeNumber(stats_.keyUps.load());
         root["score_events"] = Value::makeNumber(stats_.scoreEvents);
         root["score_final"] = Value::makeNumber(static_cast<double>(lastScore_));
         double durationMs = 0.0;
@@ -633,6 +716,132 @@ public:
     }
 
 private:
+    struct ScheduledEvent {
+        long long dueQpc = 0;
+        int frameId = 0;
+        int lane = 0;
+        int trackId = -1;
+        unsigned long long gen = 0;
+        bool release = false;
+    };
+    struct ScheduledLater {
+        bool operator()(const ScheduledEvent& a, const ScheduledEvent& b) const {
+            return a.dueQpc > b.dueQpc;
+        }
+    };
+
+    void stopScheduler() {
+        if (!schedulerStarted_) {
+            return;
+        }
+        schedStop_.store(true);
+        schedCv_.notify_all();
+        if (schedThread_.joinable()) {
+            schedThread_.join();
+        }
+        schedulerStarted_ = false;
+    }
+
+    void setSchedulerError(const std::string& message) {
+        std::lock_guard<std::mutex> lock(schedErrorMutex_);
+        schedErrorText_ = message;
+        schedError_.store(true);
+    }
+
+    void schedulerLoop() {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        for (;;) {
+            ScheduledEvent event;
+            {
+                std::unique_lock<std::mutex> lock(schedMutex_);
+                schedCv_.wait(lock, [this] { return schedStop_.load() || !schedQueue_.empty(); });
+                if (schedStop_.load()) {
+                    break;
+                }
+                const long long due = schedQueue_.top().dueQpc;
+                const long long now = qpcNow();
+                if (now < due) {
+                    const double remainMs = qpcToMs(due - now);
+                    if (remainMs > 2.5) {
+                        const long long waitUs = static_cast<long long>((remainMs - 1.5) * 1000.0);
+                        schedCv_.wait_for(lock, std::chrono::microseconds(std::max<long long>(waitUs, 100)));
+                        continue;
+                    }
+                    lock.unlock();
+                    while (!schedStop_.load() && qpcNow() < due) {
+                        YieldProcessor();
+                    }
+                    continue;
+                }
+                event = schedQueue_.top();
+                schedQueue_.pop();
+            }
+            if (schedStop_.load()) {
+                break;
+            }
+            processScheduledEvent(event, qpcNow());
+        }
+    }
+
+    void processScheduledEvent(const ScheduledEvent& event, long long actualQpc) {
+        const int lane = event.lane;
+        if (!Injector::isKeyValid(lane)) {
+            return;
+        }
+        const std::size_t idx = static_cast<std::size_t>(lane);
+        if (event.release) {
+            if (!laneDown_[idx] || laneGen_[idx] != event.gen) {
+                return;
+            }
+            if (laneReleaseDue_[idx] > actualQpc) {
+                return;
+            }
+            std::string error;
+            if (!injector_.release(lane, error)) {
+                setSchedulerError("key release failed: " + error);
+                return;
+            }
+            laneDown_[idx] = false;
+            laneReleaseDue_[idx] = 0;
+            stats_.keyUps.fetch_add(1);
+            logKey("up", lane, event.frameId, actualQpc, qpcToMs(actualQpc - qpcStart_),
+                   event.trackId, "hold");
+            return;
+        }
+
+        if (!injector_.dryRun() && GetForegroundWindow() != window_.hwnd) {
+            setSchedulerError("target window lost foreground; refusing to inject keys");
+            return;
+        }
+        if (!laneDown_[idx]) {
+            std::string error;
+            if (!injector_.press(lane, error)) {
+                setSchedulerError("key press failed: " + error);
+                return;
+            }
+            laneDown_[idx] = true;
+            stats_.keyDowns.fetch_add(1);
+            logKey("down", lane, event.frameId, actualQpc, qpcToMs(actualQpc - qpcStart_),
+                   event.trackId, "trigger");
+        }
+        ++laneGen_[idx];
+        const unsigned long long gen = laneGen_[idx];
+        const long long releaseDue = actualQpc + msToQpc(profile_.trigger.holdMs);
+        laneReleaseDue_[idx] = releaseDue;
+        {
+            std::lock_guard<std::mutex> lock(schedMutex_);
+            ScheduledEvent release;
+            release.dueQpc = releaseDue;
+            release.frameId = event.frameId;
+            release.lane = lane;
+            release.trackId = event.trackId;
+            release.gen = gen;
+            release.release = true;
+            schedQueue_.push(release);
+        }
+        schedCv_.notify_one();
+    }
+
     void logKey(const char* action, int ikey, int frameId, long long qpc, double tMs, int trackId,
                 const char* reason) {
         std::string line = "{\"type\":\"key\",\"action\":\"";
@@ -656,7 +865,7 @@ private:
     }
 
     void logTrigger(const NoteTrack& track, const TriggerResult& trigger, int frameId, long long qpc, double tMs,
-                    bool downTransition) {
+                    bool downTransition, long long dueQpc = 0, double scheduleMarginMs = 0.0) {
         std::string line = "{\"type\":\"trigger\",\"frame\":";
         appendInt(line, frameId);
         line += ",\"qpc\":";
@@ -683,6 +892,12 @@ private:
         appendNumber(line, trigger.leadPx, 3);
         line += ",\"down_transition\":";
         line += downTransition ? "true" : "false";
+        if (dueQpc != 0) {
+            line += ",\"scheduled\":true,\"due_qpc\":";
+            appendInt(line, dueQpc);
+            line += ",\"schedule_margin_ms\":";
+            appendNumber(line, scheduleMarginMs, 3);
+        }
         line += "}";
         log_.line(line);
     }
@@ -705,6 +920,18 @@ private:
     bool haveScore_ = false;
     long long lastScore_ = 0;
     std::array<int, Injector::kKeyCount> laneHold_{};
+    bool schedulerStarted_ = false;
+    std::atomic<bool> schedStop_{false};
+    std::atomic<bool> schedError_{false};
+    std::mutex schedErrorMutex_;
+    std::string schedErrorText_;
+    std::thread schedThread_;
+    std::mutex schedMutex_;
+    std::condition_variable schedCv_;
+    std::priority_queue<ScheduledEvent, std::vector<ScheduledEvent>, ScheduledLater> schedQueue_;
+    std::array<bool, Injector::kKeyCount> laneDown_{};
+    std::array<unsigned long long, Injector::kKeyCount> laneGen_{};
+    std::array<long long, Injector::kKeyCount> laneReleaseDue_{};
     long long prevQpc_ = 0;
     PlayerStats stats_;
 };
@@ -786,6 +1013,8 @@ int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
     QueryPerformanceFrequency(&gQpcFreq);
     SetConsoleCtrlHandler(consoleCtrlHandler, TRUE);
+    SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+    timeBeginPeriod(1);
 
     Options options;
     try {
@@ -962,7 +1191,7 @@ int main(int argc, char** argv) {
     log.flush();
 
     std::cout << "srvision_player: frames=" << stats.frames << " triggers=" << stats.triggers
-              << " downs=" << stats.keyDowns << " ups=" << stats.keyUps << " infer_avg_ms=" << meanOf(stats.inferMs)
+              << " downs=" << stats.keyDowns.load() << " ups=" << stats.keyUps.load() << " infer_avg_ms=" << meanOf(stats.inferMs)
               << " target_pid=" << window.pid << " hwnd=0x" << std::hex
               << reinterpret_cast<std::uintptr_t>(window.hwnd) << std::dec << "\n";
     return captureError.empty() && error.empty() ? 0 : 1;

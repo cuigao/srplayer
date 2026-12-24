@@ -319,3 +319,10 @@
   233/224 Perfect（score 66095/56228）；修复 clone legacy 实时按键在
   `deltaTicks==0` 帧被清空的问题；证据
   `docs/evidence/logs/2026-12-24-srvision-baseline.txt`。
+- 跨曲目视觉演奏矩阵（D-2026-12-24-06）：全部 11 槽位导入；单分支 +
+  QPC 定时触发三套固定 profile（原版/clone original/clone precise）；
+  33 局整曲 9441 notes 全 0 Miss、clear；original 10/11 曲全 Perfect
+  （3146/3147），clone_original 9/11（3145/3147，2 Great），clone_precise
+  5/11（3134/3147，13 Great）；无单一跨曲目 profile 全 11 曲 0 Great，
+  已记录失败归因与边界；证据
+  `docs/evidence/logs/2026-12-24-srvision-all-songs-matrix.txt`。

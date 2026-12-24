@@ -136,20 +136,94 @@ python tools/analysis/srvision_verify.py check `
 可用短前缀快速观察（clone 分数可从日志 `score` 事件看到；原版 hook 仍记录
 `judge.hit`），最终用整曲 `collect-*` + `check` 验证。
 
+### 跨曲目 profile 与全曲矩阵（2026-12-24 更新）
+
+当前跨曲目验证使用三套独立 profile（每套固定用于全部 11 个可玩槽位，
+不允许按曲目覆盖）：
+
+- `profiles/srvision_original.json`：原版；`pre_lookahead=false`、
+  `scheduled_trigger=true`、`play_ofs_px=18`、`lead_ms=-35.2`、
+  `schedule_horizon_ms=30`、`hold_ms=33.34`、warmup 10；
+- `profiles/srvision_clone_original.json`：clone `--clock original`；
+  同上但 `lead_ms=-22.7`、`schedule_horizon_ms=22`；
+- `profiles/srvision_clone_precise.json`：clone `--clock precise`；
+  同上但 `lead_ms=-19.0`、`schedule_horizon_ms=22`。
+
+新增机制：
+
+- `trigger.pre_lookahead=false`：关闭 `x<high OR x_pre<pre` 双分支，只保留
+  单触发线；`legacy.json` 默认仍为 true。
+- `trigger.scheduled_trigger=true`：不再等下一张抓屏帧才按键；根据回归速度
+  计算通过触发线的 QPC 时刻，由独立 TIME_CRITICAL 线程在预测时刻注入
+  （`lead_ms` 为毫秒级提前/推迟；`schedule_horizon_ms` 控制提前多早锁定
+  预测，过大会放大整数像素步进 kink）。`hold_ms` 是实际按住时长。
+- 进程/抓屏线程高优先级、`timeBeginPeriod(1)`；脚本对原版和 clone 目标
+  进程统一设 HIGH_PRIORITY_CLASS。
+- 原版 `--select-next N`（正 NEXT/负 BEFORE，原版每次启动从 SR01 槽位开始）；
+  矩阵脚本 `tools/analysis/srvision_matrix.py` 按 `SR01..SR10,SR12` 逐曲
+  选择并校验 `original_song_check`。
+- clone 新增 test-only `--live-judge-trace <csv>` 流式 judge 输出（逐 note
+  flush），用于短前缀扫描；完整运行仍写 `--judge-trace`。
+
+全 11 个可玩槽位已导入 `data/songs/`（本地忽略）：`SR01–SR10、SR12`；
+其中 SR02/SR12 谱面相同。全曲矩阵命令：
+
+```powershell
+$env:SR_LIBTORCH_DIR = "D:/temp/libtorch"
+python tools/analysis/srvision_matrix.py --root out/srv/matrix_v2 `
+  --profiles original tools/vision/profiles/srvision_original.json `
+  --profiles clone_original tools/vision/profiles/srvision_clone_original.json `
+  --profiles clone_precise tools/vision/profiles/srvision_clone_precise.json `
+  --original-current-slot SR01
+```
+
+2026-12-24 第二轮矩阵结果（11 曲 × 3 profile，各 1 次完整整曲；
+共 9441 个 note 判定；汇总 JSON 见
+`baselines/sr_all_v2_matrix.json`）：
+
+| profile | 全 Perfect 曲目 | 总 Perfect | 总 Great | 总 Miss | 备注 |
+|---|---:|---:|---:|---:|---|
+| original | 10/11 | 3146/3147 | 1 | 0 | SR01 孤立 1 Great（晚 -57.6ms delta，触发帧正常） |
+| clone_original | 9/11 | 3145/3147 | 2 | 0 | SR06/SR08 各 1 个晚向 Great；SR05 已由 -22.7ms 修复 |
+| clone_precise | 5/11 | 3134/3147 | 13 | 0 | SR01/02/03/04/12 全 Perfect；其余 1–4 个越界 Great |
+
+结论与失败分析：
+
+- v1（上一轮）原版在 9/11 曲有 1–7 个偏晚 Great，将 `lead_ms` 从 -42
+  调到 -35.2 后系统偏差消失，仅剩 SR01 一个孤立 outlier；同一 profile
+  单独复跑 SR01 曾 235/235 Perfect，矩阵运行中 SR01 为 234/235，说明是
+  运行期偶发相位/调度抖动，不是曲目固定偏差。
+- `clone_original` v1 仅 SR05 2 个偏早 Great（+18.98/+15.07ms），改为
+  `lead_ms=-22.7`、horizon=22 后 SR05 414/414 Perfect；但 SR06/SR08 出现
+  各 1 个孤立晚向 Great（-23.65/-74.01ms），触发帧 dt 16.5ms、实际注入
+  与 due 误差 <0.01ms，属于离散时钟/事件窗口抖动，单向前后移不可同时覆盖。
+- `clone_precise` 无窗口容差（±13.33ms 原始误差），v2 的 13 个 Great 中
+  多数是 +13.4..+20ms 的偏早边界/近线触发（x=75/76、schedule margin
+  1.7–5.1ms），另有个别晚向异常（-34.6ms，x=63/v=-127.7 的异常速度预测）；
+  mean 接近 0 但峰峰值仍超过 26.66ms，且存在 ±0.5–3ms 级随机事件时间戳抖动。
+- 因此当前本机环境下：**任意单套跨曲目 profile 都不能稳定保证全部 11 曲
+  0 Great**；最接近的是 original（10/11 曲全 Perfect，全矩阵仅 1 Great）
+  与 clone_original（9/11 曲全 Perfect，全矩阵 2 Great）。没有通过按曲目
+  改参数来掩盖失败；这属于 Windows 调度/GPU/DWM、原版 10ms 量化时钟、
+  clone precise 事件时间戳映射与 60Hz 视觉采样共同造成的随机尾部。若需
+  绝对稳定全 Perfect，需要改进 clone precise 的事件时间戳/时钟锚点或
+  降低宿主机抖动，而不是继续调固定像素阈值。
+
 ## 原版采集注意事项
 
 - 原版必须 **WindowMode=ON**（窗口化 1:1 1280×720）；脚本只在该项不是 ON
   时临时修改 `SR.ini` 并在结束后恢复。独占全屏无法桌面复制，不在支持范围。
-- 原版菜单会使用其存档中当前选中的歌曲/难度；`--song` 只是期望标签。脚本
-  运行后用 `judge.hit.noteTime` 与 `data/songs/<song>/chart/hard.csv` 对照，
-  不一致会输出 `WARNING: original song slot check failed` 并写
-  `run.json` 的 `original_song_check`。
+- 原版菜单使用其存档/启动时的当前选中槽位（本机每次启动为 SR01）；`--song`
+  只是期望标签。需要跨曲时用 `--select-next N` 选择，脚本运行后用
+  `judge.hit.noteTime` 与 `data/songs/<song>/chart/hard.csv` 对照，不一致会
+  输出 `WARNING: original song slot check failed` 并写 `run.json` 的
+  `original_song_check`。
 - 启动使用 `srhook_launcher.exe`（`SRHOOK_FLOW_WATCH=1`、
   `SRHOOK_JUDGE_WATCH=1`），不设置任何 fixture 环境变量，走真实播放路径。
 - 不要同时运行两个采集；脚本有 `Local\srvision_verify_collect` 互斥量，
   且演奏器检查目标窗口前台。
 
-## 实测结论（2026-12-24，SR01 Hard，原版 UI，1280×720）
+## 历史 SR01 单项基线与首轮复测（legacy/baseline profile）
 
 | 运行 | profile | 判定 | 分数 | 说明 |
 |---|---|---|---:|---|

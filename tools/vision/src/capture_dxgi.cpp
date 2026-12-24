@@ -80,6 +80,7 @@ void DxgiCapture::stop() {
 }
 
 void DxgiCapture::run(std::shared_ptr<std::promise<InitResult>> init, int absCenterX, int absCenterY) {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     auto finishInit = [&](bool ok, const std::string& error) {
         InitResult result;
         result.ok = ok;

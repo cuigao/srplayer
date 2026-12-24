@@ -116,6 +116,21 @@ TMusicUnit:
 - 仅覆盖 1:1 1280×720 窗口化 + 原版 UI；不包含缩放全屏、default UI 重绘
   差异或声卡/显示器绝对延迟。
 
+## 跨曲目视觉演奏矩阵（srvision，D-2026-12-24-06）
+
+- 全部 11 个可玩槽位 `SR01–SR10、SR12` 已导入并整曲验证；三套 profile
+  分别用于原版、clone original/legacy、clone precise，每套 profile 跨曲目
+  固定不按曲目修改。
+- `trigger.pre_lookahead=false` 关闭 `x_pre` 双分支；`scheduled_trigger`
+  用回归速度预测触发线时刻并由高优先级线程在 QPC 时刻注入，`lead_ms`
+  调毫秒级提前量，`schedule_horizon_ms` 调预测锁定 horizon。
+- 2026-12-24 全矩阵（33 局整曲、9441 notes）：original 10/11 曲全 Perfect、
+  全矩阵 1 Great；clone_original 9/11 曲、2 Great；clone_precise 5/11 曲、
+  13 Great；全部 0 Miss / clear。没有任何单套跨曲目 profile 达到 11 曲
+  全 Perfect；失败为孤立 1–4 note 的时钟/调度/离散采样尾部，不按曲目
+  调参，详见 `docs/devlog/2026-12-24-06-srvision-all-songs-matrix.md` 与
+  `tools/vision/baselines/sr_all_v2_matrix.json`。
+
 ## 证据保存
 
 - `evidence/logs/`：CSV/文本日志；

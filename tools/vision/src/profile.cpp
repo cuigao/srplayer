@@ -86,6 +86,10 @@ void Profile::applyJson(const std::string& text) {
         trigger.startMinX = numberOr(*t, "start_min_x", trigger.startMinX);
         trigger.leadMs = numberOr(*t, "lead_ms", trigger.leadMs);
         trigger.holdFrames = intOr(*t, "hold_frames", trigger.holdFrames);
+        trigger.preLookahead = boolOr(*t, "pre_lookahead", trigger.preLookahead);
+        trigger.scheduledTrigger = boolOr(*t, "scheduled_trigger", trigger.scheduledTrigger);
+        trigger.holdMs = numberOr(*t, "hold_ms", trigger.holdMs);
+        trigger.scheduleHorizonMs = numberOr(*t, "schedule_horizon_ms", trigger.scheduleHorizonMs);
     }
     if (const auto* l = root.find("lifecycle"); l != nullptr && l->isObject()) {
         lifecycle.lostFrames = intOr(*l, "lost_frames", lifecycle.lostFrames);
@@ -112,6 +116,12 @@ void Profile::applyJson(const std::string& text) {
     requirePositive(tracker.initialFps, "tracker.initial_fps");
     if (trigger.holdFrames < 1) {
         throw std::runtime_error("profile: trigger.hold_frames must be >= 1");
+    }
+    if (!(trigger.holdMs > 0.0)) {
+        throw std::runtime_error("profile: trigger.hold_ms must be > 0");
+    }
+    if (!(trigger.scheduleHorizonMs > 0.0)) {
+        throw std::runtime_error("profile: trigger.schedule_horizon_ms must be > 0");
     }
     if (lifecycle.lostFrames < 0) {
         throw std::runtime_error("profile: lifecycle.lost_frames must be >= 0");
@@ -172,6 +182,10 @@ std::string Profile::resolvedJson() const {
     tg["start_min_x"] = Value::makeNumber(trigger.startMinX);
     tg["lead_ms"] = Value::makeNumber(trigger.leadMs);
     tg["hold_frames"] = Value::makeNumber(trigger.holdFrames);
+    tg["pre_lookahead"] = Value::makeBool(trigger.preLookahead);
+    tg["scheduled_trigger"] = Value::makeBool(trigger.scheduledTrigger);
+    tg["hold_ms"] = Value::makeNumber(trigger.holdMs);
+    tg["schedule_horizon_ms"] = Value::makeNumber(trigger.scheduleHorizonMs);
     root["trigger"] = std::move(tg);
 
     Value lc = Value::makeObject();

@@ -75,8 +75,8 @@ TriggerResult evaluateTrigger(const NoteTrack& track, const TriggerProfile& prof
     result.x = xEff;
     result.xPre = xPreEff;
     result.leadPx = -leadShift;
-    result.fire = xEff > low && (xEff < high || xPreEff < pre) &&
-        track.x0 >= profile.startMinX;
+    const bool crossed = xEff < high || (profile.preLookahead && xPreEff < pre);
+    result.fire = xEff > low && crossed && track.x0 >= profile.startMinX;
     return result;
 }
 

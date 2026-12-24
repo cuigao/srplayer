@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "capture": {
+    "roi_x": 352,
+    "roi_y": 472,
+    "roi_w": 128,
+    "roi_h": 224
+  },
+  "model": {
+    "conf_thresh": 0.5,
+    "cls_thresh": 0.06,
+    "min_distance": 24.0,
+    "max_pos_active": 2
+  },
+  "tracker": {
+    "distance_px": 12.0,
+    "history_depth": 12,
+    "initial_fps": 60.0
+  },
+  "trigger": {
+    "play_ofs_px": 18.0,
+    "min_x_base": 17.0,
+    "max_x_base": 59.0,
+    "pre_x_base": 57.5,
+    "start_min_x": 60.0,
+    "lead_ms": -19.0,
+    "hold_frames": 2,
+    "pre_lookahead": false,
+    "scheduled_trigger": true,
+    "hold_ms": 33.34,
+    "schedule_horizon_ms": 22.0
+  },
+  "lifecycle": {
+    "lost_frames": 5,
+    "min_alive_x": -10.0
+  },
+  "score": {
+    "enabled": true,
+    "digit0_x": 221,
+    "digit0_y": 547,
+    "dx": 22,
+    "digits": 9,
+    "brightness": 160.0
+  },
+  "runtime": {
+    "warmup_frames": 10
+  },
+  "name": "srvision_clone_precise"
+}

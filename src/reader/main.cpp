@@ -123,6 +123,7 @@ struct Options {
     bool visualProvided = false;
     std::filesystem::path flowTrace;
     std::filesystem::path judgeTrace;
+    std::filesystem::path liveJudgeTrace;
     // Headless fixture replay: drive the reader main loop from recorded
     // audio/delta/input frames without SDL, audio device or rendering.
     std::filesystem::path fixtureFrames;
@@ -172,7 +173,8 @@ void printUsage() {
         << "  --reorder-ms <ms>      precise input reorder window (default: 20)\n"
         << "  --output-latency-ms <ms>  precise output latency compensation\n"
         << "  --flow-trace <csv>    write per-frame Free Play trace\n"
-        << "  --judge-trace <csv>   write per-note judgement records\n"
+        << "  --judge-trace <csv>  write per-note judgement records\n"
+        << "  --live-judge-trace <csv>  stream/flush judgements (testing)\n"
         << "  --fixture <frames.csv>  headless fixture replay (no window/audio/render)\n"
         << "  --fixture-inputs <csv>   fixture DInput events\n"
         << "  --fixture-trace <csv>    tee fixture frame/hit trace to a file\n"
@@ -384,6 +386,8 @@ Options parseOptions(int argc, char** argv) {
             options.flowTrace = value("--flow-trace");
         } else if (arg == "--judge-trace") {
             options.judgeTrace = value("--judge-trace");
+        } else if (arg == "--live-judge-trace") {
+            options.liveJudgeTrace = value("--live-judge-trace");
         } else if (arg == "--fixture") {
             options.fixtureFrames = value("--fixture");
         } else if (arg == "--fixture-inputs") {
@@ -1067,6 +1071,21 @@ int sr::app::runReaderApp(int argc, char** argv,
             view.noteTimers.assign(song.notes.size(), 1);
         }
 
+        // Test-only streaming judge trace: each judgement row is flushed as
+        // soon as it is produced, so short prefix sweeps can inspect per-note
+        // offsets without playing the whole song.
+        std::ofstream liveJudgeOut;
+        std::size_t liveJudgeWritten = 0;
+        if (!screenshotMode && !calibrateMode && !options.liveJudgeTrace.empty()) {
+            liveJudgeOut.open(options.liveJudgeTrace, std::ios::binary | std::ios::trunc);
+            if (liveJudgeOut) {
+                liveJudgeOut << "note_tick,lane,grade,offset_words,auto\n";
+                liveJudgeOut.flush();
+            } else {
+                std::cerr << "cannot open live judge trace: " << options.liveJudgeTrace << "\n";
+            }
+        }
+
         ImFont* lyricFont = nullptr;
         const bool imguiReady = !fixtureMode && !screenshotMode && !options.noImgui;
         if (session != nullptr) {
@@ -1498,6 +1517,21 @@ int sr::app::runReaderApp(int argc, char** argv,
                     }
                     view.score = judge.score();
                     view.gauge = judge.gauge();
+                    if (liveJudgeOut) {
+                        const auto& records = judge.hitRecords();
+                        if (liveJudgeWritten > records.size()) {
+                            liveJudgeWritten = 0;
+                            liveJudgeOut << "note_tick,lane,grade,offset_words,auto\n";
+                        }
+                        for (; liveJudgeWritten < records.size(); ++liveJudgeWritten) {
+                            const auto& record = records[liveJudgeWritten];
+                            liveJudgeOut << record.noteTick << ',' << record.lane << ','
+                                         << sr::game::gradeName(record.grade) << ','
+                                         << record.offsetWords << ','
+                                         << (record.autoPlay ? 1 : 0) << '\n';
+                        }
+                        liveJudgeOut.flush();
+                    }
                     if (fixtureMode && !judge.hitRecords().empty()) {
                         const auto& record = judge.hitRecords().back();
                         emitFixtureLine(

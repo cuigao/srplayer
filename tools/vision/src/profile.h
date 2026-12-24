@@ -35,6 +35,14 @@ struct TriggerProfile {
     double startMinX = 60.0;
     double leadMs = 0.0;
     int holdFrames = 2;
+    // Legacy srpn-cpp fires on (x < high || x_pre < pre), which produces two
+    // timing branches one frame apart. Disable this for a single crossing.
+    bool preLookahead = true;
+    // Predicted-time trigger: compute the QPC crossing time from x/v and let
+    // a high-priority scheduler inject the key between captured frames.
+    bool scheduledTrigger = false;
+    double holdMs = 33.34;
+    double scheduleHorizonMs = 30.0;
 };
 
 struct LifecycleProfile {

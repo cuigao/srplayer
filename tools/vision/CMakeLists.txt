@@ -62,7 +62,7 @@ if(SR_LIBTORCH_DIR AND EXISTS "${SR_LIBTORCH_DIR}/include/torch/script.h" AND EX
     target_link_libraries(srvision_player PRIVATE
         sr_vision_support
         ${SR_LIBTORCH_LIBS}
-        d3d11 dxgi user32 gdi32 bcrypt
+        d3d11 dxgi user32 gdi32 bcrypt winmm
     )
     target_compile_definitions(srvision_player PRIVATE _CRT_SECURE_NO_WARNINGS)
     target_compile_options(srvision_player PRIVATE /W4 /permissive- /utf-8)
