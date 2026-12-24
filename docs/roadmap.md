@@ -365,3 +365,9 @@
   回退，保留静态 horizon22/lead-19。同步修复 verify 焦点 IME，使
   clone original 恢复正常判定。证据
   `docs/evidence/logs/2026-12-24-matrix-v3-and-dynamic-experiment.txt`。
+- 全 profile matrix_v3（D-2026-12-25-02）：precise 10/11、3146/3147、
+  1G；original 10/11、3146/3147、1G；clone_original 5/11、3129/3147、
+  17G、1M（宿主捕获掉帧高发，SR08 15 帧 dt>25ms）。clone_original
+  `lead_ms=-36.7` 实验整曲 3131/16G，全部变晚向（跨扫描边界），已回退，
+  官方 profile 保持 -22.7。证据
+  `docs/evidence/logs/2026-12-25-matrix-v3-full-and-clone-original-lead.txt`。

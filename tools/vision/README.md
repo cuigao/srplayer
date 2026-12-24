@@ -236,6 +236,12 @@ python tools/analysis/srvision_matrix.py --root out/srv/matrix_v2 `
 - `srvision_verify.py::focus_window` 修复测试机 IME 抢占输入导致 SDL 收不到
   合成 WM_KEYDOWN 的问题（发送 en-US `WM_INPUTLANGCHANGEREQUEST`），
   clone original 短测恢复 21/21、66/66 Perfect。
+- D-2026-12-25-02 全 profile `matrix_v3` 汇总（11 曲 × 3 profile，同一套
+  固定 profile）：precise 10/11 全 Perfect（3146/3147、1 Great）；
+  original 10/11（3146/3147、1 Great）；clone_original 5/11（3129/3147、
+  17 Great、1 Miss；宿主 SR08 掉帧 15 次，多为早按）。clone_original
+  `lead_ms=-36.7` 实验整曲 3131/16G，Great 全转晚向（-43..-66ms，跨
+  SDL pending→delta 扫描边界），未改善，官方 profile 保持 -22.7。
 
 ## 原版采集注意事项
 

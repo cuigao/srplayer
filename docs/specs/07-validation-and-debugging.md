@@ -176,6 +176,13 @@ TMusicUnit:
   配置。附带修复测试焦点 IME：`focus_window` 发送
   `WM_INPUTLANGCHANGEREQUEST` en-US，clone original 恢复 66/66。证据
   `docs/evidence/logs/2026-12-24-matrix-v3-and-dynamic-experiment.txt`。
+- **D-2026-12-25-02**：全 profile matrix_v3 完成：precise 10/11
+  （3146/3147 Perfect、1 Great）、original 10/11（3146/3147、1 Great）、
+  clone_original 5/11（3129/3147、17 Great、1 Miss，宿主 SR08 掉帧 15 次
+  vs matrix_v2 2 次，多早按）。clone_original 离线 lead 扫描看似 +12–16ms
+  可降至 1 Great，但实测 `lead_ms=-36.7` 全曲 3131/16G，Great 全转为
+  -43..-66ms 晚向（跨 SDL pending→delta 扫描边界），已回退保持 -22.7。
+  证据 `docs/evidence/logs/2026-12-25-matrix-v3-full-and-clone-original-lead.txt`。
 
 ## 证据保存
 

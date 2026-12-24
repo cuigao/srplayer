@@ -1,0 +1,48 @@
+2026-12-25 full matrix_v3 baseline (D-10 precise + D-11 presentQpc) and clone_original lead experiment
+
+A. Full matrix_v3 (same fixed profiles per target/song list, 11 songs each):
+  Precise (matrix_v3_precise):
+    SR01 235/235P; SR02 247/247P; SR03 276/276P; SR04 212/212P;
+    SR05 414/414P; SR06 444/444P; SR07 203/203P; SR08 310/310P;
+    SR09 304/304P; SR10 254P/1G (+21.85ms early); SR12 247/247P.
+    TOTAL 3146/3147 Perfect, 1 Great, 0 Miss; 10/11 songs all-Perfect.
+  Original (matrix_v3_legacy/original):
+    SR01 235/235P; SR02 247/247P; SR03 276/276P; SR04 212/212P;
+    SR05 414/414P; SR06 444/444P; SR07 203/203P; SR08 309P/1G
+    (delta=-3151 words / -35.7ms cached, dist=2270); SR09 304/304P;
+    SR10 255/255P; SR12 247/247P.
+    TOTAL 3146/3147 Perfect, 1 Great, 0 Miss; 10/11 songs all-Perfect
+    (same count as matrix_v2; D-11 did not reduce original failure count).
+  Clone original (matrix_v3_legacy/clone_original, profile lead_ms=-22.7):
+    SR01 232P/3G; SR02 247P; SR03 274P/2G; SR04 212P; SR05 412P/2G;
+    SR06 444P; SR07 203P; SR08 302P/8G; SR09 302P/1G/1M; SR10 254P/1G;
+    SR12 247P. TOTAL 3129/3147 Perfect, 17 Great, 1 Miss; 5/11 all-P.
+    Failures are mostly early (+15..+22ms) with narrow/30ms windows.
+    Host capture stutter was much higher in this matrix: SR08 had 15
+    frames with dt>25ms vs 2 in matrix_v2 (same code path before D-11).
+    So clone_original regression is dominated by capture/30Hz visual phase
+    under host frame drops, not by D-10/D-11 itself.
+
+B. Clone original lead shift experiment (temporary profile lead_ms=-36.7):
+  Offline scan of matrix_v3 windows suggested shifting keys later 12-16ms:
+    shift 0: 3129P/17G/1M; +8:3141/5; +12:+14:+16:3145/1; +18:3137/9
+    (single outlier late remains; linear scan does not model scan-boundary
+    quantization).
+  Single SR08 full with lead_ms=-36.7: 310/310 Perfect, mean raw -26.08ms.
+  Full 11-song matrix_v4_clone_original with lead_ms=-36.7:
+    SR01 235P; SR02 247P; SR03 276P; SR04 209P/3G; SR05 414P;
+    SR06 442P/2G; SR07 201P/2G; SR08 310P; SR09 298P/6G;
+    SR10 254P/1G; SR12 245P/2G.
+    TOTAL 3131/3147 Perfect, 16 Great, 0 Miss; 5/11 all-Perfect.
+    All Great were LATE (-43..-66ms) because moving lead across the
+    SDL/pending delta-tick boundary adds an extra scan frame on a subset
+    (mean raw shift was ~+15ms; late tail crossed 30ms window+13.3).
+  Conclusion: -36.7 did not improve over -22.7 in the full matrix (16 vs
+  17 Great, both 5/11 all-Perfect under current host stutter); keep
+  official profile at lead_ms=-22.7. No profile change retained.
+
+C. Matrix note:
+  All runs sequential on same machine, game high priority, srvision high
+  priority, no concurrent captures. Serving as post-D-10/D-11 baseline:
+  original 10/11 (3146/1G), clone_original 5/11 (3129/17G/1M) under host
+  frame drops, clone_precise 10/11 (3146/1G).
