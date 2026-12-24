@@ -61,7 +61,8 @@
   - 视觉演奏/闭环基线工具在 `tools/vision/`（独立构建，LibTorch/模型/Interception
     外部提供，不入 `srplayer` 或默认测试）：`srvision_player.exe` +
     `tools/analysis/srvision_verify.py` + `tools/analysis/srvision_matrix.py` +
-    `tools/vision/baselines/`（含全部 11 个可玩槽位的矩阵汇总）
+    `tools/analysis/srvision_timing_sim.py` + `tools/vision/baselines/`（含全部
+    11 个可玩槽位的矩阵汇总）；多时钟时序模型见 `docs/specs/22-timing-model.md`
   - 开场幕布/标题（`--intro`，默认 2.7s pre-roll；RE 确认 60+21 tick）
   - 判定命中触发标准包 `samples/` 样本混音
   - 曲末 CLEAR/FAILED 与 R 重试初版

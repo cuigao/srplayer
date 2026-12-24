@@ -326,3 +326,9 @@
   5/11（3134/3147，13 Great）；无单一跨曲目 profile 全 11 曲 0 Great，
   已记录失败归因与边界；证据
   `docs/evidence/logs/2026-12-24-srvision-all-songs-matrix.txt`。
+- 多时钟时序模型与抖动仿真（D-2026-12-24-07）：`specs/22-timing-model.md`
+  给出原版/clone legacy/clone precise/srvision 的多时钟事件图、抖动分类、
+  最优/平均/最差；`srvision_timing_sim.py` 仿真与 matrix_v2 实测在标称点
+  的 Perfect/Great 比例与 raw offset 均值/标准差吻合，明确窗口容差
+  （legacy 30/40ms 窗口 vs precise 单点 ±13.33ms）与整像素量化主导抖动；
+  证据 `docs/evidence/logs/2026-12-24-srvision-timing-sim.txt/.json`。

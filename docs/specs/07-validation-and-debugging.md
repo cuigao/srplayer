@@ -131,6 +131,19 @@ TMusicUnit:
   调参，详见 `docs/devlog/2026-12-24-06-srvision-all-songs-matrix.md` 与
   `tools/vision/baselines/sr_all_v2_matrix.json`。
 
+## 多时钟时序模型与抖动仿真（D-2026-12-24-07）
+
+- `docs/specs/22-timing-model.md`：原版、clone legacy、clone precise、
+  srvision 视觉演奏器的多时钟事件时序图、抖/延迟来源分类、最优/平均/
+  最差分析；说明原版 10ms 量化窗口与 clone legacy 窗口的容差效应，以及
+  clone precise 单点 ±13.33ms 判定最敏感的原因。
+- `tools/analysis/srvision_timing_sim.py`：读取 matrix_v2 实测日志，做
+  0–3× 抖动放大、单因素敏感度、确定性上下界和实测对拍；仿真与实测
+  Perfect/Great 率吻合（precise 99.58%/0.424% vs 99.59%/0.413%，
+  legacy 99.93%/0.067% vs 99.94%/0.064%）。
+- 结论：离散多时钟相位是抖动主体；窗口容差解释 legacy/original 更稳，
+  precise 无窗口吸收；仅调 lead_ms 只能移动均值，不能降低峰峰值。
+
 ## 证据保存
 
 - `evidence/logs/`：CSV/文本日志；

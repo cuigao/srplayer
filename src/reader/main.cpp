@@ -1079,7 +1079,7 @@ int sr::app::runReaderApp(int argc, char** argv,
         if (!screenshotMode && !calibrateMode && !options.liveJudgeTrace.empty()) {
             liveJudgeOut.open(options.liveJudgeTrace, std::ios::binary | std::ios::trunc);
             if (liveJudgeOut) {
-                liveJudgeOut << "note_tick,lane,grade,offset_words,auto\n";
+                liveJudgeOut << "note_tick,lane,grade,offset_words,auto,lo_words,hi_words\n";
                 liveJudgeOut.flush();
             } else {
                 std::cerr << "cannot open live judge trace: " << options.liveJudgeTrace << "\n";
@@ -1503,6 +1503,11 @@ int sr::app::runReaderApp(int argc, char** argv,
             }
         };
 
+        // Test-only window/clock values of the most recent key judgement so
+        // --live-judge-trace can record the actual [lo,hi] window used.
+        std::int64_t lastJudgeLoWords = 0;
+        std::int64_t lastJudgeHiWords = 0;
+
         const auto applyJudgement =
             [&](const std::optional<sr::game::Judgement>& judgement) {
                 if (judgement.has_value()) {
@@ -1521,14 +1526,16 @@ int sr::app::runReaderApp(int argc, char** argv,
                         const auto& records = judge.hitRecords();
                         if (liveJudgeWritten > records.size()) {
                             liveJudgeWritten = 0;
-                            liveJudgeOut << "note_tick,lane,grade,offset_words,auto\n";
+                            liveJudgeOut << "note_tick,lane,grade,offset_words,auto,lo_words,hi_words\n";
                         }
                         for (; liveJudgeWritten < records.size(); ++liveJudgeWritten) {
                             const auto& record = records[liveJudgeWritten];
                             liveJudgeOut << record.noteTick << ',' << record.lane << ','
                                          << sr::game::gradeName(record.grade) << ','
                                          << record.offsetWords << ','
-                                         << (record.autoPlay ? 1 : 0) << '\n';
+                                         << (record.autoPlay ? 1 : 0) << ','
+                                         << lastJudgeLoWords << ','
+                                         << lastJudgeHiWords << '\n';
                         }
                         liveJudgeOut.flush();
                     }
@@ -1546,6 +1553,8 @@ int sr::app::runReaderApp(int argc, char** argv,
         const auto judgeLane = [&](int lane, std::int64_t words) {
             const auto offsetTicks = static_cast<std::int64_t>(
                 std::llround(inputOffsetMs * static_cast<double>(song.tickRate) / 1000.0));
+            lastJudgeLoWords = words - offsetTicks;
+            lastJudgeHiWords = words - offsetTicks;
             applyJudgement(judge.handleKey(lane, words - offsetTicks));
         };
 
@@ -1553,6 +1562,8 @@ int sr::app::runReaderApp(int argc, char** argv,
                                          std::int64_t hiWords) {
             const auto offsetTicks = static_cast<std::int64_t>(
                 std::llround(inputOffsetMs * static_cast<double>(song.tickRate) / 1000.0));
+            lastJudgeLoWords = loWords - offsetTicks;
+            lastJudgeHiWords = hiWords - offsetTicks;
             applyJudgement(
                 judge.handleKeyWindow(lane, loWords - offsetTicks, hiWords - offsetTicks));
         };
