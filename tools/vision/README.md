@@ -145,7 +145,8 @@ python tools/analysis/srvision_verify.py check `
   `scheduled_trigger=true`、`play_ofs_px=18`、`lead_ms=-35.2`、
   `schedule_horizon_ms=30`、`hold_ms=33.34`、warmup 10；
 - `profiles/srvision_clone_original.json`：clone `--clock original`；
-  同上但 `lead_ms=-22.7`、`schedule_horizon_ms=22`；
+  同上但 `lead_ms=-35.7`、`schedule_horizon_ms=22`（BGA 预热后按全矩阵
+  重新校准，D-2026-12-25-03）；
 - `profiles/srvision_clone_precise.json`：clone `--clock precise`；
   同上但 `lead_ms=-19.0`、`schedule_horizon_ms=22`。
 
@@ -236,12 +237,12 @@ python tools/analysis/srvision_matrix.py --root out/srv/matrix_v2 `
 - `srvision_verify.py::focus_window` 修复测试机 IME 抢占输入导致 SDL 收不到
   合成 WM_KEYDOWN 的问题（发送 en-US `WM_INPUTLANGCHANGEREQUEST`），
   clone original 短测恢复 21/21、66/66 Perfect。
-- D-2026-12-25-02 全 profile `matrix_v3` 汇总（11 曲 × 3 profile，同一套
-  固定 profile）：precise 10/11 全 Perfect（3146/3147、1 Great）；
-  original 10/11（3146/3147、1 Great）；clone_original 5/11（3129/3147、
-  17 Great、1 Miss；宿主 SR08 掉帧 15 次，多为早按）。clone_original
-  `lead_ms=-36.7` 实验整曲 3131/16G，Great 全转晚向（-43..-66ms，跨
-  SDL pending→delta 扫描边界），未改善，官方 profile 保持 -22.7。
+- D-2026-12-25-03 BGA 预热：clone reader 启动时预热全部 BGPIC/BGANIM/
+  角色 mouth 纹理（`--no-preload-bga` 可关闭），输出 `preload: ...ms`；
+  clone_original 掉帧 71→6，固定 profile `lead_ms=-35.7` 后 matrix_v7
+  **8/11 曲全 Perfect、3144/3147 Perfect、2 Great（晚向边界）、1 Miss**
+  （修前 3129/17G/1M、5/11）。证据
+  `docs/evidence/logs/2026-12-25-bga-preload.txt`。
 
 ## 原版采集注意事项
 

@@ -1,0 +1,80 @@
+2026-12-25 BGA texture preload fix and clone_original profile retune (D-2026-12-25-03)
+
+Root cause (read-only review before change):
+  - clone_reader drawBackground() called TextureCache::get(path) lazily on
+    the first draw of every new BGPIC. Texture::load synchronously did
+    IMG_Load PNG decode + SDL_ConvertSurfaceFormat + glTexImage2D for a
+    1280x720 image inside the render frame, missing a vsync at each new cue.
+  - clone_flow gaps >25ms: 86/92 matched bgpic/bganim/bgpanel cue times +/-80ms
+    (SR01 15/15, SR02 10/10, SR06 14/14, SR08 15/15, SR12 12/12).
+  - Original game uses Anime_xx.txt [Load] declarations for all BGPIC/BGANIM/
+    ECHAR files before [Perform] references indices in BGA slots; D3D9 logs
+    show only 3 global textures created at startup in play (no per-image
+    create_texture), so original does not do clone's per-cue PNG/GL upload.
+    Original still has a milder cue-affect: per-BGPIC 2x GDI DIB 1280x450 +
+    GDI get_dc + fullscreen software blit.ring transitions; original flow
+    nonstart gaps >25ms 50 (36 cue-aligned) vs clone_original 92 (86 aligned).
+
+Implementation:
+  - reader/main.cpp after view setup and before judge/play: when
+    !fixtureMode && !screenshotMode && !calibrateMode && preloadBga, warm
+    TextureCache with:
+      * song.backgroundBase
+      * every BGPIC cue resolved path (resolveInside + bg/ fallback)
+      * every BGANIM group image (bg/<image>)
+      * every character mouth file (transparentGreen=true)
+    Deduplicate by path; skip fixture/screenshot/calibrate to preserve
+    determinism; `--no-preload-bga` added for A/B; prints
+    `preload: bga=N character=M in X ms`.
+  - SR01 preload bga=31 in 872ms; SR08 bga=17 in 342ms.
+  - No audio device restart hack retained (experimented and removed).
+
+Results (fixed profiles, sequential isolated runs):
+
+1) clone_original SR08 A/B:
+   matrix_v3 baseline (no preload): 15 drops, 302 Perfect / 8 Great.
+   preload: 1 drop, 309 Perfect / 1 Great.
+
+2) matrix_v6_preload_clone_original (lead_ms=-22.7, preload):
+   total vision drops 71 -> 7 (closest BGA cues eliminated).
+   SR06/SR07/SR09 all Perfect; TOTAL 3127 Perfect / 19 Great / 1 Miss.
+   Residual Greats are mostly early (+15..+26ms) on fixed 30ms windows:
+   BGA-drop elimination alone does not remove legacy 30Hz visual-phase
+   early tail; profile lead was undershot for the cleaner trigger stream.
+
+3) matrix_v7_preload_lead35_7_clone_original (lead_ms=-35.7, preload):
+   SR01 235P (mean -23.81/std10.18)
+   SR02 247P (-21.80/10.04)
+   SR03 275P/1M (-19.70/10.30)
+   SR04 212P (-24.34/10.14)
+   SR05 413P/1G (-25.96/13.28)
+   SR06 444P (-24.54/13.51)
+   SR07 203P (-23.12/10.99)
+   SR08 310P (-24.12/11.25)
+   SR09 304P (-27.74/10.13)
+   SR10 254P/1G (-24.70/10.60)
+   SR12 247P (-19.86/9.67)
+   TOTAL 3144/3147 Perfect, 2 Great, 1 Miss; 8/11 songs all-Perfect;
+   vision drops 6.
+   vs matrix_v3: 3129P/17G/1M, 5/11 all-Perfect, 71 drops.
+   Two residual Greats are late boundary:
+     SR05 note 9978548 lane14 offset -44.54ms window 30ms
+     SR10 note 1478645 lane15 offset -65.32ms window 30ms
+   One Miss SR03 note 8126991 lane16: 275 keys/triggers for 276 notes
+   (one note had no trigger), independent of lead/BGA.
+
+Other profiles:
+  - original matrix_v3: 3146/3147 Perfect, 1 Great, 0 Miss, 10/11
+    all-Perfect (not affected by clone preload).
+  - clone precise: BGA drop mechanism is fixed for short controlled runs
+    (SR01 30/30, SR02 15/15 with preload); however matrix_v8_preload_precise
+    recorded 3004/3147 Perfect, 142 Great, 1 Miss, 8 drops under a host
+    timing-degraded state, and a contemporaneous full SR02 no-preload run
+    also degraded to 240/247 Perfect / 7 Great (vs earlier matrix_v3
+    247/247). Therefore matrix_v8 is not accepted as a clean precise
+    baseline; clone precise official profile stays lead_ms=-19/horizon22
+    and needs a quiet-host rerun of the 11-song matrix.
+
+Test verification:
+  - 16 existing C++ tests OK; srvision_tracker_test OK; py_compile OK;
+  - fixture_verify --pixel result recorded separately (must stay OK).

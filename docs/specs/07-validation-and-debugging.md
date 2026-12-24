@@ -183,6 +183,15 @@ TMusicUnit:
   可降至 1 Great，但实测 `lead_ms=-36.7` 全曲 3131/16G，Great 全转为
   -43..-66ms 晚向（跨 SDL pending→delta 扫描边界），已回退保持 -22.7。
   证据 `docs/evidence/logs/2026-12-25-matrix-v3-full-and-clone-original-lead.txt`。
+- **D-2026-12-25-03**：clone BGA 纹理预热修复与 clone_original profile
+  更新：`drawBackground` 首次 `TextureCache::get` 同步 PNG 解码+GL 上传
+  导致 bgpic cue 掉帧（86/92 对齐）；启动预热 backgroundBase/全部 BGPIC/
+  BGANIM 帧/角色 mouth（`--no-preload-bga` 可关）。clone_original 掉帧
+  71→6；固定 `lead_ms=-35.7` 后 matrix_v7 **8/11 曲全 Perfect、3144/3147
+  Perfect、2 Great（晚向边界）、1 Miss**（修前 5/11、3129/17G/1M）。
+  precise 预热短测正常，但 matrix_v8 宿主时序退化期 142 Great 不作
+  clean baseline，待安静宿主复测。证据
+  `docs/evidence/logs/2026-12-25-bga-preload.txt`。
 
 ## 证据保存
 

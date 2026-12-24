@@ -371,3 +371,9 @@
   `lead_ms=-36.7` 实验整曲 3131/16G，全部变晚向（跨扫描边界），已回退，
   官方 profile 保持 -22.7。证据
   `docs/evidence/logs/2026-12-25-matrix-v3-full-and-clone-original-lead.txt`。
+- clone BGA 预热修复（D-2026-12-25-03）：`drawBackground` 懒加载
+  PNG+GL 上传导致 bgpic cue 同步掉帧；启动预热全部 BGPIC/BGANIM/角色贴图
+  后总掉帧 71→6，SR08 单曲 15→1。clone_original profile 更新为固定
+  `lead_ms=-35.7`，matrix_v7 **8/11 曲全 Perfect、3144/3147 Perfect、
+  2 Great/1 Miss**；证据 `docs/evidence/logs/2026-12-25-bga-preload.txt`。
+  precise 预热短测正常但宿主时序退化期 matrix_v8 不作 clean baseline。

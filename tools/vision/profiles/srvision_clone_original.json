@@ -23,7 +23,7 @@
     "max_x_base": 59.0,
     "pre_x_base": 57.5,
     "start_min_x": 60.0,
-    "lead_ms": -22.7,
+    "lead_ms": -35.7,
     "hold_frames": 2,
     "pre_lookahead": false,
     "scheduled_trigger": true,

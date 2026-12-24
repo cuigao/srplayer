@@ -39,6 +39,7 @@
 #include <array>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -51,6 +52,7 @@
 #include <limits>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -142,6 +144,7 @@ struct Options {
     std::filesystem::path liveJudgeTrace;
     bool preciseInputPoll = true;
     bool preciseInputPollProvided = false;
+    bool preloadBga = true;
     // Headless fixture replay: drive the reader main loop from recorded
     // audio/delta/input frames without SDL, audio device or rendering.
     std::filesystem::path fixtureFrames;
@@ -195,6 +198,7 @@ void printUsage() {
         << "  --live-judge-trace <csv>  stream/flush judgements (testing)\n"
         << "  --precise-input-poll  precise clock: force high-rate Win32 input QPC poller (default on)\n"
         << "  --no-precise-input-poll  precise clock: use legacy SDL event timestamp/mapping\n"
+        << "  --no-preload-bga      disable eager BGA/character texture preload before play\n"
         << "  --fixture <frames.csv>  headless fixture replay (no window/audio/render)\n"
         << "  --fixture-inputs <csv>   fixture DInput events\n"
         << "  --fixture-trace <csv>    tee fixture frame/hit trace to a file\n"
@@ -414,6 +418,8 @@ Options parseOptions(int argc, char** argv) {
         } else if (arg == "--no-precise-input-poll") {
             options.preciseInputPoll = false;
             options.preciseInputPollProvided = true;
+        } else if (arg == "--no-preload-bga") {
+            options.preloadBga = false;
         } else if (arg == "--fixture") {
             options.fixtureFrames = value("--fixture");
         } else if (arg == "--fixture-inputs") {
@@ -1180,6 +1186,101 @@ int sr::app::runReaderApp(int argc, char** argv,
         view.drawScore = options.drawScore;
         view.score = options.score;
         view.gauge = options.gauge;
+
+        // Eagerly warm all BGA and character textures before Play. The retail
+        // Anime_xx.txt declares every BGPIC/BGANIM/ECHAR image in [Load], so
+        // timed [Perform] cues only switch references. Loading lazily inside
+        // drawBackground() makes the first use of each background decode a
+        // PNG and upload a 1280x720 texture on the render thread, which misses
+        // a vsync at nearly every bgpic cue (see D-2026-12-25-01/02 analysis).
+        if (!fixtureMode && !screenshotMode && !calibrateMode &&
+            options.preloadBga) {
+            const auto preloadStart = std::chrono::steady_clock::now();
+            std::set<std::string> warmed;
+            int bgCount = 0;
+            int characterCount = 0;
+            const auto warmBackground = [&](const std::filesystem::path& path) {
+                if (path.empty()) {
+                    return;
+                }
+                const std::string key = "bg:" + path.generic_string();
+                if (!warmed.insert(key).second) {
+                    return;
+                }
+                if (textures.get(path) != nullptr) {
+                    ++bgCount;
+                }
+            };
+            const auto cueBackgroundPath =
+                [&](const sr::format::AnimeCue& cue) -> std::filesystem::path {
+                if (cue.group >= 0) {
+                    return {};
+                }
+                if (cue.image.empty()) {
+                    return {};
+                }
+                try {
+                    std::filesystem::path path =
+                        sr::format::resolveInside(song.root, cue.image);
+                    if (!std::filesystem::exists(path)) {
+                        path = song.root / "bg" / cue.image;
+                    }
+                    return path;
+                } catch (const std::exception&) {
+                    return {};
+                }
+            };
+            if (!song.backgroundBase.empty()) {
+                try {
+                    warmBackground(sr::format::resolveInside(
+                        song.root, song.backgroundBase));
+                } catch (const std::exception&) {
+                }
+            }
+            for (const auto& cue : song.anime) {
+                if (cue.group >= 0) {
+                    const auto group = std::find_if(
+                        song.backgroundGroups.begin(),
+                        song.backgroundGroups.end(),
+                        [&](const sr::format::BackgroundFrameGroup& item) {
+                            return item.id == cue.group;
+                        });
+                    if (group != song.backgroundGroups.end()) {
+                        for (const auto& image : group->images) {
+                            warmBackground(song.root / "bg" / image);
+                        }
+                    }
+                } else {
+                    warmBackground(cueBackgroundPath(cue));
+                }
+            }
+            for (const auto& group : song.backgroundGroups) {
+                for (const auto& image : group.images) {
+                    warmBackground(song.root / "bg" / image);
+                }
+            }
+            for (const auto& mouth : song.mouths) {
+                if (mouth.file.empty()) {
+                    continue;
+                }
+                const std::filesystem::path path = song.root / mouth.file;
+                const std::string key = "char:" + path.generic_string();
+                if (!warmed.insert(key).second) {
+                    continue;
+                }
+                if (textures.get(path, false, false, false, true) != nullptr) {
+                    ++characterCount;
+                }
+            }
+            const double preloadMs =
+                std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - preloadStart)
+                    .count();
+            std::cout << "preload: bga=" << bgCount
+                      << " character=" << characterCount << " in "
+                      << static_cast<int>(std::lround(preloadMs)) << " ms"
+                      << std::endl;
+        }
 
         sr::game::ClefAnimation clef;
         clef.setLevel(options.clefLevel);
