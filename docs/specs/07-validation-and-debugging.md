@@ -131,18 +131,22 @@ TMusicUnit:
   调参，详见 `docs/devlog/2026-12-24-06-srvision-all-songs-matrix.md` 与
   `tools/vision/baselines/sr_all_v2_matrix.json`。
 
-## 多时钟时序模型与抖动仿真（D-2026-12-24-07）
+## 多时钟时序模型与抖动仿真（D-2026-12-24-07 / D-2026-12-24-08 修正）
 
 - `docs/specs/22-timing-model.md`：原版、clone legacy、clone precise、
-  srvision 视觉演奏器的多时钟事件时序图、抖/延迟来源分类、最优/平均/
-  最差分析；说明原版 10ms 量化窗口与 clone legacy 窗口的容差效应，以及
-  clone precise 单点 ±13.33ms 判定最敏感的原因。
+  srvision 视觉演奏器的多时钟事件时序图、抖动/延迟来源分类、最优/平均/
+  最差分析；clone precise 单点 ±13.33ms 判定最敏感的原因。
 - `tools/analysis/srvision_timing_sim.py`：读取 matrix_v2 实测日志，做
-  0–3× 抖动放大、单因素敏感度、确定性上下界和实测对拍；仿真与实测
-  Perfect/Great 率吻合（precise 99.58%/0.424% vs 99.59%/0.413%，
-  legacy 99.93%/0.067% vs 99.94%/0.064%）。
-- 结论：离散多时钟相位是抖动主体；窗口容差解释 legacy/original 更稳，
-  precise 无窗口吸收；仅调 lead_ms 只能移动均值，不能降低峰峰值。
+  0–3× 抖动放大、单因素敏感度、确定性上下界和实测对拍。D-08 修正为
+  原版/legacy 共用同一 30/40ms 窗口与 13.333ms 阈值，原版 hook delta
+  通过 cached-now 滞后（约 6.1ms）换算；原版 26ms 有效阈值旧口径已撤回。
+- 修正后标称点仿真与实测：precise 99.58%/0.424% vs 99.59%/0.413%；
+  legacy 99.93%/0.067% vs 99.94%/0.064%；original 99.94%/0.057% vs
+  99.97%/0.032%。legacy 与 original 在 scale=2 为 98.37% vs 98.52%，
+  scale=3 为 95.21% vs 95.31%，不存在原版明显更稳的机制差异。
+- 结论：离散多时钟相位是抖动主体；窗口容差解释 legacy/original 比
+  precise 稳，精确模式无窗口吸收；仅调 lead_ms 只能移动均值，不能降低
+  峰峰值。
 
 ## 证据保存
 

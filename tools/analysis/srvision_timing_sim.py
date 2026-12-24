@@ -182,7 +182,11 @@ DEFAULT_PARAMS = {
     # per-target trigger/profile bias (positive early)
     "bias_precise": 0.9,
     "bias_legacy": 6.3,
-    "bias_original": 4.0,
+    "bias_original": 6.1,
+    # 原版 hook 的 cached now 滞后实际 raw hi 的均值/抖动（用于把同一物理
+    # raw error 换算为 hook judge.hit.delta，不改变判定模型）
+    "hook_cached_lag_mean_ms": 6.1,
+    "hook_cached_lag_sigma_ms": 1.0,
     # clone precise event-timestamp/anchor phase residual (bounded) + Gaussian
     "precise_phase_half_ms": 6.0,
     "precise_clock_sigma": 0.8,
@@ -193,12 +197,11 @@ DEFAULT_PARAMS = {
     "legacy_narrow_prob": 0.001,
     "legacy_narrow_windows_ms": [0.0, 10.0, 20.0],
     "legacy_narrow_probs": [0.25, 0.35, 0.40],
-    # original hook observed now-nowLo window distribution (ms)
-    "original_windows_ms": [0.0, 10.0, 20.0, 30.0, 40.0],
-    "original_window_probs": [94 / 3147, 890 / 3147, 1891 / 3147, 241 / 3147, 31 / 3147],
-    # observed original hook dist for Perfect reaches ~25 ms (cached-now anchor
-    # differs from the judge hi); use the empirical effective tolerance.
-    "original_perfect_ms": 26.0,
+    # 原版与 clone legacy 使用同一物理判定窗口（30/40ms）与同一 1176 words
+    # 阈值；原版 hook 的 now-nowLo 是 cached 10ms 量化对，不是实际窗口宽度。
+    "original_windows_ms": [30.0, 40.0],
+    "original_window_probs": [0.59, 0.41],
+    "original_perfect_ms": 13.333333333333332,
 }
 
 
@@ -269,10 +272,11 @@ def simulate_judges(rng, p, n, scale=1.0, overrides=None):
     wait_o = rng.uniform(0.0, wo, n)
     raw_o = (e + p["bias_original"]) - wait_o
     dist_o = np.where(raw_o > 0.0, raw_o, np.where(raw_o < -wo, -raw_o - wo, 0.0))
-    # Hook delta is anchored at cached now (inside the window upper edge); we
-    # report raw_o (note - window hi) as the theoretical error for grading.
+    lag_o = rng.normal(p["hook_cached_lag_mean_ms"], p["hook_cached_lag_sigma_ms"] * scale, n)
+    delta_hook = raw_o + lag_o
     go = grades_from_distance(dist_o, rng, p["original_perfect_ms"])
-    out["original"] = {"error": dist_o, "raw": raw_o, "window": wo, "grades": go}
+    out["original"] = {"error": dist_o, "raw": raw_o, "hook_delta": delta_hook,
+                       "window": wo, "grades": go}
     return out, e, comp, sig
 
 
@@ -306,7 +310,15 @@ def run_sim(p, n, seed):
         entry = {"scale": scale, "vision": metrics_from(e, np.where(np.abs(e) <= PERFECT_MS, "Perfect",
                                                                    np.where(np.abs(e) <= GREAT_MS, "Great", "Good")))}
         for system, data in judges.items():
-            entry[system] = metrics_from(data["raw"], data["grades"])
+            if system == "original":
+                # Report hook-observable delta (raw + cached-now lag) as the
+                # comparison metric; theoretical raw error is kept separately.
+                entry[system] = metrics_from(data["hook_delta"], data["grades"])
+                raw_m = metrics_from(data["raw"], data["grades"])
+                entry[system]["theoretical_raw_mean"] = raw_m["mean"]
+                entry[system]["theoretical_raw_std"] = raw_m["std"]
+            else:
+                entry[system] = metrics_from(data["raw"], data["grades"])
             if system == "clone_legacy":
                 entry[system]["window_mean"] = float(np.mean(data["window"]))
             if system == "original":
@@ -431,10 +443,13 @@ def render_text(measured, probes, sim, bounds, sensitivity):
                          for r in rows)
         lines.append(f"  {source:<10} precise/legacy/original = {vals}")
     lines.append("")
-    lines.append("Note: original hook delta is anchored at cached 10ms now and its")
-    lines.append("grade window width is measured as now-nowLo; clone legacy raw offset")
-    lines.append("is note.tick-hiTick (not grade distance); clone precise raw offset is")
-    lines.append("the signed single-point error. Raw means are therefore not cross-comparable.")
+    lines.append("Note: original hook delta is anchored at cached 10ms now; the")
+    lines.append("simulator grades both original and legacy with the same [lo,hi]")
+    lines.append("window and 13.33ms Perfect threshold, and reports original")
+    lines.append("hook delta = theoretical raw error + cached-now lag (~6.1ms).")
+    lines.append("Clone legacy raw offset = note.tick-hiTick; clone precise raw")
+    lines.append("offset is the signed single-point error; means are not cross-")
+    lines.append("comparable except through the modeled physical error.")
     return "\n".join(lines) + "\n"
 
 

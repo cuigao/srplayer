@@ -65,11 +65,13 @@ vision：显示帧 V_k ──► t_cap = V_k + d_cap ──► 推理 d_inf ─�
 - 原版每帧扫描按逻辑更新（hook `judge.hit` 记录 `now/nowLo/noteTime/
   delta/dist`）；`now` 为 10 ms 量化缓存值，`delta = noteTime - now`
   不是等级距离。
-- 实测 `now-nowLo` 窗口宽度：均值 17.54 ms，分布
-  `0/10/20/30/40 ms`，标准差 6.76 ms。
-- 实测 Perfect 的 `dist` 最大约 25 ms（缓存 `now` 锚点与真实判定 hi
-  存在偏差），Great 样本 `dist` 37.6 ms；模型中用有效 Perfect 阈值
-  26 ms 拟合该窗口外的判定。
+- 实测 `now-nowLo`（cached 10ms 量化值之差）：均值 17.54ms，分布
+  `0/10/20/30/40 ms`，标准差 6.76ms。它是 hook 观测锚点，不是实际判定
+  窗口 `[lo, 当前 raw hi]` 的宽度。
+- 实测 Perfect 的 `dist` 最大约 25ms，是相对 cached `now` 计算的偏差；
+  hook `delta/dist` 都带 cached-now 滞后。统一物理模型对原版和 clone
+  legacy 使用同一 `[lo,hi]` 窗口和 1176 words 阈值，再把“实际 raw 误差 +
+  cached-now 滞后（约 6.1ms）”换算为 hook `delta` 与实测对拍。
 
 ### 2.2 clone `--clock original`（legacy）
 
@@ -150,10 +152,16 @@ V_k = k*T_v + φ_v (T_v=16.67ms)
 | OS/Interception/输入轮询 | `σ_input` | 1.04 ms 模型 | 所有目标共享 |
 | 有界多时钟相位拍频 | `U(±4.0ms)` | 由帧/音频/量化相位差产生 | 视觉误差主体之一 |
 | 长尾调度/GPU 停顿 | `p=0.15%`, `σ=15ms` | 实测 `dt_ms` 偶发 33–96ms | 异常 Great 的来源 |
-| 原版 10ms 量化 | `floor(raw/882)*882+2` | `now-nowLo` 0–40ms，均值 17.5ms | 窗口吸收偏晚；缓存 now 使 delta 不等价于等级距离 |
+| 原版 10ms 量化/cached now | `floor(raw/882)*882+2` | `now-nowLo` 观测 0–40ms；cached 滞后约 6.1ms | hook `delta/dist` 锚点偏移；实际判定窗口与 legacy 同规则 |
 | clone legacy 窗口 | `[lo,hi]` | 30/40ms 为主，均值 34.1ms | 偏晚容差被放大，偏早仍严格 ±13.33ms |
 | clone precise 时钟 | `wordsAt(eventTs)` | 额外 `U(±6ms)+σ=0.8ms` 相位 | 无窗口吸收，直接暴露为 raw offset |
 | 原版/clone 10ms 音频量化 | `A(t)` 采样桶 | 882 words | 窗口相位/边界效应 |
+
+> 实测更新（统一口径修正）：原版与 clone legacy 的物理判定模型相同
+> （同一 30/40ms `[lo,hi]` 窗口、同一 13.333ms Perfect 阈值）。原版
+> `bias≈6.1ms`、legacy `bias≈6.3ms`；原版 hook `delta` = 理论 raw 误差 +
+> cached-now 滞后（均值约 6.1ms）。原版 `now-nowLo` 只是 cached 量化差，
+> 不再作为物理窗口宽度使用。
 
 ---
 
@@ -165,52 +173,58 @@ V_k = k*T_v + φ_v (T_v=16.67ms)
 
 ### 4.1 标称点（scale=1.0）仿真 vs 实测
 
-| 目标 | 实测 Perfect / Great | 仿真 Perfect / Great | 实测 error 均值/std (ms) | 仿真 (ms) |
+| 目标 | 实测 Perfect / Great | 仿真 Perfect / Great | 实测误差均值/std (ms) | 仿真 (ms) |
 |---|---:|---:|---:|---:|
 | clone precise | 99.59% / 0.413% | 99.58% / 0.424% | 0.87 / 5.54 | 0.88 / 4.96 |
 | clone legacy | 99.94% / 0.064% | 99.93% / 0.067% | -10.76 / 11.04 | -10.75 / 10.81 |
-| original | 99.97% / 0.032% (3146/3147) | 100.00% / 0.004% (199991/200000) | delta -4.60 / 10.86 | error -4.81 / 7.26 |
+| original | 99.97% / 0.032% (3146/3147) | 99.94% / 0.057% (199886/200000) | delta -4.60 / 10.86 | delta -4.90 / 10.86；理论 raw -11.00 / 10.82 |
 
 说明：
 
-- precise 与 legacy 的 Perfect/Great 比例和 raw offset 均值/标准差
-  在仿真误差内吻合；original 的单一 -57.6 ms Great 是长尾宿主停顿，
-  稳态仿真只给出 0.004% 的尾部（约每 2.5 万 note 1 次），与实测 1/3147
-  的抽样不确定性一致但略低。
-- original 的实测 `delta` 是相对 cached `now` 的差值（含 10ms 量化），
-  仿真列出的是相对窗口 hi 的理论 error，二者不能逐值对比；原版误差
-  范围以实测 `delta` 10.86ms 为准（仿真未包含 cached now 的量化展宽）。
+- 统一口径修正：original 与 legacy 使用相同的 30/40ms `[lo,hi]` 窗口、
+  `wait~U(0,W)` 和 1176 words Perfect 阈值；区别只有 profile bias
+  （original 6.1ms、legacy 6.3ms）和 hook 观测换算。两者标称
+  Perfect/Great 比例与实测在抽样误差内吻合（original 仿真期望约
+  1.8/3147 个 Great，实测 1 个；legacy 期望约 2.3 个，实测 2 个）。
+- 原版 hook `delta` 实测均值/std 为 -4.60 / 10.86ms；仿真理论 raw 误差
+  -11.00 / 10.82ms，叠加 cached-now 滞后 +6.1ms（σ≈1ms）后得到
+  -4.90 / 10.86ms，与实测一致；`now-nowLo`（17.5ms）不作为实际窗口宽度。
+- 原版修正前曾误用 26ms 有效 Perfect 阈值和 cached 窗口宽度，导致
+  高 scale 下原版虚高；现已删除该口径。
 
 ### 4.2 从 0 逐步放大抖动（所有随机 sigma × scale）
 
 | scale | vision Perfect% | precise Perfect/Great% | legacy Perfect/Great% | original Perfect/Great% |
 |---:|---:|---:|---:|---:|
 | 0.0 | 100.00 | 100.00 / 0.000 | 100.00 / 0.000 | 100.00 / 0.000 |
-| 0.5 | 99.99 | 99.99 / 0.013 | 100.00 / 0.003 | 100.00 / 0.000 |
-| 1.0 | 99.94 | 99.58 / 0.424 | 99.93 / 0.067 | 100.00 / 0.005 |
-| 1.5 | 99.37 | 92.97 / 7.023 | 99.45 / 0.548 | 99.98 / 0.021 |
-| 2.0 | 95.49 | 81.42 / 18.56 | 98.37 / 1.624 | 99.95 / 0.040 |
-| 3.0 | 80.33 | 61.40 / 38.55 | 95.21 / 4.763 | 99.64 / 0.325 |
+| 0.5 | 99.99 | 99.99 / 0.013 | 100.00 / 0.003 | 100.00 / 0.005 |
+| 1.0 | 99.94 | 99.58 / 0.424 | 99.93 / 0.067 | 99.94 / 0.057 |
+| 1.5 | 99.37 | 92.97 / 7.023 | 99.45 / 0.548 | 99.46 / 0.543 |
+| 2.0 | 95.49 | 81.42 / 18.56 | 98.37 / 1.624 | 98.52 / 1.474 |
+| 3.0 | 80.33 | 61.40 / 38.55 | 95.21 / 4.763 | 95.31 / 4.667 |
 
-- precise 最敏感：scale=1.5 时 Perfect 已降到 93%，而 legacy 仍有 99.45%；
-  scale=2 时 precise 18.6% Great vs legacy 1.6%。
-- 原版在校准后窗口最宽容（scale=3 仍 99.64% Perfect），但仍有 0.15%
-  长尾导致的偶发 Great 风险。
+- precise 最敏感：scale=1.5 时 Perfect 已降到 93%，而 legacy/original 仍有
+  99.45%/99.46%；scale=2 时 precise 18.56% Great vs legacy 1.62%、
+  original 1.47%。
+- legacy 与 original 在统一物理模型后几乎一致（scale=2: 98.37% vs
+  98.52%；scale=3: 95.21% vs 95.31%）；差异只来自 bias 0.2ms 和抽样。
+- 修正前“original scale=2 仍 99.95%”的结论来自 26ms 有效阈值等错误
+  口径，已撤回。
 
 ### 4.3 单因素敏感度（固定其他参数，分量取 0/0.5/1/2/4 ms 或 px）
 
 | 来源（取 4ms 或 4px） | precise Perfect% | legacy Perfect% | original Perfect% |
 |---|---:|---:|---:|
-| x 整像素（4px） | 85.4 | 97.3 | 100.0 |
-| 预测/速度误差（4ms） | 96.9 | 99.4 | 100.0 |
-| 抓屏/合成（4ms） | 97.0 | 99.4 | 100.0 |
-| 输入/OS（4ms） | 96.8 | 99.4 | 100.0 |
-| 推理抖动（4ms） | 96.5 | 99.3 | 100.0 |
-| scheduler（4ms） | 96.4 | 99.3 | 100.0 |
+| x 整像素（4px） | 85.4 | 97.3 | 97.5 |
+| 预测/速度误差（4ms） | 96.9 | 99.4 | 99.5 |
+| 抓屏/合成（4ms） | 97.0 | 99.4 | 99.5 |
+| 输入/OS（4ms） | 96.8 | 99.4 | 99.4 |
+| 推理抖动（4ms） | 96.5 | 99.3 | 99.4 |
+| scheduler（4ms） | 96.4 | 99.3 | 99.4 |
 
-排序：对 precise 影响最大的是 `x` 整像素量化和调度/推理尾长；对 legacy
-和原版由于窗口容差，单因素 4ms 抖动几乎都被吸收，只有超出窗口+13.33ms
-或叠加长尾/窄窗口时才产生 Great。
+排序：对 precise 影响最大的是 `x` 整像素量化和调度/推理尾长；legacy 与
+original 在统一模型后几乎完全相同，单因素 4ms 下约 99.3–99.5% Perfect，
+只有 `x` 整像素 4px 时降到约 97.3–97.5%。
 
 ### 4.4 最优 / 平均 / 最差
 
@@ -218,7 +232,7 @@ V_k = k*T_v + φ_v (T_v=16.67ms)
   三个模型均 100% Perfect。可见 Great 不是判定规则固有，而是链路抖动
   与窗口宽度比较的结果。
 - **平均情况（Monte Carlo scale=1）**：如 4.1；precise 99.58% Perfect、
-  legacy 99.93%、original 100%（稳态）。
+  legacy 99.93%、original 99.94%（两者仅差 0.01 个百分点，在抽样误差内）。
 - **最差情况（确定性上界）**：`x` 量化 ±1.64ms + 各高斯 3σ（相位 4ms
   上界、tail 长尾）累计，视觉误差无 tail 上界约 **18.45 ms**，叠加 3σ
   长尾（45ms）约 **63.45 ms**。该量级超过 precise 的 13.33ms 半径，
@@ -236,8 +250,11 @@ V_k = k*T_v + φ_v (T_v=16.67ms)
    26.7ms，因此出现 0.4% 级别的 Great。
 2. legacy/original 的“更稳”来自窗口容差对偏晚误差的吸收，不是触发链路
    本身更精确；raw offset 在 legacy 下不能作为真实误差解读。
-3. 仿真的 scale 扫描复现了实测排序：precise 最敏感、legacy 其次、
-   original（有效窗口最大）最稳；标称点 Perfect/Great 比例与实测吻合。
+3. 仿真的 scale 扫描复现了实测排序：precise 最敏感；legacy 与 original
+   在统一物理模型（同一 30/40ms 窗口、同一 13.333ms Perfect 阈值）下
+   几乎一致（scale=2.0：legacy 98.37% vs original 98.52%；scale=3.0：
+   95.21% vs 95.31%）。原版与 legacy 的可观测差异主要来自 hook
+   cached-now 锚点和约 0.2ms bias，而不是机制差距。
 4. 若目标是稳定 11 曲全 Perfect：仅改视觉提前量无法消除随机尾部和
    precise 的事件时间戳相位；应优先处理 precise 时钟锚点/事件时间戳
    抖动、宿主调度长尾，或使用固定可复现时钟测试模式；仅调固定

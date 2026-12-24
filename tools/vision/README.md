@@ -203,7 +203,8 @@ python tools/analysis/srvision_matrix.py --root out/srv/matrix_v2 `
   mean 接近 0 但峰峰值仍超过 26.66ms，且存在 ±0.5–3ms 级随机事件时间戳抖动。
 - 多时钟时序模型、抖动分类与仿真：见 `docs/specs/22-timing-model.md`
   与 `tools/analysis/srvision_timing_sim.py`（读取 matrix_v2 实测日志做
-  0–3× 抖动扫描、单因素敏感度和最优/平均/最差分析）。
+  0–3× 抖动扫描、单因素敏感度和最优/平均/最差分析；D-2026-12-24-08
+  统一原版/legacy 物理判定窗口与 13.333ms 阈值后，两者敏感度一致）。
 - 因此当前本机环境下：**任意单套跨曲目 profile 都不能稳定保证全部 11 曲
   0 Great**；最接近的是 original（10/11 曲全 Perfect，全矩阵仅 1 Great）
   与 clone_original（9/11 曲全 Perfect，全矩阵 2 Great）。没有通过按曲目
