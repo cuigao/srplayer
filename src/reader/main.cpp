@@ -3335,7 +3335,7 @@ int sr::app::runReaderApp(int argc, char** argv,
                         gaugeValues.push_back(static_cast<float>(sample.gauge));
                     }
                     ImGui::Text("Gauge curve: %.1fs", gaugeHistory.back().time);
-                    ImGui::PlotLines("Gauge", gaugeValues.data(),
+                    ImGui::PlotLines("Gauge curve##gauge_curve", gaugeValues.data(),
                                      static_cast<int>(gaugeValues.size()), 0, nullptr,
                                      0.0f, 59.0f, ImVec2(360, 60));
                     if (ImGui::Button("Export gauge CSV")) {
@@ -3376,7 +3376,7 @@ int sr::app::runReaderApp(int argc, char** argv,
                 ImGui::Separator();
                 ImGui::Checkbox("Show notes", &view.showNotes);
                 ImGui::Checkbox("Score/gauge", &view.drawScore);
-                ImGui::SliderInt("Gauge", &view.gauge, 0, 59);
+                ImGui::SliderInt("Gauge##gauge_slider", &view.gauge, 0, 59);
                 ImGui::InputInt("Score", &view.score);
                 ImGui::Text("Space: play/pause  F12: screenshot");
                 ImGui::End();
