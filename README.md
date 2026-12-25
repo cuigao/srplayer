@@ -112,11 +112,18 @@ Windows 一键构建（仅开发目录；输出到 `build-cmake\Release`，路�
 `SONGS_DIR`（默认 `data\songs`；目标目录不存在时自动创建）：
 
 ```powershell
-.\srplayer_import_songs.bat --list                 # 列出原版可导入曲目及是否已导入
-.\srplayer_import_songs.bat --all                  # 导入全部可导入曲目（已导入的跳过）
-.\srplayer_import_songs.bat --songs SR01,SR02      # 只导入指定曲目
-.\srplayer_import_songs.bat --songs SR01 --force   # 删除旧目标目录后重新导入
+.\srplayer_import_songs.bat                          # 无参数：交互式菜单
+.\srplayer_import_songs.bat --list                   # 列出原版可导入曲目及是否已导入
+.\srplayer_import_songs.bat --all                    # 导入全部可导入曲目（已导入的跳过）
+.\srplayer_import_songs.bat --songs SR01,SR02        # 只导入指定曲目
+.\srplayer_import_songs.bat --songs SR01 --force     # 删除旧目标目录后重新导入
 ```
+
+无参数运行会先解析 `GAME_DIR`（找不到 `Game.pak` 时立即询问一次并写回
+`srplayer.env`），显示带编号的曲目/导入状态列表，然后循环菜单：
+`[1]` 导入全部未导入曲目、`[2]` 按编号或 ID 选择导入、`[3]` 强制重导（支持
+编号/ID/`all`）、`[4]` 修改 `GAME_DIR`、`[5]` 修改 `SONGS_DIR`、`[0]` 退出；
+每次操作后自动刷新状态。带参数时保持非交互行为。
 
 - 从 `srplayer.env` 读取 `GAME_DIR`、`SONGS_DIR`、`SRIMPORT_EXE`（布局自动解析）；
   `GAME_DIR` 找不到 `Game.pak` 时交互询问一次并写回 `srplayer.env`；
