@@ -87,6 +87,23 @@ Windows 一键构建（仅开发目录；输出到 `build-cmake\Release`，路�
 .\srplayer_build.bat --fetch-deps    # local\deps 缺失时先运行 tools\fetch_deps.ps1
 ```
 
+发布打包（仅开发目录；输出目录 `RELEASE_DIR` 默认 `release/`，已 gitignore，
+每次发布前清空重建）：
+
+```powershell
+.\srplayer_release.bat               # 构建默认 7 个工具并打包到 release\
+.\srplayer_release.bat --no-build    # 用现有构建产物重新打包
+```
+
+`release\` 内容：平坦放在根目录的 7 个正式工具 exe（`srplayer.exe`、`srimport.exe`、
+`srvalidate.exe`、`srreplay.exe`、`srchart.exe`、`srdfm.exe`、`srkgo.exe`）+
+`SDL2.dll`/`SDL2_image.dll` + `assets/ui/default/` 整个 default 主题 +
+`srplayer_start/config` 脚本、`srplayer_common.ps1`、`srplayer.env.example`。
+不复制本地 `srplayer.env`、`assets/ui/original`、测试 exe、`.lib/.pdb`。
+发布目录首次启动默认 `UI_PACK=original`：缺少 original 时会提示 `GAME_DIR` 并自动导入；
+想直接使用自带 default 主题，运行发布目录里的 `srplayer_config.bat` 选择 `default`。
+打包脚本会拒绝清空仓库根、盘符根或包含工程/构建文件的目录。
+
 ### 读谱器依赖
 
 `srplayer` 需要 SDL2、SDL2_image、Dear ImGui 和 miniaudio（含 stb_vorbis）。仓库不提交这些依赖，先下载到
@@ -120,7 +137,7 @@ cmake --build build --config Release --target srplayer
 
 `srplayer.env` 主要配置项：
 
-- 路径：`SRPLAYER_EXE`、`SRIMPORT_EXE`、`GAME_DIR`、`SONGS_DIR`、`UI_PACK`；
+- 路径：`SRPLAYER_EXE`、`SRIMPORT_EXE`、`GAME_DIR`、`SONGS_DIR`、`UI_PACK`、`RELEASE_DIR`；
 - 构建（开发目录）：`BUILD_DIR`、`BUILD_CONFIG`、`DEPS_DIR`、`CMAKE_EXE`；
 - 启动：`LANGUAGE`、`AUTO_IMPORT_UI`、`RENDERER`、`SCALE_FILTER`、`WINDOW_SIZE`、`NO_IMGUI`；
 - 延时/同步与 reader 参数：`INPUT_OFFSET_MS`、`OUTPUT_LATENCY_MS`、`START_PHASE_MS`、

@@ -12,6 +12,9 @@ build-input-probe/
 build-vision/
 out/
 
+# Release packaging output
+release/
+
 # Analysis artifacts (derived from copyrighted game data / fonts; keep local)
 traces/
 refs/

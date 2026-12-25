@@ -15,6 +15,8 @@ $script:SrplayerSchema = @(
        Desc = '歌曲包根目录（菜单模式 --songs）' }
     @{ Key = 'UI_PACK'; Group = '路径'; Kind = 'ui'; Quick = $true;
        Desc = 'UI 包：可填 default / original，或相对脚本根的路径；空=不传 --ui' }
+    @{ Key = 'RELEASE_DIR'; Group = '发布'; Kind = 'dir'; Quick = $false;
+       Desc = '发布输出目录（srplayer_release 使用；每次发布前会清空重建）；相对脚本根或绝对路径' }
 
     @{ Key = 'BUILD_DIR'; Group = '构建（仅开发目录）'; Kind = 'string'; Quick = $false;
        Desc = 'CMake 构建目录（构建脚本使用）' }
