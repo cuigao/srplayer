@@ -90,6 +90,29 @@ try {
         }
     }
 
+    # Friendly hint when the configured song library is missing or has no playable packages.
+    $songsCheckValue = ([string]$config['SONGS_DIR']).Trim()
+    $hasSongsOverride = $false
+    foreach ($a in $forwardArgs) {
+        if ($a -ieq '--songs') { $hasSongsOverride = $true; break }
+    }
+    if (-not $hasSongsOverride -and $songsCheckValue -ne '') {
+        $songsCheckFull = Resolve-SrplayerPath -Root $rootFull -Value $songsCheckValue
+        $hasSongs = $false
+        if (Test-Path -LiteralPath $songsCheckFull -PathType Container) {
+            foreach ($d in (Get-ChildItem -LiteralPath $songsCheckFull -Directory)) {
+                if (Test-Path -LiteralPath (Join-Path $d.FullName 'song.json') -PathType Leaf) {
+                    $hasSongs = $true
+                    break
+                }
+            }
+        }
+        if (-not $hasSongs) {
+            Write-Host ("提示: 歌曲目录不存在或没有可玩歌曲包(song.json): {0}" -f $songsCheckFull) -ForegroundColor Yellow
+            Write-Host '      可运行 srplayer_import_songs.bat --all 从 GAME_DIR 导入原版曲目，或在 srplayer_config.bat 中设置 SONGS_DIR / 复制 data\songs\demo。' -ForegroundColor Yellow
+        }
+    }
+
     $argv = New-Object 'System.Collections.Generic.List[string]'
 
     # Menu-level arguments: passed directly to srplayer (Title/Song Select shell).

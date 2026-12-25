@@ -98,11 +98,35 @@ Windows 一键构建（仅开发目录；输出到 `build-cmake\Release`，路�
 `release\` 内容：平坦放在根目录的 7 个正式工具 exe（`srplayer.exe`、`srimport.exe`、
 `srvalidate.exe`、`srreplay.exe`、`srchart.exe`、`srdfm.exe`、`srkgo.exe`）+
 `SDL2.dll`/`SDL2_image.dll` + `assets/ui/default/` 整个 default 主题 +
-`srplayer_start/config` 脚本、`srplayer_common.ps1`、`srplayer.env.example`。
-不复制本地 `srplayer.env`、`assets/ui/original`、测试 exe、`.lib/.pdb`。
+`data/songs/demo/`（自带试玩曲）+ `srplayer_start/config/import_songs` 脚本、
+`srplayer_common.ps1`、`srplayer.env.example`。
+不复制本地 `srplayer.env`、`assets/ui/original`、其他本地导入歌曲、测试 exe、`.lib/.pdb`。
+发布目录默认含 `data/songs/demo`，开箱即可选曲；需要原版曲目时使用下方导入脚本。
 发布目录首次启动默认 `UI_PACK=original`：缺少 original 时会提示 `GAME_DIR` 并自动导入；
 想直接使用自带 default 主题，运行发布目录里的 `srplayer_config.bat` 选择 `default`。
 打包脚本会拒绝清空仓库根、盘符根或包含工程/构建文件的目录。
+
+### 导入原版曲目
+
+开发目录和发布目录都可以用 `srplayer_import_songs` 从 `GAME_DIR` 导入标准化歌曲包到
+`SONGS_DIR`（默认 `data\songs`；目标目录不存在时自动创建）：
+
+```powershell
+.\srplayer_import_songs.bat --list                 # 列出原版可导入曲目及是否已导入
+.\srplayer_import_songs.bat --all                  # 导入全部可导入曲目（已导入的跳过）
+.\srplayer_import_songs.bat --songs SR01,SR02      # 只导入指定曲目
+.\srplayer_import_songs.bat --songs SR01 --force   # 删除旧目标目录后重新导入
+```
+
+- 从 `srplayer.env` 读取 `GAME_DIR`、`SONGS_DIR`、`SRIMPORT_EXE`（布局自动解析）；
+  `GAME_DIR` 找不到 `Game.pak` 时交互询问一次并写回 `srplayer.env`；
+- 需要完整 `song.json` 的包默认跳过，不完整的目录会先清理再重导；`--language` 默认 `zh`；
+- 导入结束用 `srplayer.exe --list --songs <SONGS_DIR>` 验证可玩曲目；
+- 导入歌曲属于本地版权内容，不提交 git；`srplayer_release` 每次打包会清空 `release\`，
+  若希望歌曲库不随重打包消失，把 `SONGS_DIR` 指向 release 外部固定目录（如仓库
+  `data\songs` 或其它绝对路径）；
+- `srplayer_start` 在歌曲目录为空时也会打印导入/配置提示，不再只有英文
+  `no playable songs`。
 
 ### 读谱器依赖
 

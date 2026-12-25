@@ -24,8 +24,9 @@ srplayer_release - 构建并打包 srplayer 发布目录（仅开发目录执行
 
 发布内容（平坦放在发布根）：
   7 个正式工具 exe + SDL2.dll / SDL2_image.dll + assets/ui/default/
-  + srplayer_start/config/common 脚本 + srplayer.env.example。
-  不复制本地 srplayer.env、assets/ui/original、测试 exe、.lib/.pdb。
+  + data/songs/demo/ + srplayer_start/config/import_songs/common 脚本
+  + srplayer.env.example。
+  不复制本地 srplayer.env、assets/ui/original、其他本地歌曲、测试 exe、.lib/.pdb。
 '@
 }
 
@@ -110,8 +111,10 @@ try {
     $runtimeDlls = @('SDL2.dll', 'SDL2_image.dll')
     $scriptFiles = @('srplayer.env.example', 'srplayer_common.ps1',
                      'srplayer_start.ps1', 'srplayer_start.bat',
-                     'srplayer_config.ps1', 'srplayer_config.bat')
+                     'srplayer_config.ps1', 'srplayer_config.bat',
+                     'srplayer_import_songs.ps1', 'srplayer_import_songs.bat')
     $uiSource = Join-Path $rootFull 'assets\ui\default'
+    $demoSource = Join-Path $rootFull 'data\songs\demo'
 
     $missing = @()
     foreach ($name in ($releaseExes + $runtimeDlls)) {
@@ -123,6 +126,9 @@ try {
     }
     if (-not (Test-Path -LiteralPath (Join-Path $uiSource 'textures') -PathType Container)) {
         $missing += (Join-Path $uiSource 'textures')
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $demoSource 'song.json') -PathType Leaf)) {
+        $missing += (Join-Path $demoSource 'song.json')
     }
     foreach ($name in $scriptFiles) {
         $p = Join-Path $rootFull $name
@@ -153,10 +159,13 @@ try {
         Copy-Item -LiteralPath (Join-Path $buildOut $name) -Destination $releaseFull -Force
     }
 
-    Write-Host '[4/5] 复制 default 主题与启动/配置脚本...'
+    Write-Host '[4/5] 复制 default 主题、demo 曲目与启动/配置/导入脚本...'
     $releaseUiRoot = Join-Path $releaseFull 'assets\ui'
     [void](New-Item -ItemType Directory -Path $releaseUiRoot -Force)
     Copy-Item -LiteralPath $uiSource -Destination $releaseUiRoot -Recurse -Force
+    $releaseSongsRoot = Join-Path $releaseFull 'data\songs'
+    [void](New-Item -ItemType Directory -Path $releaseSongsRoot -Force)
+    Copy-Item -LiteralPath $demoSource -Destination $releaseSongsRoot -Recurse -Force
     foreach ($name in $scriptFiles) {
         Copy-Item -LiteralPath (Join-Path $rootFull $name) -Destination $releaseFull -Force
     }
@@ -167,6 +176,7 @@ try {
     $expected += $runtimeDlls
     $expected += 'assets\ui\default\ui.json'
     $expected += 'assets\ui\default\textures'
+    $expected += 'data\songs\demo\song.json'
     $expected += $scriptFiles
     $missingAfter = @()
     foreach ($rel in $expected) {
@@ -208,7 +218,7 @@ try {
         }
     }
     Write-Host ''
-    Write-Host '提示: 发布目录包含 assets/ui/default 与 srplayer.env.example；默认 UI_PACK=original，首次启动缺少 original 时会提示 GAME_DIR 并自动导入；想直接使用自带 default 主题可在 srplayer_config.bat 中选择 default。'
+    Write-Host '提示: 发布目录包含 assets/ui/default、data/songs/demo 与 srplayer.env.example；默认 UI_PACK=original，首次启动缺少 original 时会提示 GAME_DIR 并自动导入；想直接使用自带 default 主题可在 srplayer_config.bat 中选择 default；导入其他原版曲目可用 srplayer_import_songs.bat --all。'
     $exitCode = 0
 } catch {
     Write-Host ("错误: " + $_.Exception.Message) -ForegroundColor Red
