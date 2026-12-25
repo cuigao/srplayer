@@ -35,6 +35,8 @@ def main():
     ap.add_argument("--leads", required=True, help="comma-separated lead_ms values")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--original-current-slot", default="SR01")
+    ap.add_argument("--clone-start-phase-ms", type=float, default=None,
+                    help="fixed clone startup phase offset for every matrix point")
     args = ap.parse_args()
 
     root = Path(args.root)
@@ -60,6 +62,8 @@ def main():
                "--songs", ",".join(songs), "--repeats", str(args.repeats)]
         if args.target == "original":
             cmd += ["--original-current-slot", args.original_current_slot]
+        elif args.clone_start_phase_ms is not None:
+            cmd += ["--clone-start-phase-ms", str(args.clone_start_phase_ms)]
         print("RUN", " ".join(cmd), flush=True)
         subprocess.run(cmd, cwd=ROOT, check=True)
         for song in songs:

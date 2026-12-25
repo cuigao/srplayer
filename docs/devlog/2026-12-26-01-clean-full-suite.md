@@ -60,7 +60,29 @@
 - SR07 首次 SR.exe 启动自身以 0xC0000005 崩溃（23s，未判定），保留
   SR01–SR06 后重试 SR07–SR12 全部 Perfect；最终有效集合3147/3147
 
-## 5. 工具与验证
+## 5. 细化 lead sweep（SR05，414 notes，同一版本）
+
+在完整全册结果之后继续做了晚侧细化（clone_original 固定 phase -10；
+original 沿用相同固定 profile，-25/-35/-45 复用 pilot，新增 -40/-50）：
+
+| lead_ms | clone_original (phase -10) | original |
+|---:|---|---|
+| -25 | 414P / 0G，off mean -16.90ms | 414P / 0G，off mean +4.79ms |
+| -35 | 414P / 0G，off mean -23.57ms | 414P / 0G，off mean -4.82ms |
+| -40 | 413P / 1G，off mean -28.71ms | 414P / 0G，off mean -9.87ms |
+| -45 | 356P / 58G，off mean -37.34ms | 389P / 25G，off mean -14.80ms |
+| -50 | 292P / 122G，off mean -41.56ms | 330P / 84G，off mean -19.82ms |
+
+- 至 -50ms 仍只有 Perfect/Great，0 Good/Miss；劣化先表现为 Great；
+- clone_original 在 -40 开始出现 1G，-45 为 58G、-50 为 122G；
+  original 直到 -40 仍全 Perfect，-45 为 25G、-50 为 84G；
+- 两者均值随 lead 近似线性向晚移动，std 仍约 10ms（clone 因窗口相位
+  在 -25 约13.15ms、其余约10–13.6ms），lead 只平移分布不压抖；
+- clone_original 的劣化起点更早、斜率更陡，符合其 30Hz tick/窗口量化
+  更窄的机制；定性支持窗口模型同源但容错不同；
+- 该 sweep 仅 SR05 单曲、单次、晚侧；早侧（如 -15）与 Good/Miss 段仍待补。
+
+## 6. 工具与验证
 
 - `tools/analysis/srvision_matrix.py`：新增 `--clone-start-phase-ms`，固定
   传给每个 clone collect；

@@ -90,3 +90,24 @@ Total 3147/3147 Perfect, offset mean-4.533/std10.132/range
 -37.46..+24.98ms; total gaps35; late0.
 Retry note: first SR07 launch SR.exe crashed with 0xC0000005 after23s and
 produced no judgement; SR01–SR06 kept, SR07–SR12 rerun successfully.
+
+## Lead sweep refinement (SR05, same runtime b99188b)
+
+clone_original fixed start_phase_ms=-10:
+-25: 414P mean-16.90 std13.15 maxdist5.59 margin7.74
+-35: 414P mean-23.57 std9.96 maxdist9.05 margin4.29
+-40: 413P/1G mean-28.71 std9.96 maxdist16.25 margin-2.91
+-45: 356P/58G mean-37.34 std13.60 maxdist20.03 margin-6.70
+-50: 292P/122G mean-41.56 std12.89 maxdist23.36 margin-10.02
+
+original:
+-25: 414P mean+4.79 std10.58
+-35: 414P mean-4.82 std10.23
+-40: 414P mean-9.87 std9.92
+-45: 389P/25G mean-14.80 std10.05
+-50: 330P/84G mean-19.82 std10.12
+
+No Good/Miss through -50ms. clone_original degrades earlier/steeper
+(1G at -40; 58G at -45; 122G at -50) than original (0G at -40; 25G at -45;
+84G at -50). Mean shifts ~5ms per 5ms lead while std stays ~10ms.
+Single song, single repeat, late side only.

@@ -377,6 +377,10 @@ legacy 60fps 复测出现 123 Perfect/113 Miss；同条件原版 235/235 命中�
   合计 9441/9441 Perfect；phase0 会让 clone_original SR02 出2个确定性
   Great，故 clone_original 全册使用固定 phase -10。证据
   `docs/evidence/logs/2026-12-26-clean-full-suite.txt`。
+- SR05 细化晚侧 sweep（414 notes，单次）：clone_original
+  phase -10 在 -25/-35 全P、-40 起1G、-45 58G、-50 122G；original
+  在 -25/-35/-40 全P、-45 25G、-50 84G；到 -50 仍无 Good/Miss。
+  两者均值约每5ms lead 晚移5ms，std保持~10ms；clone_original 更快劣化。
 
 ## 局限
 
