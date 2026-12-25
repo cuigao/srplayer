@@ -77,13 +77,14 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
 
-Windows 一键构建（输出到 `build-cmake\Release`，与启动脚本一致）：
+Windows 一键构建（仅开发目录；输出到 `build-cmake\Release`，路径可在
+`srplayer.env` 中通过 `BUILD_DIR` / `BUILD_CONFIG` 等修改）：
 
 ```powershell
-.\build_srplayer.bat                 # 构建 srplayer / srimport / srvalidate / srreplay / srchart / srdfm / srkgo
-.\build_srplayer.bat --tests         # 同时构建 16 个 C++ 测试程序
-.\build_srplayer.bat --all           # 构建全部 CMake 默认目标
-.\build_srplayer.bat --fetch-deps    # local\deps 缺失时先运行 tools\fetch_deps.ps1
+.\srplayer_build.bat                 # 构建 srplayer / srimport / srvalidate / srreplay / srchart / srdfm / srkgo
+.\srplayer_build.bat --tests         # 同时构建 16 个 C++ 测试程序
+.\srplayer_build.bat --all           # 构建全部 CMake 默认目标
+.\srplayer_build.bat --fetch-deps    # local\deps 缺失时先运行 tools\fetch_deps.ps1
 ```
 
 ### 读谱器依赖
@@ -105,14 +106,41 @@ cmake --build build --config Release --target srplayer
 .\build\Release\srplayer.exe --song data\songs\demo --ui assets\ui\default
 ```
 
-也可以直接双击仓库根目录的启动脚本（使用 `build-cmake\Release\srplayer.exe`，
-可追加任意 `srplayer` 参数）：
+也可以使用仓库根的 unified 启动脚本（`.bat` 只是调用同名 `.ps1` 的入口，
+可追加任意 `srplayer` 参数，会原样转发）。配置集中在 `srplayer.env`
+（本地文件，已 ignore；默认值与注释见 `srplayer.env.example`）：
 
-- `start_srplayer_default.bat`：`--ui assets\ui\default`；
-- `start_srplayer_original.bat`：`--ui assets\ui\original`。本地缺少
-  `assets\ui\original\ui.json` 时会用 `srimport --ui` 从本地
-  `archive\Symphonic Rain` 自动导入一次；`original` 资源仍只保存在本地、
-  不入库。
+```powershell
+.\srplayer_config.bat                # 交互式更新 srplayer.env：先选 Quick / Full，逐项显示当前值与默认值
+.\srplayer_config.bat --show         # 只查看当前有效配置与解析结果
+.\srplayer_start.bat                 # 按 srplayer.env 启动（默认 UI_PACK=original）
+.\srplayer_start.bat --list          # 追加参数原样传给 srplayer
+.\srplayer_start.bat --dry-run       # 只打印解析后的命令行，不启动
+```
+
+`srplayer.env` 主要配置项：
+
+- 路径：`SRPLAYER_EXE`、`SRIMPORT_EXE`、`GAME_DIR`、`SONGS_DIR`、`UI_PACK`；
+- 构建（开发目录）：`BUILD_DIR`、`BUILD_CONFIG`、`DEPS_DIR`、`CMAKE_EXE`；
+- 启动：`LANGUAGE`、`AUTO_IMPORT_UI`、`RENDERER`、`SCALE_FILTER`、`WINDOW_SIZE`、`NO_IMGUI`；
+- 延时/同步与 reader 参数：`INPUT_OFFSET_MS`、`OUTPUT_LATENCY_MS`、`START_PHASE_MS`、
+  `LOCK_START_PHASE`、`TIMING`、`CLOCK`、`HEARTBEAT`、`FPS_MODE`、`VISUAL`、`JUDGE_*`、
+  音量、`SPEED`、`HAND_HINTS`、`NO_AUDIO` 等；
+  reader 级参数由脚本自动包装为 `--reader-arg <flag>` 传给 `srplayer`；
+- 值为空表示不传该参数，沿用游戏内保存的设置或内置默认。
+
+布局自动适配：
+
+- 开发布局：脚本在仓库根，exe 默认解析到 `build-cmake\Release\`；
+- 发布布局：exe 平坦放在脚本同目录，`assets/ui/default` 等同目录资源按相对路径读取；
+- `LAYOUT=auto`（默认）先探测开发构建目录，再探测脚本根；可用 `LAYOUT=dev|release` 或显式
+  `SRPLAYER_EXE` / `SRIMPORT_EXE` 覆盖。
+
+`UI_PACK=original` 且本地缺少 `assets\ui\original\ui.json` 时，会调用 `srimport --ui`
+从 `GAME_DIR` 自动导入一次（`AUTO_IMPORT_UI=1`）。默认位置 `archive\Symphonic Rain`
+找不到 `Game.pak` 时，启动过程会交互式询问一次游戏本体目录，保存到 `srplayer.env`
+的 `GAME_DIR` 后继续导入，下次不再询问；`original` 资源仍只保存在本地、不入库。
+发布目录可随包携带 `srplayer.env.example` 与上述脚本，首次运行后本地生成 `srplayer.env`。
 
 默认使用音频时钟；按空格播放/暂停，时间滑块会 seek 音频。
 音游键位使用 US 物理位置：

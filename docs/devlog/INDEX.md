@@ -175,6 +175,7 @@
 | D-2026-12-26-01 | 2026-12-26 | 同版本三 profile 全册全 Perfect 与性能口径 stall 审计 | 完成（clone_original phase -10 全11曲3147/3147 P 0G/M/late0，13非致命gap含崩溃恢复SR01-03/SR04-12；clone_precise 默认锁相0 全11曲3147/3147 P mean+0.608/std1.694/minmargin5.68ms；original 全11曲3147/3147 P mean-4.533/std10.132/35gap，SR07启动崩溃后重试；总9441/9441；stall审计改性能口径仅影响Perfect才重试；新增 matrix phase arg、stall_audit、clean_matrix；SR05细化sweep：clone_orig phase-10 -40/45/50=1G/58G/122G，原版=0G/25G/84G） | tools/analysis、docs/evidence、docs/devlog、specs/07、README |
 | D-2026-12-26-02 | 2026-12-26 | 修复 reader ImGui Gauge 控件 ID 冲突 | 完成（PlotLines 与 SliderInt 同标签 Gauge 导致 2 visible items conflicting ID；分别改为唯一 ID `Gauge curve##gauge_curve` / `Gauge##gauge_slider`；srplayer Release 构建通过） | src/reader、docs/devlog、INDEX |
 | D-2026-12-26-03 | 2026-12-26 | UI pack 下拉重名去重 | 完成（assets/ui/original 与旧残留 build/ui/original 同名导致下拉两个 original；reader 按目录名去重并优先当前 uiPack.root/靠前根目录，跳过项记 stderr；删除旧 build/ui/original；srplayer Release 构建通过） | src/reader、docs/devlog、INDEX |
+| D-2026-12-26-04 | 2026-12-26 | 统一 srplayer_ 启动/配置/构建脚本与 srplayer.env | 完成（srplayer.env.example 默认模板 + 本地 srplayer.env；srplayer_common/start/config/build .ps1 + .bat 薄入口；Quick 9项/Full 36项逐项当前值+默认值+校验；reader 参数自动 --reader-arg 包装，空值不传；LAYOUT=auto 兼容开发 build-cmake 与发布平坦 exe；UI original 自动导入且 GAME_DIR 缺失交互询问一次并写回 env；删除旧 start/build bat；dry-run/list/config/build/发布布局实测通过） | 根目录脚本、README、.gitignore、docs/devlog、INDEX |
 
 ## 追加规则
 

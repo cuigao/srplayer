@@ -26,6 +26,9 @@ docs/evidence/traces/
 # Local ImGui layout state
 imgui.ini
 
+# Local launcher configuration (see srplayer.env.example)
+srplayer.env
+
 # Imported original assets (copyrighted; keep local)
 assets/ui/original/
 
