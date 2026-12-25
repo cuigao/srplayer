@@ -117,9 +117,11 @@ python tools/analysis/srvision_verify.py check `
   `src/tracker.cpp` 中并有 `tests/tracker_test.cpp`。
 - 帧间关联在正常相邻帧保持原 `nextX()` 判别；仅当实际帧间隔超过
   1.5 个标称帧周期时，用 OLS 拟合线按当前帧时间外推位置。这样丢帧后的
-  位移不会被拆成新的 `x0 < start_min_x` 轨迹，且正常序列行为与旧版一致
-  （D-2026-12-25-04）。速度/位置仍保留原 OLS 与原始 `x`；LMS/Theil-Sen
-  稳健回归和拟合位置在实验中造成 precise 早向尾部退化，已回退。
+  位移不会被拆成新的 `x0 < start_min_x` 轨迹（D-2026-12-25-04）。
+- scheduled 触发使用同一 OLS 模型在当前帧的拟合位置 `fit_x` 计算过线时刻，
+  而不是原始整像素 `x`；速度和位置来自同一拟合所以无模型偏移。clean 宿主
+  上 precise SR01 的误差 std 从 raw-x/h22 的 3.85ms 降到 1.95ms（D-25-05）。
+  LMS/Theil-Sen 等改变速度/裁剪样本的稳健回归实验仍保持回退。
 - 按下/保持/释放改为按帧计时并在捕获停止/按键丢失后强制释放，避免原
   `key_inst_t` 在检测丢失时卡住按键；默认 `hold_frames=2` 与原逻辑等价。
 - 目标窗口失去前台时不再向其他程序注入，停止并写 `stop_reason=foreground_lost`。
@@ -157,8 +159,9 @@ python tools/analysis/srvision_verify.py check `
   重新校准，D-2026-12-25-03；D-2026-12-25-04 将 horizon 从 22 提到 30，
   消除一帧间隔+推理耗时造成的逾期补触发）；
 - `profiles/srvision_clone_precise.json`：clone `--clock precise`；
-  同上但 `lead_ms=-19.0`、`schedule_horizon_ms=22`（horizon 不跨 profile
-  外推；实验版本中临时升30曾退化，需在最终轨迹代码上单独 A/B）。
+  同上但 `lead_ms=-22.0`、`schedule_horizon_ms=30`（D-2026-12-25-05：
+  horizon30 消除 late clamp，OLS `fit_x` 去除逐帧像素量化，lead -22 居中；
+  SR01/SR10 均全 Perfect，SR10 mean +0.15ms/std 1.48ms）。
 
 新增机制：
 
@@ -233,13 +236,12 @@ python tools/analysis/srvision_matrix.py --root out/srv/matrix_v2 `
   与 `tools/analysis/srvision_timing_sim.py`（读取 matrix_v2 实测日志做
   0–3× 抖动扫描、单因素敏感度和最优/平均/最差分析；D-2026-12-24-08
   统一原版/legacy 物理判定窗口与 13.333ms 阈值后，两者敏感度一致）。
-- 因此当前本机环境下：**任意单套跨曲目 profile 都不能稳定保证全部 11 曲
-  0 Great**；最接近的是 original（10/11 曲全 Perfect，全矩阵仅 1 Great）
-  与 clone_original（9/11 曲全 Perfect，全矩阵 2 Great）。没有通过按曲目
-  改参数来掩盖失败；这属于 Windows 调度/GPU/DWM、原版 10ms 量化时钟、
-  clone precise 事件时间戳映射与 60Hz 视觉采样共同造成的随机尾部。若需
-  绝对稳定全 Perfect，需要改进 clone precise 的事件时间戳/时钟锚点或
-  降低宿主机抖动，而不是继续调固定像素阈值。
+- 在上述 D-25-04 之前的状态下，任意单套跨曲目 profile 都不能稳定保证全部
+  11 曲 0 Great；最接近的是 original（10/11 全 Perfect，1 Great）与
+  clone_original（9/11，2 Great），而 precise 最好为 matrix_v3 的 10/11、
+  1 Great。D-2026-12-25-05 通过 clean 误差分解把精确模式改为
+  horizon30 + 同一 OLS 的 `fit_x` + lead -22 后，整曲矩阵已首次达到
+  **11/11 全 Perfect、3147/3147、0 Great/Good/Miss**（详见末尾更新）。
 - D-2026-12-24-10 已修复 clone precise 默认映射；使用固定
   `srvision_clone_precise.json` 复测 SR01 235/235、SR08 310/310 全
   Perfect（545/545，mean 1.90ms/std3.46ms/max |err|10.02ms）。完整 11 曲
@@ -304,6 +306,27 @@ legacy 60fps 复测出现 123 Perfect/113 Miss；同条件原版 235/235 命中�
 `fixtureMode` 仍保留原有回放语义（fixture 测试不变）。修复后 legacy clone
 235/235 命中、235 Perfect。`--clock precise` 作为备选仍可用（同条件
 208 Perfect/27 Great，时钟语义不同）。
+
+### D-2026-12-25-05 clean 突破
+
+- 误差预算工具 `tools/analysis/srvision_error_budget.py`：精确模式满足
+  `-offset = plan_err + key_err + poll_lat`，实测恒等误差 <0.01ms。
+- 关键修正：同一 OLS 模型的 `fit_x`（不是另做稳健速度）+ horizon30 消除
+  late clamp + 固定 lead 居中。clean precise SR01 的 std 3.85→1.68ms；
+  SR10 1.48ms。
+- 全矩阵结果（clean 宿主）：
+  - `clone_precise`（最终 profile lead -22/h30）：**11/11 曲全 Perfect、
+    3147/3147、0G/0M、0 late**；offset mean +0.493ms、std1.675ms、
+    range -5.62…+5.82ms，最坏距 ±13.333ms 边界 7.51ms。
+  - `original`（lead -35.2/h30）：**11/11 曲全 Perfect、3147/3147、
+    0G/0M**；记录到46次>25ms视觉间隙（最大118.6ms）仍全 Perfect。
+  - `clone_original`（lead -35.7/h30）：**10/11 曲全 Perfect、3146/3147、
+    1G、0M、0 late**；SR06 初跑因外部失焦无效，单独重跑444/444 Perfect；
+    SR01 唯一 Great(-43.59ms) 是 legacy 30Hz delta tick 相位边界，窗口
+    距离 13.62ms 超阈值0.3ms，属于输入消费语义而非视觉/调度误差。
+- 稳健回归（LMS/Theil-Sen）仍不回退使用；其改变速度的版本此前已证明会
+  制造 precise 早向尾部。后续提升 clone_original 到 11/11 需要针对
+  legacy delta0/tick 消费语义做专门方案并保持 original 对照，不应调 lead。
 
 ## 局限
 

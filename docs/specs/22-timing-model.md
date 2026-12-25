@@ -152,23 +152,29 @@ V_k = k*T_v + φ_v (T_v=16.67ms)
   ├─ 速度回归 v（12 帧）+ fps 估计
   ├─ 触发：
   │   legacy: x < high || x_pre < pre  (双分支，间隔约 1 帧)
-  │   scheduled: line=77; due = frame.qpc + (line-x)/v - lead_ms
+  │   scheduled: line=77; fit_x/v 来自同一 OLS 12帧直线
+  │              due = frame.qpc + (line-fit_x)/v - lead_ms
   │              horizon 判断的是 due - now（到计划触发时刻的余量），
   │              不是到过线的距离；须覆盖一帧捕获+推理延迟
   ├─ worker 注入：实际发送与 due 差 <0.01ms（TIME_CRITICAL）
   └─ Interception → OS/游戏输入轮询 d_os
 ```
 
-- 轨迹预测保留 legacy OLS 与原始 `x`；正常帧关联仍按一帧外推，仅在实际
+- 轨迹预测使用同一 12 帧 OLS 直线：正常帧关联仍按一帧外推，仅在实际
   帧间隔 >1.5 帧时用拟合线按经过时间预测位置，避免丢帧位移把轨迹拆成新的
-  `x0<start_min_x` 轨迹（D-2026-12-25-04）。LMS/Theil-Sen 稳健回归及用
-  `fit_x` 代替原始 `x` 的实验曾降低 precise std 但造成均值前移和早向尾部
-  增多，已回退。
-  `horizon=22ms` 小于一帧约16.7ms加推理约7.1ms，约四成触发在提交时
-  已过期并 clamp 到 now；实验期 `horizon=30ms` 在 SR03 上把 late_commits
-  111→0，keydown 相对 planned due 仅 +0.02±0.07ms（宿主抖动期复测会变化）。
-  注意 `dueRel` 本就相对计划触发时刻，`lead_ms` 不会缩短这个 horizon；
-  真正的问题是 horizon 绝对值过小。
+  `x0<start_min_x` 轨迹（D-2026-12-25-04）；scheduled 触发使用该 OLS 在当前
+  帧的 `fit_x` 与同一斜率 `v`，消除原始整像素 `x` 量化（D-2026-12-25-05）。
+  LMS/Theil-Sen 等单独改变速度/裁剪样本的稳健回归造成精确模式速度尾部
+  与早向 Great 增多，已回退；仅保留同一 OLS 模型的 shift 不变性。
+- clean precise 误差分解（235 notes）：`-offset = plan_err + key_err +
+  poll_lat` 恒等误差<0.006ms；h22/raw-x 时 plan_err std2.95ms、key_err
+  std3.35ms（late clamp）、poll_lat std0.57ms。h30+fit_x+lead-22 后
+  plan_err std1.59ms、key_err std0.05ms、poll_lat std0.52ms、总 std1.68ms。
+- `horizon=22ms` 小于一帧约16.7ms加推理约7.1ms，约四成触发在提交时
+  已过期并 clamp 到 now；`horizon=30ms` 消除 late commit。注意 `dueRel`
+  本就相对计划触发时刻，`lead_ms` 不会缩短这个 horizon。精确模式最终
+  固定 `lead=-22,horizon=30`，全11曲实测 3147/3147 Perfect、0 late、
+  offset mean0.493/std1.675/max|5.82|ms，约8倍窗口余量。
 - 实测整体共享视觉误差 `e` 的标称 std 约 3.45 ms（核心），叠加
   4 ms 有界相位残差、0.15% 概率的 15 ms 长尾后……（原 precise 额外
   6 ms 相位残差已由 D-10 高频输入时间戳 + 音频回调锚点消除；D-11 起

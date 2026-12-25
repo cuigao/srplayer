@@ -204,6 +204,18 @@ TMusicUnit:
   当前宿主时序退化，最终纯 OLS 版 precise SR01 227P/8G（历史 clean 235P，
   同机旧等价逻辑亦波动），全矩阵待安静宿主复测。证据
   `docs/evidence/logs/2026-12-25-robust-tracker-horizon.txt`。
+- **D-2026-12-25-05**：重启后 clean probe 恢复（precise SR01 235/235、
+  std3.85ms）。误差恒等式 `-offset=plan_err+key_err+poll_lat` 实测残差
+  <0.01ms；h22 时 late clamp 贡献 key_err std3.35ms、raw x 造成 plan_err
+  std2.95ms。改为同一 OLS 的 `fit_x`（速度不变）并把 precise horizon
+  22→30、lead -19→-22 后，clean 全矩阵：precise **11/11 曲全 Perfect、
+  3147/3147、0G/0M、0 late**，mean+0.493/std1.675/max|5.82|ms；
+  original **11/11、3147/3147 Perfect**（46次>25ms间隙仍全 Perfect）；
+  clone_original 有效全矩阵 **10/11、3146/3147、1G、0M、0 late**（SR01
+  唯一 -43.59ms Great 为 legacy 30Hz delta tick 相位边界，窗口超阈值0.3ms；
+  SR06 首次运行因外部失焦无效，单独重跑444/444 Perfect）。新增
+  `tools/analysis/srvision_error_budget.py` 可复算误差分解。证据
+  `docs/evidence/logs/2026-12-25-clean-probe-and-fitx.txt`。
 
 ## 证据保存
 

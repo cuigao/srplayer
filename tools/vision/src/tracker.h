@@ -23,8 +23,9 @@ struct Detection {
 };
 
 // One tracked note / alphabet observation. The regression and trigger
-// thresholds mirror srpn-cpp key_inst_t; the fitted line additionally bridges
-// association across real frame gaps.
+// thresholds mirror srpn-cpp key_inst_t; the fitted OLS line both bridges
+// association across real frame gaps and supplies the scheduled crossing
+// position so rendered-pixel quantization does not enter the firing time.
 struct NoteTrack {
     int id = 0;
     int ikey = 0;
@@ -44,9 +45,10 @@ struct NoteTrack {
     int lost = 0;
     int active = 1;
 
-    // OLS line through `recent` for gap-aware association and diagnostics.
-    // `fitX` is the fitted position at `fitT`; scheduled triggering itself
-    // continues to use raw x and the OLS velocity.
+    // OLS line through `recent`, used for gap-aware association, diagnostics,
+    // and the scheduled trigger's fitted position at the current frame.
+    // `fitX` is the fitted position at `fitT`; velocity remains the same OLS
+    // slope so position and velocity are from one consistent model.
     bool hasFit = false;
     double fitT = 0.0;
     double fitX = 0.0;

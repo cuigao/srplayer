@@ -238,6 +238,30 @@ void testScheduledArmHorizonRelativeToDue() {
     expectNear(tooEarly.dueRelMs, 67.7, 1e-6, "scheduled: too-early dueRel");
 }
 
+void testScheduledUsesFittedPosition() {
+    const Profile p = Profile::defaults();
+    NoteTracker tracker(p.tracker, p.lifecycle);
+    const double ts[] = {0.0, 0.02, 0.04, 0.06, 0.08, 0.10};
+    const double xs[] = {100.0, 95.0, 90.0, 85.0, 80.0, 72.0};
+    NoteTrack* track = nullptr;
+    for (int i = 0; i < 6; ++i) {
+        tracker.beginFrame();
+        track = tracker.feed(ts[i], xs[i], 3);
+        tracker.endFrame();
+    }
+    expect(track != nullptr && std::abs(track->x - track->fitX) > 0.5,
+           "scheduled fit: raw and fitted positions differ");
+    TriggerProfile trigger = p.trigger;
+    trigger.playOfsPx = 18.0;  // line = 77
+    trigger.leadMs = 0.0;
+    trigger.scheduleHorizonMs = 30.0;
+    const auto decision = evaluateScheduledTrigger(*track, trigger);
+    expect(decision.arm, "scheduled fit: track arms");
+    const double fromFit = (77.0 - track->fitX) / track->v * 1000.0;
+    expectNear(decision.timeToLineMs, fromFit, 1e-6,
+               "scheduled fit: crossing uses OLS fitted position");
+}
+
 void testTriggerHoldTimingReference() {
     // The player uses hold_frames=2 to reproduce srpn-cpp: down on frame k,
     // up at the start of frame k+2.
@@ -264,6 +288,7 @@ int main() {
         testTrackerLostCleanup();
         testAssociationAcrossDroppedFrameGap();
         testScheduledArmHorizonRelativeToDue();
+        testScheduledUsesFittedPosition();
         testTriggerHoldTimingReference();
     } catch (const std::exception& e) {
         std::cerr << "srvision_tracker_test FAILED: " << e.what() << "\n";

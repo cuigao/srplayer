@@ -1,0 +1,119 @@
+D-2026-12-25-05 Clean probe, error budget, horizon30 + OLS fit_x
+
+Environment: Windows clean host after reboot; build-vision tools; clone
+build-cmake/Release/srplayer.exe; LibTorch=D:/temp/libtorch.
+All profiles fixed across songs (no per-song overrides).
+
+## 1. Clean probe before optimization
+
+Run: out/srv/probe_clean_precise_sr01 (clone_precise h22/lead-19/raw x)
+- 235/235 Perfect, offset mean +1.79ms, std 3.85ms, min -5.83, max +9.89
+- late_commits=111/235, drops>25ms=2, max frame dt=41.9ms
+- error decomposition (tools/analysis/srvision_error_budget.py):
+  identity -offset = plan_err + key_err + poll_lat (max residual 0.006ms)
+  plan_err mean -5.47/std 2.95ms; key_err mean +2.50/std 3.35ms;
+  poll_lat mean 1.18/std 0.57ms; anchor zero jitter std 0.20ms
+  on-time subset: offset mean +3.23/std 3.38; late subset mean +0.19/std 3.71
+  => 111 late-clamp triggers explain a large part of the bimodal spread;
+     raw-x pixel quantization drives most of the remaining plan_err.
+
+## 2. Optimization sequence (clone_precise SR01, clean host)
+
+- h22, raw x, lead -19: 235P, mean +1.79/std 3.85, late 111 (baseline)
+- h30, raw x, lead -19: 235P, mean +4.21/std 2.70, late 1
+- h30, OLS fit_x, lead -19: 235P, mean +3.38/std 1.95, range -1.95..+7.74
+- h30, OLS fit_x, lead -22: 235P, mean +0.27/std 1.68, range -4.20..+8.56,
+  late 0 (final profile)
+Prediction from h30+fit_x/lead-19 features: using fit_x instead of raw x
+reduces plan error std 2.95 -> ~1.37ms; observed matches.
+
+SR10 historical Great checkpoint:
+- h30, OLS fit_x, lead -19: 255P, mean +3.08/std 1.62, range -1.26..+6.96
+- h30, OLS fit_x, lead -22: 255P, mean +0.15/std 1.48, range -3.34..+4.68,
+  late 0, drops>25ms=0
+Error budget final SR01/SR10:
+- plan_err std 1.59/1.36ms, key_err std 0.052/0.078ms,
+  poll_lat std 0.524/0.502ms, total offset std 1.68/1.48ms.
+
+## 3. Final precise profile full 11-song matrix
+
+Root: out/srv/final_matrix_precise_h30_fitx (profile clone_precise:
+lead_ms -22, schedule_horizon_ms 30, OLS fit_x).
+Result: 3147/3147 Perfect, 0 Great/Good/Miss, late_commits=0.
+All-curve offset mean +0.493ms, std 1.675ms, min -5.62ms, max +5.82ms;
+p0.1/p99.9 -4.42/+4.90ms; margin to +/-13.333ms >=7.51ms; drops>25ms=3.
+
+Per song (n / mean / std / min / max ms):
+SR01 235 / +0.12 / 1.59 / -3.70 / +5.29
+SR02 247 / +1.42 / 1.37 / -3.33 / +5.82
+SR03 276 / +0.75 / 1.70 / -3.84 / +4.91
+SR04 212 / -0.21 / 1.55 / -5.00 / +4.24
+SR05 414 / +0.36 / 1.62 / -3.06 / +4.55
+SR06 444 / +0.38 / 1.74 / -3.96 / +3.97
+SR07 203 / +0.44 / 1.50 / -2.88 / +4.59
+SR08 310 / +0.26 / 1.64 / -5.62 / +4.61
+SR09 304 / -0.25 / 1.40 / -4.29 / +4.52
+SR10 255 / +0.63 / 1.68 / -4.44 / +4.83
+SR12 247 / +1.79 / 1.33 / -3.65 / +4.50
+Historical comparison: matrix_v3 precise was 10/11 songs all Perfect,
+3146/3147, 1 Great, 0 Miss. This run is first clean 11/11 all Perfect.
+
+## 4. Legacy/original targeted clean checks (H30 + OLS fit_x)
+
+- clone_original SR10: 255/255 Perfect, mean -25.64ms, std 12.64ms,
+  late=0, drops>25ms=0 (root probe_clean_cloneorig_fitx_sr10)
+- clone_original SR05: 414/414 Perfect, mean -23.91ms, std 10.11ms,
+  late=0, drops>25ms=0 (root probe_clean_cloneorig_fitx_sr05)
+- original SR01: 235/235 Perfect, mean -3.51ms, std 10.44ms, late=0
+- original SR08: 310/310 Perfect, mean -4.79ms, std 9.71ms, late=0;
+  2 visual gaps>25ms (max100ms) still all Perfect
+
+### clone_original full 11-song matrix (fit_x enabled)
+
+Root: out/srv/final_matrix_cloneorig_h30_fitx (profile lead -35.7/h30).
+- SR01: 234 Perfect + 1 Great (note11321035 lane5, offset -43.59ms),
+  late=0. All other valid songs SR02/SR03/SR04/SR05/SR07/SR08/SR09/SR10/SR12
+  are 100% Perfect with late=0.
+- SR06 first run was invalid: 216 triggers then foreground_lost/score0
+  during external focus/Bluetooth device change. Rerun in
+  out/srv/final_rerun_cloneorig_sr06: 444/444 Perfect, late=0.
+- Combined valid result: 10/11 songs all Perfect, 3146/3147 Perfect,
+  1 Great, 0 Good, 0 Miss, 0 late. This beats historical clone_original
+  best (matrix_v2: 9/11, 3145/3147, 2 Great, 0 Miss).
+- SR01 Great diagnosis: keydown at 130.0464s arrived after the 30Hz logic
+  tick at 130.031s (deltaTicks=1) and before 130.047s (deltaTicks=0).
+  Retail-original path consumes pending only on delta>0, so it waited
+  until 130.064s. The resulting scan window had lo-note=13.62ms
+  (1202 words) vs Perfect threshold 13.333ms (1176 words): 0.3ms over.
+  This is legacy tick-phase/input-consumption semantics, not visual
+  prediction, horizon or scheduler error.
+
+## 4b. original full 11-song matrix (fit_x enabled)
+
+Root: out/srv/final_matrix_original_h30_fitx (profile lead -35.2/h30).
+Result: 3147/3147 Perfect, 0 Great/Good/Miss, 11/11 songs all Perfect.
+late_commits=2 total (SR01, SR05 each 1) but both notes still Perfect.
+46 visual gaps >25ms were recorded across the matrix (up to 118.6ms
+on SR02) and still no failed judgement; this is the broad-window legacy
+profile.
+
+Per-song offset mean/std (ms):
+SR01 -3.87/10.06; SR02 -5.91/9.60; SR03 -4.72/10.09; SR04 -3.79/10.11;
+SR05 -4.61/10.38; SR06 -4.41/10.29; SR07 -4.37/10.25; SR08 -5.53/9.77;
+SR09 -4.25/9.36; SR10 -5.19/10.10; SR12 -3.04/11.65.
+This beats historical matrix_v3 original best (10/11, 3146/3147, 1 Great)
+and is the new clean best.
+
+## 5. Regression status
+
+- srvision_tracker_test: new scheduled fit_x usage test passes (plus gap
+  association/horizon tests).
+- 16 existing C++ tests pass.
+- py_compile for verify/matrix/timing_sim/error_budget passes.
+- fixture --pixel full suite after final code: smoke/reader/render/path/
+  jitter/fullscreen/pixel/default_menu/backend/continuous/mask/ui_pack/
+  song_import/no_imgui/fps144 all OK; menu_transition title_press_hold
+  failed in SDL+GL ("action fired while mouse held"). No files in
+  src/app, src/ui, src/reader or the clone binary were changed by this
+  optimization, so this is an unrelated pre-existing/environment issue.
+  Earlier D-04 run of the same suite passed; re-check after a later reboot.

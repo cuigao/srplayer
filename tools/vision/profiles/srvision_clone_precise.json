@@ -23,12 +23,12 @@
     "max_x_base": 59.0,
     "pre_x_base": 57.5,
     "start_min_x": 60.0,
-    "lead_ms": -19.0,
+    "lead_ms": -22.0,
     "hold_frames": 2,
     "pre_lookahead": false,
     "scheduled_trigger": true,
     "hold_ms": 33.34,
-    "schedule_horizon_ms": 22.0,
+    "schedule_horizon_ms": 30.0,
     "use_present_qpc": true
   },
   "lifecycle": {

@@ -111,10 +111,13 @@ ScheduledDecision evaluateScheduledTrigger(const NoteTrack& track, const Trigger
         return result;
     }
     const double line = profile.maxXBase + profile.playOfsPx;
-    // Scheduled crossing uses the raw current x (bounded pixel quantization),
-    // matching the legacy timing profile. Fitted x is reserved for gap
-    // association because a short-track OLS intercept is also pixel-noisy.
-    result.timeToLineMs = (line - track.x) / velocity * 1000.0;
+    // Use the OLS line's position at the current frame. The OLS slope and
+    // intercept are fitted to the same samples, so this removes the per-frame
+    // integer-x quantization from the crossing prediction without the bias a
+    // separate robust/velocity estimator introduced. Raw x remains the
+    // fallback for a track with no fitted line.
+    const double position = track.hasFit ? track.fitX : track.x;
+    result.timeToLineMs = (line - position) / velocity * 1000.0;
     result.dueRelMs = result.timeToLineMs - profile.leadMs;
     if (result.dueRelMs > profile.scheduleHorizonMs || result.dueRelMs < -150.0) {
         return result;
