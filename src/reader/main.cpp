@@ -1213,18 +1213,50 @@ int sr::app::runReaderApp(int argc, char** argv,
         view.ui = &uiPack;
         view.textures = &textures;
 
+        // Same-named packs exist across asset roots (e.g. an imported
+        // assets/ui/original and a stale build/ui/original). Keep one entry
+        // per name, preferring the currently loaded pack, then the earlier
+        // base (assets/ui before build/ui before local/ui).
         std::vector<std::pair<std::string, std::filesystem::path>> uiPacks;
+        std::vector<std::filesystem::path> skippedUiPacks;
         for (const auto& base : {std::filesystem::path("assets/ui"),
                                  std::filesystem::path("build/ui"),
                                  std::filesystem::path("local/ui")}) {
             if (!std::filesystem::exists(base)) {
                 continue;
             }
+            std::vector<std::filesystem::directory_entry> entries;
             for (const auto& entry : std::filesystem::directory_iterator(base)) {
-                if (entry.is_directory() && std::filesystem::exists(entry.path() / "ui.json")) {
-                    uiPacks.emplace_back(entry.path().filename().string(), entry.path());
+                entries.push_back(entry);
+            }
+            std::sort(entries.begin(), entries.end(),
+                      [](const auto& a, const auto& b) {
+                          return a.path().filename().string() <
+                                 b.path().filename().string();
+                      });
+            for (const auto& entry : entries) {
+                if (!entry.is_directory() ||
+                    !std::filesystem::exists(entry.path() / "ui.json")) {
+                    continue;
+                }
+                const std::string name = entry.path().filename().string();
+                auto existing = std::find_if(
+                    uiPacks.begin(), uiPacks.end(),
+                    [&](const auto& pack) { return pack.first == name; });
+                if (existing == uiPacks.end()) {
+                    uiPacks.emplace_back(name, entry.path());
+                } else if (entry.path() == uiPack.root &&
+                           existing->second != uiPack.root) {
+                    skippedUiPacks.push_back(existing->second);
+                    existing->second = entry.path();
+                } else {
+                    skippedUiPacks.push_back(entry.path());
                 }
             }
+        }
+        for (const auto& skipped : skippedUiPacks) {
+            std::cerr << "skipping duplicate UI pack: " << skipped.string()
+                      << "\n";
         }
         if (uiPacks.empty()) {
             uiPacks.emplace_back(uiPack.name, uiPack.root);

@@ -174,6 +174,7 @@
 | D-2026-12-25-06 | 2026-12-25 | 启动相位锁相/漂移诊断与可配置判定窗口 | 完成（clone `--start-phase-ms`/`--lock-start-phase` 一次性重锚定 heartbeat 到首个音频回调锚点；`--phase-trace` + phase_report 输出活跃漂移~-1.4..-1.95ppm/整首-0.3ms、delta 直方图、扫描窗口；SR01 SR10 phase 扫描全 Perfect，precise 默认锁相 SR01/SR10 全 Perfect，全矩阵10/11全P+SR06一次宿主39ms stall致1G/1M重跑444P；judge窗口阈值/scan pad CLI可配置默认不变+单测；lead_sweep工具+SR05 pilot：-25/-35两target全P，-45 clone_orig 36G vs orig 25G） | src/reader、src/game、tests、tools/analysis、specs/07、docs/evidence、docs/devlog、README |
 | D-2026-12-26-01 | 2026-12-26 | 同版本三 profile 全册全 Perfect 与性能口径 stall 审计 | 完成（clone_original phase -10 全11曲3147/3147 P 0G/M/late0，13非致命gap含崩溃恢复SR01-03/SR04-12；clone_precise 默认锁相0 全11曲3147/3147 P mean+0.608/std1.694/minmargin5.68ms；original 全11曲3147/3147 P mean-4.533/std10.132/35gap，SR07启动崩溃后重试；总9441/9441；stall审计改性能口径仅影响Perfect才重试；新增 matrix phase arg、stall_audit、clean_matrix；SR05细化sweep：clone_orig phase-10 -40/45/50=1G/58G/122G，原版=0G/25G/84G） | tools/analysis、docs/evidence、docs/devlog、specs/07、README |
 | D-2026-12-26-02 | 2026-12-26 | 修复 reader ImGui Gauge 控件 ID 冲突 | 完成（PlotLines 与 SliderInt 同标签 Gauge 导致 2 visible items conflicting ID；分别改为唯一 ID `Gauge curve##gauge_curve` / `Gauge##gauge_slider`；srplayer Release 构建通过） | src/reader、docs/devlog、INDEX |
+| D-2026-12-26-03 | 2026-12-26 | UI pack 下拉重名去重 | 完成（assets/ui/original 与旧残留 build/ui/original 同名导致下拉两个 original；reader 按目录名去重并优先当前 uiPack.root/靠前根目录，跳过项记 stderr；删除旧 build/ui/original；srplayer Release 构建通过） | src/reader、docs/devlog、INDEX |
 
 ## 追加规则
 
