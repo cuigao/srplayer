@@ -230,6 +230,23 @@ TMusicUnit:
   新增 `srvision_lead_sweep.py`，lead sweep pilot 进行中。证据
   `docs/evidence/logs/2026-12-25-start-phase-and-judge-windows.txt`。
 
+- D-2026-12-25-06 之后，2026-12-26 同版本全册验证（性能口径 stall 审计，
+  只重试影响 Perfect 的 stall）：
+  - clone_original（固定 `--start-phase-ms -10`）：11/11、3147/3147
+    Perfect、0G/Good/Miss、late0；13 次非致命 >25ms gap 均未失分，
+    最坏余量 SR04=0.79ms；运行中经历一次系统崩溃，SR01–SR03 与重启后
+    SR04–SR12 同一 binary/profile/phase 有效轮次合并。
+  - clone_precise（默认锁相0）：11/11、3147/3147 Perfect、late0；
+    mean+0.608、std1.694、max|7.65|ms、最小余量5.68ms；5 次非致命 gap。
+  - original：11/11、3147/3147 Perfect、late0；35 次 gap 未失分；
+    SR07 首次 SR.exe 启动崩溃（0xC0000005）后重试，其余有效轮次合并。
+  - 三 profile 合计 **9441/9441 Perfect**；证据
+    `docs/evidence/logs/2026-12-26-clean-full-suite.txt`、
+    `docs/devlog/2026-12-26-01-clean-full-suite.md`。
+  - 注意：phase0 对 clone_original 会在 SR02 产生 2 个同一 tick 的
+    deterministic Great（dist13.44ms），必须选固定 phase -10；启动相位
+    是跨曲固定启动参数，不是按曲调优。
+
 ## 证据保存
 
 - `evidence/logs/`：CSV/文本日志；

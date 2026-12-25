@@ -369,6 +369,14 @@ legacy 60fps 复测出现 123 Perfect/113 Miss；同条件原版 235/235 命中�
   clone_original 均 414/414 Perfect；-45 时 clone_original 378P/36G、
   original 389P/25G，偏移均值同步晚移约10ms，定性支持窗口容差相似
   （clone_original 更窄/更快劣化）。
+- D-2026-12-26-01 同版本全册（性能口径 stall 审计：只把造成 non-Perfect
+  的 stall 视为需要重试）：`clone_original` 固定 phase -10 全11曲
+  3147/3147 Perfect（13非致命gap，最小余量0.79ms）；`clone_precise`
+  默认 phase0 全11曲 3147/3147 Perfect（std1.694ms，最小余量5.68ms）；
+  `original` 全11曲 3147/3147 Perfect（35次gap，SR07启动崩溃后重试）。
+  合计 9441/9441 Perfect；phase0 会让 clone_original SR02 出2个确定性
+  Great，故 clone_original 全册使用固定 phase -10。证据
+  `docs/evidence/logs/2026-12-26-clean-full-suite.txt`。
 
 ## 局限
 

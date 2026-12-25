@@ -91,6 +91,8 @@ def main(argv=None):
     parser.add_argument("--songs", default=",".join(DEFAULT_SONGS))
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--original-current-slot", default="SR01")
+    parser.add_argument("--clone-start-phase-ms", type=float, default=None,
+                        help="fixed per-run startup phase offset passed to every clone collect")
     parser.add_argument("--skip-existing", action="store_true")
     args = parser.parse_args(argv)
 
@@ -149,6 +151,8 @@ def main(argv=None):
                     verify_cmd += ["collect-clone", "--run", str(run_dir), "--song", song,
                                    "--duration", f"{duration:.1f}", "--renderer", "gl",
                                    "--clock", clock, "--profile", str(profile_path)]
+                    if args.clone_start_phase_ms is not None:
+                        verify_cmd += ["--start-phase-ms", str(args.clone_start_phase_ms)]
                 print(f"RUN {profile_name} {song} r{rep} target={target} duration={duration:.0f}s", flush=True)
                 started = time.time()
                 proc = subprocess.run(verify_cmd, cwd=ROOT, env=child_env, text=True,

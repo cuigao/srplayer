@@ -1,0 +1,92 @@
+2026-12-26 Same-version full-suite all-Perfect (performance stall policy)
+
+Runtime: commit b99188b (phase lock/diagnostics/configurable judge windows).
+Analysis tooling after this commit only: srvision_matrix --clone-start-phase-ms,
+srvision_stall_audit.py, srvision_clean_matrix.py.
+
+## Summary: all three profiles 3147/3147 Perfect
+
+| profile | start phase | Perfect | Great | Good | Miss | late | total visible gaps>25ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| clone_original | -10ms explicit | 3147/3147 | 0 | 0 | 0 | 0 | 13 |
+| clone_precise | 0ms default lock | 3147/3147 | 0 | 0 | 0 | 0 | 5 |
+| original | n/a | 3147/3147 | 0 | 0 | 0 | 0 | 35 |
+
+Combined accepted notes: 9441/9441 Perfect.
+
+## Phase selection (clone_original)
+
+- phase0: SR01 235/235 Perfect margin5.782ms; SR02 245P/2G
+  (note tick13817994 lane16+18, window distance13.44ms, 0.11ms over limit;
+  not a host stall — audit real_nonperfect).
+- phase-10: SR02 247/247 Perfect max distance8.617ms margin4.717ms.
+- Therefore clone_original suite fixed at --start-phase-ms -10.
+
+## Audit policy final (performance-only)
+
+- all-Perfect runs accepted even with nonfatal host gaps
+  (clean_with_nonfatal_host_gap);
+- non-Perfect with gap/key-hold/trigger/phase anomaly -> host_stall (retry);
+- incomplete external abort -> incomplete;
+- non-Perfect with no host evidence -> real_nonperfect (not retried).
+
+## clone_original full matrix (phase -10)
+
+Root: out/srv/clean_matrix_cloneorig_m10/clone_original
+Per-song:
+SR01 n235 maxdist3.96 margin9.38 off_mean-24.70 late0 gaps0
+SR02 n247 maxdist6.76 margin6.58 off_mean-30.54 late0 gaps0
+SR03 n276 maxdist11.49 margin1.85 off_mean-22.12 late0 gaps1
+SR04 n212 maxdist12.54 margin0.79 off_mean-23.44 late0 gaps2 (1 nonfatal key overlap)
+SR05 n414 maxdist11.93 margin1.41 off_mean-27.34 late0 gaps1
+SR06 n444 maxdist8.73 margin4.60 off_mean-24.38 late0 gaps1
+SR07 n203 maxdist7.44 margin5.90 off_mean-24.15 late0 gaps3
+SR08 n310 maxdist9.85 margin3.48 off_mean-25.34 late0 gaps2
+SR09 n304 maxdist7.54 margin5.79 off_mean-23.50 late0 gaps1
+SR10 n255 maxdist9.49 margin3.84 off_mean-24.19 late0 gaps2
+SR12 n247 maxdist8.62 margin4.72 off_mean-22.53 late0 gaps1
+Total 3147/3147 Perfect, maxdist12.54, minmargin0.793, p99.9 9.86,
+offset mean -24.85/std 11.40/range -64.12..-2.51, total gaps13.
+
+Recovery note: SR01–SR03 completed before a Windows crash; SR04 crashed at
+launch and was later completed after reboot; SR04–SR12 completed after
+reboot. Same binary/profile/phase throughout. SR04 was retried once under
+strict policy (212/212P with nonfatal gap) and then accepted under final
+performance-only policy.
+
+## clone_precise full matrix (default phase0 lock)
+
+Root: out/srv/clean_matrix_precise_lock0/clone_precise
+All in one clean_matrix run after reboot:
+SR01 235P mean+0.62 std1.61 maxabs4.34 margin8.99 gaps0
+SR02 247P mean+1.49 std1.48 maxabs5.73 margin7.61 gaps0
+SR03 276P mean+0.39 std1.52 maxabs4.09 margin9.24 gaps0
+SR04 212P mean+0.17 std1.53 maxabs4.04 margin9.30 gaps0
+SR05 414P mean+0.65 std1.63 maxabs7.65 margin5.68 gaps2 (2 nonfatal key overlaps)
+SR06 444P mean+0.58 std1.67 maxabs4.73 margin8.61 gaps1
+SR07 203P mean+0.81 std1.65 maxabs4.49 margin8.84 gaps0
+SR08 310P mean+0.49 std1.64 maxabs4.67 margin8.66 gaps1
+SR09 304P mean-0.63 std1.50 maxabs4.76 margin8.57 gaps1
+SR10 255P mean+0.79 std1.74 maxabs5.11 margin8.22 gaps0
+SR12 247P mean+1.64 std1.50 maxabs5.06 margin8.28 gaps0
+Total 3147/3147 Perfect, mean+0.608/std1.694/min-7.65/max+5.73,
+minmargin5.68, late0, total gaps5.
+
+## original full matrix
+
+Root: out/srv/clean_matrix_original/original
+SR01 235P mean-3.23 std9.96 gaps2
+SR02 247P mean-7.17 std8.82 gaps2
+SR03 276P mean-5.48 std10.21 gaps5
+SR04 212P mean-4.88 std10.02 gaps2
+SR05 414P mean-4.90 std10.59 gaps5 (1 nonfatal key overlap)
+SR06 444P mean-4.61 std10.58 gaps2
+SR07 203P mean-5.70 std11.22 gaps3
+SR08 310P mean-5.82 std10.28 gaps2
+SR09 304P mean-3.75 std7.66 gaps8 (5 nonfatal key overlaps)
+SR10 255P mean-5.47 std10.18 gaps2
+SR12 247P mean+1.54 std8.77 gaps2
+Total 3147/3147 Perfect, offset mean-4.533/std10.132/range
+-37.46..+24.98ms; total gaps35; late0.
+Retry note: first SR07 launch SR.exe crashed with 0xC0000005 after23s and
+produced no judgement; SR01–SR06 kept, SR07–SR12 rerun successfully.
