@@ -153,6 +153,91 @@ void testTrackerLostCleanup() {
     expect(tracker.tracks().empty(), "removed when next_x < min_alive_x");
 }
 
+void testAssociationAcrossDroppedFrameGap() {
+    // Reproduces SR03's matrix_v7 Miss: a 50ms dropped frame moved the note
+    // from x=77 to x=56. A one-frame-only association gate split it into a
+    // new track with x0=56 (< start_min_x), so it could never trigger.
+    const Profile p = Profile::defaults();
+    NoteTracker tracker(p.tracker, p.lifecycle);
+    const double ts[] = {0.0,    0.016, 0.033, 0.050, 0.066, 0.083,
+                         0.100, 0.117, 0.133, 0.150, 0.200};
+    const double xs[] = {122.0, 119.0, 113.0, 107.0, 104.0, 98.0,
+                         92.0,  89.0,  83.0,  77.0,  56.0};
+    NoteTrack* track = nullptr;
+    for (int i = 0; i < 11; ++i) {
+        tracker.beginFrame();
+        track = tracker.feed(ts[i], xs[i], 16);
+        tracker.endFrame();
+    }
+    expect(track != nullptr && track->x0 == 122.0, "gap: original track kept");
+    expect(track->id == 1, "gap: post-gap observation does not create a new track");
+    expect(tracker.nextId() == 2, "gap: no x0=56 track was spawned");
+
+    TriggerProfile trigger = p.trigger;
+    trigger.playOfsPx = 18.0;
+    trigger.scheduleHorizonMs = 22.0;
+    trigger.leadMs = -35.7;
+    const auto decision = evaluateScheduledTrigger(*track, trigger);
+    expect(decision.arm, "gap: post-gap fit still arms immediately");
+}
+
+void testScheduledArmHorizonRelativeToDue() {
+    const Profile p = Profile::defaults();
+    auto makeTrack = [&p](NoteTracker& tracker, double xEnd) {
+        NoteTrack* track = nullptr;
+        // Five-pixel steps at 50 Hz => v = -250 px/s, fitted last x = xEnd.
+        for (int i = 0; i < 6; ++i) {
+            tracker.beginFrame();
+            track = tracker.feed(0.02 * i, xEnd + 5.0 * (5 - i), 3);
+            tracker.endFrame();
+        }
+        return track;
+    };
+
+    TriggerProfile trigger = p.trigger;
+    trigger.playOfsPx = 18.0;  // line = 59 + 18 = 77
+    trigger.scheduleHorizonMs = 22.0;
+
+    // x=82.5, line=77, v=-250 => line is 22ms in the future.
+    // lead=0 => due is exactly at the horizon.
+    NoteTracker onLineTracker(p.tracker, p.lifecycle);
+    NoteTrack* onLine = makeTrack(onLineTracker, 82.5);
+    expect(onLine != nullptr, "scheduled: on-line track created");
+    trigger.leadMs = 0.0;
+    const auto atHorizon = evaluateScheduledTrigger(*onLine, trigger);
+    expect(atHorizon.arm, "scheduled: due exactly at horizon arms");
+    expectNear(atHorizon.timeToLineMs, 22.0, 1e-6, "scheduled: time to line");
+    expectNear(atHorizon.dueRelMs, 22.0, 1e-6, "scheduled: dueRel at horizon");
+    trigger.leadMs = -20.0;
+    const auto tooFar = evaluateScheduledTrigger(*onLine, trigger);
+    expect(!tooFar.arm, "scheduled: lead shifts due beyond horizon and waits");
+    expectNear(tooFar.dueRelMs, 42.0, 1e-6, "scheduled: shifted dueRel");
+
+    // Line passed 13.7ms ago, but lead=-35.7 puts the fire time 22ms ahead:
+    // still a full horizon of planning time before the actual due time.
+    NoteTracker afterLineTracker(p.tracker, p.lifecycle);
+    NoteTrack* afterLine = makeTrack(afterLineTracker, 73.57);
+    trigger.leadMs = -35.7;
+    const auto afterLineDue = evaluateScheduledTrigger(*afterLine, trigger);
+    expect(afterLineDue.arm, "scheduled: post-line track arms 22ms before due");
+    expectNear(afterLineDue.timeToLineMs, -13.72, 1e-6, "scheduled: line passed");
+    expectNear(afterLineDue.dueRelMs, 21.98, 1e-6, "scheduled: due horizon preserved");
+    trigger.leadMs = 0.0;
+    const auto sameTrackNoLead = evaluateScheduledTrigger(*afterLine, trigger);
+    expect(sameTrackNoLead.arm, "scheduled: same track with zero lead arms late");
+    expectNear(sameTrackNoLead.timeToLineMs, afterLineDue.timeToLineMs, 1e-6,
+               "scheduled: lead does not change line-arrival estimate");
+    expectNear(sameTrackNoLead.dueRelMs, -13.72, 1e-6, "scheduled: overdue fallback");
+
+    // Outside the arm horizon before due: do not commit yet.
+    NoteTracker farTracker(p.tracker, p.lifecycle);
+    NoteTrack* farTrack = makeTrack(farTracker, 85.0);
+    trigger.leadMs = -35.7;
+    const auto tooEarly = evaluateScheduledTrigger(*farTrack, trigger);
+    expect(!tooEarly.arm, "scheduled: track outside due horizon is not committed");
+    expectNear(tooEarly.dueRelMs, 67.7, 1e-6, "scheduled: too-early dueRel");
+}
+
 void testTriggerHoldTimingReference() {
     // The player uses hold_frames=2 to reproduce srpn-cpp: down on frame k,
     // up at the start of frame k+2.
@@ -177,6 +262,8 @@ int main() {
         testLegacyTrigger();
         testTrackerVelocityAndAssociation();
         testTrackerLostCleanup();
+        testAssociationAcrossDroppedFrameGap();
+        testScheduledArmHorizonRelativeToDue();
         testTriggerHoldTimingReference();
     } catch (const std::exception& e) {
         std::cerr << "srvision_tracker_test FAILED: " << e.what() << "\n";

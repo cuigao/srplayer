@@ -192,6 +192,18 @@ TMusicUnit:
   precise 预热短测正常，但 matrix_v8 宿主时序退化期 142 Great 不作
   clean baseline，待安静宿主复测。证据
   `docs/evidence/logs/2026-12-25-bga-preload.txt`。
+- **D-2026-12-25-04**：SR03 Miss 根因是 50ms 掉帧后旧 `nextX()`（仅一帧
+  外推）关联失败，创建 `x0=56<start_min_x=60` 的新轨迹永不触发；最终仅在
+  实际帧间隔>1.5 帧时用 OLS 线按经过时间续轨，正常路径保持旧 OLS/raw x。
+  稳健回归/LMS/Theil-Sen/fit_x 实验虽降低 precise std，但造成均值前移与
+  早向尾部增多（短轨迹速度尾部 -333/-360px/s），全部回退。修正 horizon
+  语义：`dueRel` 本就相对计划触发时刻，lead 不会缩短 horizon；真正问题是
+  horizon=22ms 小于一帧+推理，SR03 实验期 111/276 次 late，horizon=30
+  时 0，故 clone_original 固定改为30（precise 保持22；临时30退化）。日志
+  新增 planned_due_qpc/late_commit_ms/拟合诊断/summary late_commits。
+  当前宿主时序退化，最终纯 OLS 版 precise SR01 227P/8G（历史 clean 235P，
+  同机旧等价逻辑亦波动），全矩阵待安静宿主复测。证据
+  `docs/evidence/logs/2026-12-25-robust-tracker-horizon.txt`。
 
 ## 证据保存
 

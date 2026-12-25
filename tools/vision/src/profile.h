@@ -40,8 +40,13 @@ struct TriggerProfile {
     bool preLookahead = true;
     // Predicted-time trigger: compute the QPC crossing time from x/v and let
     // a high-priority scheduler inject the key between captured frames.
+    // leadMs only offsets the final fire time.
     bool scheduledTrigger = false;
     double holdMs = 33.34;
+    // Arm horizon measured against the fire time (line crossing + lead), never
+    // against the raw line crossing. It must cover one capture interval plus
+    // inference latency, otherwise a normal frame step commits an overdue
+    // target and falls back to immediate injection.
     double scheduleHorizonMs = 30.0;
     // Use DXGI LastPresentTime as the frame-content clock for tracking and
     // scheduled triggers (falls back to capture QPC if absent/invalid).

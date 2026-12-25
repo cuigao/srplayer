@@ -101,10 +101,13 @@ python tools/analysis/srvision_verify.py check `
 - `meta`：目标窗口客户区/ROI、模型 SHA-256、profile 全参数、Interception 设备；
 - `capture`：DXGI 输出分辨率/原点；
 - `frame`：帧号、QPC、相对时间、帧间隔、推理耗时、分数、检测结果；
-- `trigger`：触发的 note/track/速度/`lead_px` 等；
+- `trigger`：触发的 note/track/速度/`lead_px`；定时模式还记录
+  `planned_due_qpc`、`due_qpc`、`late_commit_ms`、`time_to_line_ms`、`fit_x`、
+  `fit_v`、`fit_rmse`、`fit_inliers`，用于区分预测误差与逾期补触发；
 - `key`：实际注入的 down/up；
 - `score`：分数变化；
-- `summary`：帧数、FPS、触发数、按键数、推理/帧间隔分位数、错误/停止原因。
+- `summary`：帧数、FPS、触发数、`late_commits`、按键数、推理/帧间隔分位数、
+  错误/停止原因。
 
 实现要点：
 
@@ -112,6 +115,11 @@ python tools/analysis/srvision_verify.py check `
   `(confidence, class_probs)`、sigmoid 后 `conf>0.5`、`cls>0.06`、NMS
   `min_distance=24`/`max_pos_active=2`，轨迹回归/预测和触发区间在
   `src/tracker.cpp` 中并有 `tests/tracker_test.cpp`。
+- 帧间关联在正常相邻帧保持原 `nextX()` 判别；仅当实际帧间隔超过
+  1.5 个标称帧周期时，用 OLS 拟合线按当前帧时间外推位置。这样丢帧后的
+  位移不会被拆成新的 `x0 < start_min_x` 轨迹，且正常序列行为与旧版一致
+  （D-2026-12-25-04）。速度/位置仍保留原 OLS 与原始 `x`；LMS/Theil-Sen
+  稳健回归和拟合位置在实验中造成 precise 早向尾部退化，已回退。
 - 按下/保持/释放改为按帧计时并在捕获停止/按键丢失后强制释放，避免原
   `key_inst_t` 在检测丢失时卡住按键；默认 `hold_frames=2` 与原逻辑等价。
 - 目标窗口失去前台时不再向其他程序注入，停止并写 `stop_reason=foreground_lost`。
@@ -145,10 +153,12 @@ python tools/analysis/srvision_verify.py check `
   `scheduled_trigger=true`、`play_ofs_px=18`、`lead_ms=-35.2`、
   `schedule_horizon_ms=30`、`hold_ms=33.34`、warmup 10；
 - `profiles/srvision_clone_original.json`：clone `--clock original`；
-  同上但 `lead_ms=-35.7`、`schedule_horizon_ms=22`（BGA 预热后按全矩阵
-  重新校准，D-2026-12-25-03）；
+  同上但 `lead_ms=-35.7`、`schedule_horizon_ms=30`（BGA 预热后按全矩阵
+  重新校准，D-2026-12-25-03；D-2026-12-25-04 将 horizon 从 22 提到 30，
+  消除一帧间隔+推理耗时造成的逾期补触发）；
 - `profiles/srvision_clone_precise.json`：clone `--clock precise`；
-  同上但 `lead_ms=-19.0`、`schedule_horizon_ms=22`。
+  同上但 `lead_ms=-19.0`、`schedule_horizon_ms=22`（horizon 不跨 profile
+  外推；实验版本中临时升30曾退化，需在最终轨迹代码上单独 A/B）。
 
 新增机制：
 
@@ -159,10 +169,15 @@ python tools/analysis/srvision_verify.py check `
   剔除抓屏/获取时间戳滞后；在 `srvision_*`、`baseline.json`、`legacy.json`
   中显式启用（D-2026-12-24-11）。原版短前缀实测 acquire-present
   mean0.98ms/std1.65ms/max12.09ms；原版整曲 SR01 235/235 Perfect。
-- `trigger.scheduled_trigger=true`：不再等下一张抓屏帧才按键；根据回归速度
-  计算通过触发线的 QPC 时刻，由独立 TIME_CRITICAL 线程在预测时刻注入
-  （`lead_ms` 为毫秒级提前/推迟；`schedule_horizon_ms` 控制提前多早锁定
-  预测，过大会放大整数像素步进 kink）。`hold_ms` 是实际按住时长。
+- `trigger.scheduled_trigger=true`：不再等下一张抓屏帧才按键；根据拟合的
+  常速轨迹计算通过触发线的 QPC 时刻，由独立 TIME_CRITICAL 线程在预测时刻
+  注入（`lead_ms` 为毫秒级提前/推迟）。`schedule_horizon_ms` 是相对**最终
+  触发时刻**的锁定提前量，不是相对触发线的距离；它必须覆盖一帧捕获间隔
+  加推理延迟（约 24ms），否则正常帧步进就会把目标锁定成已过期并退回
+  “立即按键”。实验期 SR03 在 horizon=22 时 276 次触发中 111 次逾期补触发，
+  horizon=30 时为 0；锁定后实际 keydown 相对 planned due 偏差
+  mean0.019ms/std0.069ms。后续宿主抖动期同一最终逻辑复测 late 数会变化，
+  但已过期目标无法靠 lead 修正。`hold_ms` 是实际按住时长。
 - 进程/抓屏线程高优先级、`timeBeginPeriod(1)`；脚本对原版和 clone 目标
   进程统一设 HIGH_PRIORITY_CLASS。
 - 原版 `--select-next N`（正 NEXT/负 BEFORE，原版每次启动从 SR01 槽位开始）；

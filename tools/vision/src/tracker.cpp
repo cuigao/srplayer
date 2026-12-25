@@ -23,8 +23,8 @@ std::pair<double, double> linearRegression(const std::deque<PointF>& points) {
         sumT2 += p.t * p.t;
     }
     const double denominator = static_cast<double>(n) * sumT2 - sumT * sumT;
-    if (denominator == 0.0) {
-        return {0.0, 0.0};
+    if (std::abs(denominator) < 1e-15) {
+        return {0.0, sumX / static_cast<double>(n)};
     }
     const double slope = (static_cast<double>(n) * sumTX - sumT * sumX) / denominator;
     const double intercept = (sumX - slope * sumT) / static_cast<double>(n);
@@ -47,10 +47,24 @@ void NoteTrack::feed(const TrackerProfile& profile, double t, double pos) {
         recent.pop_front();
     }
 
+    fitT = t;
     if (recent.size() > 1) {
+        // Keep the legacy OLS slope; it is stable on the normal rendered-pixel
+        // staircase. The fitted line is only used to bridge real frame gaps
+        // (association/extrapolation), not to replace the current raw x.
         const auto [slope, intercept] = linearRegression(recent);
-        (void)intercept;
         v = slope;
+        fitV = slope;
+        fitX = intercept + slope * t;
+        double squared = 0.0;
+        for (const auto& p : recent) {
+            const double predicted = intercept + slope * p.t;
+            const double residual = p.x - predicted;
+            squared += residual * residual;
+        }
+        fitRmse = std::sqrt(squared / static_cast<double>(recent.size()));
+        fitInliers = static_cast<int>(recent.size());
+        hasFit = true;
         const double tFirst = recent.front().t;
         const double tLast = recent.back().t;
         if (tLast > tFirst) {
@@ -58,6 +72,13 @@ void NoteTrack::feed(const TrackerProfile& profile, double t, double pos) {
         } else {
             fps = 60.0;
         }
+    } else {
+        v = 0.0;
+        fitV = 0.0;
+        fitX = pos;
+        fitRmse = 0.0;
+        fitInliers = 1;
+        hasFit = true;
     }
 
     xPreLast = xPre;
@@ -80,6 +101,28 @@ TriggerResult evaluateTrigger(const NoteTrack& track, const TriggerProfile& prof
     return result;
 }
 
+ScheduledDecision evaluateScheduledTrigger(const NoteTrack& track, const TriggerProfile& profile) {
+    ScheduledDecision result;
+    if (track.x0 < profile.startMinX || track.recent.size() < 4) {
+        return result;
+    }
+    const double velocity = track.v;
+    if (velocity >= -20.0) {
+        return result;
+    }
+    const double line = profile.maxXBase + profile.playOfsPx;
+    // Scheduled crossing uses the raw current x (bounded pixel quantization),
+    // matching the legacy timing profile. Fitted x is reserved for gap
+    // association because a short-track OLS intercept is also pixel-noisy.
+    result.timeToLineMs = (line - track.x) / velocity * 1000.0;
+    result.dueRelMs = result.timeToLineMs - profile.leadMs;
+    if (result.dueRelMs > profile.scheduleHorizonMs || result.dueRelMs < -150.0) {
+        return result;
+    }
+    result.arm = true;
+    return result;
+}
+
 NoteTracker::NoteTracker(TrackerProfile tracker, LifecycleProfile lifecycle)
     : profile_(tracker), lifecycle_(lifecycle) {}
 
@@ -92,7 +135,14 @@ void NoteTracker::beginFrame() {
 NoteTrack* NoteTracker::feed(double t, double x, int ikey) {
     NoteTrack* found = nullptr;
     for (auto& track : tracks_) {
-        if (std::abs(x - track->nextX()) <= profile_.distancePx && track->ikey == ikey) {
+        const double frameStep = track->fps > 1.0 ? 1.0 / track->fps : 1.0 / 60.0;
+        const bool gap = track->hasFit && t - track->fitT > 1.5 * frameStep;
+        // Normal adjacent frames keep the legacy one-frame association
+        // exactly. After a dropped frame, extrapolate the fitted line over
+        // the actual elapsed time so a larger displacement is not mistaken
+        // for a new note with x0 < start_min_x.
+        const double predicted = gap ? track->predictX(t) : track->nextX();
+        if (std::abs(x - predicted) <= profile_.distancePx && track->ikey == ikey) {
             found = track.get();
             break;
         }
@@ -105,6 +155,10 @@ NoteTrack* NoteTracker::feed(double t, double x, int ikey) {
         created->x = x;
         created->xPre = x;
         created->fps = profile_.initialFps;
+        created->fitT = t;
+        created->fitX = x;
+        created->fitV = 0.0;
+        created->hasFit = true;
         found = created.get();
         tracks_.push_back(std::move(created));
     }

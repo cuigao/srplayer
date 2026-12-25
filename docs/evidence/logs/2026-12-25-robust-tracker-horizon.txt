@@ -1,0 +1,71 @@
+D-2026-12-25-04 掉帧续轨、late-commit 诊断与 horizon=30（最终实现）
+
+环境：Windows；build-vision；clone=build-cmake/Release/srplayer.exe；
+LibTorch=D:/temp/libtorch；profile 固定跨曲目。
+
+## 1. SR03 Miss 根因（matrix_v7 clone_original）
+
+note_tick=8126991 lane=16，judge Miss。对应 vision 约93.1s。
+lane16 检测序列（vision t_ms/1000, x）：
+92.929/122, 92.946/119, 92.963/113, 92.979/107, 92.996/104, 93.013/98,
+93.029/92, 93.046/89, 93.063/83, 93.079/77, 93.129/56 (dt=49.984ms),
+93.146/56, 93.163/53...
+旧关联用 x 与 nextX()=x+v/fps（外推一帧约5px），93.079 预测约72，
+93.129 的56距预测约16px>12px，创建新 track、x0=56<start_min_x=60，
+永不触发 -> Miss。
+
+最终修复：正常相邻帧仍用 nextX()；当实际 dt > 1.5/fps 时，用现有 OLS
+直线按当前帧时间预测 predictX(t)（93.129 预测约62，距56约6px<=12px），
+接回原 track（x0=122）。不改 OLS 速度/原始 x 的触发语义。
+复现单测 testAssociationAcrossDroppedFrameGap 通过。
+
+## 2. horizon 语义与 late_commit
+
+`dueRel = timeToLine - leadMs` 是到最终计划触发时刻的时间，旧条件
+`dueRel <= scheduleHorizonMs` 本来就相对最终触发时刻；lead 改负并未
+缩短这个 horizon。真正的数值问题是 horizon=22ms < 捕获帧间隔约16.7ms
++推理约7.1ms，然后 due 过期后 clamp 到 now。
+
+- matrix_v7 clone_original 全11曲：3146 triggers 中 1104 次 margin<=0；
+- 实验期 SR03（horizon=22）：276 triggers 中 111 late_commits，
+  mean offset -27.16/std 13.6ms，275 Perfect + 1 Great；
+- 实验期 SR03（horizon=30）：late_commits=0，mean -24.87/std 10.6ms，
+  276/276 Perfect；keydown 相对 planned due mean +0.019/std 0.069ms；
+- 实验期 precise horizon=30（临时 profile，SR10）：late=6、
+  248 Perfect + 7 Great，较官方 horizon=22 明显退化 -> 未采用；
+  precise 保持 horizon=22，clone_original 固定改为30。
+
+最终日志字段：trigger 增加 planned_due_qpc/late_commit_ms/time_to_line_ms/
+fit_x/fit_v/fit_rmse/fit_inliers；summary 增加 late_commits；
+srvision_verify.py summarize/format 输出 late。
+
+## 3. 稳健回归实验（全部回退）
+
+- LMS + 内点 OLS：SR05 八点序列 [118,115,109,103,94,88,88,85] 被拟合为
+  -422px/s 局部斜率、fit_x=74.25 vs 当前x=85，触发提前；回退。
+- Theil-Sen+3*median 裁剪：precise std由约4.2降到2.7–3.2ms，但短轨迹
+  v 尾部扩到 -333/-360px/s，均值前移约1.5ms，早向 Great 增多；
+  SR01新代码 233P/2G、SR10 251P/4G，历史 clean 为235P、254P/1G。
+  临时 lead=-22 居中仍为234P/1G、250P/5G，未采用。
+- 固定6px门限 Theil-Sen：仍会基于有偏初值误删正常端点，同机复测
+  precise SR01 仅222P/13G；回退到原 OLS。
+- 最终代码保留原 OLS、原始 x 与原 nextX 关联；仅增加 gap>1.5帧 的
+  OLS续轨、late telemetry 与 clone_original horizon=30。
+
+## 4. 最终代码实测定向
+
+- final2_precise_sr01（profile 未变：lead -19/horizon22）：
+  235 triggers，227 Perfect + 8 Great，late=103，off mean +2.04ms。
+  对比历史 matrix_v3 同曲 235/235；但纯旧 OLS 等价逻辑在当前宿主也
+  得到该结果，且同宿主前几轮在222–234 Perfect间波动，说明是宿主/
+  输入相位退化，不是本次逻辑分支引起（最终版本与旧版正常路径一致）。
+- final2_clone_sr03（profile horizon=30）：
+  276 triggers、276 keydowns（Miss消失），275 Perfect + 1 Great，
+  late=19，off mean -21.14ms，drops未列。
+- 因此当前宿主不能做 clean matrix；全11曲复测需等待安静/稳定宿主。
+
+## 5. 回归
+
+- srvision_tracker_test：新增掉帧续轨与 horizon 相对 due 测试，通过；
+- 16 个既有 C++ 测试全部通过；
+- srvision_verify.py/srvision_matrix.py/srvision_timing_sim.py py_compile通过。

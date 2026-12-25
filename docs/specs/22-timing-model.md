@@ -153,11 +153,22 @@ V_k = k*T_v + φ_v (T_v=16.67ms)
   ├─ 触发：
   │   legacy: x < high || x_pre < pre  (双分支，间隔约 1 帧)
   │   scheduled: line=77; due = frame.qpc + (line-x)/v - lead_ms
-  │              horizon 限制预测锁定距离；worker 在 due 唤醒
+  │              horizon 判断的是 due - now（到计划触发时刻的余量），
+  │              不是到过线的距离；须覆盖一帧捕获+推理延迟
   ├─ worker 注入：实际发送与 due 差 <0.01ms（TIME_CRITICAL）
   └─ Interception → OS/游戏输入轮询 d_os
 ```
 
+- 轨迹预测保留 legacy OLS 与原始 `x`；正常帧关联仍按一帧外推，仅在实际
+  帧间隔 >1.5 帧时用拟合线按经过时间预测位置，避免丢帧位移把轨迹拆成新的
+  `x0<start_min_x` 轨迹（D-2026-12-25-04）。LMS/Theil-Sen 稳健回归及用
+  `fit_x` 代替原始 `x` 的实验曾降低 precise std 但造成均值前移和早向尾部
+  增多，已回退。
+  `horizon=22ms` 小于一帧约16.7ms加推理约7.1ms，约四成触发在提交时
+  已过期并 clamp 到 now；实验期 `horizon=30ms` 在 SR03 上把 late_commits
+  111→0，keydown 相对 planned due 仅 +0.02±0.07ms（宿主抖动期复测会变化）。
+  注意 `dueRel` 本就相对计划触发时刻，`lead_ms` 不会缩短这个 horizon；
+  真正的问题是 horizon 绝对值过小。
 - 实测整体共享视觉误差 `e` 的标称 std 约 3.45 ms（核心），叠加
   4 ms 有界相位残差、0.15% 概率的 15 ms 长尾后……（原 precise 额外
   6 ms 相位残差已由 D-10 高频输入时间戳 + 音频回调锚点消除；D-11 起

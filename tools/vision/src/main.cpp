@@ -319,6 +319,7 @@ private:
 struct PlayerStats {
     int frames = 0;
     int triggers = 0;
+    int lateCommits = 0;
     std::atomic<int> keyDowns{0};
     std::atomic<int> keyUps{0};
     int scoreEvents = 0;
@@ -519,22 +520,17 @@ public:
                 continue;
             }
             if (profile_.trigger.scheduledTrigger) {
-                const double line = profile_.trigger.maxXBase + profile_.trigger.playOfsPx;
-                if (track->x0 < profile_.trigger.startMinX || track->recent.size() < 4 || track->v >= -20.0) {
+                const auto schedule = srvision::evaluateScheduledTrigger(*track, profile_.trigger);
+                if (!schedule.arm) {
                     continue;
                 }
-                const double dtMs = (line - track->x) / track->v * 1000.0;
-                const double dueRelMs = dtMs - profile_.trigger.leadMs;
-                // Arm ~1-2 frames before the target time so the regression
-                // velocity is extrapolated over a short interval (longer
-                // horizons amplify pixel-step kinks in the rendered x track).
-                if (dueRelMs > profile_.trigger.scheduleHorizonMs || dueRelMs < -150.0) {
-                    continue;
-                }
-                long long dueQpc = qpc + msToQpc(dueRelMs);
                 const long long nowQpc = qpcNow();
-                if (dueQpc < nowQpc) {
-                    dueQpc = nowQpc;
+                const long long plannedDueQpc = qpc + msToQpc(schedule.dueRelMs);
+                const bool lateCommit = plannedDueQpc < nowQpc;
+                const long long dueQpc = lateCommit ? nowQpc : plannedDueQpc;
+                const double lateCommitMs = lateCommit ? qpcToMs(nowQpc - plannedDueQpc) : 0.0;
+                if (lateCommit) {
+                    ++stats_.lateCommits;
                 }
                 track->played = true;
                 ++stats_.triggers;
@@ -544,7 +540,8 @@ public:
                 trigger.xPre = track->xPre;
                 trigger.leadPx = -track->v * profile_.trigger.leadMs / 1000.0;
                 logTrigger(*track, trigger, frameId, qpc, tMs, true, dueQpc,
-                            qpcToMs(dueQpc - nowQpc));
+                            qpcToMs(dueQpc - nowQpc), plannedDueQpc, lateCommitMs,
+                            schedule.timeToLineMs);
                 {
                     ScheduledEvent event;
                     event.dueQpc = dueQpc;
@@ -700,6 +697,7 @@ public:
         root["type"] = Value::makeString("summary");
         root["frames"] = Value::makeNumber(stats_.frames);
         root["triggers"] = Value::makeNumber(stats_.triggers);
+        root["late_commits"] = Value::makeNumber(stats_.lateCommits);
         root["key_downs"] = Value::makeNumber(stats_.keyDowns.load());
         root["key_ups"] = Value::makeNumber(stats_.keyUps.load());
         root["score_events"] = Value::makeNumber(stats_.scoreEvents);
@@ -875,7 +873,8 @@ private:
     }
 
     void logTrigger(const NoteTrack& track, const TriggerResult& trigger, int frameId, long long qpc, double tMs,
-                    bool downTransition, long long dueQpc = 0, double scheduleMarginMs = 0.0) {
+                    bool downTransition, long long dueQpc = 0, double scheduleMarginMs = 0.0,
+                    long long plannedDueQpc = 0, double lateCommitMs = 0.0, double timeToLineMs = 0.0) {
         std::string line = "{\"type\":\"trigger\",\"frame\":";
         appendInt(line, frameId);
         line += ",\"qpc\":";
@@ -898,6 +897,16 @@ private:
         appendNumber(line, track.v, 3);
         line += ",\"fps\":";
         appendNumber(line, track.fps, 3);
+        if (track.hasFit) {
+            line += ",\"fit_x\":";
+            appendNumber(line, track.fitX, 3);
+            line += ",\"fit_v\":";
+            appendNumber(line, track.fitV, 3);
+            line += ",\"fit_rmse\":";
+            appendNumber(line, track.fitRmse, 3);
+            line += ",\"fit_inliers\":";
+            appendInt(line, track.fitInliers);
+        }
         line += ",\"lead_px\":";
         appendNumber(line, trigger.leadPx, 3);
         line += ",\"down_transition\":";
@@ -905,8 +914,14 @@ private:
         if (dueQpc != 0) {
             line += ",\"scheduled\":true,\"due_qpc\":";
             appendInt(line, dueQpc);
+            line += ",\"planned_due_qpc\":";
+            appendInt(line, plannedDueQpc != 0 ? plannedDueQpc : dueQpc);
             line += ",\"schedule_margin_ms\":";
             appendNumber(line, scheduleMarginMs, 3);
+            line += ",\"late_commit_ms\":";
+            appendNumber(line, lateCommitMs, 3);
+            line += ",\"time_to_line_ms\":";
+            appendNumber(line, timeToLineMs, 3);
         }
         line += "}";
         log_.line(line);
@@ -1201,6 +1216,7 @@ int main(int argc, char** argv) {
     log.flush();
 
     std::cout << "srvision_player: frames=" << stats.frames << " triggers=" << stats.triggers
+              << " late_commits=" << stats.lateCommits
               << " downs=" << stats.keyDowns.load() << " ups=" << stats.keyUps.load() << " infer_avg_ms=" << meanOf(stats.inferMs)
               << " target_pid=" << window.pid << " hwnd=0x" << std::hex
               << reinterpret_cast<std::uintptr_t>(window.hwnd) << std::dec << "\n";

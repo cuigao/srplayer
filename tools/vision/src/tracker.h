@@ -22,8 +22,9 @@ struct Detection {
     float score = 0.0f;
 };
 
-// One tracked note / alphabet observation. The regression and prediction
-// mirror srpn-cpp key_inst_t so the legacy profile behaves identically.
+// One tracked note / alphabet observation. The regression and trigger
+// thresholds mirror srpn-cpp key_inst_t; the fitted line additionally bridges
+// association across real frame gaps.
 struct NoteTrack {
     int id = 0;
     int ikey = 0;
@@ -43,6 +44,19 @@ struct NoteTrack {
     int lost = 0;
     int active = 1;
 
+    // OLS line through `recent` for gap-aware association and diagnostics.
+    // `fitX` is the fitted position at `fitT`; scheduled triggering itself
+    // continues to use raw x and the OLS velocity.
+    bool hasFit = false;
+    double fitT = 0.0;
+    double fitX = 0.0;
+    double fitV = 0.0;
+    double fitRmse = 0.0;
+    int fitInliers = 0;
+
+    double predictX(double t) const {
+        return hasFit ? fitX + fitV * (t - fitT) : x;
+    }
     double nextX() const { return x + v / fps; }
     void feed(const TrackerProfile& profile, double t, double pos);
 };
@@ -55,6 +69,19 @@ struct TriggerResult {
 };
 
 TriggerResult evaluateTrigger(const NoteTrack& track, const TriggerProfile& profile);
+
+struct ScheduledDecision {
+    bool arm = false;
+    double timeToLineMs = 0.0;
+    double dueRelMs = 0.0;
+};
+
+// Scheduled trigger: predict the line crossing, then apply lead_ms to obtain
+// the fire time. `dueRelMs` is the time until that fire time. Arming uses the
+// horizon relative to dueRelMs, so lead shifts the due time and the line-
+// relative arming point together; it does not take away planning time before
+// the actual scheduled fire.
+ScheduledDecision evaluateScheduledTrigger(const NoteTrack& track, const TriggerProfile& profile);
 
 class NoteTracker {
 public:

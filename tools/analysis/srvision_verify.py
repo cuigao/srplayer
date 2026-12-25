@@ -941,6 +941,7 @@ def summarize_run(run_dir):
         "vision": {
             "frames": summary.get("frames", vision["frames"]),
             "triggers": summary.get("triggers", len(vision["triggers"])),
+            "late_commits": summary.get("late_commits"),
             "key_downs": summary.get("key_downs"),
             "key_ups": summary.get("key_ups"),
             "score_events": summary.get("score_events"),
@@ -1000,8 +1001,10 @@ def format_summary_row(item):
     grade_text = "/".join(f"{k}:{counts.get(k, 0)}" for k in ("Perfect", "Great", "Good", "Miss") if k in counts) or "-"
     off = judge.get("offset_ms_mean")
     note = vis.get("error") or (f"stop={vis.get('stop_reason')}" if vis.get("stop_reason") else "-")
+    late = vis.get("late_commits")
+    late_text = f" late={late}" if late is not None else ""
     return (f"{item['target']} {item['song']} frames={vis.get('frames')} fps={vis.get('fps', 0):.2f} "
-            f"triggers={vis.get('triggers')} down/up={vis.get('key_downs')}/{vis.get('key_ups')} "
+            f"triggers={vis.get('triggers')}{late_text} down/up={vis.get('key_downs')}/{vis.get('key_ups')} "
             f"infer_avg/p95={inf.get('avg_ms', 0):.3f}/{inf.get('p95_ms', 0):.3f}ms "
             f"judge={judge.get('hits', 0)}({grade_text}) "
             f"off_mean={off if off is None else round(off, 2)}ms score={game.get('score')} "
