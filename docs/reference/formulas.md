@@ -50,6 +50,10 @@ score = min(score + points, 999999999)
 
 单 Note 最高 311。
 
+各曲目（Hard/Normal/Easy）的理论最高分表与计算说明见
+`specs/25-theoretical-max-score.md`；可运行
+`python tools/analysis/srplayer_max_score.py` 从歌曲包谱面重新计算。
+
 ## 气槽
 
 ```text

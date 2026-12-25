@@ -185,6 +185,9 @@ Good / Miss:
 
 - **Good 与 Miss 在分数/连击/气槽上同档**（都不加分、清零连击、扣 1 格），
   区别只在是否消费命中 Note/是否播放命中样本；
+- 各曲目在 Hard/Normal/Easy 的理论最高分（全 Perfect + 满槽奖励顺序 +
+  Easy Auto 影响）见 `specs/25-theoretical-max-score.md`，计算脚本为
+  `tools/analysis/srplayer_max_score.py`；
 - 气槽归零不会立即失败，可以继续打；气槽归 0 后仍可继续命中 Perfect 回升；
 - 曲末只有 `gauge >= 40` 才 CLEAR（结果码 0）；`<40` 进 CONTINUE 倒计时/
   GAME OVER（结果码 1）；期间 Esc 长按 1s 或 Demo 任意键 abort（结果码 2）；
