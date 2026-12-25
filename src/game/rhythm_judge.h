@@ -44,6 +44,14 @@ public:
     void setAllAuto(bool enabled);
     void skipBefore(std::int64_t tick);
 
+    // Optional judge-window overrides in 88200-Hz words. Defaults are the
+    // retail constants (Perfect 1176, Great 4704, Good 9408). scanPadWords
+    // expands the Original-clock [lo,hi] scan window only; Precise single-
+    // tick calls are unaffected.
+    void setWindowConfig(std::int64_t perfectWords, std::int64_t greatWords,
+                         std::int64_t goodWords,
+                         std::int64_t scanPadWords = 0);
+
     // Returns the note consumed by this key, if any. A valid key-down with
     // no matching note is still a Miss in the original 0x452000 path: it
     // consumes the lane for this input scan, clears the Perfect streak and
@@ -96,6 +104,9 @@ private:
 
     void applyGrade(Grade grade);
     void applyAuto();
+    std::optional<Judgement> judgeWindow(int lane, std::int64_t loTick,
+                                         std::int64_t hiTick,
+                                         std::int64_t padWords);
 
     std::vector<NoteState> notes_;
     Difficulty difficulty_ = Difficulty::Hard;
@@ -111,6 +122,10 @@ private:
     std::int64_t lastWindowLo_ = 0;
     std::int64_t lastWindowHi_ = 0;
     bool windowValid_ = false;
+    std::int64_t perfectWords_ = 1176;
+    std::int64_t greatWords_ = 4704;
+    std::int64_t goodWords_ = 9408;
+    std::int64_t scanPadWords_ = 0;
 };
 
 } // namespace sr::game

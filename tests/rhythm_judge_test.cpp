@@ -345,6 +345,42 @@ int main() {
     expect(!judge.handleKey(8, 1000).has_value() && judge.gauge() == 20,
            "filtered physical lane is ignored without an empty-key penalty");
 
+    // Configurable judge windows: defaults unchanged, explicit overrides work
+    // for both single-tick (Precise) and windowed (Original) calls.
+    judge.load(boundaryPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    judge.setWindowConfig(5000, 6000, 7000, 0);
+    const auto customPerfect = judge.handleKey(4, 50000 + 4999);
+    expect(customPerfect.has_value() &&
+               customPerfect->grade == sr::game::Grade::Perfect,
+           "configured Perfect threshold is applied");
+
+    judge.load(boundaryPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    judge.setWindowConfig(5000, 6000, 7000, 0);
+    const auto customGreat = judge.handleKey(4, 50000 + 5001);
+    expect(customGreat.has_value() &&
+               customGreat->grade == sr::game::Grade::Great,
+           "configured Great threshold is applied");
+
+    judge.load(boundaryPackage, sr::Difficulty::Hard);
+    judge.setInitial(0, 20);
+    judge.setWindowConfig(1176, 4704, 9408, 1600);
+    // note 50000; raw window starts at 52001 => distance 2002 (Great).
+    // With 1600-word pad the lower edge becomes 50401 => distance 402 (Perfect).
+    const auto paddedWindow = judge.handleKeyWindow(4, 52001, 53000);
+    expect(paddedWindow.has_value() &&
+               paddedWindow->grade == sr::game::Grade::Perfect,
+           "configured scan-window padding applies to windowed judge");
+
+    bool rejectedInvalid = false;
+    try {
+        judge.setWindowConfig(5000, 4000, 7000, 0);
+    } catch (const std::invalid_argument&) {
+        rejectedInvalid = true;
+    }
+    expect(rejectedInvalid, "non-monotonic judge thresholds are rejected");
+
     if (failures == 0) {
         std::cout << "rhythm_judge_test: ok\n";
         return 0;

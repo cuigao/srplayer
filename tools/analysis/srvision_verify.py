@@ -443,9 +443,14 @@ def collect_clone(args, run_dir):
         "--window-size", "1280x720", "--play", "--quit-on-end", "--word", "hq",
         "--flow-trace", str(flow_csv), "--judge-trace", str(judge_csv),
         "--live-judge-trace", str(live_judge_csv),
+        "--phase-trace", str(run_dir / "phase_trace.csv"),
     ]
     if args.auto_free:
         cmd += ["--auto-free", str(args.auto_free)]
+    if args.start_phase_ms is not None:
+        cmd += ["--start-phase-ms", str(args.start_phase_ms)]
+    elif args.lock_start_phase:
+        cmd += ["--lock-start-phase"]
     if args.song_extra_args:
         cmd += list(args.song_extra_args)
 
@@ -1213,6 +1218,9 @@ def main(argv=None):
     p_clone.add_argument("--ui", default=str(DEFAULT_UI.relative_to(ROOT)))
     p_clone.add_argument("--pre-player-delay", type=float, default=0.0)
     p_clone.add_argument("--auto-free", type=int, default=0)
+    p_clone.add_argument("--start-phase-ms", type=float, default=None,
+                         help="lock startup heartbeat phase to first audio anchor + offset ms")
+    p_clone.add_argument("--lock-start-phase", action="store_true")
     p_clone.add_argument("--song-extra-args", nargs=argparse.REMAINDER)
 
     p_orig = sub.add_parser("collect-original", help="run srvision_player against the original SR.exe")

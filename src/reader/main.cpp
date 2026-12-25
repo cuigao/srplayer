@@ -142,6 +142,21 @@ struct Options {
     std::filesystem::path flowTrace;
     std::filesystem::path judgeTrace;
     std::filesystem::path liveJudgeTrace;
+    // Startup phase control is a per-run launch parameter, never per-song.
+    // When enabled, the 30Hz heartbeat grid is re-anchored (once, at Play)
+    // to the first audio callback anchor plus startPhaseMs. No continuous
+    // drift correction is performed.
+    bool startPhaseLock = false;
+    bool startPhaseLockProvided = false;
+    double startPhaseMs = 0.0;
+    std::filesystem::path phaseTrace;
+    // Optional judge-window overrides in milliseconds. Defaults remain the
+    // retail/preview constants when unset. Intended for experiments and the
+    // trainer; benchmark profiles do not set these.
+    std::optional<double> judgePerfectMs;
+    std::optional<double> judgeGreatMs;
+    std::optional<double> judgeGoodMs;
+    std::optional<double> judgeScanPadMs;
     bool preciseInputPoll = true;
     bool preciseInputPollProvided = false;
     bool preloadBga = true;
@@ -196,6 +211,14 @@ void printUsage() {
         << "  --flow-trace <csv>    write per-frame Free Play trace\n"
         << "  --judge-trace <csv>  write per-note judgement records\n"
         << "  --live-judge-trace <csv>  stream/flush judgements (testing)\n"
+        << "  --phase-trace <csv>    per-frame audio/video/tick phase diagnostics\n"
+        << "  --start-phase-ms <ms>  lock startup 30Hz grid to first audio anchor + offset (per-run)\n"
+        << "  --lock-start-phase     lock startup phase using offset 0\n"
+        << "  --no-lock-start-phase  disable startup phase lock (legacy free-running heartbeat)\n"
+        << "  --judge-perfect-ms <ms> override judge Perfect distance (default 13.333)\n"
+        << "  --judge-great-ms <ms>   override judge Great distance (default 53.333)\n"
+        << "  --judge-good-ms <ms>    override judge Good distance (default 106.667)\n"
+        << "  --judge-scan-pad-ms <ms> extra original-clock scan-window pad (default 0)\n"
         << "  --precise-input-poll  precise clock: force high-rate Win32 input QPC poller (default on)\n"
         << "  --no-precise-input-poll  precise clock: use legacy SDL event timestamp/mapping\n"
         << "  --no-preload-bga      disable eager BGA/character texture preload before play\n"
@@ -412,6 +435,26 @@ Options parseOptions(int argc, char** argv) {
             options.judgeTrace = value("--judge-trace");
         } else if (arg == "--live-judge-trace") {
             options.liveJudgeTrace = value("--live-judge-trace");
+        } else if (arg == "--phase-trace") {
+            options.phaseTrace = value("--phase-trace");
+        } else if (arg == "--start-phase-ms") {
+            options.startPhaseMs = std::stod(value("--start-phase-ms"));
+            options.startPhaseLock = true;
+            options.startPhaseLockProvided = true;
+        } else if (arg == "--lock-start-phase") {
+            options.startPhaseLock = true;
+            options.startPhaseLockProvided = true;
+        } else if (arg == "--no-lock-start-phase") {
+            options.startPhaseLock = false;
+            options.startPhaseLockProvided = true;
+        } else if (arg == "--judge-perfect-ms") {
+            options.judgePerfectMs = std::stod(value("--judge-perfect-ms"));
+        } else if (arg == "--judge-great-ms") {
+            options.judgeGreatMs = std::stod(value("--judge-great-ms"));
+        } else if (arg == "--judge-good-ms") {
+            options.judgeGoodMs = std::stod(value("--judge-good-ms"));
+        } else if (arg == "--judge-scan-pad-ms") {
+            options.judgeScanPadMs = std::stod(value("--judge-scan-pad-ms"));
         } else if (arg == "--precise-input-poll") {
             options.preciseInputPoll = true;
             options.preciseInputPollProvided = true;
@@ -551,6 +594,22 @@ Options parseOptions(int argc, char** argv) {
         options.clockMode != sr::game::ClockMode::Precise) {
         throw std::invalid_argument(
             "--precise-input-poll requires --clock precise");
+    }
+    for (const auto* item : {&options.judgePerfectMs, &options.judgeGreatMs,
+                             &options.judgeGoodMs}) {
+        if (item->has_value() && !(**item > 0.0)) {
+            throw std::invalid_argument("judge grade window must be > 0 ms");
+        }
+    }
+    if (options.judgeScanPadMs.has_value() && *options.judgeScanPadMs < 0.0) {
+        throw std::invalid_argument("--judge-scan-pad-ms must be >= 0");
+    }
+    // Precise mode defaults to startup phase lock after clean-host validation.
+    // Original-clock mode stays free-running unless explicitly locked with
+    // --start-phase-ms / --lock-start-phase to preserve retail behavior.
+    if (!options.startPhaseLockProvided &&
+        options.clockMode == sr::game::ClockMode::Precise) {
+        options.startPhaseLock = true;
     }
     return options;
 }
@@ -1286,8 +1345,44 @@ int sr::app::runReaderApp(int argc, char** argv,
         clef.setLevel(options.clefLevel);
 
         sr::game::RhythmJudge judge;
+        const auto applyJudgeWindowOptions = [&]() {
+            if (!options.judgePerfectMs && !options.judgeGreatMs &&
+                !options.judgeGoodMs && !options.judgeScanPadMs) {
+                return;
+            }
+            const auto toWords = [&](double ms) {
+                return static_cast<std::int64_t>(
+                    std::llround(ms * static_cast<double>(song.tickRate) / 1000.0));
+            };
+            const std::int64_t perfect =
+                options.judgePerfectMs ? toWords(*options.judgePerfectMs) : 1176;
+            const std::int64_t great =
+                options.judgeGreatMs ? toWords(*options.judgeGreatMs) : 4704;
+            const std::int64_t good =
+                options.judgeGoodMs ? toWords(*options.judgeGoodMs) : 9408;
+            const std::int64_t pad =
+                options.judgeScanPadMs ? toWords(*options.judgeScanPadMs) : 0;
+            if (!(perfect > 0 && great >= perfect && good >= great && pad >= 0)) {
+                throw std::invalid_argument(
+                    "judge windows must satisfy 0 < perfect <= great <= good and scan pad >= 0");
+            }
+            judge.setWindowConfig(perfect, great, good, pad);
+        };
         if (!screenshotMode && !calibrateMode) {
             judge.load(song, options.difficulty);
+            applyJudgeWindowOptions();
+            if (options.judgePerfectMs || options.judgeGreatMs ||
+                options.judgeGoodMs || options.judgeScanPadMs) {
+                std::cout << "judge: perfect_ms="
+                          << (options.judgePerfectMs ? *options.judgePerfectMs : 13.333333)
+                          << " great_ms="
+                          << (options.judgeGreatMs ? *options.judgeGreatMs : 53.333333)
+                          << " good_ms="
+                          << (options.judgeGoodMs ? *options.judgeGoodMs : 106.666667)
+                          << " scan_pad_ms="
+                          << (options.judgeScanPadMs ? *options.judgeScanPadMs : 0.0)
+                          << std::endl;
+            }
             if (options.autoFree == 1) {
                 judge.setAllAuto(true);
             }
@@ -1319,6 +1414,72 @@ int sr::app::runReaderApp(int argc, char** argv,
                 std::cerr << "cannot open live judge trace: " << options.liveJudgeTrace << "\n";
             }
         }
+
+        std::ofstream phaseOut;
+        if (!fixtureMode && !options.phaseTrace.empty()) {
+            phaseOut.open(options.phaseTrace, std::ios::binary | std::ios::trunc);
+            if (phaseOut) {
+                phaseOut << "frame,wall_ms,present_ms,playing,audio_playing,time_ms,audio_seconds,"
+                            "audio_words,anchor_words,anchor_ms,anchor_age_ms,delta_ticks,logic_tick,"
+                            "frame_raw_words,window_lo_words,window_hi_words,scan,"
+                            "judge_lo_words,judge_hi_words,pending,audio_offset_ms,audio_drift_ms\n";
+                phaseOut << std::fixed << std::setprecision(3);
+                phaseOut.flush();
+            } else {
+                std::cerr << "cannot open phase trace: " << options.phaseTrace << "\n";
+            }
+        }
+
+        struct PhaseSample {
+            long long frame = 0;
+            double wallMs = 0.0;
+            double presentMs = 0.0;
+            int playing = 0;
+            int audioPlaying = 0;
+            double timeMs = 0.0;
+            double audioSeconds = 0.0;
+            std::int64_t audioWords = 0;
+            std::int64_t anchorWords = 0;
+            double anchorMs = 0.0;
+            double anchorAgeMs = 0.0;
+            int deltaTicks = 0;
+            std::uint64_t logicTick = 0;
+            std::int64_t frameRawWords = 0;
+            std::int64_t windowLoWords = 0;
+            std::int64_t windowHiWords = 0;
+            int scan = 0;
+            std::int64_t judgeLoWords = 0;
+            std::int64_t judgeHiWords = 0;
+            std::size_t pending = 0;
+        };
+        PhaseSample phaseSample;
+        bool phaseLockPending = false;
+        bool phaseLockApplied = false;
+        double phaseLockPlayWall = 0.0;
+        double phasePlaySteadyWall = 0.0;
+        double phaseLockAnchorMs = 0.0;
+        double phaseLockAnchorSeconds = 0.0;
+        double phaseLockResetMs = 0.0;
+        std::int64_t phaseLockAnchorWords = 0;
+        bool phaseDriftStarted = false;
+        double phaseDriftRefOffsetMs = 0.0;
+        double phaseDriftLastOffsetMs = 0.0;
+        double phaseDriftFirstAnchorSeconds = 0.0;
+        double phaseDriftLastAnchorSeconds = 0.0;
+        double phaseDriftMinMs = 0.0;
+        double phaseDriftMaxMs = 0.0;
+        double phaseDriftMaxAbsMs = 0.0;
+        double phaseDriftLastAnchorSecondsSeen = -1.0;
+        double phaseDriftSumX = 0.0;
+        double phaseDriftSumY = 0.0;
+        double phaseDriftSumXX = 0.0;
+        double phaseDriftSumXY = 0.0;
+        std::size_t phaseAnchorCount = 0;
+        std::array<long long, 4> phaseDeltaHist{};
+        double phaseScanWidthSumMs = 0.0;
+        double phaseScanWidthMinMs = 0.0;
+        double phaseScanWidthMaxMs = 0.0;
+        std::size_t phaseScanWidthCount = 0;
 
         ImFont* lyricFont = nullptr;
         const bool imguiReady = !fixtureMode && !screenshotMode && !options.noImgui;
@@ -1485,6 +1646,7 @@ int sr::app::runReaderApp(int argc, char** argv,
         }
 
         bool playing = fixtureMode ? true : options.play;
+        bool playStarted = false;
         if (flowEnabled) {
             if (introWillRun) {
                 flow.start(flowConfig);
@@ -1694,6 +1856,7 @@ int sr::app::runReaderApp(int argc, char** argv,
 
         const auto resetTo = [&](double time) {
             judge.load(song, options.difficulty);
+            applyJudgeWindowOptions();
             if (options.autoFree == 1) {
                 judge.setAllAuto(true);
             }
@@ -2301,6 +2464,70 @@ int sr::app::runReaderApp(int argc, char** argv,
                     view.backgroundTransitionTicksValid = false;
                 }
                 const auto frameRawWords = currentRawWords();
+                if (audioReady && playStarted) {
+                    std::int64_t anchorWords = 0;
+                    double anchorSeconds = 0.0;
+                    const bool playbackActive = playing && audio.isPlaying();
+                    if (playbackActive &&
+                        audio.positionAnchor(false, static_cast<int>(song.tickRate),
+                                             anchorWords, anchorSeconds) &&
+                        phasePlaySteadyWall > 0.0 &&
+                        anchorSeconds >= phasePlaySteadyWall - 0.02) {
+                        if (phaseLockPending && anchorWords > 0) {
+                            // Convert the steady-clock anchor into the reader's
+                            // monotonic heartbeat domain (SDL ticks for legacy,
+                            // high-resolution performance counter for precise).
+                            const double steadyNow = sr::audio::AudioClock::monotonicSeconds();
+                            const double anchorAge = std::max(0.0, steadyNow - anchorSeconds);
+                            const double resetAt =
+                                monotonicNow() - anchorAge +
+                                options.startPhaseMs / 1000.0;
+                            heartbeat.reset(resetAt);
+                            phaseLockPending = false;
+                            phaseLockApplied = true;
+                            phaseLockAnchorWords = anchorWords;
+                            phaseLockAnchorSeconds = anchorSeconds;
+                            phaseLockAnchorMs = anchorSeconds * 1000.0;
+                            phaseLockResetMs = resetAt * 1000.0;
+                            std::cout << "phase: lock applied anchor_ms=" << phaseLockAnchorMs
+                                      << " anchor_words=" << anchorWords
+                                      << " reset_ms=" << phaseLockResetMs
+                                      << " anchor_age_ms=" << anchorAge * 1000.0
+                                      << " requested_offset_ms=" << options.startPhaseMs
+                                      << std::endl;
+                        }
+                        if (anchorSeconds != phaseDriftLastAnchorSecondsSeen) {
+                            phaseDriftLastAnchorSecondsSeen = anchorSeconds;
+                            const double offsetMs =
+                                anchorSeconds * 1000.0 -
+                                static_cast<double>(anchorWords) * 1000.0 /
+                                    static_cast<double>(song.tickRate);
+                            if (!phaseDriftStarted) {
+                                phaseDriftStarted = true;
+                                phaseDriftFirstAnchorSeconds = anchorSeconds;
+                                phaseDriftRefOffsetMs = offsetMs;
+                                phaseDriftLastOffsetMs = offsetMs;
+                                phaseDriftMinMs = 0.0;
+                                phaseDriftMaxMs = 0.0;
+                                phaseDriftMaxAbsMs = 0.0;
+                            } else {
+                                const double rel = offsetMs - phaseDriftRefOffsetMs;
+                                phaseDriftLastOffsetMs = offsetMs;
+                                phaseDriftMinMs = std::min(phaseDriftMinMs, rel);
+                                phaseDriftMaxMs = std::max(phaseDriftMaxMs, rel);
+                                phaseDriftMaxAbsMs =
+                                    std::max(phaseDriftMaxAbsMs, std::abs(rel));
+                                phaseDriftLastAnchorSeconds = anchorSeconds;
+                                const double x = anchorSeconds - phaseDriftFirstAnchorSeconds;
+                                phaseDriftSumX += x;
+                                phaseDriftSumY += rel;
+                                phaseDriftSumXX += x * x;
+                                phaseDriftSumXY += x * rel;
+                                ++phaseAnchorCount;
+                            }
+                        }
+                    }
+                }
                 const auto clockWindow = timeline.window();
                 const bool clockUpdate = timeline.needsUpdate(frameRawWords, deltaTicks);
                 const auto latencyWords = static_cast<std::int64_t>(
@@ -2384,6 +2611,63 @@ int sr::app::runReaderApp(int argc, char** argv,
                     !flowEnabled ||
                     options.clockMode == sr::game::ClockMode::Precise ||
                     clockUpdate;
+                if (!fixtureMode) {
+                    phaseSample = PhaseSample{};
+                    phaseSample.frame = static_cast<long long>(trainerFrameCount);
+                    phaseSample.wallMs = frameNow * 1000.0;
+                    phaseSample.playing = playing ? 1 : 0;
+                    phaseSample.audioPlaying = audioReady && audio.isPlaying() ? 1 : 0;
+                    phaseSample.timeMs = view.timeSeconds * 1000.0;
+                    phaseSample.audioSeconds =
+                        audioReady ? audio.positionSeconds() : view.timeSeconds;
+                    phaseSample.audioWords =
+                        audioReady
+                            ? audio.positionTicks(static_cast<int>(song.tickRate))
+                            : static_cast<std::int64_t>(
+                                  std::llround(view.timeSeconds * song.tickRate));
+                    if (audioReady) {
+                        std::int64_t aw = 0;
+                        double as = 0.0;
+                        if (audio.positionAnchor(false, static_cast<int>(song.tickRate),
+                                                 aw, as)) {
+                            phaseSample.anchorWords = aw;
+                            phaseSample.anchorMs = as * 1000.0;
+                            phaseSample.anchorAgeMs = std::max(
+                                0.0, (sr::audio::AudioClock::monotonicSeconds() - as) *
+                                         1000.0);
+                        }
+                    }
+                    phaseSample.deltaTicks = deltaTicks;
+                    phaseSample.logicTick = flowLogicTick;
+                    phaseSample.frameRawWords = frameRawWords;
+                    phaseSample.windowLoWords = clockWindow.loWords;
+                    phaseSample.windowHiWords = clockWindow.nowWords;
+                    phaseSample.scan = (judgeActive && shouldScan) ? 1 : 0;
+                    phaseSample.judgeLoWords = clockWindow.loWords;
+                    phaseSample.judgeHiWords = frameRawWords;
+                    phaseSample.pending = pendingLanes.size();
+                    if (playStarted) {
+                        const int bin = std::clamp(deltaTicks, 0, 3);
+                        ++phaseDeltaHist[static_cast<std::size_t>(bin)];
+                        if (options.clockMode == sr::game::ClockMode::Original &&
+                            judgeActive && shouldScan) {
+                            const double widthMs =
+                                static_cast<double>(frameRawWords - clockWindow.loWords) *
+                                1000.0 / static_cast<double>(song.tickRate);
+                            if (phaseScanWidthCount == 0) {
+                                phaseScanWidthMinMs = widthMs;
+                                phaseScanWidthMaxMs = widthMs;
+                            } else {
+                                phaseScanWidthMinMs =
+                                    std::min(phaseScanWidthMinMs, widthMs);
+                                phaseScanWidthMaxMs =
+                                    std::max(phaseScanWidthMaxMs, widthMs);
+                            }
+                            phaseScanWidthSumMs += widthMs;
+                            ++phaseScanWidthCount;
+                        }
+                    }
+                }
                 // Original update order in TMusicUnit::Update (0x44E730):
                 // clef decay (0x44F250, once per delta tick) runs before the
                 // note/input pass (0x451870). The hit lamp is ticked once per
@@ -2509,6 +2793,7 @@ int sr::app::runReaderApp(int argc, char** argv,
 
                         if (flow.takePlaybackStart()) {
                             musicTimerAnchorSeconds = monotonicNow();
+                            playStarted = true;
                             if (audioReady) {
                                 audio.seekSeconds(0.0);
                                 audio.play();
@@ -2517,7 +2802,24 @@ int sr::app::runReaderApp(int argc, char** argv,
                             }
                             playing = true;
                             view.timeSeconds = 0.0;
+                            phaseLockPending = options.startPhaseLock && audioReady &&
+                                               !fixtureMode && !screenshotMode && !calibrateMode;
+                            phaseLockApplied = false;
+                            phaseLockPlayWall = audioAnchorSeconds;
+                            phasePlaySteadyWall = sr::audio::AudioClock::monotonicSeconds();
+                            phaseDriftStarted = false;
+                            phaseDriftRefOffsetMs = 0.0;
+                            phaseDriftLastOffsetMs = 0.0;
+                            phaseDriftMinMs = 0.0;
+                            phaseDriftMaxMs = 0.0;
+                            phaseDriftMaxAbsMs = 0.0;
+                            phaseDriftLastAnchorSecondsSeen = -1.0;
+                            phaseAnchorCount = 0;
                             std::cout << "flow: play" << std::endl;
+                            if (options.startPhaseLock) {
+                                std::cout << "phase: lock requested offset_ms="
+                                          << options.startPhaseMs << std::endl;
+                            }
                         }
                         if (flow.takeRetryRequested()) {
                             resetTo(0.0);
@@ -2783,6 +3085,7 @@ int sr::app::runReaderApp(int argc, char** argv,
                     options.difficulty = static_cast<sr::Difficulty>(difficultyIndex);
                     view.difficulty = options.difficulty;
                     judge.load(song, options.difficulty);
+                    applyJudgeWindowOptions();
                     if (options.autoFree == 1) {
                         judge.setAllAuto(true);
                     }
@@ -3199,6 +3502,43 @@ int sr::app::runReaderApp(int argc, char** argv,
                     }
                 }
             }
+            if (phaseOut && playStarted) {
+                phaseSample.presentMs = monotonicNow() * 1000.0;
+                double audioOffsetMs = 0.0;
+                double audioDriftMs = 0.0;
+                if (phaseSample.anchorWords > 0) {
+                    audioOffsetMs =
+                        phaseSample.anchorMs -
+                        static_cast<double>(phaseSample.anchorWords) * 1000.0 /
+                            static_cast<double>(song.tickRate);
+                    if (phaseDriftStarted) {
+                        audioDriftMs = audioOffsetMs - phaseDriftRefOffsetMs;
+                    }
+                }
+                phaseOut << phaseSample.frame << ','
+                         << phaseSample.wallMs << ','
+                         << phaseSample.presentMs << ','
+                         << phaseSample.playing << ','
+                         << phaseSample.audioPlaying << ','
+                         << phaseSample.timeMs << ','
+                         << phaseSample.audioSeconds << ','
+                         << phaseSample.audioWords << ','
+                         << phaseSample.anchorWords << ','
+                         << phaseSample.anchorMs << ','
+                         << phaseSample.anchorAgeMs
+                         << ',' << phaseSample.deltaTicks
+                         << ',' << phaseSample.logicTick
+                         << ',' << phaseSample.frameRawWords
+                         << ',' << phaseSample.windowLoWords
+                         << ',' << phaseSample.windowHiWords
+                         << ',' << phaseSample.scan
+                         << ',' << phaseSample.judgeLoWords
+                         << ',' << phaseSample.judgeHiWords
+                         << ',' << phaseSample.pending
+                         << ',' << audioOffsetMs
+                         << ',' << audioDriftMs << '\n';
+                phaseOut.flush();
+            }
             if (exitMaskCapturePending) {
                 if (exitMaskFrameCaptured) {
                     session->beginMaskTransition(fadeWindmillPath, false,
@@ -3287,6 +3627,44 @@ int sr::app::runReaderApp(int argc, char** argv,
                         << (record.autoPlay ? 1 : 0) << '\n';
                 }
             }
+        }
+
+        if (!fixtureMode && playStarted) {
+            const double driftSeconds =
+                phaseDriftLastAnchorSeconds - phaseDriftFirstAnchorSeconds;
+            double driftSlopeMsPerSecond = 0.0;
+            const double n = static_cast<double>(phaseAnchorCount);
+            const double denominator = n * phaseDriftSumXX -
+                                       phaseDriftSumX * phaseDriftSumX;
+            if (phaseAnchorCount > 1 && denominator > 1e-12) {
+                driftSlopeMsPerSecond =
+                    (n * phaseDriftSumXY - phaseDriftSumX * phaseDriftSumY) /
+                    denominator;
+            }
+            const double driftMs = driftSlopeMsPerSecond * driftSeconds;
+            const double driftPpm = driftSlopeMsPerSecond * 1000.0;
+            std::cout << std::fixed << std::setprecision(3)
+                      << "phase: summary lock=" << (phaseLockApplied ? 1 : 0)
+                      << " requested_offset_ms=" << options.startPhaseMs
+                      << " anchor_ms=" << phaseLockAnchorMs
+                      << " anchor_words=" << phaseLockAnchorWords
+                      << " reset_ms=" << phaseLockResetMs
+                      << " drift_ms=" << driftMs
+                      << " drift_ppm=" << driftPpm
+                      << " drift_abs_max_ms=" << phaseDriftMaxAbsMs
+                      << " anchors=" << phaseAnchorCount
+                      << " delta_hist=" << phaseDeltaHist[0] << ':'
+                      << phaseDeltaHist[1] << ':' << phaseDeltaHist[2] << ':'
+                      << phaseDeltaHist[3];
+            if (phaseScanWidthCount > 0) {
+                std::cout << " scan_width_ms_mean="
+                          << phaseScanWidthSumMs /
+                                 static_cast<double>(phaseScanWidthCount)
+                          << " scan_width_ms_min=" << phaseScanWidthMinMs
+                          << " scan_width_ms_max=" << phaseScanWidthMaxMs
+                          << " scans=" << phaseScanWidthCount;
+            }
+            std::cout << std::defaultfloat << std::setprecision(6) << std::endl;
         }
 
         return 0;

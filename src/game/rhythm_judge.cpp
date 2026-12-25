@@ -7,10 +7,6 @@
 namespace sr::game {
 namespace {
 
-constexpr std::int64_t kPerfectWords = 1176;
-constexpr std::int64_t kGreatWords = 4704;
-constexpr std::int64_t kGoodWords = 9408;
-
 int noteLane(const format::PackageNote& note, Difficulty difficulty) {
     int lane = note.lane;
     if (lane < 0 && !note.key.empty()) {
@@ -84,9 +80,24 @@ void RhythmJudge::setInitial(int score, int gauge) {    score_ = std::clamp(scor
     gauge_ = std::clamp(gauge, 0, 59);
 }
 
+void RhythmJudge::setWindowConfig(std::int64_t perfectWords,
+                                  std::int64_t greatWords,
+                                  std::int64_t goodWords,
+                                  std::int64_t scanPadWords) {
+    if (!(perfectWords > 0 && greatWords >= perfectWords &&
+          goodWords >= greatWords && scanPadWords >= 0)) {
+        throw std::invalid_argument("invalid judge window configuration");
+    }
+    perfectWords_ = perfectWords;
+    greatWords_ = greatWords;
+    goodWords_ = goodWords;
+    scanPadWords_ = scanPadWords;
+    windowValid_ = false;
+}
+
 void RhythmJudge::skipBefore(std::int64_t tick) {
     for (auto& note : notes_) {
-        if (!note.judged && note.tick < tick - kGoodWords) {
+        if (!note.judged && note.tick < tick - goodWords_) {
             note.judged = true;
             ++judgedCount_;
         }
@@ -94,7 +105,7 @@ void RhythmJudge::skipBefore(std::int64_t tick) {
 }
 
 std::optional<Judgement> RhythmJudge::handleKey(int lane, std::int64_t nowTick) {
-    return handleKeyWindow(lane, nowTick, nowTick);
+    return judgeWindow(lane, nowTick, nowTick, 0);
 }
 
 void RhythmJudge::beginInputFrame() {
@@ -104,12 +115,20 @@ void RhythmJudge::beginInputFrame() {
 
 std::optional<Judgement> RhythmJudge::handleKeyWindow(int lane, std::int64_t loTick,
                                                       std::int64_t hiTick) {
+    return judgeWindow(lane, loTick, hiTick, scanPadWords_);
+}
+
+std::optional<Judgement> RhythmJudge::judgeWindow(int lane, std::int64_t loTick,
+                                                  std::int64_t hiTick,
+                                                  std::int64_t padWords) {
     if (lane < 0) {
         return std::nullopt;
     }
     if (loTick > hiTick) {
         std::swap(loTick, hiTick);
     }
+    loTick -= padWords;
+    hiTick += padWords;
     if (!windowValid_ || loTick != lastWindowLo_ || hiTick != lastWindowHi_) {
         laneConsumed_.fill(false);
         windowValid_ = true;
@@ -138,7 +157,7 @@ std::optional<Judgement> RhythmJudge::handleKeyWindow(int lane, std::int64_t loT
     laneConsumed_[lane] = true;
 
     NoteState* best = nullptr;
-    std::int64_t bestDistance = kGoodWords + 1;
+    std::int64_t bestDistance = goodWords_ + 1;
 
     for (auto& note : notes_) {
         if (note.judged || note.autoPlay || note.lane != lane) {
@@ -147,7 +166,7 @@ std::optional<Judgement> RhythmJudge::handleKeyWindow(int lane, std::int64_t loT
         const std::int64_t distance =
             note.tick < loTick ? loTick - note.tick + 1
                                : (note.tick > hiTick ? note.tick - hiTick : 0);
-        if (distance <= kGoodWords && distance < bestDistance) {
+        if (distance <= goodWords_ && distance < bestDistance) {
             best = &note;
             bestDistance = distance;
         }
@@ -164,8 +183,8 @@ std::optional<Judgement> RhythmJudge::handleKeyWindow(int lane, std::int64_t loT
         return Judgement{Grade::Miss, {}, false, static_cast<std::size_t>(-1)};
     }
 
-    const Grade grade = bestDistance <= kPerfectWords ? Grade::Perfect
-                      : bestDistance <= kGreatWords   ? Grade::Great
+    const Grade grade = bestDistance <= perfectWords_ ? Grade::Perfect
+                      : bestDistance <= greatWords_   ? Grade::Great
                                                        : Grade::Good;
     best->judged = true;
     ++judgedCount_;
@@ -191,7 +210,7 @@ std::vector<Judgement> RhythmJudge::update(std::int64_t nowTick,
             hitRecords_.push_back(HitRecord{note.tick, note.lane, Grade::Perfect, 0,
                                             note.sample, true, note.index});
             events.push_back(Judgement{Grade::Perfect, note.sample, true, note.index});
-        } else if (!note.autoPlay && nowTick > note.tick + kGoodWords + missGraceWords) {
+        } else if (!note.autoPlay && nowTick > note.tick + goodWords_ + missGraceWords) {
             note.judged = true;
             ++judgedCount_;
             applyGrade(Grade::Miss);
@@ -220,7 +239,7 @@ std::vector<Judgement> RhythmJudge::updateWithClock(std::int64_t autoTick,
                                             note.sample, true, note.index});
             events.push_back(Judgement{Grade::Perfect, note.sample, true, note.index});
         } else if (!note.autoPlay && deltaTicks > 0 && !note.sample.empty() &&
-                   committedTick - note.tick >= kGoodWords + missGraceWords) {
+                   committedTick - note.tick >= goodWords_ + missGraceWords) {
             note.judged = true;
             ++judgedCount_;
             applyGrade(Grade::Miss);

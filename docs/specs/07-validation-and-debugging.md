@@ -216,6 +216,19 @@ TMusicUnit:
   SR06 首次运行因外部失焦无效，单独重跑444/444 Perfect）。新增
   `tools/analysis/srvision_error_budget.py` 可复算误差分解。证据
   `docs/evidence/logs/2026-12-25-clean-probe-and-fitx.txt`。
+- **D-2026-12-25-06**：启动相位锁相/诊断与可配置判定窗口。clone 新增
+  `--start-phase-ms`/`--lock-start-phase`/`--no-lock-start-phase`，Play 首个
+  音频回调锚点处一次性重锚定 30Hz heartbeat（不做持续 PLL）；`--phase-trace`
+  逐帧记录 present/audio/anchor/deltaTicks/扫描窗口，summary 输出活跃期漂移
+  ppm/最大偏差/delta 直方图/窗口宽度；`srvision_phase_report.py` 离线汇总。
+  SR01 旧 1G(-43.59ms) 经锁相为 235/235 Perfect；phase 0/-10/+10 与 SR10 -10
+  均全 Perfect；活跃漂移约 -1.4～-1.95ppm/整首 -0.28～-0.39ms。precise 默认
+  锁相（偏移0），SR01/SR10 仍全 Perfect；全矩阵10/11曲全Perfect，SR06一次
+  39ms宿主stall覆盖33ms hold导致1G+1M，单独重跑444/444 Perfect（非锁相/映射
+  回归，属于剩余宿主stall风险）。`RhythmJudge` 阈值与 original scan pad
+  可配置（CLI `--judge-*-ms`/`--judge-scan-pad-ms`，默认不变），单测通过。
+  新增 `srvision_lead_sweep.py`，lead sweep pilot 进行中。证据
+  `docs/evidence/logs/2026-12-25-start-phase-and-judge-windows.txt`。
 
 ## 证据保存
 

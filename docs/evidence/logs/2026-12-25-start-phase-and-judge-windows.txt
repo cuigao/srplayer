@@ -1,0 +1,99 @@
+D-2026-12-25-06 Startup phase lock, phase diagnostics, configurable judge windows
+
+Environment: clean host; clone build-cmake Release srplayer; LibTorch temp.
+
+## 1. Phase lock semantics implemented
+
+- CLI: --start-phase-ms <ms>, --lock-start-phase, --no-lock-start-phase.
+- At the first audio callback anchor after Play, the 30Hz heartbeat grid is
+  reset once to anchor + requested offset (converted into the reader monotonic
+  clock domain). No continuous PLL/resampling; runtime drift is only logged.
+- Precise mode defaults to phase lock (offset 0). Original-clock clone stays
+  free-running by default (retail behavior) unless explicitly locked.
+- Phase trace: --phase-trace <csv> per-frame columns:
+  frame, wall_ms, present_ms, playing, audio_playing, time_ms, audio_seconds,
+  audio_words, anchor_words, anchor_ms, anchor_age_ms, delta_ticks, logic_tick,
+  frame_raw_words, window_lo_words, window_hi_words, scan, judge_lo_words,
+  judge_hi_words, pending, audio_offset_ms, audio_drift_ms.
+- Summary output includes requested/applied phase, audio anchor words/ms,
+  linear-fit drift ppm / total drift, max absolute drift, deltaTicks histogram,
+  scan window width mean/min/max/count.
+
+## 2. clone_original SR01 phase sweep (start_phase_ms)
+
+Old no-lock full matrix SR01: 234P + 1G (-43.59ms; window distance 13.628ms,
+0.295ms beyond Perfect limit 13.333ms; target lane5 tick11321035).
+
+| start_phase_ms | SR01 result | max window distance | min Perfect margin |
+|---:|---|---:|---:|
+| 0 | 235/235 Perfect | 7.551ms | 5.782ms |
+| +10 | 235/235 Perfect | 7.914ms | 5.420ms |
+| -10 run1 | 235/235 Perfect | 3.628ms | 9.705ms |
+| -10 run2 | 235/235 Perfect | 9.683ms | 3.651ms |
+| SR10 -10 | 255/255 Perfect | 9.603ms | 3.730ms |
+
+Active-playback drift measured by srvision_phase_report.py:
+- phase0 SR01: slope -1.47ppm, over 199.36s -0.294ms, min/max -0.536/+0.908ms
+- +10 SR01: slope -1.95ppm, over song -0.388ms
+- -10 SR01 run1: slope -1.75ppm, over song -0.348ms
+- -10 SR01 run2: slope -1.38ppm, over song -0.275ms
+- -10 SR10: slope -1.90ppm, over song -0.348ms
+Anchor age mean ~4.9ms, std ~2.9ms, max ~10.3ms.
+Delta ticks 0/1 mostly alternating (tiny 2 counts); scan window widths
+dominant 30ms/40ms, occasional 20/50/60ms.
+Interpretation: startup lock removes the main repeatable phase error and
+makes target SR01 safely Perfect, but frame scheduling/audio callback jitter
+still changes the worst distance between runs; do not overfit the single-run
+best offset -10 as a universal constant.
+
+## 3. precise phase lock validation
+
+- --start-phase-ms 0 clean targeted:
+  - SR01 235/235 Perfect, offset mean +0.35ms, max window distance 4.637ms,
+    min Perfect margin 8.696ms.
+  - SR10 255/255 Perfect, offset mean +0.33ms, max distance 5.488ms,
+    min margin 7.846ms.
+- Precise default lock enabled (offset0). Full matrix
+  out/srv/phase_default_precise_matrix: 10/11 songs all Perfect.
+  SR06 recorded 1 Great (-16.67ms) + 1 Miss during a 39.3ms present gap at
+  song time 131.5s that overlapped the 33.3ms key hold; immediate rerun
+  out/srv/phase_precise_default_sr06_retry gave 444/444 Perfect, late0.
+  The failure is a host stall / hold-window hazard, not a phase-lock or
+  precise timestamp mapping change (phase lock only re-anchors heartbeat and
+  precise judge uses event timestamps). This is the current residual tail risk.
+
+## 4. Configurable judge windows
+
+- RhythmJudge gains setWindowConfig(perfectWords, greatWords, goodWords,
+  scanPadWords=0); defaults remain 1176/4704/9408 words, pad0.
+- scanPadWords applies only to windowed (Original-clock) judge calls; single
+  tick Precise is unaffected.
+- Reader CLI: --judge-perfect-ms, --judge-great-ms, --judge-good-ms,
+  --judge-scan-pad-ms. Defaults unchanged; fixture/benchmark do not pass them.
+- srjudge_test adds override boundary + scan-pad + invalid-config tests and
+  passes.
+
+## 5. Lead sweep pilot
+
+tools/analysis/srvision_lead_sweep.py pilot on SR05 (414 notes), fixed
+profiles, leads -25/-35/-45:
+
+| lead_ms | clone_original | original |
+|---:|---|---|
+| -25 | 414/414 Perfect, off mean -16.06ms | 414/414 Perfect, off mean +4.79ms |
+| -35 | 414/414 Perfect, off mean -23.33ms | 414/414 Perfect, off mean -4.82ms |
+| -45 | 378P/36G, off mean -33.52ms | 389P/25G, off mean -14.80ms |
+
+Both targets stay all-Perfect at -25/-35 and degrade at -45 with ~10ms mean
+shift, qualitatively supporting similar window tolerances; clone_original
+degrades faster consistent with its narrower legacy scan windows. Roots:
+out/srv/lead_sweep_pilot_cloneorig, out/srv/lead_sweep_pilot_orig.
+A precise curve comparison still needs finer steps, multiple songs/repeats.
+
+## 6. Regression status
+
+- All 16 C++ tests pass (including updated srjudge_test).
+- srvision_tracker_test passes.
+- py_compile for verify/matrix/timing_sim/error_budget/phase_report/lead_sweep
+  passes.
+- fixture_verify.py --pixel: overall OK (including menu_transition).

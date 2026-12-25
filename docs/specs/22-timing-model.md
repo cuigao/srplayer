@@ -335,3 +335,14 @@ original 在统一模型后几乎完全相同，单因素 4ms 下约 99.3–99.5
    误差 std 从 ~5.5ms 降至 ~3.46ms。audio-trigger 仿真表明理想音频触发
    σ≤2–3ms 可全 Perfect；外部 harness 在 D-10 映射下仍主要受 0.15% 长尾
    限制（444-note 全 Perfect 约 78%）。
+6. D-2026-12-25-05 后续在 clean 宿主完成误差分解与 h30+OLS fit_x 优化：
+   precise 全 11 曲 3147/3147 Perfect，核心 std1.675ms；original 3147/3147
+   Perfect；clone_original 3146/3147 + 1 个 legacy tick 相位边界 Great。
+7. D-2026-12-25-06 增加了 startup phase 诊断与可选锁相：Play 首个音频
+   回调锚点处一次性重锚定 30Hz heartbeat（`--start-phase-ms` /
+   `--lock-start-phase` / `--no-lock-start-phase`），不做持续 PLL。
+   clone_original SR01 从旧 1G 变为锁相后全 Perfect；活跃播放期音频 cursor
+   相对 monotonic 漂移约 -1.4～-1.95ppm（整首约 -0.3ms），anchor age
+   约4.9±2.9ms，逐帧调度抖动仍会使单轮最坏窗口余量变化。判定窗口阈值
+   与 original scan pad 已可配置（`--judge-*-ms` / `--judge-scan-pad-ms`），
+   默认值保持原常量。

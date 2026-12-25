@@ -183,6 +183,23 @@ python tools/analysis/srvision_verify.py check `
   但已过期目标无法靠 lead 修正。`hold_ms` 是实际按住时长。
 - 进程/抓屏线程高优先级、`timeBeginPeriod(1)`；脚本对原版和 clone 目标
   进程统一设 HIGH_PRIORITY_CLASS。
+- clone 启动相位锁相（D-2026-12-25-06）：`--start-phase-ms <ms>` /
+  `--lock-start-phase` 在 Play 首个音频回调锚点处对 30Hz heartbeat 网格
+  重锚定一次（`--no-lock-start-phase` 回退自由运行）；不做持续 PLL/重采样。
+  `--phase-trace <csv>` 逐帧记录 present/audio cursor/anchor/
+  `deltaTicks`/扫描窗口；结束时输出漂移 ppm、anchor age、delta 直方图和
+  窗口宽度统计。`tools/analysis/srvision_phase_report.py` 离线汇总活跃期
+  漂移（ppm）与按 `RhythmJudge` 距离规则计算的 Perfect 余量。
+  clone_precise 默认锁相（偏移0）；clone_original 默认保持自由运行，
+  可通过启动参数显式锁相（SR01 实测偏移0/-10 均可全 Perfect）。
+- 判定窗口可配置（D-2026-12-25-06）：`RhythmJudge::setWindowConfig`
+  支持 Perfect/Great/Good 阈值（words）和 original 扫描窗口 pad；
+  reader CLI 提供 `--judge-perfect-ms`、`--judge-great-ms`、
+  `--judge-good-ms`、`--judge-scan-pad-ms`。默认仍为 1176/4704/9408
+  words 与 pad=0；基准/测试不传这些参数，玩家/训练场景可放宽。
+- 新增 `tools/analysis/srvision_lead_sweep.py`，按 lead_ms 列表生成固定
+  profile 并驱动矩阵，输出 `lead_sweep.csv`，用于 original 与
+  clone_original 劣化曲线对比。
 - 原版 `--select-next N`（正 NEXT/负 BEFORE，原版每次启动从 SR01 槽位开始）；
   矩阵脚本 `tools/analysis/srvision_matrix.py` 按 `SR01..SR10,SR12` 逐曲
   选择并校验 `original_song_check`。
@@ -327,6 +344,31 @@ legacy 60fps 复测出现 123 Perfect/113 Miss；同条件原版 235/235 命中�
 - 稳健回归（LMS/Theil-Sen）仍不回退使用；其改变速度的版本此前已证明会
   制造 precise 早向尾部。后续提升 clone_original 到 11/11 需要针对
   legacy delta0/tick 消费语义做专门方案并保持 original 对照，不应调 lead。
+
+### D-2026-12-25-06 启动相位与可配置窗口
+
+- `clone` 启动锁相：Play 首个音频回调锚点处一次性重锚定 30Hz heartbeat，
+  `--start-phase-ms <ms>` / `--lock-start-phase` 可调，`--no-lock-start-phase`
+  回退自由运行；不做持续 PLL/重采样。precise 默认开启（偏移0），
+  clone_original 默认自由运行（显式传参才锁相）。
+- 每轮自动写 `phase_trace.csv`（present/audio cursor/anchor/deltaTicks/扫描
+  窗口/漂移），结束输出 `phase: summary`；`srvision_phase_report.py` 汇总
+  活跃期漂移和按 judge 距离规则计算的最坏 Perfect 余量。
+- SR01 实测：旧无锁相 1 Great(-43.59ms) → 锁相 0ms 235/235 Perfect
+  （最小余量5.78ms）；-10ms 两次均全 Perfect（余量 9.70/3.65ms）；SR10
+  -10ms 255/255 Perfect（余量3.73ms）。活跃期漂移约 -1.4～-1.95ppm，
+  整首约 -0.28～-0.39ms；anchor age 约4.9±2.9ms。启动锁相消除主要
+  相位差，但逐帧调度抖动仍会使单轮余量变化。
+- precise 默认锁相后 SR01/SR10 仍全 Perfect；全矩阵10/11曲全 Perfect，
+  SR06一次39.3ms宿主present stall覆盖33.3ms hold造成1G+1M，单独重跑
+  444/444 Perfect。这是剩余宿主stall/hold期风险，不是锁相或精确映射回归。
+- 判定窗口可配置：CLI `--judge-perfect-ms/--judge-great-ms/
+  --judge-good-ms/--judge-scan-pad-ms`；默认值仍为1176/4704/9408 words、
+  pad0，fixture/基准行为不变；训练/玩家模式可后续绑定同一配置。
+- 新增 `srvision_lead_sweep.py`；SR05 pilot：lead -25/-35 时 original 与
+  clone_original 均 414/414 Perfect；-45 时 clone_original 378P/36G、
+  original 389P/25G，偏移均值同步晚移约10ms，定性支持窗口容差相似
+  （clone_original 更窄/更快劣化）。
 
 ## 局限
 
