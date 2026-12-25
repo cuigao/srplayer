@@ -336,11 +336,40 @@ fps144 n=14  原版/克隆 offset_diffs=0 grade_mismatch=0
 - `AudioClock` 明确定义 submitted（设备游标）与 audible（减缓冲估计）
   接口，输出现状与限制已在 devlog 记录。
 
+## 2026-12-24/25 当前实现补充（clone / vision 验证后）
+
+- **precise 时钟输入**（默认开启）：独立 1kHz Win32 `GetAsyncKeyState`
+  QPC poll 线程记录按下沿（检测延迟 mean 1.17ms/std 0.59ms），替代 SDL
+  事件泵时间戳（旧路径 handle delay 1.5–16.3ms/std 4.7ms）；
+  `--no-precise-input-poll` 可回退旧路径。
+- **AudioClock 锚点**：在音频回调中以 `(cursorFrames, steady_clock)` 发布
+  锚点（seqlock），消除 441 帧/9.19ms 回调边界被 60Hz 帧观察时刻标记的
+  0..9.2ms 锯齿；`wordsAt(t)` 由锚点线性换算（D-2026-12-24-10）。
+- **vision 帧时钟**：`srvision_player` 默认使用 DXGI `LastPresentTime`
+  作为帧内容时钟（`trigger.use_present_qpc`），从 tracker/dueQpc 剔除
+  acquire→present 滞后（原版实测 mean 0.98/std 1.65/max 12.09ms；
+  D-2026-12-24-11）。
+- **启动相位锁相**：`--start-phase-ms <ms>` / `--lock-start-phase` /
+  `--no-lock-start-phase`；仅 Play 首个音频回调锚点后一次性重锚定 30Hz
+  heartbeat，不做持续 PLL/重采样；precise 默认锁相 0，clone_original
+  默认自由运行（全册验证固定 `--start-phase-ms -10`）。与
+  `--input-offset-ms`（输入/谱面偏移）和 `--output-latency-ms`
+  （音频输出延迟补偿）是不同概念（D-2026-12-25-06、D-2026-12-26-01）。
+- **判定/时机最终参数**：precise `h30 + OLS fit_x + lead -22`；
+  clone_original `h30 + OLS fit_x + lead -35.7`，固定 phase -10；
+  original `h30 + OLS fit_x + lead -35.2`。全 11 曲 clean 矩阵
+  三 profile 均 3147/3147 Perfect（合计 9441/9441），详见
+  `specs/22-timing-model.md`、`specs/24-vision-verification-summary.md`。
+- 判定窗口阈值与 original scan pad 可由 `RhythmJudge::setWindowConfig`
+  配置，reader CLI 对应 `--judge-perfect-ms`/`--judge-great-ms`/
+  `--judge-good-ms`/`--judge-scan-pad-ms`，默认值不变
+  （D-2026-12-25-06）。
+
 ## 仍未确定
 
 - 原版输出延迟的绝对值（当前本机无有效回环信号，需硬件/路由侧同钟
   loopback 对齐；clone 已提供缓冲估算与输出延迟选项）。
-- `FULL` 在实际显示器 60/120/144Hz 下的 live 表现（fixture 30/60/144 与
-  回放分布已覆盖；DInput 事件时间戳本身不受刷新率影响）。
+- `FULL` 在实际显示器 60/120/144Hz 下的 live 长时表现（fixture 30/60/144
+  与回放分布已覆盖；DInput 事件时间戳本身不受刷新率影响）。
 - 水波/Halo/雪/雨等 AVG 特效的时钟归属：已闭合（D-2026-12-20-05），
   `TStageUnit` 场景 tick/绘制，不接入 `reader_scene`。

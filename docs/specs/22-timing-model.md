@@ -1,11 +1,19 @@
 # 22 多时钟时序模型与抖动分析
 
-- 状态：完成（理论模型 + Monte Carlo 仿真 + matrix_v2 实测对拍）
+- 状态：核心模型与仿真完成；**2026-12-26 更新**了当前最终 profile、
+  startup phase lock、configurable judge windows、全册 clean 实测与
+  lead sweep；§4.1–4.5 保留为 matrix_v2/D-2026-12-24 历史模型对拍，最终
+  结果见 §1.2、§2.5、§4.6
 - 关联：`tools/analysis/srvision_timing_sim.py`、
-  `docs/evidence/logs/2026-12-24-srvision-timing-sim.txt/.json`、
-  `tools/vision/README.md`、`docs/devlog/2026-12-24-07-timing-model.md`
-- 实测数据：`out/srv/matrix_v2`（11 曲 × 3 profile，各 1 局完整整曲，
-  每 profile 3147 notes）与 `out/srv/timing_clone_*_probe`（窗口宽度采样）
+  `tools/analysis/srvision_error_budget.py`、
+  `tools/analysis/srvision_phase_report.py`、
+  `docs/specs/24-vision-verification-summary.md`、
+  `docs/diagrams/timing-model.svg`、`tools/vision/README.md`
+- 历史实测数据：`out/srv/matrix_v2`（11 曲 × 3 profile，D-2026-12-24）
+  与 `out/srv/timing_clone_*_probe`（窗口宽度采样）；
+  最终 clean 数据：`out/srv/clean_matrix_cloneorig_m10`、
+  `out/srv/clean_matrix_precise_lock0`、`out/srv/clean_matrix_original`
+  与 `docs/evidence/logs/2026-12-26-clean-full-suite.txt`
 
 ## 1. 单位、时钟与符号
 
@@ -39,6 +47,68 @@ Good:    distance <= 9408 words
 **窗口容差**：`lo<hi` 时区间内距离为 0；只有落在区间外才累计距离。
 `clone precise` 取 `lo=hi=按键对应 words`，退化为单点判定
 `|note - keyWords|`。
+
+### 1.2 当前最终口径与 clean 全册结果（2026-12-26）
+
+> 本节是当前单一事实源；下文 §2.1–2.4、§4.1–4.5 中的旧数字仅用于说明
+> 模型演进与历史对照。验证方法/证据索引见
+> `specs/24-vision-verification-summary.md`。
+
+**最终固定参数（跨所有曲目不按曲调参）**
+
+| target / profile | 时钟与输入路径 | 固定 profile / 启动参数 | 全册结果（D-2026-12-26-01） |
+|---|---|---|---|
+| `original`（`srvision_original.json`） | 原版 `SR.exe` 10ms cached-now + 30Hz 扫描 `[lo,hi]` | `lead=-35.2`, `horizon=30`, OLS `fit_x`, `use_present_qpc=true` | **3147/3147 Perfect**，0G/0M，late0，35 次非致命 gap；offset mean/std -4.533/10.132ms，range -37.46..+24.98ms |
+| `clone_original`（`srvision_clone_original.json`） | clone `--clock original`（legacy）：real SDL 输入、`delta==0` 保留 pending，下次 `delta>0` 按 `[lo,hi]` 判定 | `lead=-35.7`, `horizon=30`, OLS `fit_x`；固定 `--start-phase-ms -10` | **3147/3147 Perfect**，0G/0M，late0，13 次非致命 gap；offset mean/std -24.85/11.40ms，range -64.12..-2.51ms；最坏窗口距离 12.54ms（SR04），最小余量 **0.793ms** |
+| `clone_precise`（`srvision_clone_precise.json`） | clone `--clock precise`：1kHz Win32 QPC poll + `AudioClock` 回调锚点 `wordsAt(event)`，单点窗口 | `lead=-22`, `horizon=30`, OLS `fit_x`；默认启动锁相 0 | **3147/3147 Perfect**，0G/0M，late0，5 次非致命 gap；offset mean/std +0.608/1.694ms，range -7.65..+5.73ms；最坏窗口距离 7.65ms（SR05），最小余量 **5.68ms** |
+
+三 profile 合计 **9441/9441 Perfect**（同版本 b99188b 运行时，2026-12-26）。
+数据口径为**性能口径 stall 审计**：全 Perfect run 即使含非致命 host gap 也
+接受（`clean_with_nonfatal_host_gap`）；仅当 non-Perfect 且存在
+gap/key-hold/trigger/phase 异常证据时才判 `host_stall` 并重试；无证据的
+non-Perfect 判 `real_nonperfect`；外部中断判 `incomplete`。该矩阵不是单次
+连续无重启会话：`clone_original` SR01–03 与重启后 SR04–12 合并（同一
+binary/profile/phase，SR04 曾在严格口径下重试一次）；`original` SR07 首次
+`SR.exe` 启动 0xC0000005 崩溃后重跑。所有有效轮次与失败记录保留在
+`docs/evidence/logs/2026-12-26-clean-full-suite.txt`。
+
+**启动相位锁相**
+
+- 仅在 Play 首次音频回调锚点后执行**一次** `heartbeat.reset()` 到
+  `anchor_time + start_phase_ms`（映射到 reader monotonic 时钟域）；不做
+  持续 PLL/重采样；运行期只记录漂移。
+- precise 默认锁相 0；clone_original 默认保持 retail 自由运行，全册验证
+  采用显式固定 `--start-phase-ms -10`（启动参数，不是按曲调优）。
+- 实测 phase0 下 clone_original 的 SR01 为 235P，但 SR02 出现 2 个同一
+  tick lane16/18 的确定性 Great（窗口距离 13.444ms，超阈值 0.11ms）；
+  phase -10 下 SR01/SR02/SR10 全 Perfect（SR02 247P，maxdist 8.617ms，
+  余量 4.717ms），因此全册固定 -10。
+- 活跃播放期音频 cursor 相对 monotonic 漂移约 -1.4～-1.95ppm（整首约
+  -0.28～-0.39ms）；anchor age mean≈4.9ms/std≈2.9ms/max≈10.3ms；
+  deltaTicks 以 0/1 交替为主；扫描窗口以 30/40ms 为主（少量 20/50/60ms）。
+  启动锁相只消除可重复的启动相位差，逐帧调度/宿主机抖动仍使单轮余量变化，
+  不能把某次最优 offset 当成跨机器通用常数。
+
+**判定窗口可配置**
+
+`RhythmJudge::setWindowConfig(perfectWords, greatWords, goodWords,
+scanPadWords)` 与 reader CLI `--judge-perfect-ms` / `--judge-great-ms` /
+`--judge-good-ms` / `--judge-scan-pad-ms`；默认仍为 1176/4704/9408 words、
+pad 0，fixture/retail 行为不变。`scanPadWords` 只扩展 original/legacy 的
+`handleKeyWindow`，precise 单 tick 不受影响（D-2026-12-25-06）。
+
+**与 latency 参数的区别**：`--start-phase-ms` 只决定 30Hz heartbeat/扫描
+网格的启动相位；`--input-offset-ms` 是输入/谱面偏移补偿，
+`--output-latency-ms` 是音频输出延迟补偿（主要 precise），三者不可互相替代。
+
+**误差分解（clean precise）**
+
+`-offset_ms = plan_err_ms + key_err_ms + poll_lat_ms`（恒等残差 <0.006ms）。
+最终 h30+OLS `fit_x`+lead -22 后（SR01/SR10）：
+`plan_err std 1.59/1.36ms`、`key_err std 0.052/0.078ms`、
+`poll_lat std 0.524/0.502ms`、总 `std 1.68/1.48ms`；相对 h22/raw-x 的
+`plan_err 2.95ms`、`key_err 3.35ms`（late clamp 111/235）显著收敛。
+`srvision_error_budget.py` 可离线复算。
 
 ---
 
@@ -181,6 +251,46 @@ V_k = k*T_v + φ_v (T_v=16.67ms)
   harness 以 DXGI `LastPresentTime` 作为帧内容时钟，从 tracker/`dueQpc`
   剔除 acquire-present 滞后，原版实测 mean 0.98ms/std 1.65ms/max 12ms）。
 
+### 2.5 当前最终多时钟协同（2026-12-26 核定）
+
+> 图形版见 `docs/diagrams/timing-model.svg`（源 `docs/diagrams/timing-model.mmd`）；
+> 本节给出最终实现/验证口径，取代 §2.1–2.4 中“中间版本”的表述。
+
+```text
+音频流 A(t) ──► 10ms 量化桶（882 words） / 原版 cached-now（floor + 2）
+   │
+   ├─ clone precise：AudioClock 在音频回调发布 (cursorFrames, steady_clock)
+   │      └─ wordsAt(eventQpc) 线性换算；1kHz Win32 GetAsyncKeyState QPC poll
+   │         记录按下沿（检测延迟 1.17±0.59ms）
+   ├─ clone legacy：60Hz 渲染帧 + 30Hz 逻辑心跳 deltaTicks 0/1 交替
+   │      └─ Play 首次回调锚点后一次性锁相 heartbeat(+start_phase_ms)
+   │         real SDL keydown 在 delta==0 帧保留 pending，下一 delta>0 帧消费
+   │         lo=上次提交 tick(words)，hi=当前 raw words → [lo,hi] 窗口
+   └─ original：30Hz 扫描，now=10ms 量化 cached 值；窗口 [nowLo, now]
+          （hook delta 带约 6.1ms cached-now 滞后；物理窗口同为 30/40ms 级）
+
+视觉/推理链（srvision harness，全部 target 共享）：
+  D3D9 Present（DXGI LastPresentTime 作为帧内容时钟）
+    → 抓屏/合成 d_cap（原版实测 acquire-present 0.98±1.65，max 12.09ms）
+    → CUDA 推理/预处理 d_inf≈7.1ms（p95≈7.3）→ 检测 x_k（整像素量化）
+    → tracker 12 帧同一 OLS 直线：v 与 fit_x（scheduled 用 fit_x 而非 raw x）
+    → due = presentQpc + (line-fit_x)/v - lead_ms；horizon 判断距计划时刻余量
+    → worker QPC 定时（实际发送误差<0.01ms）→ Interception → 输入路径
+         ├─ 原版：DInput 事件缓冲，下一次 30Hz 扫描消费
+         ├─ clone legacy：real SDL 事件进入 pending，按 deltaTicks 消费
+         └─ clone precise：1kHz poll 记录 QPC，wordsAt(event) 单点判定
+
+判定（三路径统一距离定义，见 §1）：
+  dist(note.tick, [lo,hi]) ≤ 1176/4704/9408 words → Perfect/Great/Good
+  否则 Miss；空按/无候选 keydown → Miss 后果（气槽-1、连击清零、分数不变）
+  最终 profile：precise lead -22 / legacy lead -35.7 / original lead -35.2，
+  三者 horizon=30ms、use_present_qpc=true；clone_original 固定 phase -10。
+```
+
+实测效果（clean 全册，见 §4.6）：precise 3147/3147 Perfect，offset
+mean+0.608/std1.694ms、最小 Perfect 余量 5.68ms；clone_original 固定 phase -10
+3147/3147 Perfect、最小余量 0.793ms；original 3147/3147 Perfect。
+
 ---
 
 ## 3. 抖动/延迟来源分类
@@ -214,6 +324,11 @@ V_k = k*T_v + φ_v (T_v=16.67ms)
 仿真器：`tools/analysis/srvision_timing_sim.py`（numpy，Monte Carlo
 200,000 样本/点，seed=20261224）。模型参数来自实测推理/帧间隔、原版
 窗口分布、clone legacy 窗口采样和控制参数；未逐帧拟合具体歌曲。
+
+> **历史口径说明**：§4.1–4.5 的“实测”列来自 `matrix_v2` 与
+> D-2026-12-24 的模型（D-10 修复前/后、旧 precise 映射与 profile），用于
+> 校准与解释抖动来源，**不是当前最终基线**。当前最终 clean 全册结果与
+> lead sweep 见 §4.6。
 
 ### 4.1 标称点（scale=1.0）仿真 vs 实测（matrix_v2，D-10 修复前）
 
@@ -310,9 +425,75 @@ original 在统一模型后几乎完全相同，单因素 4ms 下约 99.3–99.5
   玩家更依赖 legacy/original 窗口容差。D-10 后机器/高频输入路径的精确
   时钟抖动已降到与共享视觉链同量级（std ~3.46ms）。
 
+### 4.6 最终 clean 全册、stall 口径与 lead sweep（2026-12-25/26）
+
+**最终全册矩阵**（同版本运行时 b99188b，性能口径 stall 审计）：
+
+| profile | 启动锁相 | Perfect | Great/Good/Miss | late | >25ms 非致命 gap | offset mean/std | 最小 Perfect 余量 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| clone_original | `-10ms` 固定 | 3147/3147 | 0/0/0 | 0 | 13 | -24.85 / 11.40ms | 0.793ms（SR04，maxdist 12.54） |
+| clone_precise | 默认锁相 0 | 3147/3147 | 0/0/0 | 0 | 5 | +0.608 / 1.694ms | 5.68ms（SR05，maxdist 7.65） |
+| original | n/a | 3147/3147 | 0/0/0 | 0 | 35 | -4.533 / 10.132ms | —（原版扫描窗口，见 §1.2） |
+
+合计 9441/9441 Perfect。历史对照：matrix_v2（D-2026-12-24）precise 5/11
+全 Perfect、3134/3147（13G），clone_original 9/11、3145/3147（2G），
+original 10/11、3146/3147（1G）；matrix_v3（D-2026-12-25-01/02）precise
+10/11、3146/3147（1G），original 10/11、3146/3147（1G），
+clone_original 5/11、3129/3147（17G/1M，宿主掉帧期）；D-2026-12-25-05
+first clean: precise 11/11 3147/3147（std1.675/max5.82ms），original
+11/11 3147/3147，clone_original 10/11 3146/3147（1G 为 legacy tick 边界）。
+最终 2026-12-26 修正 clone_original 固定 phase -10 后三 profile 全册均
+3147/3147。
+
+**stall 审计判定（性能口径）**：
+
+- 全 Perfect run 含非致命 host gap → 接受，标记
+  `clean_with_nonfatal_host_gap`；
+- non-Perfect 且有 gap/key-hold/trigger/audio/phase 异常证据 →
+  `host_stall`（重试）；
+- non-Perfect 且无 host 证据 → `real_nonperfect`（不重试，记录真实失败）；
+- judged < expected/chart 对应完整曲目 → `incomplete`；
+- 典型风险：宿主长 stall 跨过 33.3ms key hold（如 SR06 历史 39.3ms
+  present gap 覆盖 hold 导致 1G+1M，重跑 444/444 Perfect）。
+
+**克隆/原版 lead sweep 细化（SR05，414 notes，单曲单次晚侧）**
+
+| lead_ms | clone_original（phase -10） | original |
+|---:|---|---|
+| -25 | 414P，mean -16.90ms，maxdist5.59，余量7.74ms | 414P，mean +4.79ms |
+| -35 | 414P，mean -23.57ms，maxdist9.05，余量4.29ms | 414P，mean -4.82ms |
+| -40 | 413P/1G，mean -28.71ms，maxdist16.25，余量-2.91ms | 414P，mean -9.87ms |
+| -45 | 356P/58G，mean -37.34ms，maxdist20.03，余量-6.70ms | 389P/25G，mean -14.80ms |
+| -50 | 292P/122G，mean -41.56ms，maxdist23.36，余量-10.02ms | 330P/84G，mean -19.82ms |
+
+- 到 -50ms 仍只有 Perfect/Great，无 Good/Miss；劣化先表现为 Great；
+- clone_original 比 original 更早、更陡地劣化（-40 起 1G vs 0G；-45
+  58G vs 25G；-50 122G vs 84G）；双方 std 维持约 10ms（clone 部分点约
+  12.9–13.6ms），lead 每晚 5ms 均值约同步晚移 5ms，仅平移分布不压抖；
+- 注意 original 的 mean 使用 `original.log` 的 cached-now/hook 口径，
+  clone 使用 `note_tick - hi_words` 口径，两者 raw mean 不可直接相减比较，
+  可比较的是同 target 随 lead 的趋势、std 与等级失分曲线。
+
+**release 新源 SR10（Steam 资源，254 hard notes）clone 复测**
+
+- 2026-12-26 对比发现 release/new source SR10 比仓库旧包少 1 个 hard
+  音符（tick 3735525 `flut1002/e`，255→254）；使用 release 歌曲副本
+  （只替换测试 song_dir）：
+  - clone_original phase -10：254/254 Perfect，0G/G/M，late0，
+    mean -23.43/std 9.65ms，maxdist 9.65ms，min margin 3.68ms；
+  - clone_precise phase 0：254/254 Perfect，0G/G/M，late0，
+    mean +0.03/std 1.62ms，maxdist 5.19ms，min margin 8.14ms；
+  - 两者 audit 均 `clean`（各 1 次非致命 gap，key_overlaps=0，
+    trigger_near=0）。原版目标未测（该版本存档未通关 SR10）。
+- 旧 255-note SR10 的对应基线：clone_original min margin 3.84ms、
+  clone_precise 8.22ms；新源结果与旧基线接近。
+
 ---
 
 ## 5. 结论
+
+> 1–5 为 D-2026-12-24 到 D-2026-12-25-05 前的阶段结论（解释模型与历史
+> 失败）；6–10 为 2026-12-25/26 最终状态。最终基线以 §1.2/§2.5/§4.6 为准。
 
 1. 多时钟离散相位（60Hz 帧、30Hz 逻辑窗口、10ms 原版量化桶、整数像素
    量化）是抖动的主体；单看视觉触发误差 std 约 3.4ms，但 precise 无窗口
@@ -346,3 +527,18 @@ original 在统一模型后几乎完全相同，单因素 4ms 下约 99.3–99.5
    约4.9±2.9ms，逐帧调度抖动仍会使单轮最坏窗口余量变化。判定窗口阈值
    与 original scan pad 已可配置（`--judge-*-ms` / `--judge-scan-pad-ms`），
    默认值保持原常量。
+8. D-2026-12-26-01 同版本全册 clean 矩阵（性能口径 stall 审计）：
+   clone_original（固定 phase -10）、clone_precise（默认锁相 0）、original
+   均 11/11 曲 3147/3147 Perfect，合计 9441/9441；min margin 分别为
+   0.793ms / 5.68ms / 原版扫描窗口。详见 §4.6 与
+   `docs/specs/24-vision-verification-summary.md`。
+9. clone_original 的 phase0 会在 SR02 产生 2 个同 tick 确定性 Great
+   （dist 13.444ms，超阈 0.11ms）；phase 是**跨曲固定的启动参数**而非
+   按曲调优。SR05 lead sweep 细化（-25..-50）显示到 -50 仍只有
+   Perfect/Great（无 Good/Miss），clone_original 比 original 更早/更陡
+   劣化，lead 只平移均值、std 保持 ~10ms。
+10. release 新源（Steam）SR10 hard 为 254 notes（旧 archive 源 255，
+    少 tick 3735525 `flut1002/e`）；新源 SR10 上 clone_original 与
+    clone_precise 均 254/254 Perfect（min margin 3.68 / 8.14ms，
+    audit clean）；原版目标未测。该差异属游戏源版本差异，不是时序模型
+    变化。

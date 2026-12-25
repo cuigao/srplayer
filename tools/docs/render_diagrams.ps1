@@ -23,8 +23,13 @@ foreach ($browser in $browsers) {
     }
 }
 
-foreach ($name in 'timer-loop', 'main-loop', 'render-layers', 'timeline-overview', 'freeplay-flow', 'continue-countdown') {
-    $inFile = Join-Path $diagrams ($name + '.mmd')
+$sources = Get-ChildItem -LiteralPath $diagrams -Filter '*.mmd' | Sort-Object Name
+if ($sources.Count -eq 0) {
+    throw "no .mmd sources found under $diagrams"
+}
+foreach ($source in $sources) {
+    $name = $source.BaseName
+    $inFile = $source.FullName
     $outFile = Join-Path $diagrams ($name + '.svg')
     Write-Output "render $inFile -> $outFile"
     & $Mermaid --yes '@mermaid-js/mermaid-cli' `

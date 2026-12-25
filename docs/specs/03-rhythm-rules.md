@@ -25,7 +25,15 @@ x = 124 + (t_note - t_now) / 294
 | Good | ≤ 9408 | ±106.67 ms |
 | Miss | > 9408 | 自动 Miss |
 
-判定使用音符时间与当前音频位置的绝对差。早于窗口的按键被忽略，不扣分。
+判定采用“note 到判定时间窗的距离”，而不是简单把 `note - now` 当等级
+距离：`clone precise` 为单点窗口 `lo=hi=按键对应 words`；`original` 与
+`clone legacy` 为两次 update 之间累计的 `[lo,hi]`（见 `specs/22` §1/§2）。
+窗口内距离为 0，窗口外按左右边界累计。
+
+**空按/未命中按键不会被静默忽略**：没有匹配候选 Note 的 key-down 仍进入
+`0x45208A` 的 Miss 结果路径（气槽 -1、Perfect 连击清零、分数不变、不消费
+Note；详见证 D-2026-12-20-01 与下文“输入”）。只有不在该扫描窗口内的 Note
+不会被这次按键消费。
 
 分级在 `0x451BD4`：`0x498`→3(Perfect)、`0x1260`→2(Great)、
 `0x24C0`→1(Good)、否则 0(Miss)。`0x452000` 按 grade 走 `0x4521D8`
@@ -158,6 +166,26 @@ BGA/口型动画和歌词字号可用 `--anime` / `--word` 切换。训练器已
 - 气槽 ≥40 时大段 7 帧爆闪每 8 次更新换帧、状态 3 映射 1；分数 9 位直接重算，
   无滚动动画，前导零隐藏（D-2026-12-20-13）。
 - Auto 不加分、不加 Perfect 连击、不加谱号；加气槽、播放样本。
-- 判定使用当前时间窗 `[lo,hi]`（`+0x1B38`/`+0x1B30`，约 10ms），
-  距离取到最近边界；**没有**按输入事件时间回算的固定补偿，判定被量化到
-  update tick / 时间窗（D-2026-12-09-12）。
+- 判定窗口：
+  - `original` 扫描使用 `[lo,hi]`：`lo` 为上次提交窗口/逻辑 tick，`hi`
+    为当前 raw words（见 D-2026-12-15-06、D-2026-12-24-08、D-2026-12-25-05）。
+    短采样（SR01 58 notes）窗口宽度 30ms（59%）/ 40ms（41%），均值
+    34.12ms、std 4.93ms；**10ms 是音频量子/ cached-now 量化粒度，不是
+    `[lo,hi]` 的物理窗口宽度**。
+  - `clone precise` 使用 `lo=hi=wordsAt(event)`，距离为
+    `|note.tick - words|`，没有窗口容差。
+  - `clone legacy` 真实 SDL 输入在 `deltaTicks==0` 的扫描帧保留
+    `pendingLanes`，到下一次 `deltaTicks>0` 扫描才按 `[lo,hi]` 消费；
+    fixture 回放保持旧语义（D-2026-12-24-05）。
+- 窗口阈值可配置（D-2026-12-25-06）：
+  `RhythmJudge::setWindowConfig(perfectWords, greatWords, goodWords, scanPadWords)`
+  与 reader CLI `--judge-perfect-ms` / `--judge-great-ms` /
+  `--judge-good-ms` / `--judge-scan-pad-ms`；默认 `1176/4704/9408 words`、
+  scan pad `0` 不变。`scanPadWords` 只扩展 original-clock
+  `handleKeyWindow` 的 `[lo,hi]`，precise 的单 tick `handleKey` 不受影响。
+- 启动相位锁相 `--start-phase-ms` / `--lock-start-phase` 只重锚定 30Hz
+  heartbeat 的启动相位（Play 首个音频回调锚点后一次），**不改变判定阈值/
+  窗口宽度/等级规则**；具体相位与实测漂移见 `specs/22` §2.5/§4.6 与
+  D-2026-12-25-06。
+- 当前最终三 profile 的全册 clean 结果与误差预算见
+  `specs/22-timing-model.md` 与 `specs/24-vision-verification-summary.md`。

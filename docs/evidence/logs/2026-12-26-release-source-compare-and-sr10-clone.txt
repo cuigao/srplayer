@@ -1,0 +1,71 @@
+2026-12-26 Release song source comparison (Steam vs archive) and SR10 clone checks
+
+Context:
+- Repository data/songs/: previously imported from archive\Symphonic Rain
+  (old source). Release/data/songs/ and release/assets/ui/original/ were
+  imported from another source:
+  GAME_DIR=D:\SteamLibrary\steamapps\common\Symphonic Rain.
+- Compared by file size + SHA-256 over full trees (read-only), plus JSON/
+  lyrics/chart diffs and srvalidate.
+
+UI original:
+- assets/ui/original (prev) vs release/assets/ui/original (new):
+  41/41 files byte-identical (39 textures + ui.json + layout.json),
+  no added/removed/different files.
+- Game.pak / Game_Cn.pak SHA-256 identical between the two game copies.
+- srvalidate --ui release/assets/ui/original: errors=0 warnings=1
+  (optional sprite 'frame_bottom' missing; same for prev UI).
+
+Songs:
+- Same playable IDs in both: SR01..SR10, SR12; demo 8/8 files identical.
+- Every SRxx release package adds 21 files vs repo prev:
+  15 bg localized images (curtain/songbg/songdata/songname/songtitle x
+  ko/ru/vi), 3 lyrics (ko/ru/vi), 3 source (Anime_ko/ru/vi).
+- song.json semantic diff for all songs: only lyrics map adds ko/ru/vi.
+- Existing-file diff counts (prev -> new):
+  SR01 9, SR02 10, SR03 13, SR04 10, SR05 14, SR06 10, SR07 15,
+  SR08 10, SR09 15, SR10 15, SR12 12.
+  Categories: bg localized zh/cn PNG updates, lyrics zh/cn (+en/ja minor)
+  updates, source/song.txt update, source/Anime_*.txt comment encoding
+  fixes (ja text instead of mojibake; functional lines unchanged),
+  song.json as above.
+- Audio/samples: 0 differences; Key.pak identical between sources.
+- Charts: all identical except SR10/chart/hard.csv:
+  prev has one extra note line
+    3735525,42.352891,flut1002,e,,
+  new lacks it. Hard notes: prev SR10=255, new SR10=254
+  (new total across 11 SR songs = 3146 vs prev 3147).
+  Source song.txt diff confirms line absent in Steam source.
+- bg/anime.json differences in SR02/SR05/SR07/SR10/SR12 switch
+  songbg_en.png -> songbg_zh.png: consistent with prev imports using
+  --language en (srimport default) and release import using --language zh.
+- srvalidate all release packages (demo + 11 SR): errors=0 warnings=0.
+- Song.pak sizes/hashes differ between sources (e.g. SR01 19,318,834 vs
+  21,671,202 bytes; SR10 9,251,442 vs 11,873,618); Key.pak identical.
+
+SR10 clone checks on release source (254 notes):
+- Staged copy: out/srv/sr10_release_stage/data/songs/SR10 (release copy),
+  wrapper out/srv/sr10_stage_runner.py only patches verify ROOT/DEFAULT_UI;
+  no repo/release source files modified.
+- clone_original profile, --clock original, --start-phase-ms -10,
+  --renderer gl, --duration 215.6, UI assets/ui/original:
+    frames=10930 fps=60.00 triggers=254 late=0 down/up=254/254
+    judge=254(Perfect:254) score=74350 gauge=59 result=0
+    offset mean/std = -23.43 / 9.65 ms; max window distance 9.65 ms;
+    min Perfect margin = 3.68 ms; gaps>25ms=1; key_overlaps=0;
+    trigger_near=0; audit verdict=clean (exit 0).
+- clone_precise profile, --clock precise, default phase lock 0,
+  --renderer gl, --duration 215.6, UI assets/ui/original:
+    frames=11061 fps=59.99 triggers=254 late=0 down/up=254/254
+    judge=254(Perfect:254) score=74350 gauge=59 result=0
+    offset mean/std = +0.03 / 1.62 ms; max window distance 5.19 ms;
+    min Perfect margin = 8.14 ms; gaps>25ms=1; key_overlaps=0;
+    trigger_near=0; audit verdict=clean (exit 0).
+- Original target not tested (Steam-version save has not cleared SR10).
+- Old-source SR10 baseline for reference: 255 notes, clone_original
+  min margin 3.84 ms, clone_precise 8.22 ms, score 74661.
+
+Artifacts:
+- out/srv/sr10_release_clone_orig
+- out/srv/sr10_release_clone_precise
+- out/srv/sr10_release_stage (temporary staging; gitignored out/)

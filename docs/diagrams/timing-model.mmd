@@ -1,0 +1,45 @@
+flowchart TD
+    subgraph CLK["时钟域 / 时间源"]
+        A1["音频流 A(t)<br/>88,200 words/s<br/>10ms 量子 = 882 words"]
+        A2["AudioClock 回调锚点<br/>(cursorFrames, steady_clock)<br/>AudioClock::wordsAt(t)"]
+        V1["60Hz Present<br/>DXGI LastPresentTime"]
+        H1["30Hz 逻辑 heartbeat<br/>deltaTicks 0/1 交替"]
+        Q1["QPC / steady_clock<br/>worker due / poller"]
+    end
+
+    subgraph VIS["srvision_player 视觉闭环"]
+        C1["DXGI 抓屏 d_cap<br/>acquire-present 0.98±1.65ms"]
+        C2["预处理 + CUDA 推理<br/>d_inf≈7.1ms, p95 7.3ms"]
+        C3["检测 x_k 整像素<br/>量化 ±1.64ms @305px/s"]
+        C4["tracker 12 帧 OLS<br/>v / fit_x"]
+        C5["scheduled trigger<br/>due = presentQpc + (line-fit_x)/v - lead_ms<br/>horizon=30ms 覆盖帧+推理"]
+        C6["worker QPC 定时<br/>Interception 30 键注入<br/>发送误差<0.01ms"]
+    end
+
+    subgraph PATHS["三条输入→判定路径"]
+        P1["原版 SR.exe<br/>DInput 缓冲 + 30Hz 扫描<br/>cached-now 10ms 量化<br/>[nowLo, now] + cached 滞后≈6.1ms"]
+        P2["clone legacy --clock original<br/>real SDL pending<br/>deltaTicks==0 保留到下一 delta&gt;0<br/>[loWords, hiWords] 30/40ms 窗口"]
+        P3["clone precise --clock precise<br/>1kHz GetAsyncKeyState QPC poll<br/>wordsAt(event) 单点 lo=hi"]
+    end
+
+    LOCK["启动相位锁相<br/>Play 首个音频回调锚点后一次重锚 30Hz grid<br/>--start-phase-ms; clone_original 全册 -10; precise 默认 0"]
+    J["统一判定距离 dist(note, [lo,hi])<br/>Perfect ≤1176 / Great ≤4704 / Good ≤9408 words<br/>空按/无候选 → Miss (gauge-1, streak=0, score+0)"]
+    OUT["score / perfect_streak / gauge / result"]
+
+    A1 --> A2
+    A1 --> H1
+    A2 -. "锚点换算" .-> P3
+    LOCK -. "一次性 reset heartbeat" .-> H1
+    V1 --> C1 --> C2 --> C3 --> C4 --> C5 --> C6
+    Q1 -. "QPC 时钟" .-> C5
+    C6 --> P1
+    C6 --> P2
+    C6 --> P3
+    H1 --> P1
+    H1 --> P2
+    P1 --> J
+    P2 --> J
+    P3 --> J
+    J --> OUT
+    P2 -. "raw offset = note - hi（仅原始差值）" .-> J
+    P3 -. "误差分解 -offset = plan_err + key_err + poll_lat" .-> J

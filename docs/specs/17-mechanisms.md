@@ -1,9 +1,29 @@
 # 17 · 原版机理分析（渲染 / 判定 / 播放）
 
-- 状态：P0/P1 完成，P2 进行中
+- 状态：P0/P1 完成，P2 主要机理已闭合（2026-12-26 更新见下）
 - 关联：`adr/0008-analysis-runtime-separation.md`、`adr/0009-text-rendering-tiers.md`
 - 时钟全景：`specs/18-clock-loops.md`
+- 当前多时钟/判定口径：`specs/22-timing-model.md`、`specs/03-rhythm-rules.md`
 - 目标：把原版的关键机理变成可复现的事实，再决定"精确复刻 / 导入期烘焙 / 接受差异"。
+
+## 0. 2026-12-26 状态注记（后文未决项请先对照）
+
+后文 §3 的“待回答/未确定”保留了当时的研究状态，其中以下各项已由后续
+动态验证闭合，阅读时以本表为准：
+
+| 原待确认项 | 当前结论 | 证据 |
+|---|---|---|
+| `MusicTimingMode` WAVE/TIMER | 默认 WAVE 读流位置 `>>1`；TIMER 用 timer-ms 累加 `[app+0x328]`×88.2；当前实现支持 `--music-timing` 实验切换 | D-2026-12-20-04 |
+| DInput8 输入路径/延迟 | DInput 缓冲 + 30Hz 扫描；实测输入到判定中位 15ms（0/15/16/31/32ms）；SDL2/DirectInput probe 25/30 键/和弦一致 | D-2026-12-20-03、D-2026-12-21-03 |
+| 空按/错 lane/已判/未入窗 | 无候选 keydown 进入 `0x45208A` Miss（气槽-1、连击清零、分数不变）；同扫描同 lane 只消费一次 | D-2026-12-20-01、D-2026-12-20-13 |
+| 判定窗口 `[lo,hi]`/阈值/边界 | 统一物理模型：original/legacy 30/40ms `[lo,hi]` + 1176/4704/9408 words 阈值；precise 单点；阈值/scan pad 已可配置 | D-2026-12-15-06、D-2026-12-24-08、D-2026-12-25-05/06 |
+| `now` 缓存 `+0x1B30` 偏差 | cached-now 滞后约 6.1ms；`now-nowLo` 0–40ms 是观测锚点不是物理窗口宽度 | D-2026-12-24-08 |
+| 全屏/放大/滤镜与窗口量化 | 原版全屏 D3D9 `Reset(Windowed=0)` 到 1280×720，GPU/显示器缩放；clone 保留桌面全屏+双线性并可选 GL 滤镜 | D-2026-12-24-02/03/04 |
+| 输出延迟绝对值 | 仍受本机 loopback 缺失限制；clone 提供 submitted/audible/bufferLatency 与 `--output-latency-ms` | D-2026-12-20-04、`specs/04` |
+
+仍属开放/环境相关的内容：原版绝对输出延迟、真实显示器刷新率下 `FULL`
+长时表现、部分硬件/系统相关的宿主 stall 长尾（vision 验证中已量化并归因，
+见 `specs/24-vision-verification-summary.md`）。
 
 ## 1. 方法
 

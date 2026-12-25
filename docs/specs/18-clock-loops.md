@@ -7,8 +7,16 @@
 > “原版是什么、证据是什么、哪些还没确定”。
 >
 > 复刻与本文的差异，应另开审计文档逐项对照，而不是修改本文。
+>
+> **2026-12-26 注记**：本文保留 2026-12-14 的静态/动态时钟循环全景；
+> 后续原版与 clone 的统一物理判定模型、precise 高频输入/回调锚点、
+> startup phase lock 等以 `specs/22-timing-model.md` 与
+> `specs/24-vision-verification-summary.md` 为准。下文 C1 表 `JudgeWindow`
+> 的 “10ms 宽” 是早期误记：10ms 是音频量子/缓存量化粒度，实际 update 间
+> `[lo,hi]` 宽度主要为 30/40ms（D-2026-12-15-06、D-2026-12-24-08）。
 
-- 状态：C1–C5、C7–C8 静态/实测较实；C6 媒体/视频仍有部分未决
+- 状态：C1–C5、C7–C8 静态/实测较实；C6 媒体/视频仍有部分未决;
+  多时钟当前口径补丁见文首 2026-12-26 注记
 - 关联：`specs/04`、`specs/05`、`specs/17`、`reference/addresses.md`
 - 主循环函数地图：`specs/19-main-loop-map.md`
 - 关联任务：`docs/tasks/clock-chain.md`
@@ -116,7 +124,7 @@ C6–C8 是辅助时间线。
 | 术语 | Overview |
 |---|---|
 | `SongTime` | 当前歌曲位置（words），演奏时间基准 |
-| `JudgeWindow` | `[lo,hi]`，10ms 宽的判定时间窗 |
+| `JudgeWindow` | `[lo,hi]`（值取到 update tick 间累计窗口；30/40ms 为主；10ms 为音频量子，不是窗口宽度，见文首注记） |
 | `NoteScroll` | 音符横向位置：`x = 124 + (note - now)/294` |
 | `LyricLine` | 当前歌词行/进度，按 tick 选择 |
 | `BgaCue` | 背景图/动画事件（BGPIC/BGANIM）的当前 cue |

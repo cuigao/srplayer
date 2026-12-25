@@ -1,5 +1,9 @@
 # srvision — C++ 视觉演奏与观感一致性基线工具
 
+> **问题→修正→最终效果总汇**：`docs/specs/24-vision-verification-summary.md`
+> （本文件保留下面的用法/参数/profile 与按时间追加的验证记录；当前最终
+> 多时钟口径见 `docs/specs/22-timing-model.md` §1.2/§2.5/§4.6）。
+
 主仓库的 `srplayer` 不依赖本工具。`tools/vision` 是独立 CMake 子工程，
 把 srplay 的 C++ 推理演奏器（TorchScript/CUDA + DXGI + Interception）
 移植成可复测、可调参的测试工具，用来验证 clone 与原版在真实运行时的

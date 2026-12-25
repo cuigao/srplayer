@@ -8,6 +8,12 @@ evidence: [D-2026-10-18-04, D-2026-10-18-05]
 
 ## 目标
 
+> **2026-12-26 入口**：vision 闭环验证的问题/根因/修正/最终效果总汇见
+> `docs/specs/24-vision-verification-summary.md`；当前多时钟/判定最终
+> 口径见 `docs/specs/22-timing-model.md` §1.2/§2.5/§4.6 与
+> `docs/specs/23-core-rhythm-mechanics.md`。下文保留按时间追加的原始
+> 调试记录与证据索引。
+
 用原版做差分验证，确认静态分析无法确定的细节：
 
 - 音频缓冲/输入延迟；

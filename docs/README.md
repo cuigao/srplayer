@@ -13,10 +13,14 @@
 2. `GETTING_STARTED.md`：数据准备与可选导入说明。
 3. `specs/00-overview.md`：项目目标与范围。
 4. `specs/01-engine-and-resources.md` 起：按主题阅读当前事实。
-5. `adr/`：为什么这样选。
-6. `devlog/INDEX.md`：按时间查看探索过程。
-7. `reference/`：键位、公式、地址、资源清单速查。
-8. `final/`：阶段完成后整理的成稿（当前为空）。
+5. 核心音游机制 / 多时钟时序 / 关键判定：`specs/23-core-rhythm-mechanics.md`、
+   `specs/22-timing-model.md`、`specs/03-rhythm-rules.md`。
+6. Vision 验证问题与修正摘要：`specs/24-vision-verification-summary.md`；
+   时序图见 `diagrams/timing-model.svg`。
+7. `adr/`：为什么这样选。
+8. `devlog/INDEX.md`：按时间查看探索过程。
+9. `reference/`：键位、公式、地址、资源清单速查。
+10. `final/`：阶段完成后整理的成稿（当前为空）。
 
 ## 文档分层
 
