@@ -23,6 +23,8 @@ from __future__ import annotations
 import json
 import sys
 
+from out_paths import out_path
+
 PERFECT = 1176
 GREAT = 4704
 GOOD = 9408
@@ -95,7 +97,7 @@ def main() -> int:
             return 1
         emit_path = argv[i + 1]
         del argv[i:i + 2]
-    log_path = argv[0] if argv else "out/game-run/dinput_trace2.log"
+    log_path = argv[0] if argv else str(out_path("game-run/dinput_trace2.log"))
     traces, events, hits = load(log_path)
 
     if emit_path is not None:

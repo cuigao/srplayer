@@ -20,6 +20,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from out_paths import out_path, set_archive_root
+
 ROOT = Path(__file__).resolve().parents[2]
 READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 SONG = ROOT / "data" / "songs" / "SR01"
@@ -340,7 +342,12 @@ def main() -> int:
     parser.add_argument("--fixture", type=Path)
     parser.add_argument("--log", type=Path)
     parser.add_argument("--auto-free", type=int, default=0)
+    parser.add_argument("--archive", default="",
+                        help="fallback snapshot root (default archive/out-archive, "
+                             "or SR_OUT_ARCHIVE)")
     args = parser.parse_args()
+    if args.archive:
+        set_archive_root(args.archive)
     selected = set(args.cases)
     jobs = []
     if args.fixture is not None:
@@ -352,8 +359,8 @@ def main() -> int:
                 continue
             jobs.append((
                 name,
-                ROOT / "out" / fixture_name,
-                ROOT / "out" / "game-run" / log_name,
+                out_path(fixture_name),
+                out_path(Path("game-run") / log_name),
                 extra,
             ))
     if not jobs:

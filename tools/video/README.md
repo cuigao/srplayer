@@ -88,3 +88,19 @@ python tools\video\showcase\render_frames.py --page cover_16x9.html --fps 1 --ti
 ```
 
 原版游戏素材只在本地使用，不入库。
+
+## 本地快照与 `out/` 清理
+
+`out/` 是可随时删除的工作目录，所有生成/重新渲染的新版本仍写入 `out/video/`。
+`archive/out-archive/video/` 保存了当前版本的锁定快照（成片、封面、`contact_final.png`、
+`assets/`、`preview/` 的 SR01 捕获文件、回归日志），该目录已在 `.gitignore` 中。
+`out/` 被清空后：
+
+- `render_frames.py` 渲染前会自动把缺失的 `out/video/assets/*` 从
+  `archive/out-archive/video/assets/` 复制回 `out/`（也可用 `--archive` 或
+  `SR_OUT_ARCHIVE` 指定快照根目录）；
+- `build_showcase_audio.py` 的 `--preview-wav` / `--trace` 默认先找 `out/video/preview/`，
+  找不到再回退到 `archive/out-archive/video/preview/`，输出仍写入 `out/video/build/`；
+- 需要 `out/video/preview/sr01_preview_video.mp4`（例如重新抽封面第 52 帧）时，可先运行
+  上面的捕获命令重新生成，或从快照复制：
+  `Copy-Item archive\out-archive\video\preview out\video\preview -Recurse`。

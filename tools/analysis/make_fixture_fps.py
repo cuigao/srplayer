@@ -11,6 +11,8 @@ Usage:
 
 from __future__ import annotations
 
+from out_paths import out_path
+
 import bisect
 import json
 import os
@@ -18,7 +20,7 @@ import sys
 
 
 def main() -> int:
-    log_path = sys.argv[1] if len(sys.argv) > 1 else "out/game-run/dinput_trace2.log"
+    log_path = sys.argv[1] if len(sys.argv) > 1 else str(out_path("game-run/dinput_trace2.log"))
     out_dir = sys.argv[2] if len(sys.argv) > 2 else "out/fixture_fps60"
     fps = int(sys.argv[3]) if len(sys.argv) > 3 else 60
     seconds = float(sys.argv[4]) if len(sys.argv) > 4 else 60.0

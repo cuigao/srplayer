@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -16,6 +18,23 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+
+
+def ensure_video_assets() -> None:
+    """Restore missing static out/video/assets files from the archive snapshot."""
+    live = ROOT / "out" / "video" / "assets"
+    override = os.environ.get("SR_OUT_ARCHIVE")
+    snapshot_root = Path(override).resolve() if override else ROOT / "archive" / "out-archive"
+    snapshot = snapshot_root / "video" / "assets"
+    if not snapshot.is_dir():
+        return
+    for src in snapshot.iterdir():
+        if src.is_file():
+            dst = live / src.name
+            if not dst.exists():
+                live.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
 
 
 def find_edge() -> str | None:
@@ -42,7 +61,12 @@ def main() -> int:
     ap.add_argument("--prefix", default="frame_")
     ap.add_argument("--width", type=int, default=1920)
     ap.add_argument("--height", type=int, default=1080)
+    ap.add_argument("--archive", default="",
+                    help="fallback snapshot root (default archive/out-archive, or SR_OUT_ARCHIVE)")
     args = ap.parse_args()
+    if args.archive:
+        os.environ["SR_OUT_ARCHIVE"] = str(Path(args.archive).resolve())
+    ensure_video_assets()
 
     page_path = (HERE / args.page).resolve()
     if not page_path.exists():

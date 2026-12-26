@@ -26,6 +26,8 @@ import sys
 import time
 from pathlib import Path
 
+from out_paths import out_path, set_archive_root
+
 ROOT = Path(__file__).resolve().parents[2]
 PY = sys.executable
 LAUNCHER = ROOT / "build-win32" / "Release" / "srhook_launcher.exe"
@@ -34,7 +36,7 @@ GAMEDIR = ROOT / "archive" / "Symphonic Rain"
 CLONE = ROOT / "build-cmake" / "Release" / "srreplay.exe"
 READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 SONG = ROOT / "data" / "songs" / "SR01"
-BASE_LOG = ROOT / "out" / "game-run" / "dinput_trace2.log"
+BASE_LOG = out_path("game-run/dinput_trace2.log")
 OUT = ROOT / "out" / "fixture_jitter"
 
 user32 = ctypes.windll.user32
@@ -297,7 +299,13 @@ def compare_clone(fixture: Path, orig, max_idx: int, score: int):
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    args = sys.argv[1:]
+    args = list(sys.argv[1:])
+    if "--archive" in args:
+        idx = args.index("--archive")
+        if idx + 1 >= len(args):
+            raise SystemExit("--archive requires a directory")
+        set_archive_root(args[idx + 1])
+        del args[idx:idx + 2]
     offline = "--offline" in args
     positional = [a for a in args if not a.startswith("--")]
     variant_filter = positional[0] if positional else None
@@ -313,7 +321,9 @@ def main() -> int:
         if variant_filter and variant_filter != name:
             continue
         fixture = OUT / name
-        log = ROOT / "out" / "game-run" / f"fixture_jitter_{name}.log"
+        log_name = f"fixture_jitter_{name}.log"
+        log = (out_path(Path("game-run") / log_name) if offline
+               else ROOT / "out" / "game-run" / log_name)
         print(f"=== {name}")
         if not offline:
             make_fixture(fixture, int(round(ms * 88.2)), frames)

@@ -18,6 +18,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from out_paths import out_path, set_archive_root
+
 ROOT = Path(__file__).resolve().parents[2]
 READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 SONG = ROOT / "data" / "songs" / "SR01"
@@ -233,7 +235,7 @@ def compare_case(name: str, fixture_dir: Path, log_path: Path,
     first_state_mismatch = None
     states = orig["states"]
     if "phase_source" in expected:
-        state_path = ROOT / "out" / "game-run" / expected["phase_source"]
+        state_path = out_path(Path("game-run") / expected["phase_source"])
         if state_path.exists():
             states = load_source_states(state_path)
     phase_limit = expected.get("phase_limit", 10**12)
@@ -279,19 +281,26 @@ def compare_case(name: str, fixture_dir: Path, log_path: Path,
 
 
 def main() -> int:
-    selected = set(sys.argv[1:])
+    raw_args = list(sys.argv[1:])
+    if "--archive" in raw_args:
+        idx = raw_args.index("--archive")
+        if idx + 1 >= len(raw_args):
+            raise SystemExit("--archive requires a directory")
+        set_archive_root(raw_args[idx + 1])
+        del raw_args[idx:idx + 2]
+    selected = set(raw_args)
     cases = []
     for name, fixture_name, log_name, args, expected in BASE_CASES:
         if selected and name not in selected:
             continue
         cases.append((
             name,
-            ROOT / "out" / fixture_name,
-            ROOT / "out" / "game-run" / log_name,
+            out_path(fixture_name),
+            out_path(Path("game-run") / log_name),
             args,
             expected,
         ))
-    jitter_root = ROOT / "out" / "fixture_jitter"
+    jitter_root = out_path("fixture_jitter")
     if jitter_root.exists():
         for fixture_dir in sorted(jitter_root.glob("a*ms_i*f")):
             name = fixture_dir.name
@@ -300,7 +309,7 @@ def main() -> int:
             cases.append((
                 name,
                 fixture_dir,
-                ROOT / "out" / "game-run" / f"fixture_jitter_{name}.log",
+                out_path(Path("game-run") / f"fixture_jitter_{name}.log"),
                 [],
                 {"phase": "Play"},
             ))

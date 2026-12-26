@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import subprocess
 import wave
 from pathlib import Path
@@ -65,24 +66,46 @@ def fade_out(sig: np.ndarray, start_s: float, end_s: float) -> None:
         sig[b:] = 0.0
 
 
+def resolve_input(rel: str) -> Path:
+    """Prefer out/<rel> (live working dir), fall back to the archive snapshot."""
+    live = ROOT / "out" / rel
+    if live.exists():
+        return live
+    archive = os.environ.get("SR_OUT_ARCHIVE")
+    snapshot_root = Path(archive).resolve() if archive else ROOT / "archive" / "out-archive"
+    snapshot = snapshot_root / rel
+    if snapshot.exists():
+        return snapshot
+    return live
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--song", default=str(ROOT / "data/songs/SR01/audio/song.ogg"))
-    ap.add_argument("--preview-wav", default=str(ROOT / "out/video/preview/sr01_preview_audio.wav"))
-    ap.add_argument("--trace", default=str(ROOT / "out/video/preview/sr01_preview_video.mp4.trace.csv"))
+    ap.add_argument("--preview-wav", default="",
+                    help="default: out/video/preview/sr01_preview_audio.wav, then archive snapshot")
+    ap.add_argument("--trace", default="",
+                    help="default: out/video/preview/sr01_preview_video.mp4.trace.csv, then archive snapshot")
     ap.add_argument("--out", default=str(ROOT / "out/video/build/final_audio_v2.wav"))
+    ap.add_argument("--archive", default="",
+                    help="fallback snapshot root (default archive/out-archive, or SR_OUT_ARCHIVE)")
     ap.add_argument("--outro-gain", type=float, default=0.80)
     ap.add_argument("--intro-gain", type=float, default=0.85)
     args = ap.parse_args()
+    if args.archive:
+        os.environ["SR_OUT_ARCHIVE"] = str(Path(args.archive).resolve())
+    preview_wav = Path(args.preview_wav) if args.preview_wav else resolve_input(
+        "video/preview/sr01_preview_audio.wav")
+    trace_path = Path(args.trace) if args.trace else resolve_input(
+        "video/preview/sr01_preview_video.mp4.trace.csv")
 
-    trace_path = Path(args.trace)
     with trace_path.open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     trace0_song = float(rows[0]["song_s"])
     last_song = float(rows[-1]["song_s"])
 
     song = decode_audio(Path(args.song))
-    preview = read_wav_float(Path(args.preview_wav))
+    preview = read_wav_float(preview_wav)
 
     total_n = int(round(TOTAL * SR))
     out = np.zeros((total_n, 2), dtype=np.float32)

@@ -38,6 +38,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from out_paths import out_path
+
 WIDTH = 1280
 HEIGHT = 720
 RAW_BYTES = WIDTH * HEIGHT * 4
@@ -223,6 +225,20 @@ def parse_fb_log(log_path: Path) -> dict[int, Path]:
             if fixture is None or int(fixture) < 0:
                 continue
             path = Path(path_text)
+            if not path.exists():
+                # Archived logs keep the original absolute out/... paths;
+                # resolve the out-relative tail against out/ then archive/.
+                norm = path_text.replace("\\", "/")
+                marker = "/out/"
+                idx = norm.rfind(marker)
+                if idx >= 0:
+                    rel = norm[idx + len(marker):]
+                elif norm.startswith("out/"):
+                    rel = norm[len("out/"):]
+                else:
+                    rel = ""
+                if rel:
+                    path = out_path(rel)
             if path.exists():
                 mapping[int(fixture)] = path
     return mapping

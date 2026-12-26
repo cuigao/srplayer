@@ -188,6 +188,7 @@
 | D-2026-12-26-14 | 2026-12-26 | 成片音轨续接与 4:3 封面 | 完成（移除合成 pad；build_showcase_audio.py 用 SR01 原曲：0–17s 8.017→25.017，17–70.5s 实机音频，70.5s 起 34.317s 续播至结尾，0.3s 淡入/0.8 增益/最后 4.5s 淡出；音轨 remux 不重编码视频；新增 cover.html 1600×1200 封面，训练器第52帧底图+渐变描边艺术字标题，导出 PNG/JPG；README/INDEX 更新） | tools/video、docs/devlog、INDEX |
 | D-2026-12-26-15 | 2026-12-26 | Vision 校验页原理框图 | 完成（section2e 新增 5 节点原理框图：SR/srplayer → DXGI 抓屏 → AI 推理 → 过线预测 → Interception 注入，回路显示按键回到 DirectInput/SDL 判定；标注 srvision_player 独立进程只看画面/不读内存；结果数字更新为最新回归；section2e 16→19s，总片长 166.5→169.5s，音频淡出改为相对片尾并重新 remux；重新渲染拼接成片 2:49.5） | tools/video、docs/devlog、INDEX |
 | D-2026-12-27-01 | 2026-12-27 | 16:9 封面 | 完成（新增 cover_16x9.html 1920×1080 全幅训练器画面 + 渐变描边艺术字 + 右侧三行要点；导出 out/video/cover_16x9.png/.jpg；README 更新） | tools/video、docs/devlog、INDEX |
+| D-2026-12-27-02 | 2026-12-27 | 清理 out 与 build，归档本地快照 | 完成（out 有价值内容移入 archive/out-archive：video 精简归档、fixtures/traces/menu 参考图、20 个原版像素抓帧、关键日志、other-logs.zip、srv-vision-runs.zip；新增 out_paths.py 优先 out 缺失回退 archive，fixture/menu/audio 脚本接入并支持 --archive；render_frames 自动补齐 assets；删除整个 out 与旧 build/build-win32/build-input-probe/build-cmake/import） | tools/analysis、tools/video、docs/devlog、INDEX |
 
 ## 追加规则
 

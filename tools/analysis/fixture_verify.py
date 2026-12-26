@@ -42,6 +42,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from out_paths import out_path, set_archive_root
+
 ROOT = Path(__file__).resolve().parents[2]
 PY = sys.executable
 TOOLS = ROOT / "tools" / "analysis"
@@ -63,7 +65,12 @@ def main() -> int:
     parser.add_argument("--pixel-original", action="store_true",
                         help="also run saved retail original pixel captures")
     parser.add_argument("--pixel-update-baseline", action="store_true")
+    parser.add_argument("--archive", default="",
+                        help="fallback snapshot root (default archive/out-archive, "
+                             "or SR_OUT_ARCHIVE)")
     args = parser.parse_args()
+    if args.archive:
+        set_archive_root(args.archive)
     steps = [
         ("smoke", [str(TOOLS / "fixture_smoke.py")]),
         ("reader_compare", [str(TOOLS / "fixture_reader_compare.py")]),
@@ -98,8 +105,8 @@ def main() -> int:
     ok = True
     for label, cmd in steps:
         ok = run(label, cmd) and ok
-    log144 = ROOT / "out" / "game-run" / "flow_fixture_fps144_30_nopresent.log"
-    fixture144 = ROOT / "out" / "fixture_fps144_30"
+    log144 = out_path("game-run/flow_fixture_fps144_30_nopresent.log")
+    fixture144 = out_path("fixture_fps144_30")
     if fixture144.exists() and log144.exists():
         ok = run("fps144", [
             str(TOOLS / "fixture_144_check.py"),

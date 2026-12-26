@@ -22,6 +22,8 @@ import csv
 import json
 import sys
 
+from out_paths import out_path
+
 PERFECT = 1176
 GREAT = 4704
 GOOD = 9408
@@ -91,7 +93,8 @@ def apply_grade(grade: int, state: dict) -> int:
 
 
 def main() -> int:
-    log_path = sys.argv[1] if len(sys.argv) > 1 else "out/game-run/flow_retry4.log"
+    log_path = (sys.argv[1] if len(sys.argv) > 1
+                else str(out_path("game-run/flow_retry4.log")))
     chart_path = sys.argv[2] if len(sys.argv) > 2 else "data/songs/SR01/chart/hard.csv"
 
     hits = load_hits(log_path)

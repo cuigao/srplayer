@@ -27,13 +27,15 @@ the fixture window.
 
 from __future__ import annotations
 
+from out_paths import out_path
+
 import json
 import os
 import sys
 
 
 def main() -> int:
-    log_path = sys.argv[1] if len(sys.argv) > 1 else "out/game-run/dinput_trace2.log"
+    log_path = sys.argv[1] if len(sys.argv) > 1 else str(out_path("game-run/dinput_trace2.log"))
     out_dir = sys.argv[2] if len(sys.argv) > 2 else "out/fixture"
     audio_shift = int(sys.argv[3]) if len(sys.argv) > 3 else 0
     input_shift = int(sys.argv[4]) if len(sys.argv) > 4 else 0

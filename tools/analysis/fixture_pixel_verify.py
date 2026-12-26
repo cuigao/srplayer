@@ -32,6 +32,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from out_paths import out_path, set_archive_root
+
 ROOT = Path(__file__).resolve().parents[2]
 READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 PY = sys.executable
@@ -41,8 +43,8 @@ DEFAULT_UI = ROOT / "assets" / "ui" / "default"
 ORIGINAL_UI = ROOT / "assets" / "ui" / "original"
 DEMO_SONG = ROOT / "data" / "songs" / "demo"
 SR01 = ROOT / "data" / "songs" / "SR01"
-TRACE_FIXTURE = ROOT / "out" / "fixture_trace2"
-MATRIX = ROOT / "out" / "fixture_path_matrix"
+TRACE_FIXTURE = Path("fixture_trace2")
+MATRIX = Path("fixture_path_matrix")
 
 KEY_TO_DIK = {
     "a": 0x1E, "s": 0x1F, "d": 0x20, "f": 0x21, "g": 0x22, "h": 0x23,
@@ -55,99 +57,99 @@ OFFLINE_INDICES = [0, 1, 2, 55, 58, 59, 60, 61, 62, 63, 64, 70,
 ORIGINAL_CASES = {
     "hit": {
         "fixture": TRACE_FIXTURE,
-        "log": ROOT / "out" / "game-run" / "flow_pixel_hit.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_hit",
+        "log": Path("game-run") / "flow_pixel_hit.log",
+        "dir": Path("game-run") / "fb_pixel_hit",
         "extra": [],
         "tolerance": 1,
         "allow_columns": [1279],
     },
     "trans": {
         "fixture": TRACE_FIXTURE,
-        "log": ROOT / "out" / "game-run" / "flow_pixel_trans.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_trans",
+        "log": Path("game-run") / "flow_pixel_trans.log",
+        "dir": Path("game-run") / "fb_pixel_trans",
         "extra": [],
         "tolerance": 1,
         "allow_columns": [1279],
     },
     "trans12_full2": {
         "fixture": MATRIX / "retry_a+0ms",
-        "log": ROOT / "out" / "game-run" / "flow_pixel_trans12_full2.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_trans12_full2",
+        "log": Path("game-run") / "flow_pixel_trans12_full2.log",
+        "dir": Path("game-run") / "fb_pixel_trans12_full2",
         "extra": [],
         "tolerance": 1,
         "allow_columns": [1279],
     },
     "trans4": {
         "fixture": MATRIX / "retry_a+0ms",
-        "log": ROOT / "out" / "game-run" / "flow_pixel_trans4.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_trans4",
+        "log": Path("game-run") / "flow_pixel_trans4.log",
+        "dir": Path("game-run") / "fb_pixel_trans4",
         "extra": [],
         "tolerance": 1,
         "allow_columns": [1279],
     },
     "lyrics": {
         "fixture": TRACE_FIXTURE,
-        "log": ROOT / "out" / "game-run" / "flow_pixel_lyrics.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_lyrics",
+        "log": Path("game-run") / "flow_pixel_lyrics.log",
+        "dir": Path("game-run") / "fb_pixel_lyrics",
         "extra": [],
         "tolerance": 1,
         "allow_columns": [1279],
     },
     "lyricend": {
         "fixture": TRACE_FIXTURE,
-        "log": ROOT / "out" / "game-run" / "flow_pixel_lyricend.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_lyricend",
+        "log": Path("game-run") / "flow_pixel_lyricend.log",
+        "dir": Path("game-run") / "fb_pixel_lyricend",
         "extra": [],
         "tolerance": 1,
         "allow_columns": [1279],
     },
     "clear": {
         "fixture": MATRIX / "clear_a+0ms_short60",
-        "log": ROOT / "out" / "game-run" / "flow_pixel_clear.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_clear",
+        "log": Path("game-run") / "flow_pixel_clear.log",
+        "dir": Path("game-run") / "fb_pixel_clear",
         "extra": ["--auto-free", "1"],
         "tolerance": 1,
     },
     "capdemo": {
         "fixture": TRACE_FIXTURE,
-        "log": ROOT / "out" / "game-run" / "flow_pixel_capdemo3.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_capdemo3",
+        "log": Path("game-run") / "flow_pixel_capdemo3.log",
+        "dir": Path("game-run") / "fb_pixel_capdemo3",
         "extra": ["--auto-free", "2"],
         "tolerance": 1,
     },
     "fail": {
         "fixture": MATRIX / "fail_a+0ms_short60",
-        "log": ROOT / "out" / "game-run" / "flow_pixel_fail.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_fail",
+        "log": Path("game-run") / "flow_pixel_fail.log",
+        "dir": Path("game-run") / "fb_pixel_fail",
         "extra": [],
         "tolerance": 1,
     },
     "fail_overlay": {
         "fixture": MATRIX / "fail_a+0ms_short60",
-        "log": ROOT / "out" / "game-run" / "flow_pixel_fail_overlay.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_fail_overlay",
+        "log": Path("game-run") / "flow_pixel_fail_overlay.log",
+        "dir": Path("game-run") / "fb_pixel_fail_overlay",
         "extra": [],
         "tolerance": 1,
     },
     "retry": {
         "fixture": MATRIX / "retry_a+0ms_short60",
-        "log": ROOT / "out" / "game-run" / "flow_pixel_retry.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_retry",
+        "log": Path("game-run") / "flow_pixel_retry.log",
+        "dir": Path("game-run") / "fb_pixel_retry",
         "extra": [],
         "tolerance": 1,
     },
     "abort": {
         "fixture": MATRIX / "abort_a+0ms_short60",
-        "log": ROOT / "out" / "game-run" / "flow_pixel_abort.log",
-        "dir": ROOT / "out" / "game-run" / "fb_pixel_abort",
+        "log": Path("game-run") / "flow_pixel_abort.log",
+        "dir": Path("game-run") / "fb_pixel_abort",
         "extra": [],
         "tolerance": 1,
     },
     "sr09_bganim": {
         "song": "SR09",
         "fixture": TRACE_FIXTURE,
-        "log": ROOT / "out" / "game-run" / "flow_probe_sr09g3dense.log",
-        "dir": ROOT / "out" / "game-run" / "fb_probe_sr09g3dense",
+        "log": Path("game-run") / "flow_probe_sr09g3dense.log",
+        "dir": Path("game-run") / "fb_probe_sr09g3dense",
         "extra": [],
         "word": "normal",
         "tolerance": 1,
@@ -155,9 +157,9 @@ ORIGINAL_CASES = {
     },
     "sr09_cycle": {
         "song": "SR09",
-        "fixture": ROOT / "out" / "fixture_trace2_nokey",
-        "log": ROOT / "out" / "game-run" / "flow_probe_sr09_cycle.log",
-        "dir": ROOT / "out" / "game-run" / "fb_probe_sr09_cycle",
+        "fixture": Path("fixture_trace2_nokey"),
+        "log": Path("game-run") / "flow_probe_sr09_cycle.log",
+        "dir": Path("game-run") / "fb_probe_sr09_cycle",
         "extra": [],
         "word": "normal",
         "tolerance": 1,
@@ -165,9 +167,9 @@ ORIGINAL_CASES = {
     },
     "sr03_echar": {
         "song": "SR03",
-        "fixture": ROOT / "out" / "fixture_trace2_nokey",
-        "log": ROOT / "out" / "game-run" / "flow_probe_sr03_echar.log",
-        "dir": ROOT / "out" / "game-run" / "fb_probe_sr03_echar",
+        "fixture": Path("fixture_trace2_nokey"),
+        "log": Path("game-run") / "flow_probe_sr03_echar.log",
+        "dir": Path("game-run") / "fb_probe_sr03_echar",
         "extra": [],
         "word": "normal",
         "tolerance": 1,
@@ -175,9 +177,9 @@ ORIGINAL_CASES = {
     },
     "sr03_lyric_empty": {
         "song": "SR03",
-        "fixture": ROOT / "out" / "fixture_trace2_nokey",
-        "log": ROOT / "out" / "game-run" / "flow_probe_sr03_lyric_empty.log",
-        "dir": ROOT / "out" / "game-run" / "fb_probe_sr03_lyric_empty",
+        "fixture": Path("fixture_trace2_nokey"),
+        "log": Path("game-run") / "flow_probe_sr03_lyric_empty.log",
+        "dir": Path("game-run") / "fb_probe_sr03_lyric_empty",
         "extra": [],
         "word": "normal",
         "tolerance": 1,
@@ -185,9 +187,9 @@ ORIGINAL_CASES = {
     },
     "sr03_lyric_empty_hq": {
         "song": "SR03",
-        "fixture": ROOT / "out" / "fixture_trace2_nokey",
-        "log": ROOT / "out" / "game-run" / "flow_probe_sr03_lyric_empty_hq.log",
-        "dir": ROOT / "out" / "game-run" / "fb_probe_sr03_lyric_empty_hq",
+        "fixture": Path("fixture_trace2_nokey"),
+        "log": Path("game-run") / "flow_probe_sr03_lyric_empty_hq.log",
+        "dir": Path("game-run") / "fb_probe_sr03_lyric_empty_hq",
         "extra": [],
         "word": "hq",
         "tolerance": 1,
@@ -196,8 +198,8 @@ ORIGINAL_CASES = {
     "sr09_empty_press": {
         "song": "SR09",
         "fixture": TRACE_FIXTURE,
-        "log": ROOT / "out" / "game-run" / "flow_probe_sr09g1.log",
-        "dir": ROOT / "out" / "game-run" / "fb_probe_sr09g1",
+        "log": Path("game-run") / "flow_probe_sr09g1.log",
+        "dir": Path("game-run") / "fb_probe_sr09g1",
         "extra": [],
         "word": "normal",
         "tolerance": 1,
@@ -205,9 +207,9 @@ ORIGINAL_CASES = {
     },
     "sr09_bganim_early": {
         "song": "SR09",
-        "fixture": ROOT / "out" / "fixture_trace2_nokey",
-        "log": ROOT / "out" / "game-run" / "flow_probe_sr09g1nokey.log",
-        "dir": ROOT / "out" / "game-run" / "fb_probe_sr09g1nokey",
+        "fixture": Path("fixture_trace2_nokey"),
+        "log": Path("game-run") / "flow_probe_sr09g1nokey.log",
+        "dir": Path("game-run") / "fb_probe_sr09g1nokey",
         "extra": [],
         "word": "normal",
         "tolerance": 1,
@@ -216,8 +218,8 @@ ORIGINAL_CASES = {
     "sr09_bganim_end": {
         "song": "SR09",
         "fixture": TRACE_FIXTURE,
-        "log": ROOT / "out" / "game-run" / "flow_probe_sr09end.log",
-        "dir": ROOT / "out" / "game-run" / "fb_probe_sr09end",
+        "log": Path("game-run") / "flow_probe_sr09end.log",
+        "dir": Path("game-run") / "fb_probe_sr09end",
         "extra": [],
         "word": "normal",
         "tolerance": 1,
@@ -395,9 +397,9 @@ def indices_from_log(log_path: Path) -> list[int]:
 def run_original_case(name: str):
     """Run one retail-original pixel comparison (thread-safe, no shared paths)."""
     case = ORIGINAL_CASES[name]
-    fixture = case["fixture"]
-    log_path = case["log"]
-    original_dir = case["dir"]
+    fixture = out_path(case["fixture"])
+    log_path = out_path(case["log"])
+    original_dir = out_path(case["dir"])
     missing = [
         str(p) for p in (fixture / "frames.csv", log_path, original_dir)
         if not p.exists()
@@ -499,7 +501,12 @@ def main() -> int:
                         help="rewrite tools/analysis/pixel_baseline.json")
     parser.add_argument("--jobs", type=int, default=4,
                         help="parallel workers for --original cases (default 4)")
+    parser.add_argument("--archive", default="",
+                        help="fallback snapshot root (default archive/out-archive, "
+                             "or SR_OUT_ARCHIVE)")
     args = parser.parse_args()
+    if args.archive:
+        set_archive_root(args.archive)
     ok = run_offline(args.update_baseline)
     if args.update_baseline:
         return 0 if ok else 1

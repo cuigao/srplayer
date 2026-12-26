@@ -18,12 +18,15 @@ Skips successfully when the local original captures / pack are unavailable.
 
 from __future__ import annotations
 
+import argparse
 import os
 import subprocess
 import sys
 from pathlib import Path
 
 from PIL import Image
+
+from out_paths import out_path, set_archive_root
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -77,17 +80,24 @@ def compare(name: str, original: Path, clone: Path, cursor: tuple[int, int],
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", default="",
+                        help="fallback snapshot root (default archive/out-archive, "
+                             "or SR_OUT_ARCHIVE)")
+    args = parser.parse_args()
+    if args.archive:
+        set_archive_root(args.archive)
     required = [
         ORIGINAL_UI / "ui.json",
         PLAYER,
-        OUT.parent / "p1_title_neutral.png",
-        OUT.parent / "p1_title_hover_option.png",
-        OUT.parent / "p1_title_down_option.png",
-        OUT.parent / "p1_select_initial.png",
-        OUT.parent / "p1_select_back_hover.png",
-        OUT.parent / "p1_select_back_down.png",
-        OUT.parent / "config_orig2.png",
-        OUT.parent / "config_fresh_orig.png",
+        out_path("p1_title_neutral.png"),
+        out_path("p1_title_hover_option.png"),
+        out_path("p1_title_down_option.png"),
+        out_path("p1_select_initial.png"),
+        out_path("p1_select_back_hover.png"),
+        out_path("p1_select_back_down.png"),
+        out_path("config_orig2.png"),
+        out_path("config_fresh_orig.png"),
     ]
     missing = [str(p) for p in required if not p.exists()]
     if missing:
@@ -119,31 +129,31 @@ def main() -> int:
     common = ["--songs", str(SONGS), "--ui", str(ORIGINAL_UI)]
 
     specs = [
-        ("title_neutral", OUT.parent / "p1_title_neutral.png", (800, 650),
+        ("title_neutral", out_path("p1_title_neutral.png"), (800, 650),
          ["--menu-shot", "title", str(OUT / "title_neutral.bmp"),
           "--menu-mouse", "800", "650"], False, env_fresh),
-        ("title_hover", OUT.parent / "p1_title_hover_option.png", (150, 470),
+        ("title_hover", out_path("p1_title_hover_option.png"), (150, 470),
          ["--menu-shot", "title", str(OUT / "title_hover.bmp"),
           "--menu-mouse", "150", "470"], False, env_fresh),
-        ("title_down", OUT.parent / "p1_title_down_option.png", (150, 470),
+        ("title_down", out_path("p1_title_down_option.png"), (150, 470),
          ["--menu-shot", "title", str(OUT / "title_down.bmp"),
           "--menu-mouse", "150", "470", "--menu-mouse-down"], False, env_fresh),
-        ("select_initial", OUT.parent / "p1_select_initial.png", (700, 500),
+        ("select_initial", out_path("p1_select_initial.png"), (700, 500),
          ["--menu-shot", "select", str(OUT / "select_initial.bmp"),
           "--menu-song", "SR01", "--menu-mouse", "700", "500",
           ], False, env_fresh),
-        ("select_hover", OUT.parent / "p1_select_back_hover.png", (332, 611),
+        ("select_hover", out_path("p1_select_back_hover.png"), (332, 611),
          ["--menu-shot", "select", str(OUT / "select_hover.bmp"),
           "--menu-song", "SR01", "--menu-mouse", "332", "611",
           "--menu-tick", "8"], False, env_fresh),
-        ("select_down", OUT.parent / "p1_select_back_down.png", (332, 611),
+        ("select_down", out_path("p1_select_back_down.png"), (332, 611),
          ["--menu-shot", "select", str(OUT / "select_down.bmp"),
           "--menu-song", "SR01", "--menu-mouse", "332", "611",
           "--menu-tick", "8", "--menu-mouse-down",
           ], False, env_fresh),
-        ("option_fresh", OUT.parent / "config_fresh_orig.png", (150, 470),
+        ("option_fresh", out_path("config_fresh_orig.png"), (150, 470),
          ["--menu-shot", "option", str(OUT / "option_fresh.bmp")], True, env_fresh),
-        ("option_saved", OUT.parent / "config_orig2.png", (700, 620),
+        ("option_saved", out_path("config_orig2.png"), (700, 620),
          ["--menu-shot", "option", str(OUT / "option_saved.bmp")], True, env_saved),
     ]
     ok = True

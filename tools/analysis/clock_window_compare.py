@@ -20,6 +20,8 @@ from __future__ import annotations
 import json
 import sys
 
+from out_paths import out_path
+
 QUANTUM = 882
 
 
@@ -33,7 +35,7 @@ def main() -> int:
             return 1
         emit_path = argv[i + 1]
         del argv[i:i + 2]
-    path = argv[0] if argv else "out/game-run/dinput_trace2.log"
+    path = argv[0] if argv else str(out_path("game-run/dinput_trace2.log"))
     traces = []
     hits = {}
     with open(path, "r", encoding="utf-8", errors="replace") as handle:

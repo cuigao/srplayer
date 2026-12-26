@@ -24,6 +24,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from out_paths import out_path, set_archive_root
+
 ROOT = Path(__file__).resolve().parents[2]
 PY = sys.executable
 READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
@@ -281,14 +283,19 @@ def main() -> int:
     parser.add_argument("--original", action="store_true")
     parser.add_argument("--short-play", type=int, default=0)
     parser.add_argument("--variant")
+    parser.add_argument("--archive", default="",
+                        help="fallback snapshot root (default archive/out-archive, "
+                             "or SR_OUT_ARCHIVE)")
     args = parser.parse_args()
+    if args.archive:
+        set_archive_root(args.archive)
     selected = args.path or sorted(PATHS)
     OUT.mkdir(parents=True, exist_ok=True)
     results = []
     failures = 0
     for path in selected:
         cfg = PATHS[path]
-        source = ROOT / "out" / "game-run" / cfg["source"]
+        source = out_path(Path("game-run") / cfg["source"])
         variants = []
         default_retry = 10 if path == "retry" else -1
         default_abort = 0 if path == "abort" else -1
