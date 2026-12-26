@@ -138,7 +138,7 @@ def main() -> int:
             check_single_window(fixture_trace, backend) and
             scenes == ["scene.enter menu", "scene.enter reader", "scene.enter menu"] and
             "renderer: headless fixture" in result.stdout and
-            "menu: resumed song=DEMO difficulty=normal status=reader exited: 0"
+            "menu: resumed song=DEMO difficulty=normal status=trainer exited: 0"
             in result.stdout)
         report(f"fixture_lifecycle[{backend}]", fixture_ok,
                f"rc={result.returncode} windows={sum(1 for l in fixture_trace if l.startswith('window.create '))}")

@@ -17,7 +17,7 @@ bool startsWithDash(const char* text) {
     return text != nullptr && text[0] == '-';
 }
 
-// Reader-only options are routed to the direct reader session; menu options
+// Trainer-only options are routed to the direct trainer session; menu options
 // (and a value-taking --play <songId>) stay in the Title/Song Select shell.
 bool isDirectReaderInvocation(const std::vector<std::string>& args) {
     for (std::size_t i = 1; i < args.size(); ++i) {
@@ -94,18 +94,19 @@ int main(int argc, char** argv) {
             rawArgs.emplace_back(argv[i] != nullptr ? argv[i] : "");
         }
 
-        // Extract repeatable --reader-arg <arg> pairs before classifying the
-        // invocation; extra reader options are forwarded only to the in-process
-        // reader session (useful for headless/regression menu tests).
-        // --app-trace <file> is an app-level debug hook consumed here so both
-        // menu and Reader share the same trace.
+        // Extract repeatable --trainer-arg <arg> pairs before classifying the
+        // invocation; --reader-arg remains as a legacy alias. Extra trainer
+        // options are forwarded only to the in-process trainer session (useful
+        // for headless/regression menu tests). --app-trace <file> is an
+        // app-level debug hook consumed here so both menu and Trainer share
+        // the same trace.
         std::vector<std::string> filtered;
         filtered.push_back(rawArgs[0]);
         std::vector<std::string> extraReaderArgs;
         for (std::size_t i = 1; i < rawArgs.size(); ++i) {
-            if (rawArgs[i] == "--reader-arg") {
+            if (rawArgs[i] == "--trainer-arg" || rawArgs[i] == "--reader-arg") {
                 if (i + 1 >= rawArgs.size()) {
-                    throw std::invalid_argument("missing value for --reader-arg");
+                    throw std::invalid_argument("missing value for " + rawArgs[i]);
                 }
                 extraReaderArgs.push_back(rawArgs[++i]);
                 continue;
@@ -160,7 +161,7 @@ int main(int argc, char** argv) {
             }
             resume.startSong = launch.songId;
             resume.difficulty = launch.difficulty;
-            resume.status = "reader exited: " + std::to_string(readerRc);
+            resume.status = "trainer exited: " + std::to_string(readerRc);
             // --auto-launch is a first-session test hook; the returned menu
             // session must stay interactive (or honor --menu-auto-quit).
             std::vector<std::string> next;

@@ -45,13 +45,13 @@ srvalidate --ui <UI_DIR>
 - UI pack 是全局的，不需要为每首歌复制一份；
 - 默认 UI 由 `python tools/generate_default_ui.py` 生成。
 
-### 菜单模式与直接 Reader 模式
+### 菜单模式与直接 Trainer 模式
 
 ```powershell
-# 单一可执行文件：默认进入 Title -> Free Play -> Song Select -> Reader
+# 单一可执行文件：默认进入 Title -> Free Play -> Song Select -> Trainer
 .\build\Release\srplayer.exe --songs data\songs --ui assets\ui\default
 
-# 直接进入读谱器（等价于原 srreader 用法）
+# 直接进入训练器 Trainer（等价于原 srreader 用法）
 .\build\Release\srplayer.exe --song data\songs\demo --ui assets\ui\default
 
 # 一次性启动某首曲目并退出
@@ -64,16 +64,16 @@ srvalidate --ui <UI_DIR>
 .\build\Release\srplayer.exe --list --songs data\songs
 ```
 
-- 菜单单击（Title/Song Select 按钮/PLAY/Enter）后在进程内运行 Reader；Title/Song Select/Option 共用同一个窗口；Reader 结束/`--quit-on-end`
-  后返回 Song Select，保留选曲与难度并显示 `reader exited: N`；
-- `--reader-arg <arg>` 可重复，用于把额外参数转发给进程内 Reader（例如 headless
-  fixture 回归）；
+- 菜单单击（Title/Song Select 按钮/PLAY/Enter）后在进程内运行 Trainer（训练器）；Title/Song Select/Option 共用同一个窗口；Trainer 结束/`--quit-on-end`
+  后返回 Song Select，保留选曲与难度并显示 `trainer exited: N`；
+- `--trainer-arg <arg>` 可重复，用于把额外参数转发给进程内 Trainer（例如 headless
+  fixture 回归）；旧名 `--reader-arg` 保留为兼容别名；
 - 原 `srselect` / `srreader` 两个可执行文件已合并为 `srplayer`，不再使用
   `CreateProcess`/`std::system` 子进程。
 
-## 运行初版读谱器
+## 运行训练器
 
-`srplayer` 是 SDL2 + SDL_Renderer + Dear ImGui + miniaudio 的读谱器/训练器，用于检查
+`srplayer` 是 SDL2 + SDL_Renderer + Dear ImGui + miniaudio 的训练器（Trainer），用于检查
 UI 布局、音符滚动、谱号动画和音频时钟。依赖不提交到仓库，先运行：
 
 ```powershell
@@ -99,7 +99,7 @@ Z X C V B N M , . /
 
 `key-down` 触发判定；Perfect/Great/Good/Miss 会更新分数、气槽和谱号。
 曲末会显示 `CLEAR`（气槽 ≥ 40）或 `FAILED`，按 `R` 重试。
-Reader 面板的 Difficulty 下拉框可在运行时切换并保存；切换会重置分数/气槽并从当前
+Trainer 面板的 Difficulty 下拉框可在运行时切换并保存；切换会重置分数/气槽并从当前
 音频位置继续。UI pack 下拉框可在 default/original 等已存在的 pack 间运行时切换。
 A-B loop 可用当前时间设置循环起止，到 B 后回到 A 并重置该段判定。
 没有音频设备时可用 `--no-audio` 退回帧累加时间。
@@ -145,7 +145,7 @@ A-B loop 可用当前时间设置循环起止，到 B 后回到 A 并重置该�
 --screenshot <bmp>  渲染一帧并退出（不初始化音频）
 ```
 
-原版 `Anime_xx.txt` 的 `BGANIM` / `ECHAR00` 已导入：读谱器会切换 BGANIM 组并播放口型帧；
+原版 `Anime_xx.txt` 的 `BGANIM` / `ECHAR00` 已导入：训练器会切换 BGANIM 组并播放口型帧；
 当前 BGANIM 只取活动组首帧，组内帧循环和转场仍待确认。
 
 ### 输入延迟标定
@@ -166,7 +166,7 @@ Linux:   $XDG_CONFIG_HOME/srplayer/config.json
 macOS:   ~/Library/Application Support/srplayer/config.json
 ```
 
-Reader 面板可调 Music/Sample volume，并用 `Save settings` 保存。
+Trainer 面板可调 Music/Sample volume，并用 `Save settings` 保存。
 
 当前后端是 SDL_Renderer，作为可替换的临时 2D 后端；正式版本仍计划使用 OpenGL。
 

@@ -198,7 +198,7 @@ python tools/analysis/srvision_verify.py check `
   可通过启动参数显式锁相（SR01 实测偏移0/-10 均可全 Perfect）。
 - 判定窗口可配置（D-2026-12-25-06）：`RhythmJudge::setWindowConfig`
   支持 Perfect/Great/Good 阈值（words）和 original 扫描窗口 pad；
-  reader CLI 提供 `--judge-perfect-ms`、`--judge-great-ms`、
+  trainer CLI 提供 `--judge-perfect-ms`、`--judge-great-ms`、
   `--judge-good-ms`、`--judge-scan-pad-ms`。默认仍为 1176/4704/9408
   words 与 pad=0；基准/测试不传这些参数，玩家/训练场景可放宽。
 - 新增 `tools/analysis/srvision_lead_sweep.py`，按 lead_ms 列表生成固定
@@ -275,7 +275,7 @@ python tools/analysis/srvision_matrix.py --root out/srv/matrix_v2 `
 - `srvision_verify.py::focus_window` 修复测试机 IME 抢占输入导致 SDL 收不到
   合成 WM_KEYDOWN 的问题（发送 en-US `WM_INPUTLANGCHANGEREQUEST`），
   clone original 短测恢复 21/21、66/66 Perfect。
-- D-2026-12-25-03 BGA 预热：clone reader 启动时预热全部 BGPIC/BGANIM/
+- D-2026-12-25-03 BGA 预热：clone trainer 启动时预热全部 BGPIC/BGANIM/
   角色 mouth 纹理（`--no-preload-bga` 可关闭），输出 `preload: ...ms`；
   clone_original 掉帧 71→6，固定 profile `lead_ms=-35.7` 后 matrix_v7
   **8/11 曲全 Perfect、3144/3147 Perfect、2 Great（晚向边界）、1 Miss**

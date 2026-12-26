@@ -23,28 +23,28 @@
   - `srimport --ui` 原版基础 UI 一次完整解包（textures + ui.json +
     layout.json，本地）
   - `srvalidate --ui` UI pack 校验
-- `srplayer` 单一游戏可执行文件（Title/Song Select 菜单 + 读谱器/训练器）：
+- `srplayer` 单一游戏可执行文件（Title/Song Select 菜单 + 训练器 Trainer）：
   - 菜单（原 `srselect`）：Title 8 项、Song Select、歌曲卡、难度 H/N/E、鼠标指针，
     `--songs/--ui/--language/--select/--start-song/--play/--list`；
-  - 选择歌曲后在**同一进程内**启动 Reader，结束后返回 Song Select（不再启动
+  - 选择歌曲后在**同一进程内**启动 Trainer（训练器），结束后返回 Song Select（不再启动
     `srreader.exe` 子进程）；
-  - 菜单与 Reader 共用同一个 SDL 窗口连续切换（不再销毁重建窗口）；
-    `--renderer sdl|gl` 同时作用于菜单与 Reader（默认 SDL）；
-  - 游戏本体（菜单输入/绘制、文字回退、Reader 画面与流程）完全由 SDL/GL
+  - 菜单与 Trainer 共用同一个 SDL 窗口连续切换（不再销毁重建窗口）；
+    `--renderer sdl|gl` 同时作用于菜单与 Trainer（默认 SDL）；
+  - 游戏本体（菜单输入/绘制、文字回退、Trainer 画面与流程）完全由 SDL/GL
     Canvas 支撑，不依赖 ImGui；ImGui 仅用于可选训练器/调试面板，`--no-imgui`
     可完全关闭且全部流程仍可运行；
   - 文字回退跨平台：Windows 用 GDI（保持原版旁路基线），非 Windows 用
     stb_truetype 栅格化系统/指定字体（Noto/WenQuanYi/DejaVu/PingFang 等候选，
     `SR_FONT` 或 `--font` 可覆盖），均通过 Canvas 绘制；
-  - 直接 Reader 模式等价于原 `srreader`：带 `--song` / `--fixture` / `--screenshot`
-    等参数时直接进入读谱器/训练器/无头 fixture；
+  - 直接 Trainer 模式等价于原 `srreader`：带 `--song` / `--fixture` / `--screenshot`
+    等参数时直接进入训练器/无头 fixture；
   - SDL2 + SDL_Renderer / OpenGL 3.3 + Dear ImGui + miniaudio
   - 1280×720 逻辑画布、UI pack、音符、谱号、分数/气槽
   - 音频时钟驱动谱面时间；30Hz 谱号反馈 tick
   - Hard/Normal/Easy 输入、Auto Note、Perfect/Great/Good/Miss、分数/气槽/连击初版
-  - Reader 面板可直接切换难度并保存到用户配置
+  - Trainer 面板可直接切换难度并保存到用户配置
   - A-B 循环、0.25x~2.0x 播放速度（保持音高，依赖 Signalsmith Stretch）
-  - Reader 面板可运行时切换 default/original UI pack
+  - Trainer 面板可运行时切换 default/original UI pack
   - 判定计数、均值偏移与偏移直方图
   - A-B 循环上一轮成绩/判定统计与最近 3 轮历史
   - 循环历史可导出到 `out/loop_history.csv`
@@ -55,7 +55,7 @@
   - 气槽曲线与 `out/gauge.csv` 导出
   - 键位/左右手提示（`--hand-hints`）
   - `FIXED60` 固定 60Hz 渲染/输入轮询
-  - OpenGL 3.3 后端（`--renderer gl`，菜单与 Reader 均支持；SDLRenderer 仍为默认）；
+  - OpenGL 3.3 后端（`--renderer gl`，菜单与 Trainer 均支持；SDLRenderer 仍为默认）；
     放大呈现支持 `--scale-filter bilinear|sharp|fsr1|bicubic`（GL，默认 bilinear；
     sharp 在整数倍时保持像素锐利、分数倍时等同整帧双线性）
   - 视觉演奏/闭环基线工具在 `tools/vision/`（独立构建，LibTorch/模型/Interception
@@ -135,7 +135,7 @@ Windows 一键构建（仅开发目录；输出到 `build-cmake\Release`，路�
 - `srplayer_start` 在歌曲目录为空时也会打印导入/配置提示，不再只有英文
   `no playable songs`。
 
-### 读谱器依赖
+### 训练器依赖
 
 `srplayer` 需要 SDL2、SDL2_image、Dear ImGui 和 miniaudio（含 stb_vorbis）。仓库不提交这些依赖，先下载到
 `local/deps/`（已被 `.gitignore` 忽略）：
@@ -171,10 +171,10 @@ cmake --build build --config Release --target srplayer
 - 路径：`SRPLAYER_EXE`、`SRIMPORT_EXE`、`GAME_DIR`、`SONGS_DIR`、`UI_PACK`、`RELEASE_DIR`；
 - 构建（开发目录）：`BUILD_DIR`、`BUILD_CONFIG`、`DEPS_DIR`、`CMAKE_EXE`；
 - 启动：`LANGUAGE`、`AUTO_IMPORT_UI`、`RENDERER`、`SCALE_FILTER`、`WINDOW_SIZE`、`NO_IMGUI`；
-- 延时/同步与 reader 参数：`INPUT_OFFSET_MS`、`OUTPUT_LATENCY_MS`、`START_PHASE_MS`、
+- 延时/同步与训练器参数：`INPUT_OFFSET_MS`、`OUTPUT_LATENCY_MS`、`START_PHASE_MS`、
   `LOCK_START_PHASE`、`TIMING`、`CLOCK`、`HEARTBEAT`、`FPS_MODE`、`VISUAL`、`JUDGE_*`、
   音量、`SPEED`、`HAND_HINTS`、`NO_AUDIO` 等；
-  reader 级参数由脚本自动包装为 `--reader-arg <flag>` 传给 `srplayer`；
+  训练器级参数由脚本自动包装为 `--trainer-arg <flag>` 传给 `srplayer`（`--reader-arg` 保留为兼容别名）；
 - 值为空表示不传该参数，沿用游戏内保存的设置或内置默认。
 
 布局自动适配：
@@ -297,7 +297,7 @@ $GameDir = "<GAME_DIR>"
 # 无窗口判定回放
 .\build\srreplay.exe --song data\songs\demo --difficulty hard --input replay.csv
 
-# Reader headless fixture 回放 / 统一回归
+# Trainer headless fixture 回放 / 统一回归
 .\build\srplayer.exe --song data\songs\demo --fixture out\fixture\frames.csv --fixture-inputs out\fixture\inputs.csv
 python tools\analysis\fixture_verify.py
 # 有原版环境时追加原版矩阵（需要本地游戏资产/日志）

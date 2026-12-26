@@ -150,9 +150,9 @@ try {
         $argv.Add('--no-imgui')
     }
 
-    # Reader-level arguments must be wrapped in --reader-arg pairs so the menu
-    # shell forwards them to the in-process reader session.
-    $readerValueFlags = [ordered]@{
+    # Trainer-level arguments must be wrapped in --trainer-arg pairs so the menu
+    # shell forwards them to the in-process trainer session.
+    $trainerValueFlags = [ordered]@{
         'INPUT_OFFSET_MS'     = '--input-offset-ms'
         'OUTPUT_LATENCY_MS'   = '--output-latency-ms'
         'TIMING'              = '--timing'
@@ -169,38 +169,38 @@ try {
         'SAMPLE_VOLUME'       = '--sample-volume'
         'SPEED'               = '--speed'
     }
-    foreach ($key in $readerValueFlags.Keys) {
+    foreach ($key in $trainerValueFlags.Keys) {
         $value = ([string]$config[$key]).Trim()
         if ($value -eq '') { continue }
-        $argv.Add('--reader-arg')
-        $argv.Add($readerValueFlags[$key])
-        $argv.Add('--reader-arg')
+        $argv.Add('--trainer-arg')
+        $argv.Add($trainerValueFlags[$key])
+        $argv.Add('--trainer-arg')
         $argv.Add($value)
     }
 
     $startPhase = ([string]$config['START_PHASE_MS']).Trim()
     if ($startPhase -ne '') {
-        $argv.Add('--reader-arg')
+        $argv.Add('--trainer-arg')
         $argv.Add('--start-phase-ms')
-        $argv.Add('--reader-arg')
+        $argv.Add('--trainer-arg')
         $argv.Add($startPhase)
     } else {
         $lock = ([string]$config['LOCK_START_PHASE']).Trim().ToLowerInvariant()
         if ($lock -eq '1' -or $lock -eq 'true' -or $lock -eq 'yes' -or $lock -eq 'on') {
-            $argv.Add('--reader-arg')
+            $argv.Add('--trainer-arg')
             $argv.Add('--lock-start-phase')
         } elseif ($lock -eq '0' -or $lock -eq 'false' -or $lock -eq 'no' -or $lock -eq 'off') {
-            $argv.Add('--reader-arg')
+            $argv.Add('--trainer-arg')
             $argv.Add('--no-lock-start-phase')
         }
     }
 
     if (ConvertTo-SrplayerBool ([string]$config['HAND_HINTS'])) {
-        $argv.Add('--reader-arg')
+        $argv.Add('--trainer-arg')
         $argv.Add('--hand-hints')
     }
     if (ConvertTo-SrplayerBool ([string]$config['NO_AUDIO'])) {
-        $argv.Add('--reader-arg')
+        $argv.Add('--trainer-arg')
         $argv.Add('--no-audio')
     }
 

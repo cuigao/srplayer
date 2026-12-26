@@ -40,49 +40,49 @@ $script:SrplayerSchema = @(
     @{ Key = 'NO_IMGUI'; Group = '启动（菜单级参数）'; Kind = 'bool'; Quick = $false;
        Desc = '是否禁用 ImGui 调试面板（1/0；1=传 --no-imgui）' }
 
-    @{ Key = 'INPUT_OFFSET_MS'; Group = '延时/同步（reader 参数）'; Kind = 'number'; Quick = $true;
+    @{ Key = 'INPUT_OFFSET_MS'; Group = '延时/同步（训练器参数）'; Kind = 'number'; Quick = $true;
        Desc = '输入偏移补偿毫秒；空=不传参，沿用游戏内已保存的设置' }
-    @{ Key = 'OUTPUT_LATENCY_MS'; Group = '延时/同步（reader 参数）'; Kind = 'number'; Quick = $true;
+    @{ Key = 'OUTPUT_LATENCY_MS'; Group = '延时/同步（训练器参数）'; Kind = 'number'; Quick = $true;
        Desc = '输出延迟补偿毫秒（precise 时钟）；空=不传参，默认 0' }
-    @{ Key = 'START_PHASE_MS'; Group = '延时/同步（reader 参数）'; Kind = 'number'; Quick = $true;
+    @{ Key = 'START_PHASE_MS'; Group = '延时/同步（训练器参数）'; Kind = 'number'; Quick = $true;
        Desc = '启动锁相相位偏移毫秒（非空=--start-phase-ms，隐含锁相）；空=不传参' }
-    @{ Key = 'LOCK_START_PHASE'; Group = '延时/同步（reader 参数）'; Kind = 'tri'; Quick = $false;
+    @{ Key = 'LOCK_START_PHASE'; Group = '延时/同步（训练器参数）'; Kind = 'tri'; Quick = $false;
        Desc = '启动锁相开关：空=不传参，1=--lock-start-phase，0=--no-lock-start-phase（START_PHASE_MS 非空时忽略）' }
 
-    @{ Key = 'TIMING'; Group = '时机/判定（reader 参数）'; Kind = 'choice'; Choices = @('legacy', 'precise'); Quick = $false;
+    @{ Key = 'TIMING'; Group = '时机/判定（训练器参数）'; Kind = 'choice'; Choices = @('legacy', 'precise'); Quick = $false;
        Desc = '计时钟配置：legacy 或 precise；空=默认' }
-    @{ Key = 'CLOCK'; Group = '时机/判定（reader 参数）'; Kind = 'choice'; Choices = @('original', 'precise'); Quick = $false;
+    @{ Key = 'CLOCK'; Group = '时机/判定（训练器参数）'; Kind = 'choice'; Choices = @('original', 'precise'); Quick = $false;
        Desc = '判定时钟：original 或 precise；空=默认' }
-    @{ Key = 'HEARTBEAT'; Group = '时机/判定（reader 参数）'; Kind = 'choice'; Choices = @('legacy5', 'legacy10', 'smooth30', 'render30'); Quick = $false;
+    @{ Key = 'HEARTBEAT'; Group = '时机/判定（训练器参数）'; Kind = 'choice'; Choices = @('legacy5', 'legacy10', 'smooth30', 'render30'); Quick = $false;
        Desc = '30Hz heartbeat 模式：legacy5 / legacy10 / smooth30 / render30；空=默认' }
-    @{ Key = 'FPS_MODE'; Group = '时机/判定（reader 参数）'; Kind = 'choice'; Choices = @('full', '30'); Quick = $false;
+    @{ Key = 'FPS_MODE'; Group = '时机/判定（训练器参数）'; Kind = 'choice'; Choices = @('full', '30'); Quick = $false;
        Desc = '帧节奏：full 或 30；空=默认' }
-    @{ Key = 'VISUAL'; Group = '时机/判定（reader 参数）'; Kind = 'choice'; Choices = @('refresh', 'smooth30'); Quick = $false;
+    @{ Key = 'VISUAL'; Group = '时机/判定（训练器参数）'; Kind = 'choice'; Choices = @('refresh', 'smooth30'); Quick = $false;
        Desc = '视觉时钟：refresh 或 smooth30；空=默认' }
-    @{ Key = 'REORDER_MS'; Group = '时机/判定（reader 参数）'; Kind = 'number'; Min = 0.0; Quick = $false;
+    @{ Key = 'REORDER_MS'; Group = '时机/判定（训练器参数）'; Kind = 'number'; Min = 0.0; Quick = $false;
        Desc = 'precise 输入重排窗口毫秒（默认 20）；空=不传参' }
-    @{ Key = 'JUDGE_PERFECT_MS'; Group = '时机/判定（reader 参数）'; Kind = 'number'; Min = 0.000001; Quick = $false;
+    @{ Key = 'JUDGE_PERFECT_MS'; Group = '时机/判定（训练器参数）'; Kind = 'number'; Min = 0.000001; Quick = $false;
        Desc = 'Perfect 判定距离毫秒（默认 13.333）；空=不传参' }
-    @{ Key = 'JUDGE_GREAT_MS'; Group = '时机/判定（reader 参数）'; Kind = 'number'; Min = 0.000001; Quick = $false;
+    @{ Key = 'JUDGE_GREAT_MS'; Group = '时机/判定（训练器参数）'; Kind = 'number'; Min = 0.000001; Quick = $false;
        Desc = 'Great 判定距离毫秒（默认 53.333）；空=不传参' }
-    @{ Key = 'JUDGE_GOOD_MS'; Group = '时机/判定（reader 参数）'; Kind = 'number'; Min = 0.000001; Quick = $false;
+    @{ Key = 'JUDGE_GOOD_MS'; Group = '时机/判定（训练器参数）'; Kind = 'number'; Min = 0.000001; Quick = $false;
        Desc = 'Good 判定距离毫秒（默认 106.667）；空=不传参' }
-    @{ Key = 'JUDGE_SCAN_PAD_MS'; Group = '时机/判定（reader 参数）'; Kind = 'number'; Min = 0.0; Quick = $false;
+    @{ Key = 'JUDGE_SCAN_PAD_MS'; Group = '时机/判定（训练器参数）'; Kind = 'number'; Min = 0.0; Quick = $false;
        Desc = 'original 扫描窗口附加余量毫秒（默认 0）；空=不传参' }
 
-    @{ Key = 'MUSIC_VOLUME'; Group = '音量/玩法（reader 参数）'; Kind = 'number'; Min = 0.0; Max = 1.5; Quick = $false;
+    @{ Key = 'MUSIC_VOLUME'; Group = '音量/玩法（训练器参数）'; Kind = 'number'; Min = 0.0; Max = 1.5; Quick = $false;
        Desc = '音乐音量 0..1.5；空=不传参，沿用游戏内设置' }
-    @{ Key = 'SAMPLE_VOLUME'; Group = '音量/玩法（reader 参数）'; Kind = 'number'; Min = 0.0; Max = 1.5; Quick = $false;
+    @{ Key = 'SAMPLE_VOLUME'; Group = '音量/玩法（训练器参数）'; Kind = 'number'; Min = 0.0; Max = 1.5; Quick = $false;
        Desc = '按键/样本音量 0..1.5；空=不传参，沿用游戏内设置' }
-    @{ Key = 'SPEED'; Group = '音量/玩法（reader 参数）'; Kind = 'number'; Min = 0.25; Max = 2.0; Quick = $false;
+    @{ Key = 'SPEED'; Group = '音量/玩法（训练器参数）'; Kind = 'number'; Min = 0.25; Max = 2.0; Quick = $false;
        Desc = '谱面播放速度 0.25..2.0；空=默认' }
-    @{ Key = 'HAND_HINTS'; Group = '音量/玩法（reader 参数）'; Kind = 'bool'; Quick = $false;
+    @{ Key = 'HAND_HINTS'; Group = '音量/玩法（训练器参数）'; Kind = 'bool'; Quick = $false;
        Desc = '是否显示按键/手位提示（1=传 --hand-hints，0/空=关闭）' }
-    @{ Key = 'NO_AUDIO'; Group = '音量/玩法（reader 参数）'; Kind = 'bool'; Quick = $false;
+    @{ Key = 'NO_AUDIO'; Group = '音量/玩法（训练器参数）'; Kind = 'bool'; Quick = $false;
        Desc = '禁用音频播放/时钟（1=传 --no-audio，0/空=正常音频）' }
 
     @{ Key = 'EXTRA_ARGS'; Group = '其他'; Kind = 'raw'; Quick = $false;
-       Desc = '追加到 srplayer 命令行的原始参数（支持双引号；菜单级参数；reader 参数需写 --reader-arg ...）' }
+       Desc = '追加到 srplayer 命令行的原始参数（支持双引号；菜单级参数；训练器参数需写 --trainer-arg ...）' }
 )
 
 function Get-SrplayerSchema {

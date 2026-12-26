@@ -8,7 +8,7 @@ Covers:
   * full menu session -> in-process reader -> Song Select resume lifecycle
     (uses the --auto-launch/--menu-auto-quit test hooks; skipped gracefully
     only when the current session has no usable SDL video device);
-  * --reader-arg forwarding and validation;
+  * --trainer-arg forwarding/validation (and legacy --reader-arg alias);
   * source check that the launcher no longer spawns a child executable.
 """
 
@@ -69,12 +69,12 @@ def main() -> int:
             failures += 1
 
     common_reader_args = [
-        "--reader-arg", "--fixture", "--reader-arg", str(FIXTURE),
-        "--reader-arg", "--word", "--reader-arg", "off",
-        "--reader-arg", "--auto-free", "--reader-arg", "1",
-        "--reader-arg", "--loop-a", "--reader-arg", "0.5",
-        "--reader-arg", "--loop-b", "--reader-arg", "1.1",
-        "--reader-arg", "--max-loops", "--reader-arg", "1",
+        "--trainer-arg", "--fixture", "--trainer-arg", str(FIXTURE),
+        "--trainer-arg", "--word", "--trainer-arg", "off",
+        "--trainer-arg", "--auto-free", "--trainer-arg", "1",
+        "--trainer-arg", "--loop-a", "--trainer-arg", "0.5",
+        "--trainer-arg", "--loop-b", "--trainer-arg", "1.1",
+        "--trainer-arg", "--max-loops", "--trainer-arg", "1",
     ]
 
     # 1. Catalog/list mode via the unified front end.
@@ -124,9 +124,9 @@ def main() -> int:
               "menu session produced launch request")
         check("renderer: headless fixture" in lifecycle.stdout,
               "menu lifecycle ran reader in-process")
-        check("menu: resumed song=DEMO difficulty=normal status=reader exited: 0"
+        check("menu: resumed song=DEMO difficulty=normal status=trainer exited: 0"
               in lifecycle.stdout,
-              "Song Select resumed with reader status and selection")
+              "Song Select resumed with trainer status and selection")
         for bad in ("srreader", "CreateProcess"):
             check(bad not in lifecycle.stdout and bad not in lifecycle.stderr,
                   f"menu lifecycle has no child-spawn artifact ({bad})")
@@ -262,11 +262,24 @@ def main() -> int:
               "fresh default Normal still reaches PLAY after volume edit")
         appdata_cfg.unlink(missing_ok=True)
 
-    # 4. --reader-arg validation.
+    # 4. --trainer-arg validation and legacy --reader-arg alias.
     missing = run(["--play", "DEMO", "--songs", str(ROOT / "data" / "songs"),
-                   "--reader-arg"])
-    check(missing.returncode != 0 and "missing value for --reader-arg" in missing.stderr,
-          "missing --reader-arg value rejected")
+                   "--trainer-arg"])
+    check(missing.returncode != 0 and "missing value for --trainer-arg" in missing.stderr,
+          "missing --trainer-arg value rejected")
+    missing_legacy = run(["--play", "DEMO", "--songs", str(ROOT / "data" / "songs"),
+                          "--reader-arg"])
+    check(missing_legacy.returncode != 0 and
+          "missing value for --reader-arg" in missing_legacy.stderr,
+          "missing legacy --reader-arg value rejected")
+    legacy = run([
+        "--play", "DEMO", "--songs", str(ROOT / "data" / "songs"),
+        "--ui", str(ROOT / "assets" / "ui" / "default"), "--language", "en",
+        "--reader-arg", "--fixture", "--reader-arg", str(FIXTURE),
+        "--reader-arg", "--word", "--reader-arg", "off",
+    ])
+    check(legacy.returncode == 0 and "renderer: headless fixture" in legacy.stdout,
+          "legacy --reader-arg alias still forwards arguments")
 
     # 5. Source-level guarantee: unified launcher uses in-process call, not
     #    CreateProcess/ShellExecute/system.

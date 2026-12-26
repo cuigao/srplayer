@@ -53,8 +53,8 @@ evidence: [D-2026-10-18-01, D-2026-10-18-02, D-2026-10-18-04]
 
 ## 当前状态
 
-单一游戏可执行文件 `srplayer` 已合并完成：Title/Song Select 菜单与 Reader/训练器
-在同一进程内运行（`D-2026-12-20-07`）。直接 Reader 模式仍保留原 `srreader` 参数与
+单一游戏可执行文件 `srplayer` 已合并完成：Title/Song Select 菜单与训练器（Trainer）
+在同一进程内运行（`D-2026-12-20-07`）。直接 Trainer 模式仍保留原 `srreader` 参数与
 脚本兼容，`--fixture` 无头回放不需要窗口/音频。
 
 已完成：

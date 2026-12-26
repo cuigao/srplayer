@@ -177,7 +177,7 @@ struct Options {
 
 void printUsage() {
     std::cout
-        << "srplayer - Symphonic Rain chart/UI reader (direct reader mode)\n"
+        << "srplayer - Symphonic Rain chart/UI trainer (direct trainer mode)\n"
         << "\n"
         << "Usage:\n"
         << "  srplayer --song <dir> [options]   (or menu mode without --song)\n"
@@ -1102,7 +1102,7 @@ int sr::app::runReaderApp(int argc, char** argv,
                     *sessionSlot = std::make_unique<AppSession>(
                         options.useOpenGl ? AppSession::Backend::Gl
                                           : AppSession::Backend::Sdl,
-                        "Symphonic Rain Reader", options.windowWidth,
+                        "Symphonic Rain Trainer", options.windowWidth,
                         options.windowHeight);
                 }
                 session = sessionSlot->get();
@@ -1110,11 +1110,11 @@ int sr::app::runReaderApp(int argc, char** argv,
                 ownedSession = std::make_unique<AppSession>(
                     options.useOpenGl ? AppSession::Backend::Gl
                                       : AppSession::Backend::Sdl,
-                    "Symphonic Rain Reader", options.windowWidth,
+                    "Symphonic Rain Trainer", options.windowWidth,
                     options.windowHeight);
                 session = ownedSession.get();
             }
-            session->setTitle("Symphonic Rain Reader");
+            session->setTitle("Symphonic Rain Trainer");
             session->setCursorVisible(true);
             options.useOpenGl = session->isOpenGl();
             if (options.scaleFilterProvided) {
@@ -3103,7 +3103,7 @@ int sr::app::runReaderApp(int argc, char** argv,
             if (showDebugPanel && !calibrateMode) {
                 ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
                 ImGui::SetNextWindowSize(ImVec2(390, 650), ImGuiCond_FirstUseEver);
-                ImGui::Begin("Reader");
+                ImGui::Begin("Trainer");
                 ImGui::Text("Song: %s", song.id.c_str());
                 if (flowEnabled) {
                     ImGui::Text("Flow: %s", sr::game::phaseName(flow.phase()));

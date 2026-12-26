@@ -224,8 +224,9 @@ Options parseOptions(int argc, char** argv) {
                          "  --no-imgui         disable ImGui debug/trainer panels\n"
                          "  --menu-mouse <x> <y> / --menu-mouse-down / --menu-click / --menu-tick <30hz>\n"
                          "  --menu-song <id> / --menu-difficulty <hard|normal|easy>\n"
-                         "  --reader-arg <arg>  extra arg forwarded to the in-process reader\n"
-                         "Direct reader mode: srplayer --song <dir> [reader options]\n";
+                         "  --trainer-arg <arg>  extra arg forwarded to the in-process trainer\n"
+                         "  --reader-arg <arg>   legacy alias for --trainer-arg\n"
+                         "Direct trainer mode: srplayer --song <dir> [trainer options]\n";
             std::exit(0);
         } else {
             throw std::runtime_error("unknown option: " + arg);
@@ -695,7 +696,7 @@ int sr::app::runSelectApp(int argc, char** argv, SelectLaunchRequest* launchOut,
         // captures (30Hz update ticks):
         //   Title -> Song Select : fade to Wait card 32, black 4, Windmill 32
         //   Song Select -> Title : fade 16, black 3, Windmill 16 (2x progress)
-        //   Song Select -> Reader: fade 32, black 19, then Reader Swirl 32
+        //   Song Select -> Trainer: fade 32, black 19, then Trainer Swirl 32
         struct MenuLoadingTiming {
             int fadeTicks = 32;
             int blackTicks = 4;
