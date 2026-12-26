@@ -189,6 +189,7 @@
 | D-2026-12-26-15 | 2026-12-26 | Vision 校验页原理框图 | 完成（section2e 新增 5 节点原理框图：SR/srplayer → DXGI 抓屏 → AI 推理 → 过线预测 → Interception 注入，回路显示按键回到 DirectInput/SDL 判定；标注 srvision_player 独立进程只看画面/不读内存；结果数字更新为最新回归；section2e 16→19s，总片长 166.5→169.5s，音频淡出改为相对片尾并重新 remux；重新渲染拼接成片 2:49.5） | tools/video、docs/devlog、INDEX |
 | D-2026-12-27-01 | 2026-12-27 | 16:9 封面 | 完成（新增 cover_16x9.html 1920×1080 全幅训练器画面 + 渐变描边艺术字 + 右侧三行要点；导出 out/video/cover_16x9.png/.jpg；README 更新） | tools/video、docs/devlog、INDEX |
 | D-2026-12-27-02 | 2026-12-27 | 清理 out 与 build，归档本地快照 | 完成（out 有价值内容移入 archive/out-archive：video 精简归档、fixtures/traces/menu 参考图、20 个原版像素抓帧、关键日志、other-logs.zip、srv-vision-runs.zip；新增 out_paths.py 优先 out 缺失回退 archive，fixture/menu/audio 脚本接入并支持 --archive；render_frames 自动补齐 assets；删除整个 out 与旧 build/build-win32/build-input-probe/build-cmake/import） | tools/analysis、tools/video、docs/devlog、INDEX |
+| D-2026-12-27-03 | 2026-12-27 | game-run 原始帧与冷日志 7z 压缩 | 完成（20 个 case 各打包 7z LZMA2 mx=5 + manifest，3933.8→189.5 MB；热日志/other-logs.zip 保持明文；out_paths.py 新增 ensure_from_7z 按需解压到 out/game-run；fixture_pixel_verify/pixel_compare 接入；--original-case hit 从干净 out 自动解压通过；game-run 4.2GB→453MB） | tools/analysis、docs/devlog、INDEX |
 
 ## 追加规则
 

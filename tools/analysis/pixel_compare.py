@@ -38,7 +38,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from out_paths import out_path
+from out_paths import ensure_from_7z
 
 WIDTH = 1280
 HEIGHT = 720
@@ -238,7 +238,7 @@ def parse_fb_log(log_path: Path) -> dict[int, Path]:
                 else:
                     rel = ""
                 if rel:
-                    path = out_path(rel)
+                    path = ensure_from_7z(rel)
             if path.exists():
                 mapping[int(fixture)] = path
     return mapping

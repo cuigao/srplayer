@@ -32,7 +32,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from out_paths import out_path, set_archive_root
+from out_paths import ensure_from_7z, out_path, set_archive_root
 
 ROOT = Path(__file__).resolve().parents[2]
 READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
@@ -398,8 +398,8 @@ def run_original_case(name: str):
     """Run one retail-original pixel comparison (thread-safe, no shared paths)."""
     case = ORIGINAL_CASES[name]
     fixture = out_path(case["fixture"])
-    log_path = out_path(case["log"])
-    original_dir = out_path(case["dir"])
+    log_path = ensure_from_7z(case["log"])
+    original_dir = ensure_from_7z(case["dir"])
     missing = [
         str(p) for p in (fixture / "frames.csv", log_path, original_dir)
         if not p.exists()
