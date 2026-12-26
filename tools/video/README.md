@@ -73,7 +73,8 @@ python tools\video\showcase\render_frames.py --page section2a.html --fps 30 `
 
 - `SymphonicRain_showcase_1080p60.mp4`：1920×1080 60fps，H.264 + AAC，2:49.5
 - `preview/sr01_preview.mp4`：SR01 训练器 53.5s 预览
-- `cover_4x3.png` / `cover_4x3.jpg`：4:3 封面（1600×1200），训练器实机帧 + 艺术字标题
+- `cover_4x3.png` / `cover_4x3.jpg`：4:3 封面（1600×1200），训练器实机帧 + 艺术字标题 + 右侧三行要点
+- `cover_16x9.png` / `cover_16x9.jpg`：16:9 封面（1920×1080），同一风格全幅训练器画面 + 艺术字 + 要点
 
 封面底图取实机预览第 52 帧：
 
@@ -82,6 +83,8 @@ ffmpeg -y -i out\video\preview\sr01_preview_video.mp4 `
   -vf "select=eq(n\,52)" -vframes 1 out\video\assets\cover_trainer.png
 python tools\video\showcase\render_frames.py --page cover.html --fps 1 --times 0 `
   --width 1600 --height 1200 --out out\video\build\cover
+python tools\video\showcase\render_frames.py --page cover_16x9.html --fps 1 --times 0 `
+  --width 1920 --height 1080 --out out\video\build\cover16
 ```
 
 原版游戏素材只在本地使用，不入库。
