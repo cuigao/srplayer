@@ -26,6 +26,17 @@
     text-shadow:0 3px 14px rgba(0,0,0,.9), 0 0 24px rgba(111,211,191,.25); padding-left:12px; }
   .subtitle small { display:block; font-size:18px; letter-spacing:5px; color:#9fc0cd; font-weight:400; margin-top:8px; padding-left:5px; }
   .flourish { position:absolute; left:810px; top:250px; width:540px; height:18px; opacity:.85; }
+  .points { position:absolute; left:1012px; top:356px; width:544px; padding:26px 30px 25px 34px;
+    border-radius:18px; background:linear-gradient(180deg, rgba(6,13,20,.72), rgba(6,13,20,.60));
+    border:1px solid rgba(111,211,191,.30); box-shadow:0 16px 38px rgba(0,0,0,.42),
+    inset 0 1px 0 rgba(255,255,255,.05); backdrop-filter:blur(4px); }
+  .points .line { display:flex; align-items:center; gap:16px; font-size:35px; line-height:1.18;
+    font-weight:600; color:#f1f7fb; letter-spacing:1px; text-shadow:0 2px 10px rgba(0,0,0,.65);
+    padding:10px 0; }
+  .points .line + .line { border-top:1px solid rgba(255,255,255,.10); }
+  .points .mark { flex:0 0 auto; width:12px; height:12px; transform:rotate(45deg);
+    background:linear-gradient(135deg,#f1c65b,#ffe6a3); box-shadow:0 0 12px rgba(241,198,91,.55); }
+  .points .line:nth-child(2) .mark { background:linear-gradient(135deg,#6fd3bf,#c6fff2); box-shadow:0 0 12px rgba(111,211,191,.55); }
   .url { position:absolute; right:44px; bottom:36px; font-family:Consolas, monospace; font-size:24px;
     color:rgba(225,238,247,.72); letter-spacing:.5px; }
   .badge { position:absolute; left:44px; bottom:36px; font-size:22px; color:rgba(225,238,247,.72);
@@ -98,6 +109,11 @@
     <path d="M270 2 L278 9 L270 16 L262 9 Z" fill="#f1c65b" opacity=".9"/>
     <circle cx="248" cy="9" r="2.5" fill="#6fd3bf"/><circle cx="292" cy="9" r="2.5" fill="#6fd3bf"/>
   </svg>
+  <div class="points">
+    <div class="line"><span class="mark"></span><span>音游机制逆向分析</span></div>
+    <div class="line"><span class="mark"></span><span>音游C++像素级复刻</span></div>
+    <div class="line"><span class="mark"></span><span>AI演奏一致性验证</span></div>
+  </div>
   <div class="badge"><b>SR01</b> · Hard · Trainer</div>
   <div class="url">github.com/cuigao/srplayer</div>
 </div>
