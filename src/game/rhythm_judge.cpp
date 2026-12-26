@@ -68,6 +68,23 @@ void RhythmJudge::load(const format::SongPackage& package, Difficulty difficulty
         state.index = noteIndex;
         notes_.push_back(state);
     }
+
+    theoreticalMaxScore_ = 0;
+    int gauge = 20;
+    int perfectStreak = 0;
+    for (const auto& note : notes_) {
+        if (note.autoPlay) {
+            gauge = std::min(59, gauge + 1);
+            continue;
+        }
+        perfectStreak = std::min(perfectStreak + 1, 10);
+        int points = 20 * perfectStreak + 15;
+        if (gauge == 59) {
+            points += 96;
+        }
+        theoreticalMaxScore_ = std::min(999999999, theoreticalMaxScore_ + points);
+        gauge = std::min(59, gauge + 1);
+    }
 }
 
 void RhythmJudge::setAllAuto(bool enabled) {

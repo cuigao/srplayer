@@ -86,6 +86,10 @@ public:
     int perfectStreak() const { return perfectStreak_; }
     std::size_t judgedCount() const { return judgedCount_; }
     std::size_t noteCount() const { return notes_.size(); }
+    // Full-chart score with every manual note Perfect (gauge starts at 20,
+    // Perfect streak caps at 10, +96 when gauge is already 59 before scoring,
+    // Auto notes add gauge only). Matches tools/analysis/srplayer_max_score.py.
+    int theoreticalMaxScore() const { return theoreticalMaxScore_; }
     int gradeCount(Grade grade) const;
     int autoCount() const { return autoCount_; }
     const std::vector<std::int64_t>& hitOffsets() const { return hitOffsets_; }
@@ -116,6 +120,7 @@ private:
     std::size_t judgedCount_ = 0;
     std::array<int, 4> gradeCounts_{};
     int autoCount_ = 0;
+    int theoreticalMaxScore_ = 0;
     std::vector<std::int64_t> hitOffsets_;
     std::vector<HitRecord> hitRecords_;
     std::array<bool, 30> laneConsumed_{};

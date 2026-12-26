@@ -381,6 +381,62 @@ int main() {
     }
     expect(rejectedInvalid, "non-monotonic judge thresholds are rejected");
 
+    // Theoretical maximum score: mirrors srplayer_max_score.py / applyGrade.
+    {
+        sr::format::SongPackage tenNotes;
+        for (int i = 0; i < 10; ++i) {
+            sr::format::PackageNote note;
+            note.tick = 1000 + i * 1000;
+            note.lane = 0;
+            note.sample = "a";
+            tenNotes.notes.push_back(note);
+        }
+        judge.load(tenNotes, sr::Difficulty::Hard);
+        expect(judge.theoreticalMaxScore() == 1250,
+               "theoretical max: 10 manual Perfect notes = 1250");
+
+        sr::format::SongPackage fortyNotes;
+        for (int i = 0; i < 40; ++i) {
+            sr::format::PackageNote note;
+            note.tick = 1000 + i * 1000;
+            note.lane = 0;
+            note.sample = "a";
+            fortyNotes.notes.push_back(note);
+        }
+        judge.load(fortyNotes, sr::Difficulty::Hard);
+        expect(judge.theoreticalMaxScore() == 7796,
+               "theoretical max: 40 manual Perfect notes include full-gauge bonus");
+
+        sr::format::SongPackage autoThenManual;
+        for (int i = 0; i < 40; ++i) {
+            sr::format::PackageNote note;
+            note.tick = 1000 + i * 1000;
+            note.lane = 2;
+            note.sample = "d";
+            if (i < 39) {
+                note.hasAuto = true;
+                note.autoPlay = true;
+            }
+            autoThenManual.notes.push_back(note);
+        }
+        judge.load(autoThenManual, sr::Difficulty::Hard);
+        expect(judge.theoreticalMaxScore() == 131,
+               "theoretical max: 39 Auto notes fill gauge; final Perfect gets +96");
+
+        sr::format::SongPackage easyLane;
+        sr::format::PackageNote edge;
+        edge.tick = 1000;
+        edge.lane = 0;
+        edge.sample = "a";
+        easyLane.notes.push_back(edge);
+        judge.load(easyLane, sr::Difficulty::Easy);
+        expect(judge.theoreticalMaxScore() == 0,
+               "theoretical max: Easy edge lane is Auto and scores 0");
+        judge.load(easyLane, sr::Difficulty::Hard);
+        expect(judge.theoreticalMaxScore() == 35,
+               "theoretical max: same note is manual on Hard");
+    }
+
     if (failures == 0) {
         std::cout << "rhythm_judge_test: ok\n";
         return 0;

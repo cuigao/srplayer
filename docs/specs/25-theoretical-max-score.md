@@ -92,6 +92,20 @@ Auto Note:
   所有 10 个 Perfect 都是基础分：`35+55+75+...+215 = 1250`；Easy 仅 4 个
   手动 Perfect，`35+55+75+95 = 260`。
 
+## 3.1 训练器面板显示
+
+Trainer 面板顶部（`Song` / `Flow` 下方、`Difficulty` 上方）显示当前难度的
+理论最高分：
+
+```text
+Theoretical max: 68441
+```
+
+该值由 `RhythmJudge::load()` 按当前难度和曲目包谱面直接计算
+（`RhythmJudge::theoreticalMaxScore()`），与本节表格及
+`tools/analysis/srplayer_max_score.py` 使用同一规则；切换难度时随
+`judge.load()` 更新，暂停、时间拖动和 A-B 循环不改变整曲理论最高分。
+
 ## 4. 脚本与验证
 
 ### 4.1 用法

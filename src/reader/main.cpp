@@ -3111,6 +3111,7 @@ int sr::app::runReaderApp(int argc, char** argv,
                         ImGui::Text("Result: %d", flow.status().resultCode);
                     }
                 }
+                ImGui::Text("Theoretical max: %d", judge.theoreticalMaxScore());
                 int difficultyIndex = static_cast<int>(options.difficulty);
                 const char* difficulties[] = {"Normal", "Hard", "Easy"};
                 if (ImGui::Combo("Difficulty", &difficultyIndex, difficulties, 3)) {

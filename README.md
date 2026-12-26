@@ -42,7 +42,8 @@
   - 1280×720 逻辑画布、UI pack、音符、谱号、分数/气槽
   - 音频时钟驱动谱面时间；30Hz 谱号反馈 tick
   - Hard/Normal/Easy 输入、Auto Note、Perfect/Great/Good/Miss、分数/气槽/连击初版
-  - Trainer 面板可直接切换难度并保存到用户配置
+  - Trainer 面板可直接切换难度并保存到用户配置，顶部显示当前难度理论最高分
+    （`Theoretical max`，按当前曲目谱面计算）
   - A-B 循环、0.25x~2.0x 播放速度（保持音高，依赖 Signalsmith Stretch）
   - Trainer 面板可运行时切换 default/original UI pack
   - 判定计数、均值偏移与偏移直方图
