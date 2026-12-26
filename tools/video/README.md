@@ -31,6 +31,18 @@ python tools\video\render_trace_audio.py `
   --out out\video\preview\sr01_preview_audio.wav
 ```
 
+成片音轨由 `tools/video/build_showcase_audio.py` 生成：全程使用 SR01 原曲，不使用
+合成 pad。开屏/菜单 0–17s 使用原曲 8.017→25.017s；17–70.5s 使用上面的实机音频；
+70.5s 起从实机暂停位置的 34.317s 以 0.8 增益继续播放（0.3s 淡入），到 161.5–166.0s
+淡出并在片尾留 0.5s 静音。最后用 `-c:v copy` 替换原视频的音轨。
+
+```powershell
+python tools\video\build_showcase_audio.py
+ffmpeg -i out\video\SymphonicRain_showcase_1080p60.mp4 -i out\video\build\final_audio_v2.wav `
+  -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart `
+  out\video\build\showcase_audio_v2.mp4
+```
+
 ## 幻灯片与成片
 
 `tools/video/showcase/` 是 1920×1080 的 HTML/CSS/JS 场景，每页暴露 `window.setTime(t)`；
@@ -61,5 +73,15 @@ python tools\video\showcase\render_frames.py --page section2a.html --fps 30 `
 
 - `SymphonicRain_showcase_1080p60.mp4`：1920×1080 60fps，H.264 + AAC，2:46.5
 - `preview/sr01_preview.mp4`：SR01 训练器 53.5s 预览
+- `cover_4x3.png` / `cover_4x3.jpg`：4:3 封面（1600×1200），训练器实机帧 + 艺术字标题
 
-背景 pad 为脚本生成的柔和和弦铺底，不随仓库分发；原版游戏素材只在本地使用，不入库。
+封面底图取实机预览第 52 帧：
+
+```powershell
+ffmpeg -y -i out\video\preview\sr01_preview_video.mp4 `
+  -vf "select=eq(n\,52)" -vframes 1 out\video\assets\cover_trainer.png
+python tools\video\showcase\render_frames.py --page cover.html --fps 1 --times 0 `
+  --width 1600 --height 1200 --out out\video\build\cover
+```
+
+原版游戏素材只在本地使用，不入库。

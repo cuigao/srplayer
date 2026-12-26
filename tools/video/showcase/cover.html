@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  html, body { width: 1600px; height: 1200px; }
+  .stage { width: 1600px; height: 1200px;
+    background:
+      radial-gradient(900px 520px at 68% 8%, rgba(24,62,78,.62), rgba(24,62,78,0) 70%),
+      radial-gradient(760px 460px at 12% 86%, rgba(18,42,58,.50), rgba(18,42,58,0) 72%),
+      linear-gradient(180deg, #071018 0%, #0a141e 48%, #060a0f 100%); }
+  .rain { position:absolute; inset:0; opacity:.45; }
+  .shot-wrap { position:absolute; left:0; top:150px; width:1600px; height:900px; overflow:hidden;
+    box-shadow: 0 22px 60px rgba(0,0,0,.55); }
+  .shot { width:1600px; height:900px; display:block; object-fit:cover; }
+  .shot-shade { position:absolute; inset:0;
+    background:
+      linear-gradient(180deg, rgba(6,12,19,.86) 0%, rgba(6,12,19,.50) 14%, rgba(6,12,19,.05) 30%, rgba(6,12,19,0) 70%, rgba(6,12,19,.55) 100%),
+      linear-gradient(90deg, rgba(6,12,19,.28) 0%, rgba(6,12,19,0) 38%, rgba(6,12,19,0) 72%, rgba(6,12,19,.22) 100%); }
+  .top-line { position:absolute; left:0; top:150px; width:1600px; height:2px;
+    background:linear-gradient(90deg, rgba(111,211,191,0), rgba(111,211,191,.55), rgba(241,198,91,.55), rgba(241,198,91,0)); }
+  .bottom-shade { position:absolute; left:0; top:990px; width:1600px; height:210px;
+    background:linear-gradient(180deg, rgba(6,10,15,0) 0%, rgba(6,10,15,.74) 55%, rgba(6,10,15,.96) 100%); }
+  .title-wrap { position:absolute; left:610px; top:28px; width:940px; height:270px; text-align:center; }
+  .title-svg { width:940px; height:238px; overflow:visible; }
+  .subtitle { margin-top:-8px; font-size:40px; letter-spacing:12px; color:#e7f1f8; font-weight:600;
+    text-shadow:0 3px 14px rgba(0,0,0,.9), 0 0 24px rgba(111,211,191,.25); padding-left:12px; }
+  .subtitle small { display:block; font-size:18px; letter-spacing:5px; color:#9fc0cd; font-weight:400; margin-top:8px; padding-left:5px; }
+  .flourish { position:absolute; left:810px; top:250px; width:540px; height:18px; opacity:.85; }
+  .url { position:absolute; right:44px; bottom:36px; font-family:Consolas, monospace; font-size:24px;
+    color:rgba(225,238,247,.72); letter-spacing:.5px; }
+  .badge { position:absolute; left:44px; bottom:36px; font-size:22px; color:rgba(225,238,247,.72);
+    letter-spacing:1px; }
+  .badge b { color:#f1c65b; font-weight:600; }
+</style></head>
+<body><div class="stage">
+  <svg class="rain" viewBox="0 0 1600 1200" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="rg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#8bd8cf" stop-opacity="0"/>
+        <stop offset=".35" stop-color="#8bd8cf" stop-opacity=".26"/>
+        <stop offset=".8" stop-color="#f1c65b" stop-opacity=".12"/>
+        <stop offset="1" stop-color="#f1c65b" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <g stroke="url(#rg)" stroke-width="1.6">
+      <path d="M360 0 L220 330"/><path d="M620 0 L480 330"/><path d="M880 0 L740 330"/>
+      <path d="M1140 0 L1000 330"/><path d="M1400 0 L1260 330"/><path d="M1570 0 L1430 330"/>
+      <path d="M1180 840 L1090 1080" opacity=".35"/><path d="M1320 860 L1230 1100" opacity=".28"/>
+    </g>
+    <g fill="#9fe5db" opacity=".35">
+      <circle cx="315" cy="276" r="2.2"/><circle cx="669" cy="188" r="1.8"/><circle cx="1218" cy="310" r="2.4"/>
+      <circle cx="1412" cy="224" r="1.7"/><circle cx="880" cy="96" r="1.6"/>
+    </g>
+  </svg>
+
+  <div class="shot-wrap">
+    <img class="shot" src="../../../out/video/assets/cover_trainer.png">
+    <div class="shot-shade"></div>
+  </div>
+  <div class="top-line"></div>
+  <div class="bottom-shade"></div>
+
+  <div class="title-wrap">
+    <svg class="title-svg" viewBox="0 0 940 238" aria-hidden="true">
+      <defs>
+        <linearGradient id="titleFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ffffff"/>
+          <stop offset=".30" stop-color="#eaf8ff"/>
+          <stop offset=".56" stop-color="#a8dff1"/>
+          <stop offset=".78" stop-color="#f6e4a8"/>
+          <stop offset="1" stop-color="#e4b660"/>
+        </linearGradient>
+        <linearGradient id="titleStroke" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#163a4a"/>
+          <stop offset="1" stop-color="#07111a"/>
+        </linearGradient>
+        <filter id="soft" x="-20%" y="-30%" width="140%" height="170%">
+          <feGaussianBlur stdDeviation="10" result="b"/>
+          <feColorMatrix in="b" type="matrix" values="0 0 0 0 0.42  0 0 0 0 0.83  0 0 0 0 0.78  0 0 0 .38 0"/>
+          <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <filter id="shadow" x="-20%" y="-20%" width="150%" height="170%">
+          <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#000000" flood-opacity=".75"/>
+        </filter>
+      </defs>
+      <g font-family="'Palatino Linotype','Book Antiqua',Georgia,serif" font-style="italic" font-weight="700"
+         font-size="138" text-anchor="middle">
+        <text x="470" y="168" fill="#071017" stroke="#071017" stroke-width="20" stroke-linejoin="round" opacity=".92" filter="url(#shadow)">Symphonic Rain</text>
+        <text x="470" y="168" fill="url(#titleFill)" stroke="url(#titleStroke)" stroke-width="5" stroke-linejoin="round" filter="url(#soft)" paint-order="stroke fill">Symphonic Rain</text>
+        <text x="470" y="168" fill="none" stroke="#ffffff" stroke-width="1.1" stroke-opacity=".55">Symphonic Rain</text>
+      </g>
+    </svg>
+    <div class="subtitle">判定分析与复刻<small>RHYTHM VERIFICATION &amp; REMAKE</small></div>
+  </div>
+  <svg class="flourish" viewBox="0 0 540 18" aria-hidden="true">
+    <line x1="0" y1="9" x2="240" y2="9" stroke="#6fd3bf" stroke-opacity=".55" stroke-width="1.5"/>
+    <line x1="300" y1="9" x2="540" y2="9" stroke="#f1c65b" stroke-opacity=".55" stroke-width="1.5"/>
+    <path d="M270 2 L278 9 L270 16 L262 9 Z" fill="#f1c65b" opacity=".9"/>
+    <circle cx="248" cy="9" r="2.5" fill="#6fd3bf"/><circle cx="292" cy="9" r="2.5" fill="#6fd3bf"/>
+  </svg>
+  <div class="badge"><b>SR01</b> · Hard · Trainer</div>
+  <div class="url">github.com/cuigao/srplayer</div>
+</div>
+<script>window.setTime = function () {};</script>
+</body></html>

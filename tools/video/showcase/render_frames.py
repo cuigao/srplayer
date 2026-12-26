@@ -40,6 +40,8 @@ def main() -> int:
     ap.add_argument("--frames", type=int, default=0)
     ap.add_argument("--times", default="", help="comma-separated sample times (seconds)")
     ap.add_argument("--prefix", default="frame_")
+    ap.add_argument("--width", type=int, default=1920)
+    ap.add_argument("--height", type=int, default=1080)
     args = ap.parse_args()
 
     page_path = (HERE / args.page).resolve()
@@ -62,7 +64,7 @@ def main() -> int:
         if exe:
             launch_args["executable_path"] = exe
         browser = p.chromium.launch(**launch_args)
-        page = browser.new_page(viewport={"width": 1920, "height": 1080}, device_scale_factor=1)
+        page = browser.new_page(viewport={"width": args.width, "height": args.height}, device_scale_factor=1)
         page.goto(page_path.as_uri(), wait_until="load")
         page.evaluate("document.fonts && document.fonts.ready")
         page.wait_for_timeout(120)
