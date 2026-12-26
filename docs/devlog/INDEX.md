@@ -192,6 +192,7 @@
 | D-2026-12-27-03 | 2026-12-27 | game-run 原始帧与冷日志 7z 压缩 | 完成（20 个 case 各打包 7z LZMA2 mx=5 + manifest，3933.8→189.5 MB；热日志/other-logs.zip 保持明文；out_paths.py 新增 ensure_from_7z 按需解压到 out/game-run；fixture_pixel_verify/pixel_compare 接入；--original-case hit 从干净 out 自动解压通过；game-run 4.2GB→453MB） | tools/analysis、docs/devlog、INDEX |
 | D-2026-12-27-04 | 2026-12-27 | 归档 Symphonic Rain 目录 hook 调试 raw | 完成（5577 个原版 hook 调试 raw 4365.5MB→archive/symphonic-rain-hook-dumps.7z 217MB，附 manifest；删除游戏目录 raw；song_import_verify/ui_pack_verify 通过） | archive、docs/devlog、INDEX |
 | D-2026-12-27-05 | 2026-12-27 | 原版游戏目录移出仓库 | 完成（archive/Symphonic Rain 移至 D:\BaiduNetdiskDownload\gm\Symphonic Rain；out_paths.game_dir()/PowerShell Find-SrplayerGameDir 按 环境变量/上级 Symphonic Rain/旧 archive 回退；srplayer.env 与 example、config/import 提示、5 个 Python 工具、README 更新；验证通过） | tools/analysis、srplayer_*.ps1、README、docs/devlog、INDEX |
+| D-2026-12-27-06 | 2026-12-27 | Python 工具从 srplayer.env 读 GAME_DIR | 完成（out_paths.game_dir() 增加 srplayer.env GAME_DIR 候选，顺序 环境变量→srplayer.env→上级 Symphonic Rain→旧 archive；README 更新；song_import_verify/ui_pack_verify 通过） | tools/analysis、README、docs/devlog、INDEX |
 
 ## 追加规则
 

@@ -17,8 +17,8 @@ The archive root can be overridden with the `SR_OUT_ARCHIVE` environment
 variable or `set_archive_root()` (CLI `--archive`).
 
 The local original game directory is located by `game_dir()`: `SR_GAME_DIR` /
-`GAME_DIR` if set, else the sibling `../Symphonic Rain`, else the legacy
-`archive/Symphonic Rain`.
+`GAME_DIR` process env if set, else `GAME_DIR=` from `srplayer.env`, else the
+sibling `../Symphonic Rain`, else the legacy `archive/Symphonic Rain`.
 """
 
 from __future__ import annotations
@@ -49,12 +49,40 @@ def set_archive_root(path: str | Path) -> None:
     os.environ["SR_OUT_ARCHIVE"] = str(Path(path).resolve())
 
 
+def _read_env_game_dir() -> str:
+    """Read GAME_DIR= from the local srplayer.env (same rules as PowerShell)."""
+    env_path = ROOT / "srplayer.env"
+    if not env_path.is_file():
+        return ""
+    try:
+        text = env_path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return ""
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        if key.strip().upper() != "GAME_DIR":
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1].strip()
+        if value:
+            return value
+    return ""
+
+
 def game_dir() -> Path:
     """Locate the local Symphonic Rain game directory (contains Game.pak)."""
-    override = os.environ.get("SR_GAME_DIR") or os.environ.get("GAME_DIR")
     candidates: list[Path] = []
-    if override:
-        value = Path(override)
+    for override in (os.environ.get("SR_GAME_DIR"), os.environ.get("GAME_DIR")):
+        if override:
+            value = Path(override)
+            candidates.append(value if value.is_absolute() else ROOT / value)
+    env_value = _read_env_game_dir()
+    if env_value:
+        value = Path(env_value)
         candidates.append(value if value.is_absolute() else ROOT / value)
     candidates.append(ROOT.parent / "Symphonic Rain")
     candidates.append(ROOT / "archive" / "Symphonic Rain")

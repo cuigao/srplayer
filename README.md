@@ -186,8 +186,9 @@ cmake --build build --config Release --target srplayer
   `SRPLAYER_EXE` / `SRIMPORT_EXE` 覆盖。
 
 `UI_PACK=original` 且本地缺少 `assets\ui\original\ui.json` 时，会调用 `srimport --ui`
-从 `GAME_DIR` 自动导入一次（`AUTO_IMPORT_UI=1`）。默认自动探测上级目录
-`..\Symphonic Rain`（兼容旧位置 `archive\Symphonic Rain`），仍找不到 `Game.pak` 时，
+从 `GAME_DIR` 自动导入一次（`AUTO_IMPORT_UI=1`）。`srplayer.env` 的 `GAME_DIR` 会被
+PowerShell 启动脚本和 Python 测试/分析工具共同读取；未设置或无效时自动探测上级目录
+`..\Symphonic Rain`（并兼容旧位置 `archive\Symphonic Rain`），仍找不到 `Game.pak` 时，
 启动过程会交互式询问一次游戏本体目录，保存到 `srplayer.env` 的 `GAME_DIR` 后继续导入，
 下次不再询问；`original` 资源仍只保存在本地、不入库。
 发布目录可随包携带 `srplayer.env.example` 与上述脚本，首次运行后本地生成 `srplayer.env`。
