@@ -253,6 +253,19 @@ TMusicUnit:
     deterministic Great（dist13.44ms），必须选固定 phase -10；启动相位
     是跨曲固定启动参数，不是按曲调优。
 
+- 2026-12-26 视频后回归（binary a8cfd27，11 曲 × 3 profile 复测）：
+  - clone_precise 11/11 曲 3147/3147 Perfect；clone_original 旧 profile
+    lead -35.7 在 SR02 出现 1 个 late 侧 Great（窗口距离 13.435ms，超
+    0.102ms，audit real_nonperfect，无 host overlap 证据）。
+  - 数据分析后把 clone_original lead 提前 5ms 到 -30.7：候选 SR02
+    247/247 Perfect（margin 8.22ms，clean，late0）；SR04 首次 host_stall
+    后重跑 clean（margin 4.55ms）；全册 11/11 曲 3147/3147 Perfect
+    （min margin 0.431ms SR06，8 次 >25ms gap，late2 均仍 Perfect）。
+  - original（lead -35.2）11/11 曲 3147/3147 Perfect（40 次 gap，late1）；
+    与 clone_precise 合计三 profile **9441/9441 Perfect**。证据
+    `docs/evidence/logs/2026-12-26-regression-lead-retune.txt`、
+    `docs/devlog/2026-12-26-13-lead-retune-and-full-regression.md`。
+
 ## 证据保存
 
 - `evidence/logs/`：CSV/文本日志；

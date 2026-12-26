@@ -1,0 +1,88 @@
+2026-12-26 Video 完成后的全量回归与 clone_original lead_ms 微调
+
+Runtime binary: commit a8cfd27 (Rename/理论最高分/离线捕获与视频工具链之后)
+Profiles:
+  clone_precise      tools/vision/profiles/srvision_clone_precise.json   (lead -22.0, phase 0)
+  clone_original     tools/vision/profiles/srvision_clone_original.json  (lead -30.7, phase -10)
+  original           tools/vision/profiles/srvision_original.json       (lead -35.2)
+
+== 1. 初始回归（旧 profile lead -35.7） ==
+
+Root out/srv/regression_showcase:
+- clone_precise: 11/11 曲 3147/3147 Perfect，0 Great/Good/Miss；
+  SR01/SR04/SR09 为 clean_with_nonfatal_host_gap，其余 clean；
+  offset mean/std +0.608/1.694ms，min margin 5.68ms。
+- clone_original:
+  SR01 clean 235/235 Perfect；
+  SR02 real_nonperfect 246 Perfect / 1 Great，score 70970：
+    note_tick 14369244 lane 15,
+    window [lo,hi] = [14370428,14373072] (30.0ms),
+    offset_words = -3828 (-43.401ms relative hi),
+    window distance = 1185 words = 13.435ms > 1176 words (13.333ms) by 9 words (0.102ms)；
+    audit: gaps>25=2, key_overlaps=0, trigger_near=0, present_gap_max=54ms,
+    verdict=real_nonperfect（按性能口径不重试，矩阵停止）。
+- 原 original 全册尚未运行。
+
+== 2. 数据分析和候选 ==
+
+old clean matrix (lead -35.7, phase -10, out/srv/clean_matrix_cloneorig_m10):
+  3147 notes，所有音符在窗口内或偏晚侧；early raw offset max = -2.51ms，
+  late max distance = 12.54ms（SR04，margin 0.793ms）。
+  统一把按键提前 delta ms：late 距离减少 delta，early 距离增加 delta；
+  全局最差距离约在提前 7.5ms 最小（约 5.0ms，余量约 8.3ms）；提前 5ms 亦
+  使旧数据预测最差约 7.5ms（余量约 5.8ms）。
+
+failed regression SR02 (lead -35.7, phase -10):
+  late max 13.435ms，early raw offset max = -9.728ms（偏早侧仍有空间）。
+  提前约 5~7ms 预计可把该 note 拉回窗口并留 5~7ms 余量。
+
+候选 profile（临时，out/srv/lead_candidates/profile_lead_*.json）SR02 单曲测试：
+  lead -30.7 (+5ms 提前): 247/247 Perfect，score 72173，
+    off mean -22.20ms / std 11.94ms，maxdist 5.113ms，margin 8.220ms，
+    audit clean，late=0，1 次非致命 gap。
+  lead -28.7 (+7ms 提前): 247/247 Perfect，score 72173，
+    off mean -12.16ms / std 10.12ms，maxdist 3.288ms，margin 10.045ms，
+    audit clean_with_nonfatal_host_gap，late=1。
+  选 lead -30.7 写入 profile。
+
+SR04 先行复测（新 profile lead -30.7, phase -10）：
+  第一次 out/srv/lead_candidates/verify_sr04_m30_7:
+    host_stall 211P/1G（gaps>25=2，key_overlap=1，trigger_near=1，
+    present_gap_max=39.0ms）；按口径重试。
+  第二次 out/srv/lead_candidates/verify_sr04_m30_7_r2:
+    212/212 Perfect，audit clean，maxdist 8.787ms，margin 4.546ms。
+
+== 3. 最终全册回归（新 profile） ==
+
+out/video/regression_clean_matrix2.log
+clone_original（lead -30.7, phase -10; root out/srv/regression_showcase2/clone_original）:
+  SR01 n235 P235 maxdist6.678 margin6.655 off_mean-21.42  verdict clean
+  SR02 n247 P247 maxdist5.113 margin8.220 off_mean-22.45  verdict clean
+  SR03 n276 P276 maxdist1.621 margin11.712 off_mean-20.02 verdict clean
+  SR04 n212 P212 maxdist1.293 margin12.041 off_mean-19.53 verdict clean_with_nonfatal_host_gap (present_gap_max46ms)
+  SR05 n414 P414 maxdist6.655 margin6.678 off_mean-19.95  verdict clean
+  SR06 n444 P444 maxdist12.902 margin0.431 off_mean-23.23 verdict clean_with_nonfatal_host_gap (late=1)
+  SR07 n203 P203 maxdist4.422 margin8.912 off_mean-20.07  verdict clean (late=1)
+  SR08 n310 P310 maxdist6.463 margin6.871 off_mean-20.41  verdict clean_with_nonfatal_host_gap (present_gap_max49ms)
+  SR09 n304 P304 maxdist0.034 margin13.299 off_mean-19.65 verdict clean
+  SR10 n255 P255 maxdist5.975 margin7.358 off_mean-19.60  verdict clean
+  SR12 n247 P247 maxdist5.113 margin8.220 off_mean-22.89  verdict clean
+  Total 11/11 曲 3147/3147 Perfect, 0 Great/Good/Miss;
+  min margin 0.431ms (SR06, maxdist12.902ms);
+  offset mean/std -20.922/11.44ms, range -70.75..+2.04ms;
+  >25ms gaps total 8; late commits total 2 (SR06/SR07)；3 曲
+  clean_with_nonfatal_host_gap 按性能口径接受，其余 clean。
+
+original（lead -35.2; root out/srv/regression_showcase2/original）:
+  11/11 曲 3147/3147 Perfect, 0 Great/Good/Miss;
+  gaps>25 total 40 (SR05/SR07/SR09 clean_with_nonfatal_host_gap，其余 clean)；
+  late=1 (SR09)；offset mean/std -4.79/10.40ms, range -37.32..+24.98ms。
+
+clone_precise（lead -22, phase 0; 第一轮 root out/srv/regression_showcase/clone_precise）:
+  11/11 曲 3147/3147 Perfect, 0 Great/Good/Miss;
+  gaps>25 total 6; late=0; offset mean/std +0.533/1.635ms, range -6.27..+6.78ms;
+  maxdist 6.78ms, min margin 6.553ms。
+
+三 profile 合计 9441/9441 Perfect。
+注：旧 b99188b/lead -35.7 的 clean 基线保留在
+docs/evidence/logs/2026-12-26-clean-full-suite.txt 与 out/srv/clean_matrix_*。

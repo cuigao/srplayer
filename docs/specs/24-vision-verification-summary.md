@@ -61,21 +61,29 @@ evidence: [D-2026-12-24-05, D-2026-12-24-10, D-2026-12-24-11, D-2026-12-25-05, D
 | 10 | clone_original SR01 唯一 1G（-43.59ms，窗口距离超阈 0.3ms）来自 30Hz legacy tick 相位；precise/legacy 全册仍受宿主 stall 长尾影响 | legacy 输入消费只在 delta>0 帧；启动 30Hz heartbeat 相位不固定；precise 矩阵曾遇 SR06 单次 39.3ms present gap 覆盖 33.3ms hold 导致 1G+1M | 新增 `--start-phase-ms`/`--lock-start-phase`/`--no-lock-start-phase`：Play 首个回调一次重锚 heartbeat（无持续 PLL）；`--phase-trace`/phase report；precise 默认锁 0，clone_original 全册固定 -10（phase0 SR02 2 确定性 Great dist13.444ms/超0.11ms）；判定阈值/scan pad 可配置；stall 审计按性能口径只重试影响 Perfect 的 stall | SR01 锁相后 235/235 Perfect；phase -10 全册三 profile 3147/3147（见下）；SR06 39ms stall 重跑 444/444 Perfect；phase 漂移 -1.4..-1.95ppm | D-2026-12-25-06，`b99188b` |
 | 11 | 需要跨全部曲目、同版本、可审计且不静默掩盖失败的最终基线 | 旧矩阵混有中间态/宿主干扰/失焦/仅怪 profile；性能口径与严格口径需区分 | `srvision_clean_matrix.py` 逐曲驱动 + `srvision_stall_audit.py` 性能口径审计（全 Perfect 的非致命 gap 接受；non-Perfect 带 gap/hold/trigger/phase 证据才 host_stall 重试；真实 non-Perfect 记录为 real_nonperfect）；保留失败/重试/崩溃记录 | clone_original(phase-10) / clone_precise(phase0) / original 均 11/11、3147/3147 Perfect，总 **9441/9441**；min margin 0.793 / 5.68ms | D-2026-12-26-01，`46affbe` |
 | 12 | release 用另一来源（Steam）导入 UI/songs 后 SR10 谱面不同；需确认新源表现 | Steam `Song.pak` 比 archive 源新：每曲 +21 个 ko/ru/vi 本地化文件、zh/cn 译文更新；UI 41/41 文件完全一致；SR10 hard 少 tick 3735525 `flut1002/e` 音符（255→254）；`Key.pak`/Game.pak 相同 | 不改仓库源；用 release SR10（254 notes）副本单独复测 clone 两 profile，original 因该版本存档未通关不测 | clone_original(phase-10) 254/254 Perfect，min margin3.68ms；clone_precise(phase0) 254/254 Perfect，min margin8.14ms；两者 audit clean（各1非致命gap） | D-2026-12-26-08 / 后续摘要 |
+| 13 | 视频后全量回归：旧 profile lead -35.7 下 clone_original SR02 出现 1 个 late 侧 Great（tick 14369244 lane 15，窗口 30ms，距离 13.435ms，超出 0.102ms；audit real_nonperfect） | 旧全册 3147 notes 全在窗口中/偏晚侧，early raw max -2.51ms、最小余量 0.793ms；SR02 失败音符 early raw max -9.73ms；lead 提前可同时降低偏晚距离且不触及偏早边界 | 候选 lead -30.7（提前5ms，SR02 247P margin8.22ms clean late0）与 -28.7（提前7ms，247P margin10.05ms 但 late1）；采用 lead -30.7；SR04 先行复测一次 host_stall 后 clean；全册复测 11/11 3147/3147 Perfect（min margin 0.431ms SR06），original 复测 11/11 3147/3147 Perfect（gaps40），clone_precise 11/11 3147/3147 Perfect，合计 9441/9441 | D-2026-12-26-13，`a8cfd27`；`docs/evidence/logs/2026-12-26-regression-lead-retune.txt` |
 
 ## 3. 最终实现效果（2026-12-26 基线）
 
-### 3.1 三 profile clean 全册矩阵（同版本 b99188b 运行时）
+### 3.1 三 profile clean 全册矩阵（2026-12-26 回归复测）
 
-| profile | 启动相位 | Perfect | Great/Good/Miss | late | >25ms 非致命 gap | offset mean/std (ms) | min Perfect 余量 |
+| profile | 启动相位 / lead | Perfect | Great/Good/Miss | late | >25ms 非致命 gap | offset mean/std (ms) | min Perfect 余量 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| clone_original | `--start-phase-ms -10` | **3147/3147** | 0/0/0 | 0 | 13 | -24.85 / 11.40 | **0.793ms**（SR04） |
-| clone_precise | 默认锁相 0 | **3147/3147** | 0/0/0 | 0 | 5 | +0.608 / 1.694 | **5.68ms**（SR05） |
-| original | n/a | **3147/3147** | 0/0/0 | 0 | 35 | -4.533 / 10.132 | 原版扫描窗口 |
+| clone_original | `--start-phase-ms -10` / lead -30.7 | **3147/3147** | 0/0/0 | 2 | 8 | -20.922 / 11.44 | **0.431ms**（SR06） |
+| clone_precise | 默认锁相 0 / lead -22 | **3147/3147** | 0/0/0 | 0 | 6 | +0.533 / 1.635 | **6.553ms**（SR01） |
+| original | n/a / lead -35.2 | **3147/3147** | 0/0/0 | 1 | 40 | -4.79 / 10.40 | 原版扫描窗口 |
 
-合计 **9441/9441 Perfect**；有效结果来自同 binary/profile/phase，但
-`clone_original` SR01–03 与重启后 SR04–12 合并（Windows 崩溃恢复），
-`original` SR07 首次 `SR.exe` 0xC0000005 启动崩溃后重跑；失败/重试均记录
-在 `docs/evidence/logs/2026-12-26-clean-full-suite.txt`，不是单次连续会话。
+合计 **9441/9441 Perfect**。本轮为视频完成后对 binary a8cfd27 的回归：
+`clone_precise` 第一轮 11/11 通过；`clone_original` 使用旧 profile
+lead -35.7 时 SR01 clean，但 SR02 出现 246P/1G（窗口距离 13.435ms，
+超 0.102ms；audit `real_nonperfect`），按数据分析把 lead 提前 5ms 到
+-30.7 后 SR02 247P（余量 8.22ms）并完成全册 11/11。SR04 先行复测中
+一次 host_stall（39ms present gap 覆盖按键，211P/1G）后重跑 clean。
+原 `b99188b` / lead -35.7 的旧 clean 基线（min margin 0.793 / 5.68ms）仍见
+`docs/evidence/logs/2026-12-26-clean-full-suite.txt`；本轮结果见
+`docs/evidence/logs/2026-12-26-regression-lead-retune.txt`。
+`clone_original` 全册最小余量现为 SR06 的 0.431ms（maxdist 12.902ms），
+SR02 已从失败变为 8.22ms 余量。
 
 ### 3.2 SR05 lead sweep（414 notes，单曲单次晚侧，细化）
 
@@ -109,10 +117,13 @@ evidence: [D-2026-12-24-05, D-2026-12-24-10, D-2026-12-24-11, D-2026-12-25-05, D
 1. **宿主 stall 长尾**：单次 39.3ms present gap 跨过 33.3ms key hold 即可让
    precise 少一次 down 边沿并产生 Good/Miss；这是环境/硬件相关风险，stall
    审计会记录并在带证据时重试，但无法从算法上根除。
-2. **clone_original 接近 Perfect 边界**：全册最小余量 0.793ms（SR04）；
-   phase0 在 SR02 有 2 个确定性 Great（13.444ms，超阈 0.11ms），因此
-   clone_original 采用固定 `--start-phase-ms -10`，且该相位是硬件/调度相关
-   启动参数，不能视为跨机器通用常数。
+2. **clone_original 仍受边界与宿主抖动影响**：旧 profile（lead -35.7）
+   全册最小余量 0.793ms（SR04），且 2026-12-26 回归中 SR02 曾出现 1 个
+   late 侧 Great（13.435ms，超阈 0.102ms）；微调 lead 到 -30.7 后 SR02
+   余量 8.22ms、全册仍 3147/3147 Perfect，但全册最小余量变为 SR06 的
+   0.431ms（maxdist 12.902ms）。phase0 在 SR02 另有 2 个确定性 Great
+   （13.444ms，超阈 0.11ms），因此仍固定 `--start-phase-ms -10`；lead 与
+   启动相位均是固定全局参数，不是跨机器通用常数。
 3. **视觉 tracker/掉帧**：50ms 级掉帧会触发轨迹断连/像素跳变；已加
    gap>1.5 帧 OLS 续轨与 BGA 预热，但极端掉帧仍可能产生不可触发轨迹或
    长尾。

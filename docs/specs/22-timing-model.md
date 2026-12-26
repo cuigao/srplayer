@@ -56,21 +56,32 @@ Good:    distance <= 9408 words
 
 **最终固定参数（跨所有曲目不按曲调参）**
 
-| target / profile | 时钟与输入路径 | 固定 profile / 启动参数 | 全册结果（D-2026-12-26-01） |
+| target / profile | 时钟与输入路径 | 固定 profile / 启动参数 | 全册结果（2026-12-26 回归复测，clone_original lead -30.7） |
 |---|---|---|---|
-| `original`（`srvision_original.json`） | 原版 `SR.exe` 10ms cached-now + 30Hz 扫描 `[lo,hi]` | `lead=-35.2`, `horizon=30`, OLS `fit_x`, `use_present_qpc=true` | **3147/3147 Perfect**，0G/0M，late0，35 次非致命 gap；offset mean/std -4.533/10.132ms，range -37.46..+24.98ms |
-| `clone_original`（`srvision_clone_original.json`） | clone `--clock original`（legacy）：real SDL 输入、`delta==0` 保留 pending，下次 `delta>0` 按 `[lo,hi]` 判定 | `lead=-35.7`, `horizon=30`, OLS `fit_x`；固定 `--start-phase-ms -10` | **3147/3147 Perfect**，0G/0M，late0，13 次非致命 gap；offset mean/std -24.85/11.40ms，range -64.12..-2.51ms；最坏窗口距离 12.54ms（SR04），最小余量 **0.793ms** |
-| `clone_precise`（`srvision_clone_precise.json`） | clone `--clock precise`：1kHz Win32 QPC poll + `AudioClock` 回调锚点 `wordsAt(event)`，单点窗口 | `lead=-22`, `horizon=30`, OLS `fit_x`；默认启动锁相 0 | **3147/3147 Perfect**，0G/0M，late0，5 次非致命 gap；offset mean/std +0.608/1.694ms，range -7.65..+5.73ms；最坏窗口距离 7.65ms（SR05），最小余量 **5.68ms** |
+| `original`（`srvision_original.json`） | 原版 `SR.exe` 10ms cached-now + 30Hz 扫描 `[lo,hi]` | `lead=-35.2`, `horizon=30`, OLS `fit_x`, `use_present_qpc=true` | **3147/3147 Perfect**，0G/0M，late1，40 次 >25ms gap（SR05/07/09 为 clean_with_nonfatal_host_gap）；offset mean/std -4.79/10.40ms，range -37.32..+24.98ms |
+| `clone_original`（`srvision_clone_original.json`） | clone `--clock original`（legacy）：real SDL 输入、`delta==0` 保留 pending，下次 `delta>0` 按 `[lo,hi]` 判定 | `lead=-30.7`（2026-12-26 由 -35.7 微调）, `horizon=30`, OLS `fit_x`；固定 `--start-phase-ms -10` | **3147/3147 Perfect**，0G/0M，late2（SR06/SR07 各1，仍 Perfect），8 次 >25ms 非致命 gap（SR04/06/08 为 clean_with_nonfatal_host_gap）；offset mean/std -20.922/11.44ms，range -70.75..+2.04ms；最坏窗口距离 12.902ms（SR06），最小余量 **0.431ms** |
+| `clone_precise`（`srvision_clone_precise.json`） | clone `--clock precise`：1kHz Win32 QPC poll + `AudioClock` 回调锚点 `wordsAt(event)`，单点窗口 | `lead=-22`, `horizon=30`, OLS `fit_x`；默认启动锁相 0 | **3147/3147 Perfect**，0G/0M，late0，6 次 >25ms gap（SR01/04/09 为 clean_with_nonfatal_host_gap）；offset mean/std +0.533/1.635ms，range -6.27..+6.78ms；最坏窗口距离 6.78ms（SR01），最小余量 **6.553ms** |
 
-三 profile 合计 **9441/9441 Perfect**（同版本 b99188b 运行时，2026-12-26）。
+三 profile 合计 **9441/9441 Perfect**。上表为 2026-12-26 视频后回归复测
+（binary a8cfd27；`clone_original` lead -30.7；`clone_precise` 第一轮
+`out/srv/regression_showcase`，`clone_original` / `original` 第二轮
+`out/srv/regression_showcase2`）。此前 b99188b / lead -35.7 的 clean 基线
+（min margin 0.793 / 5.68ms）保留在 `docs/evidence/logs/2026-12-26-clean-full-suite.txt`。
+
+回归过程：旧 lead -35.7 下 `clone_original` SR02 出现 1 个 late 侧 Great
+（tick 14369244 lane 15，窗口 30ms，窗口距离 13.435ms，超出阈值
+0.102ms；audit `real_nonperfect`，无 host overlap 证据，run 保留在
+`out/srv/regression_showcase/`）。旧全册 3147 notes 的 early raw max 为
+-2.51ms、偏晚侧余量最小 0.793ms，因此把按键整体提前；候选 lead -30.7
+（提前 5ms）在 SR02 得到 247/247 Perfect、余量 8.22ms，lead -28.7
+（提前 7ms）余量 10.05ms 但触发 late=1。最终固定 lead -30.7；SR04 先行
+复测中一次 host_stall 后重跑 clean（margin 4.55ms），全册复测 11/11
+3147/3147 Perfect。全部结果见
+`docs/evidence/logs/2026-12-26-regression-lead-retune.txt`。
 数据口径为**性能口径 stall 审计**：全 Perfect run 即使含非致命 host gap 也
 接受（`clean_with_nonfatal_host_gap`）；仅当 non-Perfect 且存在
 gap/key-hold/trigger/phase 异常证据时才判 `host_stall` 并重试；无证据的
-non-Perfect 判 `real_nonperfect`；外部中断判 `incomplete`。该矩阵不是单次
-连续无重启会话：`clone_original` SR01–03 与重启后 SR04–12 合并（同一
-binary/profile/phase，SR04 曾在严格口径下重试一次）；`original` SR07 首次
-`SR.exe` 启动 0xC0000005 崩溃后重跑。所有有效轮次与失败记录保留在
-`docs/evidence/logs/2026-12-26-clean-full-suite.txt`。
+non-Perfect 判 `real_nonperfect`；外部中断判 `incomplete`。
 
 **启动相位锁相**
 
@@ -283,13 +294,13 @@ V_k = k*T_v + φ_v (T_v=16.67ms)
 判定（三路径统一距离定义，见 §1）：
   dist(note.tick, [lo,hi]) ≤ 1176/4704/9408 words → Perfect/Great/Good
   否则 Miss；空按/无候选 keydown → Miss 后果（气槽-1、连击清零、分数不变）
-  最终 profile：precise lead -22 / legacy lead -35.7 / original lead -35.2，
+  最终 profile：precise lead -22 / legacy lead -30.7 / original lead -35.2，
   三者 horizon=30ms、use_present_qpc=true；clone_original 固定 phase -10。
 ```
 
-实测效果（clean 全册，见 §4.6）：precise 3147/3147 Perfect，offset
-mean+0.608/std1.694ms、最小 Perfect 余量 5.68ms；clone_original 固定 phase -10
-3147/3147 Perfect、最小余量 0.793ms；original 3147/3147 Perfect。
+实测效果（2026-12-26 回归复测，见 §4.6）：precise 3147/3147 Perfect，offset
+mean+0.533/std1.635ms、最小 Perfect 余量 6.553ms；clone_original 固定 phase -10
+3147/3147 Perfect、最小余量 0.431ms（SR06）；original 3147/3147 Perfect。
 
 ---
 
@@ -427,15 +438,17 @@ original 在统一模型后几乎完全相同，单因素 4ms 下约 99.3–99.5
 
 ### 4.6 最终 clean 全册、stall 口径与 lead sweep（2026-12-25/26）
 
-**最终全册矩阵**（同版本运行时 b99188b，性能口径 stall 审计）：
+**最终全册矩阵**（2026-12-26 回归复测，binary a8cfd27，性能口径 stall 审计）：
 
-| profile | 启动锁相 | Perfect | Great/Good/Miss | late | >25ms 非致命 gap | offset mean/std | 最小 Perfect 余量 |
+| profile | 启动锁相 / lead | Perfect | Great/Good/Miss | late | >25ms 非致命 gap | offset mean/std | 最小 Perfect 余量 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| clone_original | `-10ms` 固定 | 3147/3147 | 0/0/0 | 0 | 13 | -24.85 / 11.40ms | 0.793ms（SR04，maxdist 12.54） |
-| clone_precise | 默认锁相 0 | 3147/3147 | 0/0/0 | 0 | 5 | +0.608 / 1.694ms | 5.68ms（SR05，maxdist 7.65） |
-| original | n/a | 3147/3147 | 0/0/0 | 0 | 35 | -4.533 / 10.132ms | —（原版扫描窗口，见 §1.2） |
+| clone_original | `-10ms` 固定 / lead -30.7 | 3147/3147 | 0/0/0 | 2 | 8 | -20.922 / 11.44ms | 0.431ms（SR06，maxdist 12.90） |
+| clone_precise | 默认锁相 0 / lead -22 | 3147/3147 | 0/0/0 | 0 | 6 | +0.533 / 1.635ms | 6.553ms（SR01，maxdist 6.78） |
+| original | n/a / lead -35.2 | 3147/3147 | 0/0/0 | 1 | 40 | -4.79 / 10.40ms | —（原版扫描窗口，见 §1.2） |
 
-合计 9441/9441 Perfect。历史对照：matrix_v2（D-2026-12-24）precise 5/11
+合计 9441/9441 Perfect。更早的 b99188b/lead -35.7 基线（clone_original min margin 0.793ms）与 D-2026-12-26-01 记录保留在原 evidence 日志中；本轮
+回归因旧 lead -35.7 在 SR02 出现 1G（13.435ms）而微调为 -30.7（详见 §1.2 与
+`docs/evidence/logs/2026-12-26-regression-lead-retune.txt`）。历史对照：matrix_v2（D-2026-12-24）precise 5/11
 全 Perfect、3134/3147（13G），clone_original 9/11、3145/3147（2G），
 original 10/11、3146/3147（1G）；matrix_v3（D-2026-12-25-01/02）precise
 10/11、3146/3147（1G），original 10/11、3146/3147（1G），
@@ -443,7 +456,8 @@ clone_original 5/11、3129/3147（17G/1M，宿主掉帧期）；D-2026-12-25-05
 first clean: precise 11/11 3147/3147（std1.675/max5.82ms），original
 11/11 3147/3147，clone_original 10/11 3146/3147（1G 为 legacy tick 边界）。
 最终 2026-12-26 修正 clone_original 固定 phase -10 后三 profile 全册均
-3147/3147。
+3147/3147；视频后回归再把 clone_original lead 从 -35.7 微调到 -30.7
+（旧 profile SR02 出现 1G），三 profile 复测仍为 9441/9441 Perfect。
 
 **stall 审计判定（性能口径）**：
 
@@ -529,9 +543,11 @@ first clean: precise 11/11 3147/3147（std1.675/max5.82ms），original
    默认值保持原常量。
 8. D-2026-12-26-01 同版本全册 clean 矩阵（性能口径 stall 审计）：
    clone_original（固定 phase -10）、clone_precise（默认锁相 0）、original
-   均 11/11 曲 3147/3147 Perfect，合计 9441/9441；min margin 分别为
-   0.793ms / 5.68ms / 原版扫描窗口。详见 §4.6 与
-   `docs/specs/24-vision-verification-summary.md`。
+   均 11/11 曲 3147/3147 Perfect，合计 9441/9441；旧 profile（lead -35.7）
+   min margin 0.793ms / 5.68ms / 原版扫描窗口。2026-12-26 视频后回归
+   将 clone_original lead 微调为 -30.7（旧 lead SR02 1G：13.435ms），
+   三 profile 复测仍 9441/9441；新 min margin 0.431ms（SR06）/6.553ms /
+   原版扫描窗口。详见 §4.6 与 `docs/specs/24-vision-verification-summary.md`。
 9. clone_original 的 phase0 会在 SR02 产生 2 个同 tick 确定性 Great
    （dist 13.444ms，超阈 0.11ms）；phase 是**跨曲固定的启动参数**而非
    按曲调优。SR05 lead sweep 细化（-25..-50）显示到 -50 仍只有

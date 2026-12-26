@@ -209,23 +209,25 @@ Good / Miss:
 | 只调 `lead_ms` 能降低抖动峰峰值吗？ | 不能；lead 只平移分布均值。precise/legacy 的 std 由视觉/调度/时钟相位决定；SR05 lead sweep 中每 5ms 晚移均值约 5ms，std 保持 ~10ms |
 | original 的 raw mean 比 clone 小，说明原版触发更准吗？ | 不是。`original.log` 的 delta 用 cached-now，clone 用 `note - hi_words`，参考系不同，raw mean 不可直接跨 target 相减 |
 | 原版和 clone legacy 谁窗口更宽？ | 物理模型相同：同一 30/40ms `[lo,hi]`、同一 13.333ms Perfect 阈值；原版可观测差异主要是 cached-now 约 6.1ms 偏移与约 0.2ms bias |
-| precise 为什么更“脆”？ | precise 是单点窗口 `lo=hi=wordsAt`，没有 30/40ms 窗口吸收偏晚抖动，核心误差直接暴露在 ±13.333ms 边缘；最终 h30+OLS `fit_x`+lead -22 将 clean 全册 std 降到 1.694ms、最小余量 5.68ms |
+| precise 为什么更“脆”？ | precise 是单点窗口 `lo=hi=wordsAt`，没有 30/40ms 窗口吸收偏晚抖动，核心误差直接暴露在 ±13.333ms 边缘；最终 h30+OLS `fit_x`+lead -22 将 clean 全册 std 降到约 1.635ms、最小余量 6.553ms（2026-12-26 回归） |
 | `--input-offset-ms` / `--output-latency-ms` / `--start-phase-ms` 一样吗？ | 不一样：输入偏移补偿、音频输出延迟补偿、30Hz heartbeat 启动相位锁定，三者独立 |
 | 空按扣分吗？ | 在当前实现中，无候选 keydown 进入 Miss 路径，气槽 -1、连击清零、分数不变（不是静默忽略） |
 | 气槽 0 会立刻失败吗？ | 不会；只有曲末 `gauge >= 40` 才通过，期间可以继续打 |
-| 30Hz tick 相位会怎样影响 legacy？ | real SDL 输入落在 `deltaTicks==0` 帧会保留到下一次 `deltaTicks>0` 才消费；最坏可多等一个 30Hz 周期，这是 clone_original 全册最小余量仅 0.793ms、且需要固定启动相位 -10 的原因 |
+| 30Hz tick 相位会怎样影响 legacy？ | real SDL 输入落在 `deltaTicks==0` 帧会保留到下一次 `deltaTicks>0` 才消费；最坏可多等一个 30Hz 周期。旧 profile lead -35.7 下全册最小余量仅 0.793ms；2026-12-26 回归把 lead 提前 5ms 到 -30.7 后 SR02 余量 8.22ms，但全册最小变为 SR06 的 0.431ms，且仍固定启动相位 -10 |
 
 ---
 
 ## 6. 最终实现与验证效果（摘要）
 
-- 三套固定 profile 跨全部 11 曲 clean 矩阵：
-  - `clone_original`（fixed `--start-phase-ms -10`）：3147/3147 Perfect，
-    0G/Good/Miss，late0，13 次非致命 gap，最小 Perfect 余量 0.793ms；
-  - `clone_precise`（默认锁相 0）：3147/3147 Perfect，0G/Good/Miss，
-    late0，5 次非致命 gap，offset mean+0.608/std1.694ms，最小余量 5.68ms；
+- 三套固定 profile 跨全部 11 曲 clean 矩阵（2026-12-26 回归复测，binary a8cfd27）：
+  - `clone_original`（fixed `--start-phase-ms -10`, lead -30.7）：3147/3147 Perfect，
+    0G/Good/Miss，late2（SR06/SR07 各1，仍 Perfect），8 次 >25ms 非致命 gap，
+    最小 Perfect 余量 0.431ms（SR06；旧 lead -35.7 基线 0.793ms，SR02 回归
+    曾出现 1G 13.435ms，retune 后 SR02 余量 8.22ms）；
+  - `clone_precise`（默认锁相 0, lead -22）：3147/3147 Perfect，0G/Good/Miss，
+    late0，6 次 >25ms 非致命 gap，offset mean+0.533/std1.635ms，最小余量 6.553ms；
   - `original`（profile lead -35.2）：3147/3147 Perfect，0G/Good/Miss，
-    late0，35 次非致命 gap；
+    late1，40 次 >25ms 非致命 gap；
   - 合计 **9441/9441 Perfect**（同版本运行时，2026-12-26）。
 - stall 审计口径：只有导致 non-Perfect 且有 gap/hold/trigger/phase 证据的
   run 才算 `host_stall` 并重试；全 Perfect 的非致命 host gap 接受；
@@ -235,5 +237,6 @@ Good / Miss:
   clone_original 254/254 Perfect（min margin 3.68ms），clone_precise
   254/254 Perfect（min margin 8.14ms），audit clean；原版目标未测。
 - 剩余风险：宿主长 stall 跨过 33.3ms hold、视觉 tracker 掉帧/像素跳变、
-  clone_original 接近 Perfect 边缘（0.793ms）、启动相位随硬件/调度变化
-  （不是跨机器通用常数）、绝对输出/显示器延迟未纳入 vision 1:1 闭环。
+  clone_original 全册最小余量 0.431ms（SR06；SR02 已通过 lead retune 改善
+  到 8.22ms）、启动相位/lead 随硬件或调度变化（不是跨机器通用常数）、
+  绝对输出/显示器延迟未纳入 vision 1:1 闭环。

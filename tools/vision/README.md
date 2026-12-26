@@ -159,9 +159,11 @@ python tools/analysis/srvision_verify.py check `
   `scheduled_trigger=true`、`play_ofs_px=18`、`lead_ms=-35.2`、
   `schedule_horizon_ms=30`、`hold_ms=33.34`、warmup 10；
 - `profiles/srvision_clone_original.json`：clone `--clock original`；
-  同上但 `lead_ms=-35.7`、`schedule_horizon_ms=30`（BGA 预热后按全矩阵
-  重新校准，D-2026-12-25-03；D-2026-12-25-04 将 horizon 从 22 提到 30，
-  消除一帧间隔+推理耗时造成的逾期补触发）；
+  同上但 `lead_ms=-30.7`（2026-12-26 由 -35.7 微调：旧 profile 在 SR02
+  出现 1G 13.435ms，数据分析提前 5ms 后 SR02 247P 余量 8.22ms）、
+  `schedule_horizon_ms=30`（BGA 预热后按全矩阵重新校准，D-2026-12-25-03；
+  D-2026-12-25-04 将 horizon 从 22 提到 30，消除一帧间隔+推理耗时造成的
+  逾期补触发）；
 - `profiles/srvision_clone_precise.json`：clone `--clock precise`；
   同上但 `lead_ms=-22.0`、`schedule_horizon_ms=30`（D-2026-12-25-05：
   horizon30 消除 late clamp，OLS `fit_x` 去除逐帧像素量化，lead -22 居中；
@@ -385,6 +387,16 @@ legacy 60fps 复测出现 123 Perfect/113 Miss；同条件原版 235/235 命中�
   phase -10 在 -25/-35 全P、-40 起1G、-45 58G、-50 122G；original
   在 -25/-35/-40 全P、-45 25G、-50 84G；到 -50 仍无 Good/Miss。
   两者均值约每5ms lead 晚移5ms，std保持~10ms；clone_original 更快劣化。
+- D-2026-12-26-13 视频后回归（binary a8cfd27）：旧 lead -35.7 下
+  clone_original SR02 出现 1G（tick 14369244 lane 15，窗口 30ms，距离
+  13.435ms，audit real_nonperfect）；解析全册 3147 notes 后把 lead 提前
+  5ms 到 -30.7。候选 SR02 247P 余量 8.22ms（clean late0）、-28.7 余量
+  10.05ms（late1）未采用。SR04 首跑 host_stall 后重跑 clean；全册复测
+  clone_original 11/11 3147/3147 Perfect（min margin 0.431ms SR06，
+  8 gaps，late2），original 11/11 3147/3147 Perfect（40 gaps，late1），
+  clone_precise 11/11 3147/3147 Perfect（mean/std +0.533/1.635ms，
+  min margin 6.553ms）；三 profile 合计 9441/9441 Perfect。证据
+  `docs/evidence/logs/2026-12-26-regression-lead-retune.txt`。
 
 ## 局限
 
