@@ -2,59 +2,115 @@
 <html lang="zh-CN"><head><meta charset="utf-8">
 <link rel="stylesheet" href="common.css">
 <style>
-  .sub { max-width: 1780px; }
-  .left { position:absolute; left:60px; top:212px; width:850px; }
-  .result-table { width:100%; border-collapse:separate; border-spacing:0 10px; }
-  .result-table th { text-align:left; font-size:19px; font-weight:500; color:#8ea2b4; padding:0 16px 4px; }
-  .result-table td { padding:17px 16px; font-size:24px; background:rgba(18,28,39,.9); border-top:1px solid #263546; border-bottom:1px solid #263546; color:#dce8f2; }
-  .result-table td:first-child { border-left:1px solid #263546; border-top-left-radius:12px; border-bottom-left-radius:12px; width:265px; }
+  .header { top: 24px; }
+  .header .h1 { font-size: 40px; margin-top: 4px; }
+  .header .sub { font-size: 21px; margin-top: 5px; max-width: 1780px; }
+  .diagram { position:absolute; left:60px; top:140px; width:1800px; height:236px;
+    border-radius:18px; border:1px solid #2c4a5d;
+    background:linear-gradient(180deg, rgba(17,31,43,.96), rgba(10,18,27,.96));
+    box-shadow:0 18px 44px rgba(0,0,0,.34); }
+  .vlabel { position:absolute; left:310px; top:10px; width:1180px; text-align:center;
+    font-size:19px; color:#9fe5db; letter-spacing:.5px; padding-bottom:4px;
+    border-bottom:1px dashed rgba(111,211,191,.35); }
+  .vlabel b { color:#f1c65b; font-weight:600; }
+  .nodes { position:absolute; left:24px; top:50px; width:1752px; display:flex;
+    align-items:center; justify-content:space-between; }
+  .node { width:282px; height:94px; border-radius:13px; padding:10px 14px 8px 48px; position:relative;
+    border:1px solid #31526a; background:linear-gradient(180deg, rgba(25,43,58,.92), rgba(14,25,36,.95));
+    box-shadow:0 8px 20px rgba(0,0,0,.24); }
+  .node .idx { position:absolute; left:12px; top:12px; width:26px; height:26px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:700;
+    color:#071017; background:#6fd3bf; }
+  .node.game { border-color:#745f31; }
+  .node.game .idx { background:#f1c65b; }
+  .node .nt { font-size:23px; font-weight:700; color:#f3f8fc; line-height:1.25; white-space:nowrap; }
+  .node .nb { font-size:16px; line-height:1.38; color:#a9bccd; margin-top:4px; }
+  .node.lit { border-color:#6fd3bf; box-shadow:0 0 0 2px rgba(111,211,191,.22), 0 8px 22px rgba(0,0,0,.3); }
+  .node.game.lit { border-color:#f1c65b; box-shadow:0 0 0 2px rgba(241,198,91,.22), 0 8px 22px rgba(0,0,0,.3); }
+  .flow-arrow { width:52px; text-align:center; font-size:32px; color:#6fd3bf; opacity:.8; }
+  .conn { position:absolute; top:144px; width:2px; height:26px; background:#496b80; opacity:.7; }
+  .conn.left { left:165px; }
+  .conn.right { left:1635px; }
+  .feedback { position:absolute; left:38px; top:170px; width:1724px; height:42px; border-radius:10px;
+    border:1px dashed #3c6274; background:rgba(18,38,48,.55); display:flex; align-items:center;
+    justify-content:center; font-size:20px; color:#cfe1ed; letter-spacing:.3px; }
+  .feedback b { color:#f1c65b; font-weight:600; }
+  .left { position:absolute; left:60px; top:392px; width:850px; }
+  .result-table { width:100%; border-collapse:separate; border-spacing:0 7px; }
+  .result-table th { text-align:left; font-size:17px; font-weight:500; color:#8ea2b4; padding:0 14px 2px; }
+  .result-table td { padding:10px 14px; font-size:21px; background:rgba(18,28,39,.9);
+    border-top:1px solid #263546; border-bottom:1px solid #263546; color:#dce8f2; }
+  .result-table td:first-child { border-left:1px solid #263546; border-top-left-radius:12px; border-bottom-left-radius:12px; width:260px; }
   .result-table td:last-child { border-right:1px solid #263546; border-top-right-radius:12px; border-bottom-right-radius:12px; }
-  .result-table .perfect { color:#7fe3cf; font-weight:700; font-size:25px; }
-  .total { margin-top:16px; padding:20px 24px; border-radius:14px; border:1px solid #2f6158; background:rgba(18,60,53,.35); font-size:26px; color:#d9f3ee; line-height:1.5; }
-  .total b { color:#7fe3cf; font-size:30px; }
-  .audit { margin-top:16px; padding:16px 22px; border-radius:14px; border:1px solid #263546; background:rgba(14,22,31,.82); font-size:21px; color:#aebfce; line-height:1.5; }
-  .chart-card { position:absolute; left:950px; top:212px; width:910px; height:640px; padding:22px 24px; }
-  .chart-title { font-size:26px; color:#e2edf5; font-weight:600; }
-  .chart-sub { font-size:19px; color:#8fa4b7; margin-top:4px; }
-  .chart-caption { position:absolute; left:24px; right:24px; bottom:16px; font-size:21px; line-height:1.45; color:#c2d2e0; }
+  .result-table .perfect { color:#7fe3cf; font-weight:700; font-size:22px; }
+  .total { margin-top:8px; padding:12px 20px; border-radius:12px; border:1px solid #2f6158;
+    background:rgba(18,60,53,.35); font-size:22px; color:#d9f3ee; line-height:1.45; }
+  .total b { color:#7fe3cf; font-size:26px; }
+  .audit { margin-top:10px; padding:11px 18px; border-radius:12px; border:1px solid #263546;
+    background:rgba(14,22,31,.82); font-size:18px; color:#aebfce; line-height:1.45; }
+  .chart-card { position:absolute; left:950px; top:390px; width:910px; height:494px; padding:16px 20px; }
+  .chart-title { font-size:24px; color:#e2edf5; font-weight:600; }
+  .chart-sub { font-size:18px; color:#8fa4b7; margin-top:2px; }
+  .chart-caption { position:absolute; left:20px; right:20px; bottom:10px; font-size:18px; line-height:1.4; color:#c2d2e0; }
   .chart-caption b { color:#f1c65b; font-weight:600; }
-  .bottomline { position:absolute; left:60px; top:884px; width:1800px; padding:18px 26px; border-radius:14px;
-    border:1px solid #263546; background:rgba(14,22,31,.86); font-size:24px; line-height:1.45; color:#d6e2ec; }
+  .bottomline { position:absolute; left:60px; top:902px; width:1800px; padding:12px 24px; border-radius:12px;
+    border:1px solid #263546; background:rgba(14,22,31,.86); font-size:22px; line-height:1.4; color:#d6e2ec; }
+  .bottomline b { color:#f1c65b; font-weight:600; }
 </style></head>
 <body><div class="stage">
   <div class="dot-grid"></div>
   <div class="header">
     <div class="chapter">02 / 判定与时序 · Vision 验证</div>
     <div class="h1">只看画面，三种时钟路径全部 11 首全 Perfect</div>
-    <div class="sub">视觉演奏器 srvision_player：DXGI 抓屏 → CUDA 识别音符 → 12 帧 OLS 预测过线时刻 → 注入按键；不读取游戏内存或内部状态。</div>
+    <div class="sub">视觉演奏器 srvision_player 与待测游戏相互独立：只从窗口抓屏，经 AI 推理与过线预测，再注入按键回到游戏输入。</div>
   </div>
+
+  <div class="card diagram" id="diagram">
+    <div class="vlabel"><b>srvision_player</b> · 独立进程：只看画面，不读取游戏内存 / 内部状态；只发键盘事件</div>
+    <div class="nodes">
+      <div class="node game" id="n0"><div class="idx">1</div><div class="nt">待测游戏</div><div class="nb">SR.exe（原版）<br>srplayer（复刻）</div></div>
+      <div class="flow-arrow" id="a0">→</div>
+      <div class="node" id="n1"><div class="idx">2</div><div class="nt">DXGI 抓屏</div><div class="nb">窗口画面帧<br>LastPresentTime 帧时钟</div></div>
+      <div class="flow-arrow" id="a1">→</div>
+      <div class="node" id="n2"><div class="idx">3</div><div class="nt">AI 推理（CUDA）</div><div class="nb">LibTorch 识别音符<br>位置 / 类型 / 轨迹</div></div>
+      <div class="flow-arrow" id="a2">→</div>
+      <div class="node" id="n3"><div class="idx">4</div><div class="nt">过线预测</div><div class="nb">12 帧 OLS fit_x / v<br>scheduled → due</div></div>
+      <div class="flow-arrow" id="a3">→</div>
+      <div class="node" id="n4"><div class="idx">5</div><div class="nt">Interception 注入</div><div class="nb">QPC 到点注入按键<br>hold 33.34ms</div></div>
+    </div>
+    <div class="conn left"></div><div class="conn right"></div>
+    <div class="feedback" id="feedback">按键回到游戏输入：<b>DirectInput8（原版）/ SDL（复刻）</b> → 走同一套扫描 / 判定规则</div>
+  </div>
+
   <div class="left">
     <table class="result-table" id="rtable">
       <thead><tr><th>固定 profile</th><th>Perfect</th><th>offset std</th><th>最小 Perfect 余量</th></tr></thead>
       <tbody>
-        <tr><td>原版 SR.exe</td><td class="perfect">3147 / 3147</td><td>10.13 ms</td><td>由原版扫描窗口决定</td></tr>
-        <tr><td>复刻 legacy<br><span class="dim" style="font-size:17px">clone_original · phase -10</span></td><td class="perfect">3147 / 3147</td><td>11.40 ms</td><td>0.793 ms（SR04）</td></tr>
-        <tr><td>复刻 precise<br><span class="dim" style="font-size:17px">clone_precise · phase 0</span></td><td class="perfect">3147 / 3147</td><td>1.69 ms</td><td>5.68 ms（SR05）</td></tr>
+        <tr><td>原版 SR.exe</td><td class="perfect">3147 / 3147</td><td>10.40 ms</td><td>由原版扫描窗口决定</td></tr>
+        <tr><td>复刻 legacy<br><span class="dim" style="font-size:16px">clone_original · phase -10</span></td><td class="perfect">3147 / 3147</td><td>11.44 ms</td><td>0.431 ms（SR06）</td></tr>
+        <tr><td>复刻 precise<br><span class="dim" style="font-size:16px">clone_precise · phase 0</span></td><td class="perfect">3147 / 3147</td><td>1.64 ms</td><td>6.553 ms（SR01）</td></tr>
       </tbody>
     </table>
     <div class="total">三种路径合计 <b>9441 / 9441 Perfect</b>，全部 0 Great / 0 Good / 0 Miss；同版本、固定 profile 跨 SR01–SR10、SR12。</div>
-    <div class="audit">非致命 host gap 次数：原版 35 / 复刻 legacy 13 / 复刻 precise 5。审计口径：全 Perfect 即使有非致命掉帧也接受；只有 non-Perfect 且存在 gap / hold / trigger / phase 证据时才判 host stall 重试。</div>
+    <div class="audit">非致命 host gap 次数：原版 40 / 复刻 legacy 8 / 复刻 precise 6。审计口径：全 Perfect 即使有非致命掉帧也接受；只有 non-Perfect 且存在 gap / hold / trigger / phase 证据时才判 host stall 重试。</div>
   </div>
-  <div class="card chart-card">
+
+  <div class="card chart-card" id="chartCard">
     <div class="chart-title">SR05 lead sweep：414 notes，固定 profile</div>
     <div class="chart-sub">横轴 lead_ms，纵轴 Great 数；余下全部为 Perfect，到 -50ms 仍无 Good / Miss</div>
-    <svg id="chart" width="860" height="440" viewBox="0 0 860 440" style="margin-top:10px"></svg>
+    <svg id="chart" width="870" height="300" viewBox="0 0 860 300" style="margin-top:4px"></svg>
     <div class="chart-caption"><b>趋势一致：</b>lead 每晚 5ms，offset 均值约同步晚移 5ms，std 维持约 10ms；复刻 legacy 比原版更早、更陡地出现 Great，但两者劣化曲线同向。</div>
   </div>
+
   <div class="bottomline" id="bottomline">
-    窗口判定让原版和复刻 legacy 吸收偏晚抖动；精确模式取消窗口后 std 降到 1.69ms，但需要把输入时间戳与音频锚点同时做准。三种路径最后都落在同一套音符距离与等级定义上。
+    <b>关系总结：</b>vision 是外部观察者与操作者——画面进入推理，按键回到 SR/srplayer 的输入与判定；三种时钟路径的 9441/9441 Perfect 说明这条闭环稳定成立。
   </div>
 </div>
 <script src="common.js"></script>
 <script>
 const svg = document.getElementById('chart');
 const NS = 'http://www.w3.org/2000/svg';
-const plot = {x0: 70, y0: 330, w: 740, h: 270};
+const plot = {x0: 64, y0: 226, w: 760, h: 166};
 const leads = [-25, -35, -40, -45, -50];
 const legacy = [0, 0, 1, 58, 122];
 const original = [0, 0, 0, 25, 84];
@@ -67,23 +123,21 @@ function add(tag, attrs, text) {
   if (text !== undefined) el.textContent = text;
   svg.appendChild(el); return el;
 }
-// grid + y labels
 for (let v = 0; v <= 120; v += 30) {
   add('line', {x1: plot.x0, y1: yOf(v), x2: plot.x0 + plot.w, y2: yOf(v), stroke: '#2a3a4b', 'stroke-width': 1, 'stroke-dasharray': v === 0 ? '' : '5 5'});
-  add('text', {x: plot.x0 - 14, y: yOf(v) + 6, fill: '#8fa3b5', 'font-size': 18, 'text-anchor': 'end'}, String(v));
+  add('text', {x: plot.x0 - 12, y: yOf(v) + 6, fill: '#8fa3b5', 'font-size': 17, 'text-anchor': 'end'}, String(v));
 }
 leads.forEach((v, i) => {
-  add('line', {x1: xOf(i), y1: plot.y0, x2: xOf(i), y2: plot.y0 + 7, stroke: '#6b8095', 'stroke-width': 1});
-  add('text', {x: xOf(i), y: plot.y0 + 30, fill: '#a8bacb', 'font-size': 18, 'text-anchor': 'middle'}, String(v));
+  add('line', {x1: xOf(i), y1: plot.y0, x2: xOf(i), y2: plot.y0 + 6, stroke: '#6b8095', 'stroke-width': 1});
+  add('text', {x: xOf(i), y: plot.y0 + 25, fill: '#a8bacb', 'font-size': 17, 'text-anchor': 'middle'}, String(v));
 });
-add('text', {x: plot.x0 + plot.w / 2, y: plot.y0 + 62, fill: '#7f93a6', 'font-size': 18, 'text-anchor': 'middle'}, 'lead_ms（越右越晚）');
-// legend
-add('line', {x1: 96, y1: 26, x2: 140, y2: 26, stroke: '#f1c65b', 'stroke-width': 4});
-add('circle', {cx: 118, cy: 26, r: 6, fill: '#f1c65b'});
-add('text', {x: 150, y: 32, fill: '#e5edf4', 'font-size': 20}, '原版 SR.exe');
-add('line', {x1: 320, y1: 26, x2: 364, y2: 26, stroke: '#6fd3bf', 'stroke-width': 4});
-add('circle', {cx: 342, cy: 26, r: 6, fill: '#6fd3bf'});
-add('text', {x: 374, y: 32, fill: '#e5edf4', 'font-size': 20}, '复刻 legacy（clone_original）');
+add('text', {x: plot.x0 + plot.w / 2, y: plot.y0 + 47, fill: '#7f93a6', 'font-size': 16, 'text-anchor': 'middle'}, 'lead_ms（越右越晚）');
+add('line', {x1: 520, y1: 14, x2: 558, y2: 14, stroke: '#f1c65b', 'stroke-width': 4});
+add('circle', {cx: 539, cy: 14, r: 5.5, fill: '#f1c65b'});
+add('text', {x: 566, y: 20, fill: '#e5edf4', 'font-size': 18}, '原版 SR.exe');
+add('line', {x1: 110, y1: 14, x2: 148, y2: 14, stroke: '#6fd3bf', 'stroke-width': 4});
+add('circle', {cx: 129, cy: 14, r: 5.5, fill: '#6fd3bf'});
+add('text', {x: 156, y: 20, fill: '#e5edf4', 'font-size': 18}, '复刻 legacy（clone_original）');
 function pathFor(vals) {
   return vals.map((v, i) => `${i ? 'L' : 'M'}${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
 }
@@ -92,35 +146,66 @@ const pLegacy = add('path', {d: pathFor(legacy), fill: 'none', stroke: '#6fd3bf'
 const lenO = pOrig.getTotalLength(), lenL = pLegacy.getTotalLength();
 pOrig.setAttribute('stroke-dasharray', lenO); pOrig.setAttribute('stroke-dashoffset', lenO);
 pLegacy.setAttribute('stroke-dasharray', lenL); pLegacy.setAttribute('stroke-dashoffset', lenL);
-const dotsO = original.map((v, i) => add('circle', {cx: xOf(i), cy: yOf(v), r: 6.5, fill: '#f1c65b', opacity: 0}));
-const dotsL = legacy.map((v, i) => add('circle', {cx: xOf(i), cy: yOf(v), r: 6.5, fill: '#6fd3bf', opacity: 0}));
-const ann1 = add('text', {x: xOf(2) - 8, y: yOf(1) - 18, fill: '#8fe6d4', 'font-size': 18, 'text-anchor': 'middle', opacity: 0}, '1G');
-const ann2 = add('text', {x: xOf(4), y: yOf(122) - 16, fill: '#8fe6d4', 'font-size': 19, 'text-anchor': 'end', opacity: 0}, '复刻 legacy 122G');
-const ann3 = add('text', {x: xOf(4), y: yOf(84) - 16, fill: '#f4d68d', 'font-size': 19, 'text-anchor': 'end', opacity: 0}, '原版 84G');
+const dotsO = original.map((v, i) => add('circle', {cx: xOf(i), cy: yOf(v), r: 6, fill: '#f1c65b', opacity: 0}));
+const dotsL = legacy.map((v, i) => add('circle', {cx: xOf(i), cy: yOf(v), r: 6, fill: '#6fd3bf', opacity: 0}));
+const ann1 = add('text', {x: xOf(2) - 8, y: yOf(1) - 16, fill: '#8fe6d4', 'font-size': 17, 'text-anchor': 'middle', opacity: 0}, '1G');
+const ann2 = add('text', {x: xOf(4), y: yOf(122) - 12, fill: '#8fe6d4', 'font-size': 18, 'text-anchor': 'end', opacity: 0}, '复刻 legacy 122G');
+const ann3 = add('text', {x: xOf(4), y: yOf(84) - 12, fill: '#f4d68d', 'font-size': 18, 'text-anchor': 'end', opacity: 0}, '原版 84G');
+
+const nodeIds = ['n0','n1','n2','n3','n4'];
+const arrowIds = ['a0','a1','a2','a3'];
 
 function setTime(t) {
+  const ov = window.__ov || (window.__ov = (() => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;inset:0;background:#090d12;z-index:99;pointer-events:none;'; document.querySelector('.stage').appendChild(d); return d; })());
+  ov.style.opacity = (1 - smooth(ramp(t, 0, 0.5))) + smooth(ramp(t, 18.35, 19.0));
+  document.querySelector('.header').style.opacity = easeOut(ramp(t, 0.1, 0.65));
+
+  // Diagram builds 0.7-4.6, then flashes through loop once.
+  const diagram = document.getElementById('diagram');
+  const dk = easeOut(ramp(t, 0.5, 1.0));
+  diagram.style.opacity = dk;
+  diagram.style.transform = `translateY(${(1 - dk) * 16}px)`;
+  const litTimes = [0.9, 1.45, 2.0, 2.55, 3.1];
+  nodeIds.forEach((id, i) => {
+    const el = document.getElementById(id);
+    const k = easeOut(ramp(t, litTimes[i] - 0.25, litTimes[i] + 0.2));
+    el.style.opacity = (0.22 + 0.78 * k).toFixed(3);
+    el.classList.toggle('lit', t >= litTimes[i]);
+    const pulse = clamp01(1 - Math.abs(t - litTimes[i]) / 0.35);
+    if (pulse > 0) el.style.transform = `scale(${1 + 0.018 * pulse})`;
+    else el.style.transform = 'scale(1)';
+  });
+  arrowIds.forEach((id, i) => {
+    const el = document.getElementById(id);
+    el.style.opacity = (0.18 + 0.82 * smooth(ramp(t, 1.15 + i * 0.55, 1.45 + i * 0.55))).toFixed(3);
+  });
+  const fb = document.getElementById('feedback');
+  const fbk = smooth(ramp(t, 3.45, 4.0));
+  fb.style.opacity = (0.15 + 0.85 * fbk).toFixed(3);
+  fb.style.borderColor = fbk > 0.5 ? '#6fd3bf' : '#3c6274';
+
+  // Results table and chart after diagram is established.
   const rows = document.querySelectorAll('#rtable tbody tr');
   rows.forEach((tr, i) => {
-    const k = easeOut(ramp(t, 0.45 + i * 0.32, 1.05 + i * 0.32));
+    const k = easeOut(ramp(t, 4.45 + i * 0.25, 5.0 + i * 0.25));
     tr.style.opacity = k;
-    tr.style.transform = `translateY(${(1 - k) * 14}px)`;
+    tr.style.transform = `translateY(${(1 - k) * 12}px)`;
   });
-  document.querySelector('.total').style.opacity = smooth(ramp(t, 1.7, 2.3));
-  document.querySelector('.audit').style.opacity = smooth(ramp(t, 2.2, 2.8));
-  document.getElementById('bottomline').style.opacity = smooth(ramp(t, 9.0, 9.7));
+  document.querySelector('.total').style.opacity = smooth(ramp(t, 5.35, 5.85));
+  document.querySelector('.audit').style.opacity = smooth(ramp(t, 5.75, 6.25));
   const chart = document.querySelector('.chart-card');
-  chart.style.opacity = easeOut(ramp(t, 0.9, 1.5)); chart.style.transform = `translateY(${(1 - easeOut(ramp(t, 0.9, 1.5))) * 20}px)`;
-  const kline = easeOut(ramp(t, 3.8, 7.6));
+  const ck = easeOut(ramp(t, 5.1, 5.6));
+  chart.style.opacity = ck;
+  chart.style.transform = `translateY(${(1 - ck) * 16}px)`;
+  const kline = easeOut(ramp(t, 7.8, 11.4));
   pOrig.setAttribute('stroke-dashoffset', lenO * (1 - kline));
   pLegacy.setAttribute('stroke-dashoffset', lenL * (1 - kline));
   dotsO.forEach((d, i) => d.setAttribute('opacity', kline > i / (leads.length - 1) * 0.9 ? 1 : 0));
   dotsL.forEach((d, i) => d.setAttribute('opacity', kline > i / (leads.length - 1) * 0.9 ? 1 : 0));
-  ann1.setAttribute('opacity', smooth(ramp(t, 6.2, 6.8)));
-  ann2.setAttribute('opacity', smooth(ramp(t, 6.8, 7.4)));
-  ann3.setAttribute('opacity', smooth(ramp(t, 7.0, 7.6)));
-  const ov = window.__ov || (window.__ov = (() => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;inset:0;background:#090d12;z-index:99;pointer-events:none;'; document.querySelector('.stage').appendChild(d); return d; })());
-  ov.style.opacity = (1 - smooth(ramp(t, 0, 0.5))) + smooth(ramp(t, 15.45, 16.0));
-  document.querySelector('.header').style.opacity = easeOut(ramp(t, 0.1, 0.65));
+  ann1.setAttribute('opacity', smooth(ramp(t, 10.4, 11.0)));
+  ann2.setAttribute('opacity', smooth(ramp(t, 11.0, 11.6)));
+  ann3.setAttribute('opacity', smooth(ramp(t, 11.2, 11.8)));
+  document.getElementById('bottomline').style.opacity = smooth(ramp(t, 12.0, 12.7));
 }
 window.setTime = setTime; setTime(0);
 </script></body></html>

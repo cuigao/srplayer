@@ -4,8 +4,8 @@
 Timeline (video seconds):
   0.0 - 17.0   opening + menu: SR01 source from trace0.song_s - 17.0 to trace0.song_s
   17.0 - 70.5  existing trace-rendered gameplay audio (preview audio)
-  70.5 - 166.5 continue SR01 from the paused source position at the end of gameplay;
-               fade in briefly, play at 0.80 gain, fade out 161.5 - 166.0.
+  70.5 - 169.5 continue SR01 from the paused source position at the end of gameplay;
+               fade in briefly, play at 0.80 gain, fade out last 4.5s before the end.
 
 No synthetic pad is used.
 """
@@ -22,7 +22,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 SR = 48000
-TOTAL = 166.5
+TOTAL = 169.5
 
 
 def decode_audio(path: Path) -> np.ndarray:
@@ -100,14 +100,14 @@ def main() -> int:
     game = fit_to_length(preview, g1 - g0)
     out[g0:g1] = game
 
-    # 3) 70.5 - 166.5s continue the song from the paused source position.
+    # 3) 70.5 - TOTAL continue the song from the paused source position.
     out_start = last_song
     n_rest = total_n - g1
     s0 = int(round(out_start * SR))
     tail = fit_to_length(song[s0:s0 + n_rest], n_rest)
     tail *= args.outro_gain
     fade_in(tail, 0.3, 1.0)
-    fade_out(tail, 161.5 - 70.5, 166.0 - 70.5)
+    fade_out(tail, (TOTAL - 5.0) - 70.5, (TOTAL - 0.5) - 70.5)
     out[g1:] = tail
 
     peak = float(np.max(np.abs(out)))
@@ -129,7 +129,7 @@ def main() -> int:
     print(f"wrote {out_path} duration={len(out)/SR:.3f}s peak={np.max(np.abs(out)):.3f}")
     print(f"  intro start_song={intro_start:.3f} rms={rms(0,17):.4f}")
     print(f"  gameplay rms={rms(17,70.5):.4f}")
-    print(f"  tail start_song={last_song:.3f} rms={rms(70.5,161.5):.4f} end_rms={rms(164,166.5):.4f}")
+    print(f"  tail start_song={last_song:.3f} rms={rms(70.5, TOTAL - 5.0):.4f} end_rms={rms(TOTAL - 2.5, TOTAL):.4f}")
     return 0
 
 

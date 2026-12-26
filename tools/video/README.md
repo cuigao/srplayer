@@ -33,8 +33,8 @@ python tools\video\render_trace_audio.py `
 
 成片音轨由 `tools/video/build_showcase_audio.py` 生成：全程使用 SR01 原曲，不使用
 合成 pad。开屏/菜单 0–17s 使用原曲 8.017→25.017s；17–70.5s 使用上面的实机音频；
-70.5s 起从实机暂停位置的 34.317s 以 0.8 增益继续播放（0.3s 淡入），到 161.5–166.0s
-淡出并在片尾留 0.5s 静音。最后用 `-c:v copy` 替换原视频的音轨。
+70.5s 起从实机暂停位置的 34.317s 以 0.8 增益继续播放（0.3s 淡入），片尾前最后 4.5s
+淡出并在片尾留 0.5s 静音（当前总长 169.5s，淡出 164.5–169.0s）。最后用 `-c:v copy` 替换原视频的音轨。
 
 ```powershell
 python tools\video\build_showcase_audio.py
@@ -64,14 +64,14 @@ python tools\video\showcase\render_frames.py --page section2a.html --fps 30 `
 | 5 | `section2b.html` | 17.0s | 原版 / 复刻 legacy / 复刻 precise 机理 |
 | 6 | `section2c.html` | 14.0s | SR02 启动相位 0.11ms 案例 |
 | 7 | `section2d.html` | 15.0s | precise 误差分解与掉帧优化 |
-| 8 | `section2e.html` | 16.0s | Vision 三端结果与 SR05 lead sweep |
+| 8 | `section2e.html` | 19.0s | Vision 原理框图（抓屏→AI→注入）、三端结果与 SR05 lead sweep |
 | 9 | `section3.html` | 13.0s | 双后端、时间参数、文档、脚本 |
 | 10 | `endcard.html` | 7.0s | GitHub URL 与许可 |
 
 `section1` 合成：30fps 基础帧 `fps=60` 后叠加 60fps 捕获视频（位置 64,170），
 游戏音频延迟到 17.0s 与视频对齐。最终产物在 `out/video/`（已 gitignore）：
 
-- `SymphonicRain_showcase_1080p60.mp4`：1920×1080 60fps，H.264 + AAC，2:46.5
+- `SymphonicRain_showcase_1080p60.mp4`：1920×1080 60fps，H.264 + AAC，2:49.5
 - `preview/sr01_preview.mp4`：SR01 训练器 53.5s 预览
 - `cover_4x3.png` / `cover_4x3.jpg`：4:3 封面（1600×1200），训练器实机帧 + 艺术字标题
 
