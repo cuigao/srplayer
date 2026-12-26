@@ -22,11 +22,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+from out_paths import game_dir
+
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / "build-cmake" / "Release"
 SRIMPORT = BUILD / "srimport.exe"
 SRCHART = BUILD / "srchart.exe"
-GAME = ROOT / "archive" / "Symphonic Rain"
+GAME = game_dir()
 OUT = ROOT / "out" / "song_import_verify"
 IMAGE_EXTS = {".png", ".bmp", ".jpg", ".jpeg"}
 

@@ -26,13 +26,13 @@ import sys
 import time
 from pathlib import Path
 
-from out_paths import out_path, set_archive_root
+from out_paths import game_dir, out_path, set_archive_root
 
 ROOT = Path(__file__).resolve().parents[2]
 PY = sys.executable
 LAUNCHER = ROOT / "build-win32" / "Release" / "srhook_launcher.exe"
-GAME = ROOT / "archive" / "Symphonic Rain" / "SR.exe"
-GAMEDIR = ROOT / "archive" / "Symphonic Rain"
+GAMEDIR = game_dir()
+GAME = GAMEDIR / "SR.exe"
 CLONE = ROOT / "build-cmake" / "Release" / "srreplay.exe"
 READER = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 SONG = ROOT / "data" / "songs" / "SR01"

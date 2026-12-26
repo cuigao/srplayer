@@ -15,6 +15,10 @@ the owning archive into `out/game-run/` on demand.
 
 The archive root can be overridden with the `SR_OUT_ARCHIVE` environment
 variable or `set_archive_root()` (CLI `--archive`).
+
+The local original game directory is located by `game_dir()`: `SR_GAME_DIR` /
+`GAME_DIR` if set, else the sibling `../Symphonic Rain`, else the legacy
+`archive/Symphonic Rain`.
 """
 
 from __future__ import annotations
@@ -43,6 +47,21 @@ def archive_root() -> Path:
 
 def set_archive_root(path: str | Path) -> None:
     os.environ["SR_OUT_ARCHIVE"] = str(Path(path).resolve())
+
+
+def game_dir() -> Path:
+    """Locate the local Symphonic Rain game directory (contains Game.pak)."""
+    override = os.environ.get("SR_GAME_DIR") or os.environ.get("GAME_DIR")
+    candidates: list[Path] = []
+    if override:
+        value = Path(override)
+        candidates.append(value if value.is_absolute() else ROOT / value)
+    candidates.append(ROOT.parent / "Symphonic Rain")
+    candidates.append(ROOT / "archive" / "Symphonic Rain")
+    for candidate in candidates:
+        if (candidate / "Game.pak").is_file():
+            return candidate
+    return candidates[0]
 
 
 def out_path(rel: str | Path) -> Path:

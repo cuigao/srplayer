@@ -10,7 +10,7 @@ $script:SrplayerSchema = @(
     @{ Key = 'SRIMPORT_EXE'; Group = '路径'; Kind = 'exe'; Quick = $false;
        Desc = 'srimport.exe 路径；留空=按 LAYOUT 自动解析，导入原版 UI 时使用' }
     @{ Key = 'GAME_DIR'; Group = '路径'; Kind = 'dir'; Quick = $true;
-       Desc = '原版游戏目录（含 Game.pak）；默认位置找不到时，导入前会询问一次并写回 srplayer.env' }
+       Desc = '原版游戏目录（含 Game.pak）；默认自动探测上级 Symphonic Rain 与旧位置 archive\\Symphonic Rain，找不到时询问并写回 srplayer.env' }
     @{ Key = 'SONGS_DIR'; Group = '路径'; Kind = 'dir'; Quick = $false;
        Desc = '歌曲包根目录（菜单模式 --songs）' }
     @{ Key = 'UI_PACK'; Group = '路径'; Kind = 'ui'; Quick = $true;
@@ -354,8 +354,10 @@ function Find-SrplayerGameDir {
     if ($configured -ne '') {
         $candidates += (Resolve-SrplayerPath -Root $Root -Value $configured)
     }
-    $defaultDir = [System.IO.Path]::GetFullPath((Join-Path $Root 'archive\Symphonic Rain'))
-    if ($candidates -notcontains $defaultDir) { $candidates += $defaultDir }
+    $parentDir = [System.IO.Path]::GetFullPath((Join-Path (Split-Path $Root -Parent) 'Symphonic Rain'))
+    if ($candidates -notcontains $parentDir) { $candidates += $parentDir }
+    $legacyDir = [System.IO.Path]::GetFullPath((Join-Path $Root 'archive\Symphonic Rain'))
+    if ($candidates -notcontains $legacyDir) { $candidates += $legacyDir }
     foreach ($c in $candidates) {
         if ($c -and (Test-Path -LiteralPath (Join-Path $c 'Game.pak') -PathType Leaf)) {
             return @{ Found = $true; Path = $c; Checked = $candidates }

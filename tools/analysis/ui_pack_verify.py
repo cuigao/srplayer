@@ -27,6 +27,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from out_paths import game_dir
+
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "tools" / "analysis"
 PY = sys.executable
@@ -34,7 +36,7 @@ SRIMPORT = ROOT / "build-cmake" / "Release" / "srimport.exe"
 SRVALIDATE = ROOT / "build-cmake" / "Release" / "srvalidate.exe"
 DEFAULT_COMMITTED = ROOT / "assets" / "ui" / "default"
 ORIGINAL_COMMITTED = ROOT / "assets" / "ui" / "original"
-GAME_DIR = ROOT / "archive" / "Symphonic Rain"
+GAME_DIR = game_dir()
 OUT = ROOT / "out" / "ui_pack_verify"
 
 

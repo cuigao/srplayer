@@ -19,10 +19,12 @@ import subprocess
 import time
 from pathlib import Path
 
+from out_paths import game_dir
+
 ROOT = Path(__file__).resolve().parents[2]
 LAUNCHER = ROOT / "build-win32" / "Release" / "srhook_launcher.exe"
-GAME = ROOT / "archive" / "Symphonic Rain" / "SR.exe"
-GAMEDIR = ROOT / "archive" / "Symphonic Rain"
+GAMEDIR = game_dir()
+GAME = GAMEDIR / "SR.exe"
 
 user32 = ctypes.windll.user32
 VK_MENU = 0x12

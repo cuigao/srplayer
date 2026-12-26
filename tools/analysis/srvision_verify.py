@@ -31,11 +31,13 @@ import sys
 import time
 from pathlib import Path
 
+from out_paths import game_dir
+
 ROOT = Path(__file__).resolve().parents[2]
 CLONE = ROOT / "build-cmake" / "Release" / "srplayer.exe"
 WIN32_LAUNCHER = ROOT / "build-win32" / "Release" / "srhook_launcher.exe"
-GAME = ROOT / "archive" / "Symphonic Rain" / "SR.exe"
-GAME_DIR = ROOT / "archive" / "Symphonic Rain"
+GAME_DIR = game_dir()
+GAME = GAME_DIR / "SR.exe"
 DEFAULT_UI = ROOT / "assets" / "ui" / "original"
 MODEL_CANDIDATES = [
     Path(os.environ.get("SR_SRPLAYNET_MODEL", "")) if os.environ.get("SR_SRPLAYNET_MODEL") else None,

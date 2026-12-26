@@ -154,9 +154,12 @@ try {
                 if ($gameFull -ne '' -and (Test-Path -LiteralPath (Join-Path $gameFull 'Game.pak') -PathType Leaf)) {
                     Write-Host ("  检测: 找到 Game.pak ({0})" -f $gameFull) -ForegroundColor DarkGray
                 } else {
-                    $defaultGame = [System.IO.Path]::GetFullPath((Join-Path $rootFull 'archive\Symphonic Rain'))
+                    $defaultGame = [System.IO.Path]::GetFullPath((Join-Path (Split-Path $rootFull -Parent) 'Symphonic Rain'))
+                    $legacyGame = [System.IO.Path]::GetFullPath((Join-Path $rootFull 'archive\Symphonic Rain'))
                     if (Test-Path -LiteralPath (Join-Path $defaultGame 'Game.pak') -PathType Leaf) {
-                        Write-Host '  检测: 当前值未找到 Game.pak；默认位置 archive\Symphonic Rain 可用' -ForegroundColor DarkGray
+                        Write-Host '  检测: 当前值未找到 Game.pak；默认位置 ..\Symphonic Rain 可用' -ForegroundColor DarkGray
+                    } elseif (Test-Path -LiteralPath (Join-Path $legacyGame 'Game.pak') -PathType Leaf) {
+                        Write-Host '  检测: 当前值未找到 Game.pak；旧位置 archive\Symphonic Rain 可用' -ForegroundColor DarkGray
                     } else {
                         Write-Host '  检测: 未找到 Game.pak（导入原版 UI 时会在启动时询问一次）' -ForegroundColor DarkGray
                     }

@@ -274,7 +274,7 @@ try {
     $gameDir = Resolve-SrplayerGameDir -Root $rootFull -EnvPath $envPath -Config $config -NoPrompt:$noPrompt -Persist
     if ([string]::IsNullOrWhiteSpace($gameDir)) {
         throw ("未找到原版游戏目录（Game.pak），无法导入歌曲。`r`n" +
-               "请运行 srplayer_config.bat 设置 GAME_DIR，或准备默认位置 archive\Symphonic Rain。")
+               "请运行 srplayer_config.bat 设置 GAME_DIR，或准备默认位置 ..\Symphonic Rain（旧位置 archive\Symphonic Rain 亦可）。")
     }
 
     $playerExe = ''
