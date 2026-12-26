@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .formula { position:absolute; left:64px; top:178px; font-size:27px; color:#f1d9a0;
+    background:rgba(12,20,29,.82); border:1px solid #384b5f; border-radius:12px; padding:14px 24px; }
+  .left { position:absolute; left:64px; top:262px; width:850px; height:590px; padding:26px 28px; }
+  .left h2, .right h2 { margin:0 0 14px; font-size:27px; color:#dce8f2; }
+  .metric { margin-top:19px; }
+  .metric .mhead { display:flex; justify-content:space-between; font-size:22px; color:#b7c8d7; }
+  .metric .mhead b { font-family:Consolas,monospace; color:#f3f8fc; }
+  .barrow { display:flex; align-items:center; gap:12px; margin-top:7px; font-size:17px; color:#8fa3b5; }
+  .barrow .name { width:104px; text-align:right; }
+  .track { position:relative; flex:1; height:22px; border-radius:5px; background:rgba(44,60,77,.5); overflow:hidden; }
+  .fill { position:absolute; left:0; top:0; bottom:0; border-radius:5px; }
+  .fill.old { background:linear-gradient(90deg,#9a4b40,#d47d66); }
+  .fill.new { background:linear-gradient(90deg,#2e7d70,#6fd3bf); }
+  .val { width:116px; font-family:Consolas,monospace; font-size:18px; color:#dfe9f1; }
+  .right { position:absolute; left:950px; top:262px; width:910px; height:590px; padding:24px 28px; }
+  .item { margin-bottom:15px; }
+  .item .tagline { font-size:19px; color:#6fd3bf; letter-spacing:1px; margin-bottom:4px; }
+  .item p { margin:0; font-size:24px; line-height:1.45; color:#d7e3ed; }
+  .item .oldp { color:#ffb3a8; }
+  .bottom { position:absolute; left:64px; top:880px; width:1796px; padding:18px 26px; border-radius:14px;
+    border:1px solid #263546; background:rgba(14,22,31,.9); }
+  .bottom p { margin:5px 0; font-size:24px; line-height:1.45; color:#d9e5ee; }
+  .bottom b { color:#79dcc7; }
+</style></head>
+<body><div class="stage">
+  <div class="dot-grid"></div>
+  <div class="header">
+    <div class="chapter">02 / 判定与时序 · 精确模式</div>
+    <div class="h1">把误差拆开看</div>
+  </div>
+  <div class="formula mono">−offset_ms = plan_err_ms + key_err_ms + poll_lat_ms &nbsp;&nbsp;<span style="color:#8fa4b7;font-size:20px">（逐音符恒等，残差 &lt; 0.01ms）</span></div>
+  <div class="card left" id="left">
+    <h2>SR01 精确模式：修正前后的误差分解</h2>
+    <div class="metric">
+      <div class="mhead"><span>late commits（提交时已过期）</span><b>111 / 235 → 0</b></div>
+      <div class="barrow"><span class="name">旧路径</span><div class="track"><div class="fill old" id="f_late_old" style="width:0"></div></div><span class="val">111 / 235</span></div>
+      <div class="barrow"><span class="name">修正后</span><div class="track"><div class="fill new" id="f_late_new" style="width:0"></div></div><span class="val">0</span></div>
+    </div>
+    <div class="metric">
+      <div class="mhead"><span>plan_err std</span><b>2.95 → 1.59 ms</b></div>
+      <div class="barrow"><span class="name">旧路径</span><div class="track"><div class="fill old" id="f_plan_old" style="width:0"></div></div><span class="val">2.95 ms</span></div>
+      <div class="barrow"><span class="name">修正后</span><div class="track"><div class="fill new" id="f_plan_new" style="width:0"></div></div><span class="val">1.59 ms</span></div>
+    </div>
+    <div class="metric">
+      <div class="mhead"><span>key_err std</span><b>3.35 → 0.05 ms</b></div>
+      <div class="barrow"><span class="name">旧路径</span><div class="track"><div class="fill old" id="f_key_old" style="width:0"></div></div><span class="val">3.35 ms</span></div>
+      <div class="barrow"><span class="name">修正后</span><div class="track"><div class="fill new" id="f_key_new" style="width:0"></div></div><span class="val">0.05 ms</span></div>
+    </div>
+    <div class="metric">
+      <div class="mhead"><span>总 offset std</span><b>3.85 → 1.68 ms</b></div>
+      <div class="barrow"><span class="name">旧路径</span><div class="track"><div class="fill old" id="f_tot_old" style="width:0"></div></div><span class="val">3.85 ms</span></div>
+      <div class="barrow"><span class="name">修正后</span><div class="track"><div class="fill new" id="f_tot_new" style="width:0"></div></div><span class="val">1.68 ms</span></div>
+    </div>
+  </div>
+  <div class="card right" id="right">
+    <h2>改动了什么</h2>
+    <div class="item">
+      <div class="tagline">问题 1</div>
+      <p><span class="oldp">horizon 22ms</span> 小于一帧 16.7ms + 推理约 7.1ms；触发到提交时已经过期，被 clamp 到 now。</p>
+    </div>
+    <div class="item">
+      <div class="tagline">修复 1</div>
+      <p>沿用同一条 12 帧 OLS 直线，用 <span class="mono accent">fit_x</span> 预测过线时刻；horizon 30ms、lead −22ms，late commits 归零。</p>
+    </div>
+    <div class="item">
+      <div class="tagline">问题 2</div>
+      <p><span class="oldp">SDL event timestamp</span> 基本是事件泵处理时刻；60Hz 主循环泵延迟实测 1.5–16.3ms（std 4.7ms）。</p>
+    </div>
+    <div class="item">
+      <div class="tagline">修复 2</div>
+      <p>1kHz Win32 QPC 轮询记录按下沿（检测延迟 1.17±0.59ms）；音频回调发布 cursor 锚点，消除约 9.2ms 的回调边界锯齿。</p>
+    </div>
+  </div>
+  <div class="bottom" id="bottom">
+    <p><b>结果：</b>精确模式全 11 曲 3147 / 3147 Perfect，0 late；总 std 1.68ms，最小 Perfect 余量 5.68ms（SR05）。</p>
+    <p><b>掉帧侧：</b>BGA 纹理预加载后全册 &gt;25ms 掉帧 71→6（SR08 15→1）；一次 39.3ms 掉帧跨过 33.3ms 按键保持会漏掉按下，审计按证据判定 host stall 后重跑。</p>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+function setTime(t) {
+  const left = document.getElementById('left'), right = document.getElementById('right');
+  left.style.opacity = easeOut(ramp(t, 0.25, 0.85)); left.style.transform = `translateY(${(1 - easeOut(ramp(t, 0.25, 0.85))) * 20}px)`;
+  right.style.opacity = easeOut(ramp(t, 3.4, 4.0)); right.style.transform = `translateY(${(1 - easeOut(ramp(t, 3.4, 4.0))) * 20}px)`;
+  document.getElementById('bottom').style.opacity = smooth(ramp(t, 8.0, 8.6));
+  const bars = [
+    ['f_late_old', 1.2, 2.2, 1.0], ['f_late_new', 1.5, 2.5, 0.0],
+    ['f_plan_old', 2.4, 3.3, 2.95/4.0], ['f_plan_new', 2.7, 3.6, 1.59/4.0],
+    ['f_key_old', 3.6, 4.5, 3.35/4.0], ['f_key_new', 3.9, 4.8, 0.05/4.0],
+    ['f_tot_old', 4.8, 5.7, 3.85/4.0], ['f_tot_new', 5.1, 6.0, 1.68/4.0],
+  ];
+  for (const [id, a, b, target] of bars) {
+    const k = easeOut(ramp(t, a, b));
+    document.getElementById(id).style.width = (target * k * 100).toFixed(2) + '%';
+  }
+  const ov = window.__ov || (window.__ov = (() => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;inset:0;background:#090d12;z-index:99;pointer-events:none;'; document.querySelector('.stage').appendChild(d); return d; })());
+  ov.style.opacity = (1 - smooth(ramp(t, 0, 0.5))) + smooth(ramp(t, 14.45, 15.0));
+  document.querySelector('.header').style.opacity = easeOut(ramp(t, 0.1, 0.7));
+  document.querySelector('.formula').style.opacity = easeOut(ramp(t, 0.5, 1.1));
+}
+window.setTime = setTime; setTime(0);
+</script></body></html>

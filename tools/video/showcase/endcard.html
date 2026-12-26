@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .wrap { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+  .kicker { font-size:28px; letter-spacing:4px; }
+  h1 { margin:28px 0 6px; font-size:86px; letter-spacing:1px; color:#f4f7fa; }
+  .subline { font-size:30px; color:#a9bccd; margin-bottom:44px; }
+  .url { font-family:Consolas, monospace; font-size:46px; color:#f1c65b; padding:24px 38px;
+    border-radius:18px; border:1px solid #5d4d27; background:rgba(20,18,10,.55); }
+  .chips { display:flex; gap:16px; margin-top:38px; }
+  .chip { font-size:24px; padding:10px 22px; border-radius:999px; border:1px solid #2e4b5d; color:#cfe0ec; background:rgba(20,38,48,.5); }
+  .foot { position:absolute; bottom:58px; font-size:22px; color:#73889c; }
+  .mark { width:74px; height:4px; background:#6fd3bf; border-radius:2px; margin-bottom:28px; }
+</style></head>
+<body><div class="stage">
+  <div class="dot-grid"></div>
+  <div class="wrap">
+    <div class="mark" id="mark"></div>
+    <div class="kicker" id="k1">Symphonic Rain 判定分析与复刻</div>
+    <h1 id="title">Symphonic Rain</h1>
+    <div class="subline" id="sub">判定规则 · 多时钟时序 · 训练器 · 视觉验证 · 理论最高分</div>
+    <div class="url" id="url">https://github.com/cuigao/srplayer</div>
+    <div class="chips" id="chips">
+      <span class="chip">代码</span><span class="chip">文档</span><span class="chip">脚本</span><span class="chip">MIT License</span>
+    </div>
+  </div>
+  <div class="foot" id="foot">原版资源不随仓库分发，运行时从用户自己的游戏目录加载。</div>
+</div>
+<script src="common.js"></script>
+<script>
+function setTime(t) {
+  const k = easeOut(ramp(t, 0.25, 1.15));
+  document.getElementById('title').style.opacity = k;
+  document.getElementById('title').style.transform = `translateY(${(1 - k) * 18}px)`;
+  document.getElementById('k1').style.opacity = smooth(ramp(t, 0.15, 0.8));
+  document.getElementById('mark').style.opacity = smooth(ramp(t, 0.1, 0.7));
+  document.getElementById('sub').style.opacity = smooth(ramp(t, 0.8, 1.5));
+  const ku = easeOut(ramp(t, 1.35, 2.05));
+  document.getElementById('url').style.opacity = ku;
+  document.getElementById('url').style.transform = `translateY(${(1 - ku) * 16}px)`;
+  document.getElementById('chips').style.opacity = smooth(ramp(t, 2.0, 2.7));
+  document.getElementById('foot').style.opacity = smooth(ramp(t, 2.4, 3.0));
+  const ov = window.__ov || (window.__ov = (() => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;inset:0;background:#090d12;z-index:99;pointer-events:none;'; document.querySelector('.stage').appendChild(d); return d; })());
+  ov.style.opacity = (1 - smooth(ramp(t, 0, 0.5))) + smooth(ramp(t, 6.3, 7.0));
+}
+window.setTime = setTime; setTime(0);
+</script></body></html>

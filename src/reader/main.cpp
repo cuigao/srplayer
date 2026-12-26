@@ -21,6 +21,7 @@
 #include "audio/audio_clock.h"
 #include "core/chart.h"
 #include "core/fixture.h"
+#include "core/json.h"
 #include "game/clef_animation.h"
 #include "game/freeplay_flow.h"
 #include "game/heartbeat_clock.h"
@@ -50,6 +51,8 @@
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <map>
+#include <sstream>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -162,6 +165,10 @@ struct Options {
     bool preloadBga = true;
     // Headless fixture replay: drive the reader main loop from recorded
     // audio/delta/input frames without SDL, audio device or rendering.
+    // Offline deterministic capture (video/screenshot production). All
+    // behavior is opt-in and never used by normal interactive sessions.
+    std::filesystem::path captureScript;
+    std::filesystem::path captureVideo;
     std::filesystem::path fixtureFrames;
     std::filesystem::path fixtureInputs;
     std::filesystem::path fixtureTrace;
@@ -174,6 +181,124 @@ struct Options {
     std::string pixelIndices;
     int pixelEvery = 0;
 };
+
+struct CaptureAction {
+    int frame = 0;
+    int order = 0;
+    int duration = 1;
+    std::string type;
+    std::string target;
+    std::string label;
+    std::string value;
+    double number = 0.0;
+    bool flag = false;
+};
+
+struct CaptureScript {
+    int fps = 60;
+    int frames = 0;
+    bool autoHits = true;
+    std::vector<CaptureAction> actions;
+};
+
+std::string captureJsonScalar(const sr::json::Value* value) {
+    if (value == nullptr) {
+        return {};
+    }
+    if (value->isString()) {
+        return value->string;
+    }
+    if (value->isBool()) {
+        return value->boolean ? "1" : "0";
+    }
+    if (value->isNumber()) {
+        std::ostringstream out;
+        out.precision(12);
+        out << value->number;
+        return out.str();
+    }
+    return {};
+}
+
+CaptureScript loadCaptureScript(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("cannot open capture script: " + path.string());
+    }
+    std::ostringstream text;
+    text << in.rdbuf();
+    const sr::json::Value root = sr::json::Value::parse(text.str());
+    if (!root.isObject()) {
+        throw std::runtime_error("capture script root must be an object");
+    }
+    CaptureScript script;
+    if (const auto* fps = root.find("fps"); fps != nullptr && fps->isNumber()) {
+        script.fps = static_cast<int>(fps->number);
+    }
+    if (script.fps <= 0) {
+        throw std::runtime_error("capture script fps must be positive");
+    }
+    if (const auto* frames = root.find("frames");
+        frames != nullptr && frames->isNumber()) {
+        script.frames = static_cast<int>(frames->number);
+    }
+    if (script.frames <= 0) {
+        throw std::runtime_error("capture script frames must be positive");
+    }
+    if (const auto* autoHits = root.find("auto_hits");
+        autoHits != nullptr && autoHits->isBool()) {
+        script.autoHits = autoHits->boolean;
+    }
+    const auto* actions = root.find("actions");
+    if (actions == nullptr || !actions->isArray()) {
+        throw std::runtime_error("capture script requires actions array");
+    }
+    int order = 0;
+    for (const auto& item : actions->array) {
+        if (!item.isObject()) {
+            throw std::runtime_error("capture action must be an object");
+        }
+        CaptureAction action;
+        action.order = order++;
+        if (const auto* frame = item.find("frame");
+            frame != nullptr && frame->isNumber()) {
+            action.frame = static_cast<int>(frame->number);
+        }
+        if (const auto* type = item.find("type"); type != nullptr && type->isString()) {
+            action.type = type->string;
+        }
+        if (action.type.empty()) {
+            throw std::runtime_error("capture action missing type");
+        }
+        action.target = captureJsonScalar(item.find("target"));
+        action.label = captureJsonScalar(item.find("label"));
+        action.value = captureJsonScalar(item.find("value"));
+        if (const auto* value = item.find("value"); value != nullptr && value->isNumber()) {
+            action.number = value->number;
+        }
+        if (const auto* value = item.find("value"); value != nullptr && value->isBool()) {
+            action.flag = value->boolean;
+        }
+        if (const auto* number = item.find("number");
+            number != nullptr && number->isNumber()) {
+            action.number = number->number;
+        }
+        if (const auto* flag = item.find("flag"); flag != nullptr && flag->isBool()) {
+            action.flag = flag->boolean;
+        }
+        if (const auto* duration = item.find("duration");
+            duration != nullptr && duration->isNumber()) {
+            action.duration = std::max(1, static_cast<int>(duration->number));
+        }
+        script.actions.push_back(action);
+    }
+    std::stable_sort(script.actions.begin(), script.actions.end(),
+                     [](const CaptureAction& a, const CaptureAction& b) {
+                         if (a.frame != b.frame) return a.frame < b.frame;
+                         return a.order < b.order;
+                     });
+    return script;
+}
 
 void printUsage() {
     std::cout
@@ -222,6 +347,8 @@ void printUsage() {
         << "  --precise-input-poll  precise clock: force high-rate Win32 input QPC poller (default on)\n"
         << "  --no-precise-input-poll  precise clock: use legacy SDL event timestamp/mapping\n"
         << "  --no-preload-bga      disable eager BGA/character texture preload before play\n"
+        << "  --capture-script <json> deterministic offline capture/action script (video production)\n"
+        << "  --capture-video <mp4>   encode the captured frames to MP4 via ffmpeg\n"
         << "  --fixture <frames.csv>  headless fixture replay (no window/audio/render)\n"
         << "  --fixture-inputs <csv>   fixture DInput events\n"
         << "  --fixture-trace <csv>    tee fixture frame/hit trace to a file\n"
@@ -463,6 +590,10 @@ Options parseOptions(int argc, char** argv) {
             options.preciseInputPollProvided = true;
         } else if (arg == "--no-preload-bga") {
             options.preloadBga = false;
+        } else if (arg == "--capture-script") {
+            options.captureScript = value("--capture-script");
+        } else if (arg == "--capture-video") {
+            options.captureVideo = value("--capture-video");
         } else if (arg == "--fixture") {
             options.fixtureFrames = value("--fixture");
         } else if (arg == "--fixture-inputs") {
@@ -568,6 +699,9 @@ Options parseOptions(int argc, char** argv) {
     }
     if (options.maxLoops > 0 && !options.loopAProvided) {
         throw std::invalid_argument("--max-loops requires --loop-a and --loop-b");
+    }
+    if (options.captureScript.empty() != options.captureVideo.empty()) {
+        throw std::invalid_argument("--capture-script and --capture-video must be used together");
     }
     if (options.timing == Options::TimingProfile::Precise) {
         if (!options.heartbeatProvided) {
@@ -936,6 +1070,20 @@ int sr::app::runReaderApp(int argc, char** argv,
                           std::unique_ptr<AppSession>* sessionSlot) {
     try {
         Options options = parseOptions(argc, argv);
+        const bool captureMode = !options.captureScript.empty();
+        CaptureScript capture;
+        if (captureMode) {
+            capture = loadCaptureScript(options.captureScript);
+            options.noAudio = true;
+            options.play = true;
+            options.introSeconds = 0.0;
+            options.noImgui = false;
+            options.scaleBenchFrames = 0;
+            options.frameCapHz = 0;
+            options.fixed60 = true;
+            options.windowWidth = 1280;
+            options.windowHeight = 720;
+        }
         // True only when the continuous app already owns a menu window; used
         // to arm the exit Windmill transition back to Song Select.
         const bool launchedFromMenu = sessionSlot != nullptr && *sessionSlot != nullptr;
@@ -1130,11 +1278,16 @@ int sr::app::runReaderApp(int argc, char** argv,
                 options.scaleFilter = "bilinear";
             }
             session->setSwapInterval(
-                (options.frameCapHz > 0 || options.scaleBenchFrames > 0) ? 0 : 1);
+                (options.frameCapHz > 0 || options.scaleBenchFrames > 0 || captureMode)
+                    ? 0
+                    : 1);
             // Menu already restored the shared window; direct Reader launches
             // apply the persisted Display Size option too (not for captures).
-            if (!screenshotMode) {
+            if (!screenshotMode && !captureMode) {
                 session->setWindowMode(userConfig.windowMode);
+            }
+            if (captureMode) {
+                SDL_HideWindow(session->window());
             }
             if (options.frameCapHz > 0) {
                 std::cout << "frame cap: " << options.frameCapHz << " Hz" << std::endl;
@@ -1153,7 +1306,8 @@ int sr::app::runReaderApp(int argc, char** argv,
         // from the last Reader frame while the next Song Select is revealed.
         // Headless fixture / screenshot / calibration paths stay deterministic.
         const bool fullScreenMaskEnabled =
-            session != nullptr && !fixtureMode && !screenshotMode && !calibrateMode;
+            session != nullptr && !fixtureMode && !screenshotMode && !calibrateMode &&
+            !captureMode;
         const std::filesystem::path fadeSwirlPath =
             fullScreenMaskEnabled ? uiSpritePath(uiPack, "fade_swirl")
                                   : std::filesystem::path{};
@@ -1561,15 +1715,19 @@ int sr::app::runReaderApp(int argc, char** argv,
             heartbeat.setTimerSource(sr::game::TimerSource::Simulated);
         }
         double fixtureFrameNow = 0.0;
+        double captureNow = 0.0;
 #ifdef _WIN32
         const bool preciseInputPollActive =
             options.preciseInputPoll && !fixtureMode && !screenshotMode &&
-            !calibrateMode &&
+            !calibrateMode && !captureMode &&
             options.clockMode == sr::game::ClockMode::Precise;
 #else
         const bool preciseInputPollActive = false;
 #endif
         const auto monotonicNow = [&] {
+            if (captureMode) {
+                return captureNow;
+            }
             if (fixtureMode) {
                 return fixtureFrameNow;
             }
@@ -1886,6 +2044,50 @@ int sr::app::runReaderApp(int argc, char** argv,
             lampStoredTick = tick;
         };
 
+        struct CaptureHitNote {
+            std::int64_t tick = 0;
+            int lane = -1;
+        };
+        std::vector<CaptureHitNote> captureHitNotes;
+        std::size_t captureHitPos = 0;
+        const auto rebuildCaptureHits = [&]() {
+            captureHitNotes.clear();
+            for (const auto& note : song.notes) {
+                int lane = note.lane;
+                if (lane < 0 && !note.key.empty()) {
+                    lane = sr::laneForChar(note.key.front());
+                }
+                if (lane < 0) {
+                    continue;
+                }
+                lane = sr::collapseLane(lane, options.difficulty);
+                const bool isAuto =
+                    (note.hasAuto && note.autoPlay) ||
+                    (options.difficulty == sr::Difficulty::Easy &&
+                     (lane < 2 || lane > 5));
+                if (!isAuto) {
+                    captureHitNotes.push_back({note.tick, lane});
+                }
+            }
+            std::stable_sort(captureHitNotes.begin(), captureHitNotes.end(),
+                             [](const CaptureHitNote& a, const CaptureHitNote& b) {
+                                 return a.tick < b.tick;
+                             });
+            captureHitPos = 0;
+        };
+        const auto syncCaptureHitPos = [&](double time) {
+            const std::int64_t tick = static_cast<std::int64_t>(
+                std::llround(time * static_cast<double>(song.tickRate)));
+            const std::int64_t keepFrom = tick - 9408;
+            captureHitPos = static_cast<std::size_t>(std::lower_bound(
+                                captureHitNotes.begin(), captureHitNotes.end(), keepFrom,
+                                [](const CaptureHitNote& note, std::int64_t value) {
+                                    return note.tick < value;
+                                }) -
+                            captureHitNotes.begin());
+        };
+        rebuildCaptureHits();
+
         const auto resetTo = [&](double time) {
             judge.load(song, options.difficulty);
             applyJudgeWindowOptions();
@@ -1896,6 +2098,9 @@ int sr::app::runReaderApp(int argc, char** argv,
             const auto tick = static_cast<std::int64_t>(
                 std::llround(time * static_cast<double>(song.tickRate)));
             judge.skipBefore(tick);
+            if (captureMode) {
+                syncCaptureHitPos(time);
+            }
             view.noteTimers.assign(song.notes.size(), 1);
             view.difficulty = options.difficulty;
             view.timeSeconds = time;
@@ -1965,6 +2170,83 @@ int sr::app::runReaderApp(int argc, char** argv,
             if (options.maxLoops > 0 && loopCount >= options.maxLoops) {
                 loopStopRequested = true;
                 running = false;
+            }
+        };
+
+        const auto switchDifficulty = [&](int difficultyIndex) {
+            options.difficulty = static_cast<sr::Difficulty>(difficultyIndex);
+            view.difficulty = options.difficulty;
+            judge.load(song, options.difficulty);
+            applyJudgeWindowOptions();
+            if (options.autoFree == 1) {
+                judge.setAllAuto(true);
+            }
+            judge.setInitial(options.score, options.gauge);
+            judge.skipBefore(currentRawWords());
+            view.noteTimers.assign(song.notes.size(), 1);
+            view.score = judge.score();
+            view.gauge = judge.gauge();
+            clef.setLevel(options.clefLevel);
+            heartbeat.reset(monotonicNow());
+            lampCountdown = 0;
+            lampStoredTick = 0;
+            lampPrevTick = 0;
+            gaugeAnimTick = 0;
+            gaugeAnimState = 0;
+            view.gaugeAnim = 0;
+            bgCueIndex = -1;
+            bgTransitionTicks = 0;
+            bgTransitionInitialized = false;
+            view.backgroundTransitionTicksValid = false;
+            sceneTimelineTicks = 0;
+            sceneTimelineInitialized = false;
+            bgGroupCueIndex = -1;
+            bgGroupFrame = 0;
+            bgGroupTimer = 0;
+            view.sceneTimeSeconds = 0.0;
+            view.backgroundGroupTicksValid = false;
+            view.backgroundGroupFrame = 0;
+            view.lampVisible = false;
+            if (flowEnabled) {
+                flow.startAtPlay(flowConfig);
+                flowDoneLogged = false;
+                timeline.reset();
+                pendingLanes.clear();
+                captionBlinkTicks = 0;
+                lastFlowPhase = flow.phase();
+                view.overlayVisible = false;
+                view.overlayFrame = -1;
+                view.captionMode = 0;
+                view.captionFrame = 0;
+            }
+            loopHistory.clear();
+            loopCount = 0;
+            gaugeHistory.clear();
+            if (captureMode) {
+                rebuildCaptureHits();
+                syncCaptureHitPos(view.timeSeconds);
+            } else {
+                saveCurrentConfig();
+            }
+        };
+
+        const auto switchUiPack = [&](int uiIndex) {
+            if (uiIndex < 0 ||
+                static_cast<std::size_t>(uiIndex) >= uiPacks.size()) {
+                return;
+            }
+            try {
+                const auto path = uiPacks[static_cast<std::size_t>(uiIndex)].second;
+                sr::ui::UiPack replacement = sr::ui::loadUiPack(path);
+                uiPack = std::move(replacement);
+                textures.clear();
+                view.ui = &uiPack;
+                options.ui = path;
+                if (!captureMode) {
+                    saveCurrentConfig();
+                }
+            } catch (const std::exception& e) {
+                std::cerr << "cannot switch UI pack: " << e.what() << "\n";
             }
         };
 
@@ -2148,6 +2430,286 @@ int sr::app::runReaderApp(int argc, char** argv,
 
         updateLamp(0);
 
+        // ---- Offline capture mode (opt-in video production) -----------------
+        std::map<std::string, ImVec4> captureRects;
+        std::map<std::string, float> captureContentY;
+        float captureMaxScroll = 0.0f;
+        float captureScrollCurrent = 0.0f;
+        float captureScrollTarget = 0.0f;
+        std::string captureScrollTargetName;
+        double captureCursorX = 640.0;
+        double captureCursorY = 360.0;
+        std::string capturePointerTargetName;
+        std::string captureLabel;
+        int captureLabelStart = -100000;
+        int captureLabelEnd = -100000;
+        int capturePulseStart = -100000;
+        bool captureDragActive = false;
+        int captureDragStart = 0;
+        int captureDragEnd = 0;
+        int captureDragDuration = 1;
+        double captureDragFrom = 0.0;
+        double captureDragTo = 0.0;
+        std::string captureDragKind;
+        int captureFrameIndex = 0;
+        FILE* capturePipe = nullptr;
+        std::ofstream captureTrace;
+        bool captureWriteFailed = false;
+
+        const auto captureTag = [&](const char* name) {
+            if (!captureMode) {
+                return;
+            }
+            const ImVec2 a = ImGui::GetItemRectMin();
+            const ImVec2 b = ImGui::GetItemRectMax();
+            captureRects[name] = ImVec4(a.x, a.y, b.x, b.y);
+            const float contentY =
+                (a.y - ImGui::GetWindowPos().y) + ImGui::GetScrollY();
+            captureContentY[name] = contentY;
+        };
+
+        if (captureMode) {
+            if (session == nullptr) {
+                throw std::runtime_error("capture mode requires a renderer session");
+            }
+            const std::filesystem::path outPath = options.captureVideo;
+            if (outPath.has_parent_path()) {
+                std::filesystem::create_directories(outPath.parent_path());
+            }
+            const std::string outStr = outPath.string();
+            std::string cmd = "ffmpeg -y -loglevel error -f rawvideo -pix_fmt rgba "
+                              "-s 1280x720 -r " + std::to_string(capture.fps) +
+                              " -i - -an -c:v libx264 -preset veryfast -crf 16 "
+                              "-pix_fmt yuv420p \"" + outStr + "\"";
+#if defined(_WIN32)
+            capturePipe = _popen(cmd.c_str(), "wb");
+#else
+            capturePipe = popen(cmd.c_str(), "w");
+#endif
+            if (capturePipe == nullptr) {
+                throw std::runtime_error("cannot start ffmpeg for capture: " + cmd);
+            }
+            captureTrace.open(outStr + ".trace.csv", std::ios::binary | std::ios::trunc);
+            if (captureTrace) {
+                captureTrace << "frame,video_ms,song_s,score,gauge,clef_level,playing,speed,"
+                                "difficulty,ui_pack,loop_enabled,loop_a,loop_b,panel_scroll,"
+                                "cursor_x,cursor_y,label\n";
+            }
+            std::cout << "capture: " << capture.frames << " frames @ " << capture.fps
+                      << " fps -> " << outStr << std::endl;
+        }
+
+        const auto captureSetPointer = [&](const std::string& target,
+                                           const std::string& label) {
+            if (!target.empty()) {
+                capturePointerTargetName = target;
+            }
+            if (!label.empty()) {
+                captureLabel = label;
+                captureLabelStart = captureFrameIndex;
+                captureLabelEnd = captureFrameIndex + 140;
+            }
+        };
+
+        const auto applyCaptureFrame = [&](int frame) {
+            if (captureDragActive) {
+                const double progress =
+                    captureDragDuration <= 1
+                        ? 1.0
+                        : std::clamp(
+                              static_cast<double>(frame - captureDragStart) /
+                                  static_cast<double>(captureDragDuration - 1),
+                              0.0, 1.0);
+                const double value =
+                    captureDragFrom + (captureDragTo - captureDragFrom) * progress;
+                if (captureDragKind == "seek") {
+                    resetTo(value);
+                } else if (captureDragKind == "speed") {
+                    speed = static_cast<float>(value);
+                }
+                if (frame >= captureDragEnd) {
+                    captureDragActive = false;
+                }
+            }
+            for (const auto& action : capture.actions) {
+                if (action.frame != frame) {
+                    continue;
+                }
+                const std::string target =
+                    action.target.empty() ? std::string() : action.target;
+                const auto setPointer = [&](const std::string& defaultTarget) {
+                    captureSetPointer(target.empty() ? defaultTarget : target,
+                                      action.label);
+                    capturePulseStart = frame;
+                };
+                const auto lower = [](std::string text) {
+                    std::transform(text.begin(), text.end(), text.begin(),
+                                   [](unsigned char c) { return std::tolower(c); });
+                    return text;
+                };
+                if (action.type == "ui") {
+                    int index = -1;
+                    const std::string wanted = lower(action.value);
+                    for (std::size_t i = 0; i < uiPacks.size(); ++i) {
+                        if (lower(uiPacks[i].first) == wanted) {
+                            index = static_cast<int>(i);
+                            break;
+                        }
+                    }
+                    if (index >= 0) {
+                        switchUiPack(index);
+                    }
+                    setPointer("ui_pack");
+                } else if (action.type == "difficulty") {
+                    const std::string wanted = lower(action.value);
+                    const int index = wanted == "normal" ? 0
+                                      : wanted == "hard" ? 1
+                                      : wanted == "easy" ? 2
+                                                         : -1;
+                    if (index >= 0) {
+                        switchDifficulty(index);
+                    }
+                    setPointer("difficulty");
+                } else if (action.type == "play") {
+                    playing = action.flag ||
+                              (action.value == "1" || lower(action.value) == "true");
+                    setPointer("play");
+                } else if (action.type == "seek") {
+                    if (action.duration > 1) {
+                        captureDragActive = true;
+                        captureDragKind = "seek";
+                        captureDragStart = frame;
+                        captureDragEnd = frame + action.duration - 1;
+                        captureDragDuration = action.duration;
+                        captureDragFrom = view.timeSeconds;
+                        captureDragTo = action.number;
+                        setPointer("time");
+                    } else {
+                        resetTo(action.number);
+                        setPointer("time");
+                    }
+                } else if (action.type == "speed") {
+                    if (action.duration > 1) {
+                        captureDragActive = true;
+                        captureDragKind = "speed";
+                        captureDragStart = frame;
+                        captureDragEnd = frame + action.duration - 1;
+                        captureDragDuration = action.duration;
+                        captureDragFrom = speed;
+                        captureDragTo = action.number;
+                        setPointer("speed");
+                    } else {
+                        speed = static_cast<float>(action.number);
+                        setPointer("speed");
+                    }
+                } else if (action.type == "loop_a") {
+                    loopA = action.number;
+                    setPointer("set_a");
+                } else if (action.type == "loop_b") {
+                    loopB = action.number;
+                    setPointer("set_b");
+                } else if (action.type == "loop_enable") {
+                    loopEnabled = action.flag ||
+                                  (action.value == "1" || lower(action.value) == "true");
+                    setPointer("ab_loop");
+                } else if (action.type == "hand_hints") {
+                    showHandHints = action.flag ||
+                                    (action.value == "1" || lower(action.value) == "true");
+                    setPointer("hand_hints");
+                } else if (action.type == "scroll") {
+                    captureScrollTargetName = action.target;
+                } else if (action.type == "move") {
+                    captureSetPointer(action.target, action.label);
+                }
+            }
+        };
+
+        const auto drawCaptureOverlay = [&]() {
+            if (!captureMode || !imguiReady) {
+                return;
+            }
+            if (captureDragActive) {
+                const char* widget = captureDragKind == "seek" ? "time" : "speed";
+                const auto it = captureRects.find(widget);
+                if (it != captureRects.end()) {
+                    const double progress =
+                        captureDragDuration <= 1
+                            ? 1.0
+                            : std::clamp(
+                                  static_cast<double>(captureFrameIndex -
+                                                      captureDragStart) /
+                                      static_cast<double>(captureDragDuration - 1),
+                                  0.0, 1.0);
+                    const double x0 = static_cast<double>(it->second.x) + 10.0;
+                    const double x1 = static_cast<double>(it->second.z) - 10.0;
+                    const double y =
+                        (static_cast<double>(it->second.y) +
+                         static_cast<double>(it->second.w)) *
+                        0.5;
+                    captureCursorX = x0 + (x1 - x0) * progress;
+                    captureCursorY = y;
+                }
+            } else if (!capturePointerTargetName.empty()) {
+                const auto it = captureRects.find(capturePointerTargetName);
+                if (it != captureRects.end()) {
+                    const double tx =
+                        (static_cast<double>(it->second.x) +
+                         static_cast<double>(it->second.z)) *
+                        0.5;
+                    const double ty =
+                        (static_cast<double>(it->second.y) +
+                         static_cast<double>(it->second.w)) *
+                        0.5;
+                    captureCursorX += (tx - captureCursorX) * 0.28;
+                    captureCursorY += (ty - captureCursorY) * 0.28;
+                    if (std::abs(tx - captureCursorX) < 0.75) {
+                        captureCursorX = tx;
+                    }
+                    if (std::abs(ty - captureCursorY) < 0.75) {
+                        captureCursorY = ty;
+                    }
+                }
+            }
+            captureCursorX = std::clamp(captureCursorX, 0.0, 1279.0);
+            captureCursorY = std::clamp(captureCursorY, 0.0, 719.0);
+            ImDrawList* draw = ImGui::GetForegroundDrawList();
+            const ImVec2 pos(static_cast<float>(captureCursorX),
+                             static_cast<float>(captureCursorY));
+            const int pulseAge = captureFrameIndex - capturePulseStart;
+            if (pulseAge >= 0 && pulseAge < 18) {
+                const float t = static_cast<float>(pulseAge) / 18.0f;
+                const float radius = 12.0f + 22.0f * t;
+                const int alpha = static_cast<int>(210.0f * (1.0f - t));
+                draw->AddCircle(pos, radius, IM_COL32(255, 214, 90, alpha), 40,
+                                3.0f);
+            }
+            draw->AddCircleFilled(pos, 12.0f, IM_COL32(12, 16, 24, 190), 36);
+            draw->AddCircle(pos, 12.0f, IM_COL32(250, 250, 252, 240), 36, 2.4f);
+            draw->AddCircleFilled(pos, 3.2f, IM_COL32(255, 214, 90, 255), 16);
+            if (!captureLabel.empty() && captureFrameIndex >= captureLabelStart &&
+                captureFrameIndex <= captureLabelEnd) {
+                ImFont* font = ImGui::GetFont();
+                const float fontSize = 22.0f;
+                const ImVec2 textSize =
+                    font->CalcTextSizeA(fontSize, 10000.0f, 0.0f,
+                                        captureLabel.c_str());
+                float lx = static_cast<float>(captureCursorX) + 20.0f;
+                float ly = static_cast<float>(captureCursorY) + 18.0f;
+                lx = std::clamp(lx, 10.0f, 1270.0f - textSize.x);
+                if (ly + textSize.y + 14.0f > 710.0f) {
+                    ly = static_cast<float>(captureCursorY) - textSize.y - 28.0f;
+                }
+                ly = std::max(ly, 8.0f);
+                const ImVec2 a(lx - 9.0f, ly - 6.0f);
+                const ImVec2 b(lx + textSize.x + 9.0f, ly + textSize.y + 7.0f);
+                draw->AddRectFilled(a, b, IM_COL32(10, 14, 20, 224), 8.0f);
+                draw->AddRect(a, b, IM_COL32(255, 214, 90, 220), 8.0f, 0, 1.5f);
+                draw->AddText(font, fontSize, ImVec2(lx, ly),
+                              IM_COL32(245, 247, 250, 255),
+                              captureLabel.c_str());
+            }
+        };
+
         if (fullScreenMaskEnabled && !fadeSwirlPath.empty()) {
             session->beginMaskTransition(fadeSwirlPath, true, nullptr);
         }
@@ -2163,7 +2725,16 @@ int sr::app::runReaderApp(int argc, char** argv,
             ++trainerFrameCount;
             Uint64 nowCounter = 0;
             double dt = 0.0;
-            if (fixtureMode) {
+            if (captureMode) {
+                if (captureFrameIndex >= capture.frames) {
+                    running = false;
+                    break;
+                }
+                captureNow = static_cast<double>(captureFrameIndex) /
+                             static_cast<double>(capture.fps);
+                dt = 1.0 / static_cast<double>(capture.fps);
+                applyCaptureFrame(captureFrameIndex);
+            } else if (fixtureMode) {
                 if (fixtureIndex >= fixtureFrames.size()) {
                     break;
                 }
@@ -2713,6 +3284,18 @@ int sr::app::runReaderApp(int argc, char** argv,
                     view.lampVisible = false;
                 }
                 flowLogicTick += static_cast<std::uint64_t>(std::max(0, deltaTicks));
+                if (captureMode && capture.autoHits && judgeActive && playing) {
+                    const std::int64_t hitWords = static_cast<std::int64_t>(
+                        std::llround(view.timeSeconds *
+                                     static_cast<double>(song.tickRate)));
+                    while (captureHitPos < captureHitNotes.size() &&
+                           captureHitNotes[captureHitPos].tick <= hitWords) {
+                        const auto hit = captureHitNotes[captureHitPos++];
+                        judge.beginInputFrame();
+                        applyJudgement(
+                            judge.handleKeyWindow(hit.lane, hit.tick, hit.tick));
+                    }
+                }
                 if (judgeActive && shouldScan) {
                     judge.beginInputFrame();
                     if (flowEnabled &&
@@ -3060,7 +3643,13 @@ int sr::app::runReaderApp(int argc, char** argv,
                 ++fixtureIndex;
             } else {
             if (imguiReady) {
-                session->newImGuiFrame();
+                AppSession::FramePointer pointer;
+                if (captureMode) {
+                    pointer.x = static_cast<float>(captureCursorX);
+                    pointer.y = static_cast<float>(captureCursorY);
+                    pointer.hover = true;
+                }
+                session->newImGuiFrame(captureMode ? &pointer : nullptr);
             }
 
             if (calibrateMode && showDebugPanel) {
@@ -3101,8 +3690,28 @@ int sr::app::runReaderApp(int argc, char** argv,
             }
 
             if (showDebugPanel && !calibrateMode) {
-                ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
-                ImGui::SetNextWindowSize(ImVec2(390, 650), ImGuiCond_FirstUseEver);
+                if (captureMode) {
+                    if (!captureScrollTargetName.empty()) {
+                        const auto it = captureContentY.find(captureScrollTargetName);
+                        if (it != captureContentY.end()) {
+                            captureScrollTarget = std::clamp(
+                                it->second - 112.0f, 0.0f, captureMaxScroll);
+                        }
+                    }
+                    const float delta = captureScrollTarget - captureScrollCurrent;
+                    if (std::abs(delta) <= 24.0f) {
+                        captureScrollCurrent = captureScrollTarget;
+                    } else {
+                        captureScrollCurrent += delta > 0.0f ? 24.0f : -24.0f;
+                    }
+                    ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_Always);
+                    ImGui::SetNextWindowSize(ImVec2(390, 360), ImGuiCond_Always);
+                    ImGui::SetNextWindowScroll(
+                        ImVec2(-1.0f, captureScrollCurrent));
+                } else {
+                    ImGui::SetNextWindowPos(ImVec2(12, 12), ImGuiCond_FirstUseEver);
+                    ImGui::SetNextWindowSize(ImVec2(390, 650), ImGuiCond_FirstUseEver);
+                }
                 ImGui::Begin("Trainer");
                 ImGui::Text("Song: %s", song.id.c_str());
                 if (flowEnabled) {
@@ -3112,59 +3721,13 @@ int sr::app::runReaderApp(int argc, char** argv,
                     }
                 }
                 ImGui::Text("Theoretical max: %d", judge.theoreticalMaxScore());
+                captureTag("theoretical_max");
                 int difficultyIndex = static_cast<int>(options.difficulty);
                 const char* difficulties[] = {"Normal", "Hard", "Easy"};
                 if (ImGui::Combo("Difficulty", &difficultyIndex, difficulties, 3)) {
-                    options.difficulty = static_cast<sr::Difficulty>(difficultyIndex);
-                    view.difficulty = options.difficulty;
-                    judge.load(song, options.difficulty);
-                    applyJudgeWindowOptions();
-                    if (options.autoFree == 1) {
-                        judge.setAllAuto(true);
-                    }
-                    judge.setInitial(options.score, options.gauge);
-                    judge.skipBefore(currentRawWords());
-                    view.noteTimers.assign(song.notes.size(), 1);
-                    view.score = judge.score();
-                    view.gauge = judge.gauge();
-                    clef.setLevel(options.clefLevel);
-                    heartbeat.reset(monotonicNow());
-                    lampCountdown = 0;
-                    lampStoredTick = 0;
-                    lampPrevTick = 0;
-                    gaugeAnimTick = 0;
-                    gaugeAnimState = 0;
-                    view.gaugeAnim = 0;
-                    bgCueIndex = -1;
-                    bgTransitionTicks = 0;
-                    bgTransitionInitialized = false;
-                    view.backgroundTransitionTicksValid = false;
-                    sceneTimelineTicks = 0;
-                    sceneTimelineInitialized = false;
-                    bgGroupCueIndex = -1;
-                    bgGroupFrame = 0;
-                    bgGroupTimer = 0;
-                    view.sceneTimeSeconds = 0.0;
-                    view.backgroundGroupTicksValid = false;
-                    view.backgroundGroupFrame = 0;
-                    view.lampVisible = false;
-                    if (flowEnabled) {
-                        flow.startAtPlay(flowConfig);
-                        flowDoneLogged = false;
-                        timeline.reset();
-                        pendingLanes.clear();
-                        captionBlinkTicks = 0;
-                        lastFlowPhase = flow.phase();
-                        view.overlayVisible = false;
-                        view.overlayFrame = -1;
-                        view.captionMode = 0;
-                        view.captionFrame = 0;
-                    }
-                    loopHistory.clear();
-                    loopCount = 0;
-                    gaugeHistory.clear();
-                    saveCurrentConfig();
+                    switchDifficulty(difficultyIndex);
                 }
+                captureTag("difficulty");
                 ImGui::Text("Difficulty: %s", sr::difficultyName(options.difficulty).c_str());
                 std::vector<const char*> uiNames;
                 uiNames.reserve(uiPacks.size());
@@ -3178,18 +3741,9 @@ int sr::app::runReaderApp(int argc, char** argv,
                 if (!uiNames.empty() &&
                     ImGui::Combo("UI pack", &uiIndex, uiNames.data(),
                                  static_cast<int>(uiNames.size()))) {
-                    try {
-                        const auto path = uiPacks[static_cast<std::size_t>(uiIndex)].second;
-                        sr::ui::UiPack replacement = sr::ui::loadUiPack(path);
-                        uiPack = std::move(replacement);
-                        textures.clear();
-                        view.ui = &uiPack;
-                        options.ui = path;
-                        saveCurrentConfig();
-                    } catch (const std::exception& e) {
-                        std::cerr << "cannot switch UI pack: " << e.what() << "\n";
-                    }
+                    switchUiPack(uiIndex);
                 }
+                captureTag("ui_pack");
                 ImGui::Text("UI: %s", uiPack.name.c_str());
                 ImGui::Text("Notes: %zu", song.notes.size());
                 if (!screenshotMode) {
@@ -3201,6 +3755,7 @@ int sr::app::runReaderApp(int argc, char** argv,
                                 judge.gradeCount(sr::game::Grade::Good),
                                 judge.gradeCount(sr::game::Grade::Miss),
                                 judge.autoCount());
+                    captureTag("stats");
                     if (!judge.hitOffsets().empty()) {
                         std::vector<float> offsets;
                         offsets.reserve(judge.hitOffsets().size());
@@ -3211,9 +3766,11 @@ int sr::app::runReaderApp(int argc, char** argv,
                         }
                         ImGui::Text("Mean offset: %.2f ms", judge.meanOffsetMs(
                                         static_cast<int>(song.tickRate)));
+                        captureTag("offset");
                         ImGui::PlotHistogram("Offset (ms)", offsets.data(),
                                              static_cast<int>(offsets.size()), 0, nullptr,
                                              -100.0f, 100.0f, ImVec2(360, 60));
+                        captureTag("offset_hist");
                         if (ImGui::Button("Export offsets CSV")) {
                             std::filesystem::create_directories("out");
                             std::ofstream out("out/offsets.csv");
@@ -3238,6 +3795,9 @@ int sr::app::runReaderApp(int argc, char** argv,
                     ImGui::Text("Clock: submitted=%.3fs audible=%.3fs",
                                 submitted, audible);
                     ImGui::Text("Buffer latency: %.1f ms", bufferMs);
+                } else if (captureMode) {
+                    ImGui::TextUnformatted("Audio: offline capture");
+                    ImGui::Text("Clock: time=%.3fs", view.timeSeconds);
                 } else {
                     ImGui::TextUnformatted("Audio: disabled");
                     ImGui::Text("Clock: time=%.3fs (no audio)", view.timeSeconds);
@@ -3280,20 +3840,25 @@ int sr::app::runReaderApp(int argc, char** argv,
                     // specific chart position, not the intro.
                     resetTo(static_cast<double>(time));
                 }
+                captureTag("time");
                 ImGui::Checkbox("A-B loop", &loopEnabled);
+                captureTag("ab_loop");
                 if (ImGui::Button("Set A")) {
                     loopA = view.timeSeconds;
                 }
+                captureTag("set_a");
                 ImGui::SameLine();
                 if (ImGui::Button("Set B")) {
                     loopB = view.timeSeconds;
                 }
+                captureTag("set_b");
                 ImGui::SameLine();
                 if (ImGui::Button("Clear loop")) {
                     loopA.reset();
                     loopB.reset();
                     loopEnabled = false;
                 }
+                captureTag("clear_loop");
                 if (loopA.has_value() && loopB.has_value()) {
                     ImGui::Text("Loop: %.3f .. %.3f", *loopA, *loopB);
                 }
@@ -3346,16 +3911,23 @@ int sr::app::runReaderApp(int argc, char** argv,
                     }
                 }
                 ImGui::Checkbox("Play", &playing);
+                captureTag("play");
                 ImGui::SliderFloat("Music volume", &musicVolume, 0.0f, 1.5f, "%.2f");
+                captureTag("music_volume");
                 ImGui::SliderFloat("Sample volume", &sampleVolume, 0.0f, 1.5f, "%.2f");
+                captureTag("sample_volume");
                 ImGui::SliderFloat("Input offset (ms)", &inputOffsetMs, -100.0f, 100.0f,
                                    "%.1f ms");
+                captureTag("input_offset");
                 ImGui::Checkbox("Hand hints", &showHandHints);
+                captureTag("hand_hints");
                 if (ImGui::Button("Save settings")) {
                     saveCurrentConfig();
                 }
+                captureTag("save_settings");
                 ImGui::SliderFloat("Speed", &speed, 0.25f, 2.0f, "%.2fx");
-                if (audio.isPitchPreserving()) {
+                captureTag("speed");
+                if (audio.isPitchPreserving() || captureMode) {
                     ImGui::TextDisabled("Pitch preserved.");
                 } else {
                     ImGui::TextDisabled("Speed also changes pitch (stretch unavailable).");
@@ -3412,6 +3984,9 @@ int sr::app::runReaderApp(int argc, char** argv,
                 ImGui::SliderInt("Gauge##gauge_slider", &view.gauge, 0, 59);
                 ImGui::InputInt("Score", &view.score);
                 ImGui::Text("Space: play/pause  F12: screenshot");
+                if (captureMode) {
+                    captureMaxScroll = ImGui::GetScrollMaxY();
+                }
                 ImGui::End();
             }
 
@@ -3449,7 +4024,12 @@ int sr::app::runReaderApp(int argc, char** argv,
                         right += key + " ";
                     }
                 }
-                ImGui::SetNextWindowPos(ImVec2(440, 620), ImGuiCond_Always);
+                ImGui::SetNextWindowPos(
+                    captureMode ? ImVec2(420, 12) : ImVec2(440, 620),
+                    ImGuiCond_Always);
+                if (captureMode) {
+                    ImGui::SetNextWindowSizeConstraints(ImVec2(210, 0), ImVec2(280, 200));
+                }
                 ImGui::Begin("Hand hints", nullptr,
                              ImGuiWindowFlags_NoCollapse |
                                  ImGuiWindowFlags_AlwaysAutoResize);
@@ -3474,6 +4054,9 @@ int sr::app::runReaderApp(int argc, char** argv,
                 ImGui::End();
             }
 
+            if (captureMode) {
+                drawCaptureOverlay();
+            }
             if (imguiReady) {
                 ImGui::Render();
             }
@@ -3523,6 +4106,41 @@ int sr::app::runReaderApp(int argc, char** argv,
             } else if (screenshotMode) {
                 session->captureScreenshot(options.screenshot);
                 running = false;
+            } else if (captureMode) {
+                session->finishGpu();
+                const auto rgba = session->captureFrameRgba();
+                const std::size_t expected =
+                    static_cast<std::size_t>(sr::ui::kCanvasWidth) *
+                    static_cast<std::size_t>(sr::ui::kCanvasHeight) * 4u;
+                if (capturePipe != nullptr && rgba.size() == expected) {
+                    if (std::fwrite(rgba.data(), 1, rgba.size(), capturePipe) !=
+                        rgba.size()) {
+                        captureWriteFailed = true;
+                        running = false;
+                    }
+                } else {
+                    captureWriteFailed = true;
+                    running = false;
+                }
+                if (captureTrace) {
+                    captureTrace << captureFrameIndex << ','
+                                 << (static_cast<double>(captureFrameIndex) * 1000.0 /
+                                     static_cast<double>(capture.fps))
+                                 << ',' << view.timeSeconds << ',' << view.score << ','
+                                 << view.gauge << ',' << clef.level() << ','
+                                 << (playing ? 1 : 0) << ',' << speed << ','
+                                 << sr::difficultyName(view.difficulty) << ','
+                                 << uiPack.name << ',' << (loopEnabled ? 1 : 0) << ','
+                                 << (loopA.has_value() ? *loopA : -1.0) << ','
+                                 << (loopB.has_value() ? *loopB : -1.0) << ','
+                                 << captureScrollCurrent << ',' << captureCursorX << ','
+                                 << captureCursorY << ',' << captureLabel << '\n';
+                }
+                session->present();
+                ++captureFrameIndex;
+                if (captureFrameIndex >= capture.frames) {
+                    running = false;
+                }
             } else {
                 session->present();
                 if (options.frameCapHz > 0) {
@@ -3595,6 +4213,23 @@ int sr::app::runReaderApp(int argc, char** argv,
 #ifdef _WIN32
         preciseInputPoller.stop();
 #endif
+        if (capturePipe != nullptr) {
+            const int closeRc =
+#if defined(_WIN32)
+                _pclose(capturePipe);
+#else
+                pclose(capturePipe);
+#endif
+            capturePipe = nullptr;
+            if (captureWriteFailed) {
+                std::cerr << "capture: failed while writing frames\n";
+            } else if (closeRc != 0) {
+                std::cerr << "capture: ffmpeg exited with code " << closeRc << "\n";
+            } else {
+                std::cout << "capture: wrote " << captureFrameIndex << " frames to "
+                          << options.captureVideo.string() << std::endl;
+            }
+        }
 
         if (loopCount > 0 && !loopHistory.empty()) {
             const LoopSnapshot& last = loopHistory.back();

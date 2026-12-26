@@ -589,7 +589,7 @@ void AppSession::processEvent(const SDL_Event& event) {
     }
 }
 
-void AppSession::newImGuiFrame() {
+void AppSession::newImGuiFrame(const FramePointer* pointer) {
     if (!imgui_) {
         return;
     }
@@ -599,6 +599,13 @@ void AppSession::newImGuiFrame() {
         ImGui_ImplSDLRenderer2_NewFrame();
     }
     ImGui_ImplSDL2_NewFrame();
+    if (pointer != nullptr && pointer->hover) {
+        ImGuiIO& io = ImGui::GetIO();
+        // Queue after the SDL backend's own mouse update so the scripted
+        // position wins for widgets; buttons stay released.
+        io.AddMousePosEvent(pointer->x, pointer->y);
+        io.AddMouseButtonEvent(0, false);
+    }
     ImGui::NewFrame();
 }
 

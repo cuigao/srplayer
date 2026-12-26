@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .panels { position:absolute; left:60px; top:214px; width:1800px; display:flex; gap:32px; }
+  .panel { width:884px; height:545px; padding:26px 30px; position:relative; }
+  .panel .ptitle { display:flex; justify-content:space-between; align-items:center; }
+  .panel h2 { margin:0; font-size:35px; color:#f2f7fb; }
+  .panel .verdict { font-size:24px; font-weight:700; padding:6px 16px; border-radius:999px; }
+  .verdict.bad { color:#ffb3a8; background:rgba(110,35,30,.42); border:1px solid #8d4038; }
+  .verdict.good { color:#8be7d3; background:rgba(24,84,72,.42); border:1px solid #2e7a6b; }
+  .axis { position:absolute; left:34px; right:34px; top:214px; height:2px; background:#405368; }
+  .win { position:absolute; top:112px; height:150px; border-radius:10px; border:1px solid #a17c3e;
+    background:linear-gradient(180deg, rgba(140,104,36,.34), rgba(140,104,36,.10)); }
+  .win .wl { position:absolute; left:12px; top:10px; font-size:19px; color:#f2d797; }
+  .edge { position:absolute; top:104px; width:3px; height:166px; background:#ffd65a; z-index:5; }
+  .edge.red { background:#ff8d7c; }
+  .note { position:absolute; width:26px; height:26px; margin-left:-13px; margin-top:-13px; border-radius:50%;
+    background:#f2f6fb; border:5px solid #ffd65a; z-index:8; box-shadow:0 0 0 6px rgba(255,214,90,.16); }
+  .lane16 { position:absolute; left:0; right:0; font-size:17px; color:#9eb2c5; }
+  .measure { position:absolute; left:34px; right:34px; top:292px; }
+  .mrow { display:flex; justify-content:space-between; align-items:center; margin-top:12px;
+    font-size:25px; color:#d7e3ed; border-bottom:1px dashed rgba(90,115,138,.25); padding-bottom:11px; }
+  .mrow b { font-size:29px; }
+  .mrow.bad b { color:#ffad9e; }
+  .mrow.good b { color:#83e2cf; }
+  .redzone { position:absolute; top:112px; height:150px; background:rgba(255,110,90,.18); border:1px dashed #b8584c; }
+  .redzone .rl { position:absolute; right:8px; top:8px; color:#ffb1a4; font-size:19px; white-space:nowrap; }
+  .below { position:absolute; left:60px; top:790px; width:1800px; display:flex; gap:24px; }
+  .note-card { flex:1; padding:20px 26px; border-radius:14px; border:1px solid #263546; background:rgba(14,22,31,.9);
+    font-size:24px; line-height:1.55; color:#d7e3ed; }
+  .note-card b { color:#f1c65b; }
+  .xtag { font-size:20px; color:#7f93a6; margin-top:8px; }
+</style></head>
+<body><div class="stage">
+  <div class="dot-grid"></div>
+  <div class="header">
+    <div class="chapter">02 / 判定与时序</div>
+    <div class="h1">0.11ms 的相位差：同一 tick 的两个音符</div>
+    <div class="sub">复刻 legacy 全册验证时遇到的确定性 Great。不是随机抖动，而是 30Hz 扫描网格与音符的启动相位对不齐。</div>
+  </div>
+  <div class="panels">
+    <div class="card panel" id="panelA">
+      <div class="ptitle"><h2>启动相位 0ms</h2><span class="verdict bad">2 Great</span></div>
+      <div class="xtag">SR02 · 同一 tick 双押 · lane 16 / 18</div>
+      <div class="win" style="left:118px; width:445px"><div class="wl">判定窗口 [lo, hi]</div></div>
+      <div class="edge red" style="left:563px"></div>
+      <div class="redzone" style="left:563px; width:196px"><div class="rl">超出 0.11ms</div></div>
+      <div class="note" style="left:657px; top:185px"></div>
+      <div class="note" style="left:657px; top:222px; opacity:.86"></div>
+      <div class="axis"></div>
+      <div style="position:absolute; right:34px; top:164px; font-size:19px; color:#ffb1a4">13.444ms</div>
+      <div class="measure">
+        <div class="mrow"><span>窗口距离</span><b class="mono">13.444 ms</b></div>
+        <div class="mrow"><span>Perfect 上限</span><b class="mono">13.333 ms</b></div>
+        <div class="mrow bad"><span>差 0.11ms → 2 个确定性 Great</span><b>245 P / 2 G</b></div>
+      </div>
+    </div>
+    <div class="card panel" id="panelB">
+      <div class="ptitle"><h2>启动相位 -10ms</h2><span class="verdict good">247 / 247 Perfect</span></div>
+      <div class="xtag">同一曲目、同一 profile、同一版本</div>
+      <div class="win" style="left:208px; width:445px"><div class="wl">判定窗口 [lo, hi]</div></div>
+      <div class="edge" style="left:653px"></div>
+      <div class="note" style="left:610px; top:185px"></div>
+      <div class="note" style="left:610px; top:222px; opacity:.86"></div>
+      <div class="axis"></div>
+      <div style="position:absolute; right:34px; top:164px; font-size:19px; color:#8be7d3">8.617ms</div>
+      <div class="measure">
+        <div class="mrow"><span>窗口距离</span><b class="mono">8.617 ms</b></div>
+        <div class="mrow"><span>剩余余量</span><b class="mono">4.717 ms</b></div>
+        <div class="mrow good"><span>两个音符都落进窗口</span><b>247 P / 0 G</b></div>
+      </div>
+    </div>
+  </div>
+  <div class="below">
+    <div class="note-card">
+      <b>锁相只做一次。</b>Play 后收到首个音频回调锚点，把 30Hz heartbeat 网格重锚定到 <span class="mono">anchor + start_phase_ms</span>；运行期不做持续 PLL 或重采样。
+    </div>
+    <div class="note-card">
+      <b>启动相位是每次启动的参数。</b>全册统一 <span class="mono">--start-phase-ms -10</span>，不按曲目修改；同一固定 profile 跨越 SR01–SR10、SR12。
+    </div>
+    <div class="note-card">
+      <b>0.11ms 只是结果。</b>它说明窗口判定的边界很薄：相位一小步，就会让整曲 247 个音符里出现 2 个确定性失分。
+    </div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+function setTime(t) {
+  const pa = document.getElementById('panelA'), pb = document.getElementById('panelB');
+  const ka = easeOut(ramp(t, 0.25, 0.95));
+  pa.style.opacity = ka; pa.style.transform = `translateY(${(1 - ka) * 24}px)`;
+  const kb = easeOut(ramp(t, 4.9, 5.6));
+  pb.style.opacity = kb; pb.style.transform = `translateY(${(1 - kb) * 24}px)`;
+  // pulse red zone / notes in phase 0 panel
+  const pulse = (t > 1.5 && t < 4.7) ? 0.65 + 0.35 * Math.sin((t - 1.5) * 6.0) : 0;
+  pa.querySelector('.edge.red').style.boxShadow = `0 0 ${8 + pulse * 16}px rgba(255,120,100,${0.35 + pulse * 0.45})`;
+  pa.querySelectorAll('.note').forEach(n => n.style.transform = `scale(${1 + 0.06 * pulse})`);
+  pb.querySelectorAll('.note').forEach(n => n.style.transform = 'scale(1)');
+  document.querySelectorAll('.note-card').forEach((el, i) => {
+    const k = easeOut(ramp(t, 0.9 + i * 0.22, 1.5 + i * 0.22));
+    el.style.opacity = k; el.style.transform = `translateY(${(1 - k) * 16}px)`;
+  });
+  // emphasize phase -10 result when showing
+  const activeB = t >= 5.6 && t < 12.5;
+  pb.classList.toggle('active', activeB);
+  pb.style.borderColor = activeB ? '#3b7268' : '#263546';
+  const ov = window.__ov || (window.__ov = (() => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;inset:0;background:#090d12;z-index:99;pointer-events:none;'; document.querySelector('.stage').appendChild(d); return d; })());
+  ov.style.opacity = (1 - smooth(ramp(t, 0, 0.5))) + smooth(ramp(t, 13.45, 14.0));
+}
+window.setTime = setTime; setTime(0);
+</script></body></html>

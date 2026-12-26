@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .ruler { position:absolute; left:250px; top:196px; width:1500px; height:44px; }
+  .tick { position:absolute; top:0; width:1px; height:12px; background:#4c6175; }
+  .tick.major { height:18px; background:#7890a6; }
+  .tick-label { position:absolute; top:22px; font-size:17px; color:#8395a7; transform:translateX(-50%); width:70px; text-align:center; }
+  .row-label { position:absolute; left:64px; width:170px; text-align:right; font-size:24px; font-weight:600; color:#c9d7e3; }
+  .row-sub { display:block; font-size:16px; font-weight:400; color:#77899b; margin-top:4px; }
+  .lane { position:absolute; left:250px; width:1500px; border-bottom:1px dashed rgba(90,115,138,.24); }
+  .block { position:absolute; border-radius:9px; border:1px solid; font-size:17px; line-height:1.25;
+    display:flex; align-items:center; justify-content:center; text-align:center; overflow:hidden;
+    padding:2px 6px; transition:none; }
+  .audio { background:rgba(40,112,122,.32); border-color:#317d86; color:#b7e9e3; }
+  .timer { background:rgba(140,104,36,.30); border-color:#8e7437; color:#f1d59b; }
+  .video { background:rgba(56,110,72,.30); border-color:#3f7d55; color:#bde3c8; }
+  .judge { background:rgba(130,88,36,.28); border-color:#a17c3e; color:#f4ddb0; }
+  .pending { background:rgba(91,67,128,.42); border-color:#8e71c2; color:#e1d4f7;
+    border-style:dashed; }
+  .playhead { position:absolute; top:170px; height:650px; width:2px; background:#ffd65a; z-index:30;
+    box-shadow:0 0 14px rgba(255,214,90,.85); }
+  .note-mark { position:absolute; z-index:25; width:22px; height:22px; margin-left:-11px; margin-top:-11px;
+    border-radius:50%; background:#f2f6fa; border:4px solid #ffd65a; box-shadow:0 0 0 5px rgba(255,214,90,.2); }
+  .key-mark { position:absolute; z-index:25; width:22px; height:22px; margin-left:-11px; margin-top:-11px;
+    border-radius:50%; background:#c9a7ff; border:4px solid #f1e7ff; }
+  .vline { position:absolute; top:170px; height:650px; width:1px; background:rgba(255,214,90,.35); z-index:10; }
+  .explain { position:absolute; left:64px; top:826px; width:1792px; height:214px;
+    border-radius:18px; border:1px solid #263546; background:linear-gradient(180deg, rgba(20,30,41,.94), rgba(13,20,28,.96));
+    padding:24px 32px; }
+  .explain h3 { margin:0 0 12px; font-size:23px; color:#6fd3bf; letter-spacing:1px; font-weight:600; }
+  .explain p { margin:7px 0; font-size:24px; line-height:1.48; color:#dce7f0; max-width:1240px; }
+  .explain .code { color:#f1c65b; font-family:Consolas,monospace; }
+  .formula { position:absolute; right:36px; top:24px; font-size:22px; color:#ffd65a; line-height:1.55; text-align:right; }
+</style></head>
+<body><div class="stage">
+  <div class="dot-grid"></div>
+  <div class="header">
+    <div class="chapter">02 / 判定与时序</div>
+    <div class="h1">三条时间线并不对齐</div>
+    <div class="sub">音频、30Hz 逻辑心跳、60Hz 画面各自推进；按键落在哪次扫描之间，决定了它进入哪个判定窗口。</div>
+  </div>
+  <div id="ruler" class="ruler"></div>
+  <div id="row0" class="row-label" style="top:258px">音频流<span class="row-sub">10ms 量化桶</span></div>
+  <div id="row1" class="row-label" style="top:360px">30Hz 心跳<span class="row-sub">heartbeat / 扫描</span></div>
+  <div id="row2" class="row-label" style="top:462px">60Hz 画面<span class="row-sub">Present / 帧</span></div>
+  <div id="row3" class="row-label" style="top:564px">输入事件<span class="row-sub">真实 keydown</span></div>
+  <div id="row4" class="row-label" style="top:684px">判定窗口<span class="row-sub">distance → grade</span></div>
+  <div id="lane0" class="lane" style="top:328px"></div>
+  <div id="lane1" class="lane" style="top:430px"></div>
+  <div id="lane2" class="lane" style="top:532px"></div>
+  <div id="lane3" class="lane" style="top:634px"></div>
+  <div id="lane4" class="lane" style="top:758px"></div>
+  <div id="blocks"></div>
+  <div id="v1" class="vline" style="left:750px"></div>
+  <div id="v2" class="vline" style="left:1000px"></div>
+  <div id="playhead" class="playhead"></div>
+  <div class="explain">
+    <h3>同一条音频时间上的三种节拍</h3>
+    <p>音频位置每 10ms 形成一个量化桶；30Hz 心跳每 33.3ms 推进一次逻辑 tick；60Hz 画面每 16.7ms 输出一帧。</p>
+    <p>原版与复刻 legacy 的判定区间是 <span class="code">[lo, hi]</span>：从上次提交 tick 到当前 raw 音频位置，实测宽度以 30 / 40ms 为主。音符落在区间内 <span class="code">distance = 0</span>，偏早一侧仍严格受 Perfect ±13.33ms 限制。</p>
+    <div class="formula">distance(note, lo, hi)<br>= 0 &nbsp;(lo ≤ note ≤ hi)<br>= note − hi &nbsp;(偏早)<br>= lo − note &nbsp;(偏晚)</div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+const O = 250, PX = 15;
+const blocks = [];
+function addBlock(lane, ms0, ms1, top, height, cls, text, id) {
+  const d = document.createElement('div');
+  d.className = 'block ' + cls;
+  d.style.left = (O + ms0 * PX) + 'px';
+  d.style.width = ((ms1 - ms0) * PX) + 'px';
+  d.style.top = top + 'px';
+  d.style.height = height + 'px';
+  d.textContent = text || '';
+  if (id) d.id = id;
+  document.getElementById('blocks').appendChild(d);
+  blocks.push({el: d, ms0, ms1, top, height});
+}
+// ruler 0..100ms
+for (let ms = 0; ms <= 100; ms += 10) {
+  const r = document.getElementById('ruler');
+  const tick = document.createElement('div');
+  tick.className = 'tick major'; tick.style.left = (ms * PX) + 'px'; r.appendChild(tick);
+  const lab = document.createElement('div');
+  lab.className = 'tick-label'; lab.style.left = (ms * PX) + 'px'; lab.textContent = ms + 'ms'; r.appendChild(lab);
+  if (ms > 0 && ms < 100) {
+    const t2 = document.createElement('div'); t2.className = 'tick'; t2.style.left = ((ms - 5) * PX) + 'px';
+    r.appendChild(t2);
+  }
+}
+// audio 10ms blocks
+for (let i = 0; i < 10; i++) addBlock(0, i*10, (i+1)*10, 250, 66, 'audio', i % 3 === 0 ? '882 words' : '10ms');
+// 30Hz heartbeat
+const hb = [0, 33.333, 66.667, 100];
+for (let i = 0; i < 3; i++) addBlock(1, hb[i], hb[i+1], 352, 66, 'timer', i === 2 ? 'tick +1 · 扫描' : 'heartbeat tick');
+// 60Hz frames
+for (let i = 0; i < 6; i++) addBlock(2, i*16.6667, Math.min(100, (i+1)*16.6667), 454, 66, 'video', i % 2 === 0 ? 'Present' : 'delta=0');
+// input key at 51.5ms, pending to 66.67
+addBlock(3, 51.5, 66.667, 566, 56, 'pending', 'pending 保留');
+const km = document.createElement('div'); km.className='key-mark'; km.style.left=(O+51.5*PX)+'px'; km.style.top='594px'; document.getElementById('blocks').appendChild(km);
+// judge window 33.33..66.67
+const jw = document.createElement('div'); jw.className='block judge'; jw.id='judgeWindow';
+jw.style.left=(O+33.333*PX)+'px'; jw.style.width=(33.334*PX)+'px'; jw.style.top='678px'; jw.style.height='70px';
+jw.textContent='判定窗口 [lo, hi]'; jw.style.justifyContent='flex-start'; jw.style.paddingLeft='16px'; document.getElementById('blocks').appendChild(jw);
+// note marker at 50ms on judge row
+const nm = document.createElement('div'); nm.className='note-mark'; nm.style.left=(O+50*PX)+'px'; nm.style.top='713px'; document.getElementById('blocks').appendChild(nm);
+const nlab = document.createElement('div'); nlab.id='noteLabel'; nlab.style.cssText='position:absolute;left:'+(O+50*PX+14)+'px;top:650px;font-size:18px;color:#ffe4a6;';
+nlab.textContent='音符 50ms · distance=0'; document.getElementById('blocks').appendChild(nlab);
+
+function setTime(t) {
+  const head = 1.6 + 7.8 * smooth(ramp(t, 1.4, 9.2));
+  // playhead ms 0..100
+  const pm = 100 * smooth(ramp(t, 1.4, 9.2));
+  set('playhead', {left: (O + pm * PX) + 'px', opacity: windowInOut(t, 1.2, 13.3, 0.5)});
+  blocks.forEach(b => {
+    if (b.top === 678) return;
+    const passed = pm >= b.ms0 + 0.2;
+    const cur = pm >= b.ms0 && pm < b.ms1;
+    let base = b.top === 566 ? .38 : .34;
+    b.el.style.opacity = (0.26 + 0.74 * Math.max(passed ? .65 : 0, cur ? 1 : 0) * 1.0).toFixed(3);
+    b.el.style.boxShadow = cur ? '0 0 0 2px rgba(255,214,90,.35)' : 'none';
+  });
+  const jw = document.getElementById('judgeWindow');
+  const showJudge = smooth(ramp(pm, 55, 68));
+  jw.style.opacity = (0.18 + 0.82 * showJudge).toFixed(3);
+  jw.style.boxShadow = showJudge > .5 ? '0 0 0 2px rgba(255,214,90,.32)' : 'none';
+  set('noteLabel', {opacity: showJudge});
+  set('v1', {opacity: 0.55 * showJudge});
+  set('v2', {opacity: 0.55 * showJudge});
+  const fadeIn = smooth(ramp(t, 0.1, 0.8));
+  document.querySelector('.header').style.opacity = fadeIn;
+  document.getElementById('blocks').style.opacity = fadeIn;
+  document.querySelector('.explain').style.opacity = smooth(ramp(t, 0.5, 1.2));
+  for (const id of ['row0','row1','row2','row3','row4','ruler','lane0','lane1','lane2','lane3','lane4']) {
+    document.getElementById(id).style.opacity = fadeIn;
+  }
+  document.querySelector('.stage').style.opacity = 1 - 0.0; // no global fade; segment fades handled below
+  const fadeOut = 1 - smooth(ramp(t, 13.15, 14.0));
+  document.getElementById('blocks').style.filter = '';
+  document.querySelectorAll('.header,.explain,.row-label,.ruler,.lane').forEach(el => {
+    el.style.transition = 'none';
+  });
+  // dark fade overlay
+  let ov = document.getElementById('fadeOverlay');
+  if (!ov) { ov = document.createElement('div'); ov.id='fadeOverlay'; ov.style.cssText='position:absolute;inset:0;background:#090d12;z-index:99;pointer-events:none;'; document.querySelector('.stage').appendChild(ov); }
+  ov.style.opacity = (1 - smooth(ramp(t, 0.0, 0.55))) + (1 - fadeOut);
+}
+window.setTime = setTime; setTime(0);
+</script></body></html>

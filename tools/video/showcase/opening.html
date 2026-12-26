@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .left { position:absolute; left:86px; top:118px; width:660px; }
+  .eyebrow { color:#6fd3bf; font-size:24px; font-weight:600; letter-spacing:3px; }
+  h1 { font-size:76px; line-height:1.1; margin:22px 0 0; letter-spacing:.5px; color:#f4f7fa; font-weight:700; }
+  h1 small { display:block; font-size:40px; font-weight:600; color:#d4e3f0; margin-top:14px; letter-spacing:2px; }
+  .subline { font-size:28px; color:#b6c5d3; margin-top:32px; line-height:1.55; }
+  .feature-row { display:flex; gap:14px; margin-top:30px; flex-wrap:wrap; }
+  .feature { font-size:23px; color:#dce8f2; border:1px solid #2b4a5a; background:rgba(17,42,48,.55);
+             border-radius:999px; padding:10px 19px; }
+  .result-line { font-size:26px; line-height:1.6; color:#dfe9f2; margin-top:28px; }
+  .result-line b { color:#79dcc7; font-weight:700; }
+  .urlbox { margin-top:26px; display:flex; align-items:center; gap:14px;
+    padding:16px 22px; border-radius:14px; background:rgba(10,18,26,.86);
+    border:1px solid #34516a; box-shadow: 0 16px 40px rgba(0,0,0,.35); width:fit-content; }
+  .urlbox .label { font-size:18px; color:#9eb4c8; }
+  .urlbox .url { font-size:30px; color:#f1c65b; letter-spacing:.3px; }
+  .shot-frame { position:absolute; left:788px; top:214px; width:1046px; height:588px;
+    border-radius:18px; overflow:hidden; border:2px solid #2e4358; background:#05080c;
+    box-shadow: 0 28px 70px rgba(0,0,0,.55); }
+  .shot { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .badge { position:absolute; left:788px; top:824px; display:flex; align-items:center; gap:12px;
+    font-size:23px; color:#dce8f2; padding:10px 18px; border-radius:10px;
+    background:rgba(12,20,29,.86); border:1px solid #31495e; }
+  .badge .dot { width:10px; height:10px; border-radius:50%; background:#6fd3bf; }
+  .caption { position:absolute; right:86px; top:824px; font-size:21px; color:#8195a8; text-align:right; width:580px; line-height:1.45; }
+  .fade { position:absolute; inset:0; background:#090d12; z-index:50; pointer-events:none; }
+</style></head>
+<body><div class="stage">
+  <div class="dot-grid"></div>
+  <div class="left">
+    <div id="eyebrow" class="eyebrow">音游判定解析 · 复刻</div>
+    <h1 id="title">Symphonic Rain<small>判定分析与复刻</small></h1>
+    <div id="sub1" class="subline">从原版判定规则、时钟链路，<br>到一个可玩的训练器。</div>
+    <div id="feats" class="feature-row">
+      <div class="feature">判定规则还原</div>
+      <div class="feature">训练器实机</div>
+      <div class="feature">视觉闭环验证</div>
+    </div>
+    <div id="result" class="result-line">
+      原版 / 复刻 legacy / 复刻 precise<br>
+      11 首各 <b>3147 / 3147 Perfect</b> · 合计 <b>9441 / 9441</b>
+    </div>
+    <div id="urlbox" class="urlbox">
+      <span class="label">GitHub</span>
+      <span class="url mono">https://github.com/cuigao/srplayer</span>
+    </div>
+  </div>
+  <div class="shot-frame">
+    <img id="bgDefault" class="shot" src="../../../out/video/assets/title_default.png">
+    <img id="bgOriginal" class="shot" src="../../../out/video/assets/title_original.png">
+  </div>
+  <div id="badgeDefault" class="badge"><span class="dot"></span>主画面：default UI pack</div>
+  <div id="badgeOriginal" class="badge"><span class="dot" style="background:#f1c65b"></span>主画面：original UI pack</div>
+  <div class="caption">同一套菜单逻辑，两套 UI pack。<br>切换只替换界面资源。</div>
+  <div id="fade" class="fade"></div>
+</div>
+<script src="common.js"></script>
+<script>
+function setTime(t) {
+  set('fade', {opacity: 1 - smooth(ramp(t, 0.0, 0.65)) + smooth(ramp(t, 11.5, 12.0))});
+  const zoom = 1.02 + 0.03 * clamp01(t / 12);
+  const cross = smooth(ramp(t, 4.5, 5.5));
+  set('bgDefault', {transform: `scale(${zoom})`, opacity: 1 - cross});
+  set('bgOriginal', {transform: `scale(${zoom})`, opacity: cross});
+  const intro = smooth(ramp(t, 0.2, 1.0));
+  set('eyebrow', {opacity: intro});
+  set('title', {opacity: intro, transform: `translateY(${(1 - intro) * 16}px)`});
+  set('sub1', {opacity: smooth(ramp(t, 0.6, 1.2))});
+  set('feats', {opacity: smooth(ramp(t, 0.9, 1.5)), transform: `translateY(${(1 - smooth(ramp(t, 0.9, 1.5))) * 12}px)`});
+  const sr = smooth(ramp(t, 7.4, 8.1));
+  set('result', {opacity: sr, transform: `translateY(${(1 - smooth(ramp(t, 7.4, 8.1))) * 12}px)`});
+  set('urlbox', {opacity: sr, transform: `translateY(${(1 - smooth(ramp(t, 7.9, 8.6))) * 12}px)`});
+  set('badgeDefault', {opacity: windowInOut(t, 0.7, 4.85, 0.35)});
+  set('badgeOriginal', {opacity: windowInOut(t, 4.85, 12.0, 0.35)});
+}
+window.setTime = setTime; setTime(0);
+</script></body></html>

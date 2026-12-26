@@ -91,7 +91,15 @@ public:
     sr::render::TextRenderer& text();
 
     void processEvent(const SDL_Event& event);
-    void newImGuiFrame();
+    // Optional synthetic pointer override for offline capture/training runs.
+    // When non-null, the SDL backend's live mouse polling is overridden with
+    // the supplied logical-canvas coordinates for this frame.
+    struct FramePointer {
+        float x = 0.0f;
+        float y = 0.0f;
+        bool hover = false;
+    };
+    void newImGuiFrame(const FramePointer* pointer = nullptr);
     void beginFrame(SDL_Color clear);
     void flushScene();
     void renderImGui();

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .cards { position:absolute; left:60px; top:206px; width:1800px; height:680px; display:flex; gap:36px; }
+  .mode { flex:1; padding:28px 30px; position:relative; }
+  .mode .topline { display:flex; justify-content:space-between; align-items:flex-start; }
+  .mode .kicker { font-size:21px; letter-spacing:1px; }
+  .mode h2 { margin:10px 0 4px; font-size:40px; line-height:1.2; color:#f4f8fb; font-weight:700; }
+  .mode .alias { font-size:20px; color:#7e91a3; height:30px; }
+  .mode .flow { height:132px; margin:18px 0 14px; border-radius:12px; background:rgba(8,13,19,.56);
+    border:1px solid #223242; position:relative; overflow:hidden; }
+  .mode .bullet { font-size:24px; line-height:1.42; color:#d4e0ea; margin:10px 0; padding-left:22px; position:relative; }
+  .mode .bullet::before { content:''; position:absolute; left:0; top:13px; width:8px; height:8px; border-radius:50%; background:#6fd3bf; }
+  .mode.active { border-color:#3b6476; box-shadow:0 0 0 2px rgba(111,211,191,.22), 0 18px 46px rgba(0,0,0,.36); }
+  .flow .lbl { position:absolute; left:14px; font-size:15px; color:#7f94a7; }
+  .flow .bar { position:absolute; height:22px; border-radius:5px; border:1px solid; font-size:14px;
+    display:flex; align-items:center; justify-content:center; white-space:nowrap; }
+  .bar.a { background:rgba(40,112,122,.40); border-color:#317d86; color:#bdeee8; }
+  .bar.t { background:rgba(140,104,36,.38); border-color:#8e7437; color:#f4dfae; }
+  .bar.v { background:rgba(56,110,72,.38); border-color:#3f7d55; color:#c4e7ce; }
+  .bar.p { background:rgba(91,67,128,.50); border-color:#8e71c2; color:#e7dbfa; }
+  .bottom { position:absolute; left:60px; top:912px; width:1800px; padding:20px 28px; border-radius:14px;
+    border:1px solid #263546; background:rgba(14,22,31,.88); font-size:25px; line-height:1.5; color:#d5e1ea; }
+  .bottom b { color:#f1c65b; font-weight:600; }
+  .point { position:absolute; width:14px; height:14px; border-radius:50%; background:#ffd65a; top:54px; }
+</style></head>
+<body><div class="stage">
+  <div class="dot-grid"></div>
+  <div class="header">
+    <div class="chapter">02 / 判定与时序</div>
+    <div class="h1">三种时钟路径，同一套判定规则</div>
+    <div class="sub">先认识名字：<b style="color:#e6eef5">原版</b> 是 SR.exe；<b style="color:#e6eef5">复刻 legacy</b>（内部名 clone_original）复刻原版时序；<b style="color:#e6eef5">复刻 precise</b>（内部名 clone_precise）改用高精度输入时间戳。</div>
+  </div>
+  <div class="cards">
+    <div class="card mode" id="m0">
+      <div class="topline"><span class="kicker accent">原版</span><span class="tag amber">窗口判定</span></div>
+      <h2>SR.exe</h2>
+      <div class="alias">DirectInput8 + DirectSound · 30Hz 扫描</div>
+      <div class="flow">
+        <div class="lbl" style="top:8px">音频位置 → 10ms 缓存 now</div>
+        <div class="bar a" style="left:14px; top:26px; width:118px">10ms 桶</div>
+        <div class="bar a" style="left:132px; top:26px; width:118px">10ms 桶</div>
+        <div class="bar a" style="left:250px; top:26px; width:118px">10ms 桶</div>
+        <div class="lbl" style="top:62px">30Hz 扫描</div>
+        <div class="bar t" style="left:14px; top:80px; width:175px">tick → 扫描</div>
+        <div class="bar t" style="left:190px; top:80px; width:176px">tick → 扫描</div>
+        <div id="p0" class="point" style="left:80px"></div>
+      </div>
+      <div class="bullet">判定窗口 = <span class="mono accent">[nowLo, now]</span></div>
+      <div class="bullet">窗口宽度实测以 30 / 40ms 为主</div>
+      <div class="bullet">窗口内 distance = 0；偏早仍受 ±13.33ms 限制</div>
+      <div class="bullet">偏晚的输入更容易落进当前扫描</div>
+    </div>
+    <div class="card mode" id="m1">
+      <div class="topline"><span class="kicker green">复刻 · legacy 时钟</span><span class="tag amber">窗口判定</span></div>
+      <h2>复刻原版时序</h2>
+      <div class="alias">内部代号 clone_original</div>
+      <div class="flow">
+        <div class="lbl" style="top:8px">60Hz 渲染帧与 30Hz heartbeat</div>
+        <div class="bar v" style="left:14px; top:26px; width:78px">帧</div>
+        <div class="bar v" style="left:94px; top:26px; width:78px">帧</div>
+        <div class="bar v" style="left:174px; top:26px; width:78px">帧</div>
+        <div class="bar v" style="left:254px; top:26px; width:78px">帧</div>
+        <div class="lbl" style="top:58px">帧 / tick</div>
+        <div class="bar t" style="left:14px; top:76px; width:118px">delta=0</div>
+        <div class="bar t" style="left:133px; top:76px; width:118px">delta=1 · 扫描</div>
+        <div class="bar p" style="left:172px; top:52px; width:66px; font-size:13px">pending</div>
+        <div id="p1" class="point" style="left:80px"></div>
+      </div>
+      <div class="bullet">真实 SDL 按键在 delta=0 帧保留，下一次 delta&gt;0 帧消费</div>
+      <div class="bullet">窗口 <span class="mono accent">[lo, hi]</span> = 上次提交 tick → 当前 raw</div>
+      <div class="bullet">启动时在首个音频回调锚点锁相一次；全册固定 -10ms</div>
+      <div class="bullet">fixed profile 跨曲目不按曲调参</div>
+    </div>
+    <div class="card mode" id="m2">
+      <div class="topline"><span class="kicker green">复刻 · precise 时钟</span><span class="tag teal">单点判定</span></div>
+      <h2>高精度时间戳</h2>
+      <div class="alias">内部代号 clone_precise</div>
+      <div class="flow">
+        <div class="lbl" style="top:8px">音频回调锚点 + 1kHz QPC 轮询</div>
+        <div class="bar a" style="left:14px; top:30px; width:104px">音频回调</div>
+        <div class="bar a" style="left:124px; top:30px; width:104px">cursor 锚点</div>
+        <div class="bar p" style="left:232px; top:30px; width:112px">QPC 按下沿</div>
+        <div class="lbl" style="top:62px">映射到音频时间 → 单点比较</div>
+        <div class="bar t" style="left:14px; top:80px; width:330px">|note − wordsAt(event)| ≤ 13.33ms → Perfect</div>
+        <div id="p2" class="point" style="left:80px"></div>
+      </div>
+      <div class="bullet">1kHz Win32 <span class="mono">GetAsyncKeyState</span> 轮询记录按下沿</div>
+      <div class="bullet">AudioClock 回调发布 <span class="mono">(cursorFrames, steady_clock)</span> 锚点</div>
+      <div class="bullet">判定窗口宽度为 0：<span class="mono">distance = |note − wordsAt|</span></div>
+      <div class="bullet">没有窗口吸收抖动；误差可拆解、可逐项压低</div>
+    </div>
+  </div>
+  <div class="bottom">
+    <b>不要把窗口理解成放宽 Perfect：</b>原版与复刻 legacy 用的是同一条“两次扫描之间的音频范围”；复刻 precise 不用窗口，直接比较按键时刻与音符时刻。
+    三者共用同一组阈值：Perfect ±13.33ms / Great ±53.33ms / Good ±106.67ms。
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+function setTime(t) {
+  const cards = ['m0','m1','m2'];
+  const start = [0.25, 0.55, 0.85];
+  cards.forEach((id, i) => {
+    const el = document.getElementById(id);
+    const k = easeOut(ramp(t, start[i], start[i] + 0.65));
+    el.style.opacity = k;
+    el.style.transform = `translateY(${(1 - k) * 26}px)`;
+  });
+  // sequentially highlight cards 2.0-12.8
+  const seq = [2.0, 5.4, 8.8, 12.2];
+  cards.forEach((id, i) => {
+    const on = t >= seq[i] && t < seq[i + 1];
+    document.getElementById(id).classList.toggle('active', on);
+    const point = document.getElementById('p' + i);
+    const frac = on ? ((t - seq[i]) / (seq[i + 1] - seq[i])) : 0;
+    const lefts = [[80, 340], [80, 340], [80, 340]][i];
+    point.style.left = (on ? lerp(80, 340, clamp01(frac)) : 80) + 'px';
+    point.style.opacity = on ? 1 : 0;
+  });
+  const bottom = document.querySelector('.bottom');
+  bottom.style.opacity = smooth(ramp(t, 1.2, 2.0));
+  const ov = window.__ov || (window.__ov = (() => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;inset:0;background:#090d12;z-index:99;pointer-events:none;'; document.querySelector('.stage').appendChild(d); return d; })());
+  ov.style.opacity = (1 - smooth(ramp(t, 0, 0.5))) + smooth(ramp(t, 16.45, 17.0));
+}
+window.setTime = setTime; setTime(0);
+</script></body></html>

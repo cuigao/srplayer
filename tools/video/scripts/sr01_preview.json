@@ -1,0 +1,202 @@
+{
+  "fps": 60,
+  "frames": 3210,
+  "auto_hits": true,
+  "actions": [
+    {
+      "frame": 0,
+      "type": "seek",
+      "value": 25.0
+    },
+    {
+      "frame": 60,
+      "type": "move",
+      "target": "ui_pack"
+    },
+    {
+      "frame": 105,
+      "type": "ui",
+      "value": "default",
+      "label": "切换 UI：default"
+    },
+    {
+      "frame": 300,
+      "type": "ui",
+      "value": "original",
+      "label": "切回 original"
+    },
+    {
+      "frame": 435,
+      "type": "move",
+      "target": "difficulty"
+    },
+    {
+      "frame": 485,
+      "type": "difficulty",
+      "value": "normal",
+      "label": "难度：Normal"
+    },
+    {
+      "frame": 605,
+      "type": "difficulty",
+      "value": "hard",
+      "label": "难度：Hard"
+    },
+    {
+      "frame": 725,
+      "type": "scroll",
+      "target": "play"
+    },
+    {
+      "frame": 775,
+      "type": "move",
+      "target": "play"
+    },
+    {
+      "frame": 820,
+      "type": "play",
+      "value": false,
+      "label": "暂停播放"
+    },
+    {
+      "frame": 952,
+      "type": "play",
+      "value": true,
+      "label": "继续播放"
+    },
+    {
+      "frame": 1036,
+      "type": "scroll",
+      "target": "time"
+    },
+    {
+      "frame": 1085,
+      "type": "move",
+      "target": "time"
+    },
+    {
+      "frame": 1130,
+      "type": "seek",
+      "value": 150.0,
+      "duration": 70,
+      "label": "拖动时间条跳转"
+    },
+    {
+      "frame": 1262,
+      "type": "scroll",
+      "target": "speed"
+    },
+    {
+      "frame": 1310,
+      "type": "move",
+      "target": "speed"
+    },
+    {
+      "frame": 1355,
+      "type": "speed",
+      "value": 0.6,
+      "duration": 45,
+      "label": "速度 0.60x"
+    },
+    {
+      "frame": 1531,
+      "type": "speed",
+      "value": 1.5,
+      "duration": 45,
+      "label": "速度 1.50x"
+    },
+    {
+      "frame": 1707,
+      "type": "speed",
+      "value": 1.0,
+      "duration": 45,
+      "label": "速度 1.00x"
+    },
+    {
+      "frame": 1859,
+      "type": "scroll",
+      "target": "set_a"
+    },
+    {
+      "frame": 1905,
+      "type": "move",
+      "target": "set_a"
+    },
+    {
+      "frame": 1930,
+      "type": "loop_a",
+      "value": 31.0,
+      "label": "设置 A 点 31.0s"
+    },
+    {
+      "frame": 1978,
+      "type": "move",
+      "target": "set_b"
+    },
+    {
+      "frame": 2000,
+      "type": "loop_b",
+      "value": 34.5,
+      "label": "设置 B 点 34.5s"
+    },
+    {
+      "frame": 2035,
+      "type": "seek",
+      "value": 30.8,
+      "label": "跳到 A 点附近"
+    },
+    {
+      "frame": 2085,
+      "type": "move",
+      "target": "ab_loop"
+    },
+    {
+      "frame": 2120,
+      "type": "loop_enable",
+      "value": true,
+      "label": "开启 A-B 循环"
+    },
+    {
+      "frame": 2510,
+      "type": "scroll",
+      "target": "hand_hints"
+    },
+    {
+      "frame": 2565,
+      "type": "move",
+      "target": "hand_hints"
+    },
+    {
+      "frame": 2610,
+      "type": "hand_hints",
+      "value": true,
+      "label": "打开 Hand hints"
+    },
+    {
+      "frame": 2790,
+      "type": "scroll",
+      "target": "offset"
+    },
+    {
+      "frame": 2840,
+      "type": "move",
+      "target": "offset_hist"
+    },
+    {
+      "frame": 2990,
+      "type": "scroll",
+      "target": "play"
+    },
+    {
+      "frame": 3040,
+      "type": "move",
+      "target": "play"
+    },
+    {
+      "frame": 3090,
+      "type": "play",
+      "value": false,
+      "label": "暂停展示训练器"
+    }
+  ]
+}

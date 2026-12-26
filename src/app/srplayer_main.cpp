@@ -52,6 +52,7 @@ bool isDirectReaderInvocation(const std::vector<std::string>& args) {
             arg == "--output-latency-ms" || arg == "--flow-trace" ||
             arg == "--judge-trace" || arg == "--fixture" ||
             arg == "--fixture-inputs" || arg == "--fixture-trace" ||
+            arg == "--capture-script" || arg == "--capture-video" ||
             arg == "--render-trace" || arg == "--draw-trace" ||
             arg == "--pixel-dump" || arg == "--pixel-indices" ||
             arg == "--pixel-every" || arg == "--fixture-fps" ||

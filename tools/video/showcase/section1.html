@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .game-frame { position:absolute; left:62px; top:168px; width:1284px; height:724px;
+    border:2px solid #2c3d50; border-radius:12px; background:#000;
+    box-shadow: 0 22px 60px rgba(0,0,0,.5); pointer-events:none; }
+  .game-hole { position:absolute; left:64px; top:170px; width:1280px; height:720px; background:#000; }
+  .right-title { position:absolute; left:1390px; top:172px; font-size:22px; color:#6fd3bf; letter-spacing:2px; font-weight:600; }
+  .steps { position:absolute; left:1390px; top:214px; width:470px; }
+  .step { position:relative; padding:9px 14px 9px 40px; margin-bottom:6px; border-radius:12px;
+    border:1px solid transparent; height:52px; }
+  .step .num { position:absolute; left:4px; top:12px; font-size:18px; color:#5f7285; width:28px; text-align:right; }
+  .step .st { font-size:25px; color:#9baebe; font-weight:600; line-height:32px; }
+  .step.active { background:rgba(29,50,64,.72); border-color:#31586a; }
+  .step.active .num { color:#f1c65b; }
+  .step.active .st { color:#f3f8fc; }
+  .marker { position:absolute; left:0; top:9px; bottom:9px; width:4px; border-radius:3px;
+    background:#6fd3bf; opacity:0; }
+  .step.active .marker { opacity:1; }
+  .caption { position:absolute; left:64px; top:910px; width:1816px; height:124px;
+    border-radius:16px; border:1px solid #263546; background:linear-gradient(180deg, rgba(20,30,41,.94), rgba(13,20,28,.96));
+    box-shadow: 0 16px 40px rgba(0,0,0,.3); padding:22px 30px; }
+  .caption .label { font-size:20px; color:#6fd3bf; letter-spacing:2px; }
+  .caption .body { font-size:28px; color:#edf3f8; margin-top:10px; line-height:1.45; }
+  .side-note { position:absolute; left:1390px; top:796px; width:470px; font-size:19px; color:#6f8294; line-height:1.5; }
+  .cur-tag { position:absolute; right:64px; top:58px; font-size:20px; color:#8da2b5; }
+</style></head>
+<body><div class="stage">
+  <div class="dot-grid"></div>
+  <div class="header">
+    <div class="chapter">01 / 训练器实机</div>
+    <div class="h1">复刻程序与训练器</div>
+  </div>
+  <div class="cur-tag">SR01 · Hard · 1280×720 原尺寸画面</div>
+  <div class="game-frame"></div>
+  <div class="game-hole"></div>
+  <div class="right-title">实机操作</div>
+  <div class="steps">
+    <div class="step" id="step0"><div class="marker"></div><div class="num">01</div><div class="st">进入 SR01</div></div>
+    <div class="step" id="step1"><div class="marker"></div><div class="num">02</div><div class="st">切换 UI pack</div></div>
+    <div class="step" id="step2"><div class="marker"></div><div class="num">03</div><div class="st">切换难度</div></div>
+    <div class="step" id="step3"><div class="marker"></div><div class="num">04</div><div class="st">Play 暂停 / 继续</div></div>
+    <div class="step" id="step4"><div class="marker"></div><div class="num">05</div><div class="st">拖动时间条</div></div>
+    <div class="step" id="step5"><div class="marker"></div><div class="num">06</div><div class="st">拖动速度条</div></div>
+    <div class="step" id="step6"><div class="marker"></div><div class="num">07</div><div class="st">A-B 循环</div></div>
+    <div class="step" id="step7"><div class="marker"></div><div class="num">08</div><div class="st">Hand hints</div></div>
+    <div class="step" id="step8"><div class="marker"></div><div class="num">09</div><div class="st">状态面板与理论最高分</div></div>
+  </div>
+  <div class="side-note">画面与音频按逐帧脚本离线生成：<br>隐藏窗口真实渲染 → 帧缓冲导出 → 原曲按同一时间线混音。</div>
+  <div class="caption">
+    <div class="label">当前操作</div>
+    <div class="body" id="captionText"></div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+const steps = [
+  {a: 0.0,  b: 1.0,  text: '从曲目选择进入 SR01；训练器、谱面加载、判定和 HUD 都走正式游戏代码。'},
+  {a: 1.0,  b: 7.2,  text: '切换 UI pack：只替换界面资源；停在 default 主题约 2 秒，再切回 original。'},
+  {a: 7.2,  b: 12.0, text: '切换难度：Normal 折叠轨道，Easy 会把外侧轨道变为 Auto；最后切回 Hard。'},
+  {a: 12.0, b: 17.3, text: 'Play 复选框暂停 / 继续：画面、谱面时钟与判定状态一起停、一起走。'},
+  {a: 17.3, b: 20.9, text: '拖动时间条：从 41.6s 直接跳到 150.0s，背景、歌词和音符随歌曲位置快速翻动。'},
+  {a: 20.9, b: 30.9, text: '拖动速度条：0.60x / 1.50x / 1.00x；画面步进与音频时间轴同步变化，音高保持不变。'},
+  {a: 30.9, b: 41.8, text: '设置 A = 31.0s、B = 34.5s 并开启 A-B 循环；每轮到达 B 后回到 A，并重置该段判定。'},
+  {a: 41.8, b: 46.5, text: '打开 Hand hints：根据即将到来的音符显示左右手指法提示。'},
+  {a: 46.5, b: 53.5, text: '面板顶部显示当前难点理论最高分 68441；滚动面板可查看命中计数、平均偏移、偏移直方图与气槽曲线。'}
+];
+function setTime(t) {
+  let cur = 0;
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i];
+    const on = t >= s.a && t < s.b;
+    const el = document.getElementById('step' + i);
+    el.classList.toggle('active', on);
+    if (on) cur = i;
+  }
+  const s = steps[cur];
+  const local = clamp01((t - s.a) / 0.28);
+  const textEl = document.getElementById('captionText');
+  textEl.textContent = s.text;
+  textEl.style.opacity = (0.35 + 0.65 * smooth(local)).toFixed(3);
+  const pulse = 1 - smooth(clamp01((t - s.a) / 0.45));
+  document.querySelectorAll('.step').forEach(el => { el.style.boxShadow = 'none'; });
+  document.getElementById('step' + cur).style.boxShadow =
+    `0 0 0 ${1.5 + pulse * 2.5}px rgba(111,211,191,${0.10 + pulse * 0.25})`;
+}
+window.setTime = setTime;
+setTime(0);
+</script></body></html>

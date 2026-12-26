@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .grid { position:absolute; left:64px; top:206px; width:1792px; height:800px; display:grid;
+    grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap:26px; }
+  .tile { padding:26px 32px; position:relative; }
+  .tile .kicker { font-size:22px; }
+  .tile h2 { margin:10px 0 14px; font-size:36px; color:#f2f7fb; }
+  .tile p { margin:8px 0; font-size:24px; line-height:1.5; color:#cbd9e6; }
+  .chips { display:flex; flex-wrap:wrap; gap:12px; margin-top:12px; }
+  .chip { font-family:Consolas, "Microsoft YaHei UI", monospace; font-size:21px; color:#d9e9e4;
+    padding:8px 15px; border-radius:9px; background:rgba(26,46,56,.62); border:1px solid #31566a; }
+  .chip.amber { color:#f4d997; border-color:#68562d; background:rgba(70,55,24,.35); }
+  .term { margin-top:12px; border-radius:12px; background:rgba(6,10,15,.78); border:1px solid #243547; padding:16px 20px; }
+  .term .line { font-family:Consolas, monospace; font-size:22px; line-height:1.65; color:#c9d7e4; white-space:nowrap; }
+  .term .prompt { color:#6fd3bf; }
+  .term .comment { color:#75899c; }
+  .tree { font-family:Consolas, monospace; font-size:21px; line-height:1.7; color:#c9d7e4; margin-top:10px; }
+  .tree .dir { color:#6fd3bf; }
+  .tree .dim2 { color:#7f93a6; }
+  .tile.active { border-color:#3b6476; box-shadow:0 0 0 2px rgba(111,211,191,.2), 0 18px 46px rgba(0,0,0,.35); }
+</style></head>
+<body><div class="stage">
+  <div class="dot-grid"></div>
+  <div class="header">
+    <div class="chapter">03 / 其他</div>
+    <div class="h1">可移植、可调、可复现</div>
+  </div>
+  <div class="grid">
+    <div class="card tile" id="t0">
+      <div class="kicker">渲染</div>
+      <h2>SDL / OpenGL 双后端</h2>
+      <p>菜单与训练器共用同一个窗口与后端；同一套 Canvas 抽象同时支持 SDL_Renderer 与 OpenGL 3.3。</p>
+      <div class="chips">
+        <span class="chip">--renderer sdl</span>
+        <span class="chip">--renderer gl</span>
+        <span class="chip amber">放大滤镜 bilinear / sharp / fsr1 / bicubic</span>
+      </div>
+      <p class="dim small" style="margin-top:14px">默认 SDL；GL 用于放大显示与滤镜对比。截图/像素回归覆盖两后端一致性。</p>
+    </div>
+    <div class="card tile" id="t1">
+      <div class="kicker">时间参数</div>
+      <h2>输入、输出与判定都可调</h2>
+      <div class="chips">
+        <span class="chip">--input-offset-ms</span>
+        <span class="chip">--output-latency-ms</span>
+        <span class="chip amber">--start-phase-ms</span>
+        <span class="chip">--judge-perfect-ms / great / good / scan-pad-ms</span>
+        <span class="chip">--speed</span>
+        <span class="chip">A-B loop</span>
+        <span class="chip">校准模式</span>
+      </div>
+      <p style="margin-top:14px">三类偏移不互相替代：输入偏移补偿、音频输出延迟补偿、30Hz 心跳启动相位。</p>
+    </div>
+    <div class="card tile" id="t2">
+      <div class="kicker">文档</div>
+      <h2>详尽的开发记录</h2>
+      <div class="tree">
+        <span class="dir">docs/specs/</span> <span class="dim2">当前事实与证据索引</span><br>
+        &nbsp;&nbsp;03-rhythm-rules.md · 22-timing-model.md<br>
+        &nbsp;&nbsp;24-vision-verification-summary.md · 25-theoretical-max-score.md<br>
+        <span class="dir">docs/devlog/</span> <span class="dim2">按时间追加：探索、修正、失败与复测</span><br>
+        <span class="dir">docs/evidence/</span> <span class="dim2">关键日志与复现结果</span>
+      </div>
+      <p style="margin-top:12px">不静默掩盖失败：重试、崩溃、非致命 gap 与最终结果都保留记录。</p>
+    </div>
+    <div class="card tile" id="t3">
+      <div class="kicker">上手</div>
+      <h2>脚本化构建与导入</h2>
+      <div class="term">
+        <div class="line"><span class="prompt">.\</span>srplayer_build.bat <span class="comment"># CMake 构建</span></div>
+        <div class="line"><span class="prompt">.\</span>srplayer_config.bat <span class="comment"># 配置与默认值</span></div>
+        <div class="line"><span class="prompt">.\</span>srplayer_import_songs.bat <span class="comment"># 交互式导入曲目/UI</span></div>
+        <div class="line"><span class="prompt">.\</span>srplayer_start.bat <span class="comment"># 开发/发布目录自动适配</span></div>
+        <div class="line"><span class="prompt">.\</span>srplayer_release.bat <span class="comment"># 清空并打包 release/</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+function setTime(t) {
+  for (let i = 0; i < 4; i++) {
+    const el = document.getElementById('t' + i);
+    const k = easeOut(ramp(t, 0.25 + i * 0.25, 0.9 + i * 0.25));
+    el.style.opacity = k;
+    el.style.transform = `translateY(${(1 - k) * 24}px)`;
+  }
+  const seq = [1.6, 4.2, 7.0, 9.4, 12.0];
+  for (let i = 0; i < 4; i++) {
+    document.getElementById('t' + i).classList.toggle('active', t >= seq[i] && t < seq[i + 1]);
+  }
+  const ov = window.__ov || (window.__ov = (() => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;inset:0;background:#090d12;z-index:99;pointer-events:none;'; document.querySelector('.stage').appendChild(d); return d; })());
+  ov.style.opacity = (1 - smooth(ramp(t, 0, 0.5))) + smooth(ramp(t, 12.45, 13.0));
+  document.querySelector('.header').style.opacity = easeOut(ramp(t, 0.1, 0.6));
+}
+window.setTime = setTime; setTime(0);
+</script></body></html>

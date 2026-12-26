@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<link rel="stylesheet" href="common.css">
+<style>
+  .sub { max-width: 1780px; }
+  .left { position:absolute; left:60px; top:212px; width:850px; }
+  .result-table { width:100%; border-collapse:separate; border-spacing:0 10px; }
+  .result-table th { text-align:left; font-size:19px; font-weight:500; color:#8ea2b4; padding:0 16px 4px; }
+  .result-table td { padding:17px 16px; font-size:24px; background:rgba(18,28,39,.9); border-top:1px solid #263546; border-bottom:1px solid #263546; color:#dce8f2; }
+  .result-table td:first-child { border-left:1px solid #263546; border-top-left-radius:12px; border-bottom-left-radius:12px; width:265px; }
+  .result-table td:last-child { border-right:1px solid #263546; border-top-right-radius:12px; border-bottom-right-radius:12px; }
+  .result-table .perfect { color:#7fe3cf; font-weight:700; font-size:25px; }
+  .total { margin-top:16px; padding:20px 24px; border-radius:14px; border:1px solid #2f6158; background:rgba(18,60,53,.35); font-size:26px; color:#d9f3ee; line-height:1.5; }
+  .total b { color:#7fe3cf; font-size:30px; }
+  .audit { margin-top:16px; padding:16px 22px; border-radius:14px; border:1px solid #263546; background:rgba(14,22,31,.82); font-size:21px; color:#aebfce; line-height:1.5; }
+  .chart-card { position:absolute; left:950px; top:212px; width:910px; height:640px; padding:22px 24px; }
+  .chart-title { font-size:26px; color:#e2edf5; font-weight:600; }
+  .chart-sub { font-size:19px; color:#8fa4b7; margin-top:4px; }
+  .chart-caption { position:absolute; left:24px; right:24px; bottom:16px; font-size:21px; line-height:1.45; color:#c2d2e0; }
+  .chart-caption b { color:#f1c65b; font-weight:600; }
+  .bottomline { position:absolute; left:60px; top:884px; width:1800px; padding:18px 26px; border-radius:14px;
+    border:1px solid #263546; background:rgba(14,22,31,.86); font-size:24px; line-height:1.45; color:#d6e2ec; }
+</style></head>
+<body><div class="stage">
+  <div class="dot-grid"></div>
+  <div class="header">
+    <div class="chapter">02 / 判定与时序 · Vision 验证</div>
+    <div class="h1">只看画面，三种时钟路径全部 11 首全 Perfect</div>
+    <div class="sub">视觉演奏器 srvision_player：DXGI 抓屏 → CUDA 识别音符 → 12 帧 OLS 预测过线时刻 → 注入按键；不读取游戏内存或内部状态。</div>
+  </div>
+  <div class="left">
+    <table class="result-table" id="rtable">
+      <thead><tr><th>固定 profile</th><th>Perfect</th><th>offset std</th><th>最小 Perfect 余量</th></tr></thead>
+      <tbody>
+        <tr><td>原版 SR.exe</td><td class="perfect">3147 / 3147</td><td>10.13 ms</td><td>由原版扫描窗口决定</td></tr>
+        <tr><td>复刻 legacy<br><span class="dim" style="font-size:17px">clone_original · phase -10</span></td><td class="perfect">3147 / 3147</td><td>11.40 ms</td><td>0.793 ms（SR04）</td></tr>
+        <tr><td>复刻 precise<br><span class="dim" style="font-size:17px">clone_precise · phase 0</span></td><td class="perfect">3147 / 3147</td><td>1.69 ms</td><td>5.68 ms（SR05）</td></tr>
+      </tbody>
+    </table>
+    <div class="total">三种路径合计 <b>9441 / 9441 Perfect</b>，全部 0 Great / 0 Good / 0 Miss；同版本、固定 profile 跨 SR01–SR10、SR12。</div>
+    <div class="audit">非致命 host gap 次数：原版 35 / 复刻 legacy 13 / 复刻 precise 5。审计口径：全 Perfect 即使有非致命掉帧也接受；只有 non-Perfect 且存在 gap / hold / trigger / phase 证据时才判 host stall 重试。</div>
+  </div>
+  <div class="card chart-card">
+    <div class="chart-title">SR05 lead sweep：414 notes，固定 profile</div>
+    <div class="chart-sub">横轴 lead_ms，纵轴 Great 数；余下全部为 Perfect，到 -50ms 仍无 Good / Miss</div>
+    <svg id="chart" width="860" height="440" viewBox="0 0 860 440" style="margin-top:10px"></svg>
+    <div class="chart-caption"><b>趋势一致：</b>lead 每晚 5ms，offset 均值约同步晚移 5ms，std 维持约 10ms；复刻 legacy 比原版更早、更陡地出现 Great，但两者劣化曲线同向。</div>
+  </div>
+  <div class="bottomline" id="bottomline">
+    窗口判定让原版和复刻 legacy 吸收偏晚抖动；精确模式取消窗口后 std 降到 1.69ms，但需要把输入时间戳与音频锚点同时做准。三种路径最后都落在同一套音符距离与等级定义上。
+  </div>
+</div>
+<script src="common.js"></script>
+<script>
+const svg = document.getElementById('chart');
+const NS = 'http://www.w3.org/2000/svg';
+const plot = {x0: 70, y0: 330, w: 740, h: 270};
+const leads = [-25, -35, -40, -45, -50];
+const legacy = [0, 0, 1, 58, 122];
+const original = [0, 0, 0, 25, 84];
+const ymax = 130;
+function xOf(i) { return plot.x0 + (i / (leads.length - 1)) * plot.w; }
+function yOf(v) { return plot.y0 - (v / ymax) * plot.h; }
+function add(tag, attrs, text) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+  if (text !== undefined) el.textContent = text;
+  svg.appendChild(el); return el;
+}
+// grid + y labels
+for (let v = 0; v <= 120; v += 30) {
+  add('line', {x1: plot.x0, y1: yOf(v), x2: plot.x0 + plot.w, y2: yOf(v), stroke: '#2a3a4b', 'stroke-width': 1, 'stroke-dasharray': v === 0 ? '' : '5 5'});
+  add('text', {x: plot.x0 - 14, y: yOf(v) + 6, fill: '#8fa3b5', 'font-size': 18, 'text-anchor': 'end'}, String(v));
+}
+leads.forEach((v, i) => {
+  add('line', {x1: xOf(i), y1: plot.y0, x2: xOf(i), y2: plot.y0 + 7, stroke: '#6b8095', 'stroke-width': 1});
+  add('text', {x: xOf(i), y: plot.y0 + 30, fill: '#a8bacb', 'font-size': 18, 'text-anchor': 'middle'}, String(v));
+});
+add('text', {x: plot.x0 + plot.w / 2, y: plot.y0 + 62, fill: '#7f93a6', 'font-size': 18, 'text-anchor': 'middle'}, 'lead_ms（越右越晚）');
+// legend
+add('line', {x1: 96, y1: 26, x2: 140, y2: 26, stroke: '#f1c65b', 'stroke-width': 4});
+add('circle', {cx: 118, cy: 26, r: 6, fill: '#f1c65b'});
+add('text', {x: 150, y: 32, fill: '#e5edf4', 'font-size': 20}, '原版 SR.exe');
+add('line', {x1: 320, y1: 26, x2: 364, y2: 26, stroke: '#6fd3bf', 'stroke-width': 4});
+add('circle', {cx: 342, cy: 26, r: 6, fill: '#6fd3bf'});
+add('text', {x: 374, y: 32, fill: '#e5edf4', 'font-size': 20}, '复刻 legacy（clone_original）');
+function pathFor(vals) {
+  return vals.map((v, i) => `${i ? 'L' : 'M'}${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+}
+const pOrig = add('path', {d: pathFor(original), fill: 'none', stroke: '#f1c65b', 'stroke-width': 4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'});
+const pLegacy = add('path', {d: pathFor(legacy), fill: 'none', stroke: '#6fd3bf', 'stroke-width': 4, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'});
+const lenO = pOrig.getTotalLength(), lenL = pLegacy.getTotalLength();
+pOrig.setAttribute('stroke-dasharray', lenO); pOrig.setAttribute('stroke-dashoffset', lenO);
+pLegacy.setAttribute('stroke-dasharray', lenL); pLegacy.setAttribute('stroke-dashoffset', lenL);
+const dotsO = original.map((v, i) => add('circle', {cx: xOf(i), cy: yOf(v), r: 6.5, fill: '#f1c65b', opacity: 0}));
+const dotsL = legacy.map((v, i) => add('circle', {cx: xOf(i), cy: yOf(v), r: 6.5, fill: '#6fd3bf', opacity: 0}));
+const ann1 = add('text', {x: xOf(2) - 8, y: yOf(1) - 18, fill: '#8fe6d4', 'font-size': 18, 'text-anchor': 'middle', opacity: 0}, '1G');
+const ann2 = add('text', {x: xOf(4), y: yOf(122) - 16, fill: '#8fe6d4', 'font-size': 19, 'text-anchor': 'end', opacity: 0}, '复刻 legacy 122G');
+const ann3 = add('text', {x: xOf(4), y: yOf(84) - 16, fill: '#f4d68d', 'font-size': 19, 'text-anchor': 'end', opacity: 0}, '原版 84G');
+
+function setTime(t) {
+  const rows = document.querySelectorAll('#rtable tbody tr');
+  rows.forEach((tr, i) => {
+    const k = easeOut(ramp(t, 0.45 + i * 0.32, 1.05 + i * 0.32));
+    tr.style.opacity = k;
+    tr.style.transform = `translateY(${(1 - k) * 14}px)`;
+  });
+  document.querySelector('.total').style.opacity = smooth(ramp(t, 1.7, 2.3));
+  document.querySelector('.audit').style.opacity = smooth(ramp(t, 2.2, 2.8));
+  document.getElementById('bottomline').style.opacity = smooth(ramp(t, 9.0, 9.7));
+  const chart = document.querySelector('.chart-card');
+  chart.style.opacity = easeOut(ramp(t, 0.9, 1.5)); chart.style.transform = `translateY(${(1 - easeOut(ramp(t, 0.9, 1.5))) * 20}px)`;
+  const kline = easeOut(ramp(t, 3.8, 7.6));
+  pOrig.setAttribute('stroke-dashoffset', lenO * (1 - kline));
+  pLegacy.setAttribute('stroke-dashoffset', lenL * (1 - kline));
+  dotsO.forEach((d, i) => d.setAttribute('opacity', kline > i / (leads.length - 1) * 0.9 ? 1 : 0));
+  dotsL.forEach((d, i) => d.setAttribute('opacity', kline > i / (leads.length - 1) * 0.9 ? 1 : 0));
+  ann1.setAttribute('opacity', smooth(ramp(t, 6.2, 6.8)));
+  ann2.setAttribute('opacity', smooth(ramp(t, 6.8, 7.4)));
+  ann3.setAttribute('opacity', smooth(ramp(t, 7.0, 7.6)));
+  const ov = window.__ov || (window.__ov = (() => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;inset:0;background:#090d12;z-index:99;pointer-events:none;'; document.querySelector('.stage').appendChild(d); return d; })());
+  ov.style.opacity = (1 - smooth(ramp(t, 0, 0.5))) + smooth(ramp(t, 15.45, 16.0));
+  document.querySelector('.header').style.opacity = easeOut(ramp(t, 0.1, 0.65));
+}
+window.setTime = setTime; setTime(0);
+</script></body></html>
