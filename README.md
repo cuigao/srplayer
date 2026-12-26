@@ -352,3 +352,15 @@ python tools\analysis\fixture_verify.py --with-original
 ## 说明
 
 复刻程序不随包分发游戏原始资源；运行时从用户自己的游戏目录加载。
+
+## 许可证
+
+本项目自有的源代码、文档、脚本与自制资源（`assets/ui/default/`、
+`data/songs/demo/` 等）采用 [MIT License](LICENSE) 授权。
+
+原版《Symphonic Rain》的游戏资源（图形、音乐、音效、字体、脚本等）版权归
+原权利人所有，不随本仓库分发，也不在 MIT 许可证覆盖范围内；`assets/ui/original/`
+与从游戏目录导入的歌曲均被 `.gitignore` 排除，仅保留在用户本地。
+
+仓库未内置的外部依赖（SDL2、SDL2_image、Dear ImGui、miniaudio、Signalsmith
+Stretch、LibTorch、Interception 等）遵循各自的许可证。
