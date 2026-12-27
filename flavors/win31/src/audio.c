@@ -12,8 +12,9 @@ static long g_dataStart = 0;
 static long g_dataBytes = 0;
 static long g_dataRead = 0;
 static int g_active = 0;
+static int g_finishedLogged = 0;
 static int g_headerInUse[AUDIO_BUFS];
-static WAVEFORMAT g_wfx;
+static PCMWAVEFORMAT g_wfx;
 
 static unsigned long rd32(const unsigned char *p) {
     return (unsigned long)p[0] | ((unsigned long)p[1] << 8) |
@@ -27,6 +28,7 @@ static unsigned int rd16(const unsigned char *p) {
 void audio_stop(void) {
     int i;
     g_active = 0;
+    g_finishedLogged = 0;
     if (g_hwo != NULL) {
         waveOutReset(g_hwo);
         for (i = 0; i < AUDIO_BUFS; ++i) {
@@ -103,13 +105,14 @@ static int parse_wav(FILE *f) {
                 fseek(f, (long)(size - 16), SEEK_CUR);
             }
             memset(&g_wfx, 0, sizeof(g_wfx));
-            g_wfx.wFormatTag = (WORD)rd16(fmt + 0);
-            g_wfx.nChannels = (WORD)rd16(fmt + 2);
-            g_wfx.nSamplesPerSec = rd32(fmt + 4);
-            g_wfx.nAvgBytesPerSec = rd32(fmt + 8);
-            g_wfx.nBlockAlign = (WORD)rd16(fmt + 12);
-            if (g_wfx.wFormatTag != 1 || g_wfx.nChannels != 1 ||
-                g_wfx.nSamplesPerSec == 0) {
+            g_wfx.wf.wFormatTag = (WORD)rd16(fmt + 0);
+            g_wfx.wf.nChannels = (WORD)rd16(fmt + 2);
+            g_wfx.wf.nSamplesPerSec = rd32(fmt + 4);
+            g_wfx.wf.nAvgBytesPerSec = rd32(fmt + 8);
+            g_wfx.wf.nBlockAlign = (WORD)rd16(fmt + 12);
+            g_wfx.wBitsPerSample = 8;
+            if (g_wfx.wf.wFormatTag != 1 || g_wfx.wf.nChannels != 1 ||
+                g_wfx.wf.nSamplesPerSec == 0) {
                 return 0;
             }
             haveFmt = 1;
@@ -143,11 +146,23 @@ void audio_play(const char *path) {
         audio_stop();
         return;
     }
-    if (waveOutOpen(&g_hwo, (UINT)WAVE_MAPPER, &g_wfx, 0, 0,
-                    (DWORD)CALLBACK_NULL) != 0) {
-        sr_log("audio: waveOutOpen failed; running silent");
-        audio_stop();
-        return;
+    {
+        UINT rc;
+        char b[128];
+        unsigned int nd = (unsigned int)waveOutGetNumDevs();
+        rc = waveOutOpen(&g_hwo, (UINT)WAVE_MAPPER, &g_wfx.wf, 0, 0,
+                         (DWORD)CALLBACK_NULL);
+        sprintf(b, "audio: devs=%u open_rc=%u fmt=%u ch=%u rate=%lu bits=%u",
+                nd, (unsigned int)rc, (unsigned int)g_wfx.wf.wFormatTag,
+                (unsigned int)g_wfx.wf.nChannels,
+                (unsigned long)g_wfx.wf.nSamplesPerSec,
+                (unsigned int)g_wfx.wBitsPerSample);
+        sr_log(b);
+        if (rc != 0) {
+            sr_log("audio: waveOutOpen failed; running silent");
+            audio_stop();
+            return;
+        }
     }
     g_active = 1;
     if (!fill_and_queue(0) || !fill_and_queue(1)) {
@@ -173,7 +188,10 @@ void audio_update(void) {
         }
     }
     if (g_dataRead >= g_dataBytes && !g_headerInUse[0] && !g_headerInUse[1]) {
-        /* All queued data finished; keep the device until stop/close. */
+        if (!g_finishedLogged) {
+            g_finishedLogged = 1;
+            sr_log("audio: stream finished");
+        }
         g_active = 0;
     }
 }

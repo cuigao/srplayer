@@ -83,9 +83,13 @@ STATE_TITLE --SPACE/ENTER--> STATE_PLAY --durationMs--> STATE_RESULT
 ### 音频
 
 - 只支持 PCM 8-bit mono WAV（导入器统一转换 11025Hz）；
+- **必须用 `PCMWAVEFORMAT`（含 `wBitsPerSample=8`）调用 `waveOutOpen`**；
+  Win3.1 MMSYSTEM 对 PCM 会读取 `wBitsPerSample`，只传 14 字节
+  `WAVEFORMAT` 会返回 `WAVERR_BADFORMAT (32)`；
 - 流式读取：2 个 8KB 缓冲区 + `WAVEHDR`，`waveOutOpen(WAVE_MAPPER)`，
   `audio_update()` 轮询 `WHDR_DONE` 后补下一块；
-- `waveOutOpen` 失败或文件不合法时记 `SR.LOG` 并静音继续，不阻塞玩法；
+- `waveOutOpen` 失败或文件不合法时记 `SR.LOG`（含 `devs=`/`open_rc=`）
+  并静音继续，不阻塞玩法；
 - 不使用音频时钟做判定，避免 Win3.1 波形设备差异影响玩法。
 
 ### 窗口/循环
