@@ -320,6 +320,13 @@ python tools\win32\input\inject_keys.py --device 1 esc:1500   # 长按 abort
   1=WordNormal 36px 非抗锯齿 + 0x44 四邻域描边、2=WordHiQuality
   72px 抗锯齿 2x mask + 2x2 box + 四向饱和描边），日志行 `flow.wordmode`
   可确认取值。抓像素前显式设置，避免沿用原版上次保存的 Word 模式。
+- FPSMode（dev-only，原版无正常配置入口）：`SRHOOK_FPSMODE=15|30|full|nosync`
+  在 `Present` 中把 `[[0x6D0430]+0x9C]` 强制写成 0/1/2/3；不设置时不改
+  原版字段。日志 `fpsmode.force`/`fpsmode.patch`（old/new/form/
+  global_6c2190）/`fpsmode.hold`。`fixture.frame` 与 `flow.trace` 额外记录
+  `rawDelta`（主循环 gate 传入的真实 delta），用于核对 30/15FPS 门控。
+  实验脚本：`python tools/analysis/fpsmode_probe.py`（见
+  `D-2026-12-28-03`）。
 - 原版正常退出时可能把 AutoFree 配置落盘；测试用 launcher 超时终止，
   避免写配置。
 

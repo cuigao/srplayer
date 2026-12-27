@@ -427,6 +427,8 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
   心跳事件（`0x41E43A` 由 `0x41E3D0` 在 `+318++` 后 pulse，另有
   `0x41CFF2`/`0x41D06A` 状态切换 pulse）。gate 在 `0x41EA32..0x41EA6C`：
   FULL/NOSYNC 恒 pass，30FPS 需 `frames>0`，15FPS 需 `frames>1`。
+  强制 patch 实测（`D-2026-12-28-03`）：30FPS 约 29.8 step/s（rawDelta≈1），
+  15FPS 约 15.0 step/s（rawDelta≈2）；15FPS judge 窗口约 60–90ms。
 
 **TimerResolution** `[实测]`
 - 时基：ms。

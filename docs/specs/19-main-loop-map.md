@@ -46,6 +46,11 @@
 - gate 代码对应 `0x41EA32..0x41EA6C`：`fps==1` 且 `frames==0` 时不 pass；
   `fps==0` 且 `frames<=1` 时不 pass；`fps>=2` 恒 pass；只有 pass 才在
   `0x41EB1D` 提交 `+31C = +318`。
+- 动态确认（2026-12-28，`D-2026-12-28-03`）：dev hook 强制写
+  `[form+9Ch]` 后，30FPS 实测约 29.84 step/s（rawDelta≈1），15FPS 约
+  15.01 step/s（rawDelta≈2）；FULL 60fps fixture 约 59.9 step/s
+  （rawDelta 0/1 交替）。FULL 与 30FPS 的 `delta>0` judge tick 窗口同为
+  中位约 40ms，15FPS 约 70ms；详见 `specs/04`。
 
 ## 2. step `0x41E550` 全貌 `[静态]`
 

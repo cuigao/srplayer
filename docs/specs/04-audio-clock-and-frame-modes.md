@@ -103,6 +103,28 @@ key-down 判定用当前音频 tick（可叠加 `--input-offset-ms`）；Auto/Mi
 - 原版没有暴露 FPSMode 的正常配置入口（只有内部 `[form+9Ch]` 与字符串映射代码）；
   30/15 只能作为调试器/内存 patch 实验，不是正常游戏设置。
 
+**强制 FPSMode 动态实测（2026-12-28，`D-2026-12-28-03`）**
+
+dev hook `SRHOOK_FPSMODE=30|15` 强制写 `[form+0x9C]`，配合匹配采样率
+fixture 在 SR01 上实测：
+
+| 模式 | step 频率 | rawDelta | judge `[lo,hi]` 窗口 | 61-note 偏移矩阵 P/G/gd/M |
+|---|---:|---|---:|---:|
+| FULL（60fps 限帧） | 59.9/s | 0/1 交替 | 中位 40ms（30–50ms） | 14 / 27 / 20 / 0 |
+| 30FPS | 29.84/s | 1（偶有 2/3） | 中位 40ms（30–60ms） | 14 / 27 / 20 / 0 |
+| 15FPS | 15.01/s | 2（偶有 3） | 中位 70ms（60–90ms） | 28 / 20 / 13 / 0 |
+
+（窗口列取自 30s baseline 命中子集；61-note 偏移矩阵对应的窗口中位为
+FULL/30=30ms、15=70ms。）
+
+- 30FPS 判定难度与 FULL 的 `delta>0` judge tick 基本一致；差别只失去
+  FULL 在 `delta=0` 帧跟随 10ms 音频量子的额外完整更新（扫描/视觉/Auto/Miss）。
+- 15FPS 窗口约为 2 倍，输入量化到约 66.7ms 网格，早/晚按键都更易拿到
+  高 grade（Perfect 翻倍、Good 减少、无额外 Miss），但输入延迟与反馈
+  节奏明显变粗；属于“判定宽松、手感滞后”，不是变难。
+- 复现工具：`tools/analysis/fpsmode_probe.py`；原始结果在
+  `out/fpsmode/probe_results.csv`。
+
 ## 复刻要求
 
 - 默认 `FULL`，与原版一致。

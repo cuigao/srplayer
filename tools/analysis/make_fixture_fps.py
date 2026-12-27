@@ -60,7 +60,9 @@ def main() -> int:
     for i in range(count + 1):
         t_ms = start_ms + i * 1000.0 / fps
         audio = now_at(t_ms) + audio_shift
-        tick = int((t_ms - start_ms) * 30.0 / 1000.0)
+        # Exact wall-time 30 Hz tick index: avoids epoch-ms float drift that
+        # turns repeated deltas (e.g. 2) into 1/3/2 cycles.
+        tick = (i * 30) // fps
         delta = tick - prev_tick
         prev_tick = tick
         frames.append((i, max(0, audio), max(0, delta), 3, t_ms))

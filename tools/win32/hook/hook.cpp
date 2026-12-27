@@ -52,6 +52,8 @@ bool g_dsoundGetPos = false;  // opt-in: patch GetCurrentPosition for dsound.pos
 bool g_dsoundHook = true;
 int g_autoFreeForce = -1;  // -1 leave as-is, 0 off, 1 Auto, 2 Demo
 int g_wordModeForce = -1;  // -1 leave as-is, 0 WordOFF, 1 WordNormal, 2 WordHQ
+int g_fpsModeForce = -1;   // -1 leave as-is, 0=15FPS, 1=30FPS, 2=FULL, 3=NOSYNC
+int g_fpsModeLogFrame = -1000;
 int g_escHoldMs = 0;
 ULONGLONG g_escStartMs = 0;
 bool g_escInjected = false;
@@ -667,9 +669,11 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
                     }
                     fixtureThisUpdate = true;
                     LogRaw("{\"frame\":%d,\"op\":\"fixture.frame\",\"index\":%lu,"
-                           "\"audio\":%lu,\"delta\":%d,\"state\":%lu}",
+                           "\"audio\":%lu,\"delta\":%d,\"rawDelta\":%d,"
+                           "\"state\":%lu}",
                            g_frame, static_cast<unsigned long>(g_fixtureIndex),
                            static_cast<unsigned long>(g_fixtureAudio), effectiveDelta,
+                           delta,
                            static_cast<unsigned long>(fixtureState));
                 }
                 DWORD stream = 0;
@@ -715,7 +719,7 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
                    "\"src\":\"detour\",\"state\":%lu,\"sub\":%lu,\"count\":%lu,"
                    "\"gauge\":%ld,\"score\":%ld,\"skip\":%lu,"
                    "\"result\":%ld,\"done\":%lu,\"now\":%lu,\"lo\":%lu,"
-                   "\"delta\":%d}",
+                   "\"delta\":%d,\"rawDelta\":%d}",
                    g_frame, NowSeconds(),
                    static_cast<unsigned long long>(GetTickCount64()),
                    static_cast<unsigned long>(state),
@@ -727,7 +731,7 @@ int __fastcall HookedMusicUpdate(void* self, void* edx, int delta, void* device)
                    static_cast<long>(static_cast<int32_t>(result)),
                    static_cast<unsigned long>(done),
                    static_cast<unsigned long>(now),
-                   static_cast<unsigned long>(lo), effectiveDelta);
+                   static_cast<unsigned long>(lo), effectiveDelta, delta);
         }
     }
     if (g_realMusicUpdate != nullptr) {
@@ -2011,6 +2015,36 @@ HRESULT STDMETHODCALLTYPE HookedPresent(IDirect3DDevice9* self, const RECT* src,
             LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"flow.autofree\","
                    "\"on\":%d}",
                    g_frame, NowSeconds(), g_autoFreeForce);
+        }
+    }
+    if (g_fpsModeForce >= 0 && g_moduleBase != 0) {
+        DWORD form = 0;
+        if (SafeDword(g_moduleBase + 0x2D0430, form) && form != 0) {
+            DWORD oldMode = 0;
+            if (SafeDword(form + 0x9C, oldMode)) {
+                DWORD globalMode = 0;
+                SafeDword(g_moduleBase + 0x2C2190, globalMode);
+                if (oldMode != static_cast<DWORD>(g_fpsModeForce)) {
+                    *reinterpret_cast<DWORD*>(form + 0x9C) =
+                        static_cast<DWORD>(g_fpsModeForce);
+                    g_fpsModeLogFrame = g_frame;
+                    LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"fpsmode.patch\","
+                           "\"form\":%lu,\"old\":%lu,\"new\":%d,"
+                           "\"global_6c2190\":%lu}",
+                           g_frame, NowSeconds(),
+                           static_cast<unsigned long>(form),
+                           static_cast<unsigned long>(oldMode),
+                           g_fpsModeForce,
+                           static_cast<unsigned long>(globalMode));
+                } else if (g_frame - g_fpsModeLogFrame >= 300) {
+                    g_fpsModeLogFrame = g_frame;
+                    LogRaw("{\"frame\":%d,\"t\":%.3f,\"op\":\"fpsmode.hold\","
+                           "\"mode\":%lu,\"global_6c2190\":%lu}",
+                           g_frame, NowSeconds(),
+                           static_cast<unsigned long>(oldMode),
+                           static_cast<unsigned long>(globalMode));
+                }
+            }
         }
     }
     if (g_wordModeForce >= 0 && g_moduleBase != 0) {
@@ -4266,6 +4300,26 @@ void InstallHooks() {
         g_wordModeForce = 1;
     } else if (wordMode[0] == '2') {
         g_wordModeForce = 2;
+    }
+    char fpsMode[16]{};
+    GetEnvironmentVariableA("SRHOOK_FPSMODE", fpsMode, sizeof(fpsMode));
+    if (fpsMode[0] != '\0') {
+        if (_stricmp(fpsMode, "15") == 0 || _stricmp(fpsMode, "15fps") == 0 ||
+            std::strcmp(fpsMode, "0") == 0) {
+            g_fpsModeForce = 0;
+        } else if (_stricmp(fpsMode, "30") == 0 || _stricmp(fpsMode, "30fps") == 0 ||
+                   std::strcmp(fpsMode, "1") == 0) {
+            g_fpsModeForce = 1;
+        } else if (_stricmp(fpsMode, "full") == 0 || std::strcmp(fpsMode, "2") == 0) {
+            g_fpsModeForce = 2;
+        } else if (_stricmp(fpsMode, "nosync") == 0 || std::strcmp(fpsMode, "3") == 0) {
+            g_fpsModeForce = 3;
+        } else {
+            LogRaw("{\"frame\":0,\"op\":\"fpsmode.invalid\",\"value\":\"%s\"}", fpsMode);
+        }
+        if (g_fpsModeForce >= 0) {
+            LogRaw("{\"frame\":0,\"op\":\"fpsmode.force\",\"new\":%d}", g_fpsModeForce);
+        }
     }
     if (g_tickWatch) {
         char tickSet[8]{};
