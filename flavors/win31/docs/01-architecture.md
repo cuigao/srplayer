@@ -1,0 +1,107 @@
+# 01 架构
+
+## 目标与边界
+
+Win3.1 版是一个**娱乐向移植**，不是精确复刻：
+
+- 目标平台：Windows 3.1 / Win16 3.x；
+- 可执行文件：16 位 NE `SR.EXE`；
+- 不依赖 SDL/ImGui/现代 C++ 运行时/外部 DLL；
+- 不修改主线代码，不依赖主线构建产物；只消费 `sr-song/1` 标准歌曲包。
+
+## 数据流
+
+```text
+sr-song/1 歌曲包
+  song.json / chart/*.csv / audio / bg
+              │
+              ▼  importer/win31_import.py（宿主机 Python）
+Win3.1 资源包（8.3 ASCII 文件名）
+  PACK.INI : 元数据/时长/文件名
+  CHART.TXT: time_ms,vk,lane
+  BG.DAT   : 320x240 4bpp 底朝上原始帧（固定 16 色）
+  AUDIO.WAV: PCM 8-bit mono 11025Hz（可选）
+              │
+              ▼  DOSBox-X / 86Box 共享或复制到虚拟机
+SR.EXE（Win16 NE）
+```
+
+## Player 模块
+
+```text
+src/sr.h        公共类型/常量/原型
+src/main.c      WinMain、窗口、消息循环、定时器、键盘分发、SR.LOG
+src/game.c      PACK.INI/CHART.TXT 解析、状态机、判定、计分、气槽
+src/render.c    320x240 4bpp 画布、5x7 点阵字、界面/谱面绘制、
+                StretchDIBits 整数倍放大到窗口
+src/audio.c     RIFF/WAVE 解析 + waveOut 双缓冲流式播放
+src/font5x7.h   5x7 ASCII 点阵字模（仅大写）
+```
+
+### 状态机
+
+```text
+STATE_TITLE --SPACE/ENTER--> STATE_PLAY --durationMs--> STATE_RESULT
+     ^                           │  ESC                      │ R/SPACE
+     └───────────────ESC─────────┘                           │
+                                                             ▼
+                                                         STATE_PLAY
+```
+
+- 标题界面：背景 + 标题/副标题 + 闪烁提示；
+- Play：启动/重置音频，按 `timeGetTime() - startMs` 推进谱面；
+  按键立即判定；定时器驱动自动 Miss、结束检查、绘制；
+- Result：显示 Perfect/Great/Good/Miss、分数、最大连击、CLEAR/FAILED；
+  `R`/`SPACE`/`ENTER` 重试，`ESC` 退出。
+
+### 判定与计分
+
+时间源为 `timeGetTime()`，谱面时间为毫秒（`tick / 88.2`，导入器算好）：
+
+```text
+|noteMs - nowMs| <= 13   -> Perfect，+1000，气槽 +3，连击 +1
+|noteMs - nowMs| <= 53   -> Great，  +700，气槽 +2，连击 +1
+|noteMs - nowMs| <= 107  -> Good，   +300，气槽 +1，连击 +1
+超过 noteMs + 107 未命中 -> Miss，气槽 -5，连击清零
+```
+
+- 气槽初始 20，上限 100；降到 0 视为 FAILED；
+- 同一次按键只命中该键（VK）对应、尚未处理且距离最近的音符；
+- 不惩罚空按；不实现原版长按/滑条/特殊音符/歌词动画。
+
+### 渲染
+
+- 内部画布固定 **320×240，4bpp**（160 字节/行，38,400 字节）；
+- 固定 **Windows 3.1 标准 16 色色板**，不创建自定义调色板；
+- `BG.DAT` 与画布按 DIB 底朝上布局（第一字节对应屏幕第 239 行，
+  高半字节为左像素）；
+- `WM_PAINT` 中 `StretchDIBits` 按整数倍（默认 2× -> 640×480）
+  居中放大，最近邻（`COLORONCOLOR`）；
+- 画布和背景用两个独立 `GlobalAlloc(GMEM_MOVEABLE)` 块（各 38,400 字节，
+  均小于 64KB 段），避免 16 位大对象/段溢出。
+
+### 音频
+
+- 只支持 PCM 8-bit mono WAV（导入器统一转换 11025Hz）；
+- 流式读取：2 个 8KB 缓冲区 + `WAVEHDR`，`waveOutOpen(WAVE_MAPPER)`，
+  `audio_update()` 轮询 `WHDR_DONE` 后补下一块；
+- `waveOutOpen` 失败或文件不合法时记 `SR.LOG` 并静音继续，不阻塞玩法；
+- 不使用音频时钟做判定，避免 Win3.1 波形设备差异影响玩法。
+
+### 窗口/循环
+
+- 固定 `WS_OVERLAPPEDWINDOW` 窗口，客户区目标 640×480，居中；
+- `SetTimer(hwnd, 1, 10, NULL)` + `GetMessage` 消息循环；Win3.1 实际
+  `WM_TIMER` 约 55ms 粒度，因此动画约 18Hz 左右，符合“非精确移植”；
+- 按键在 `WM_KEYDOWN` 中即时判定（忽略 bit30 重复标志），不等待定时器；
+- `SR.LOG`：当前目录追加文本日志（startup/play/result/audio 状态），
+  便于虚拟机内冒烟检查。
+
+## 与原版的差异
+
+- 无原版精确 30Hz 逻辑 tick/10ms 音频量子/输入延迟校准；
+- 无谱号/HitLamp 逐帧动画、歌词、立绘/BGA 动画、选曲/设置/编辑器/Vision；
+- 谱面 30 个逻辑 lane 按实际最大 lane 数横向排布（demo 8 lane，
+  SR01 23 lane），不同键位组用青绿/黄/品红区分；
+- 背景只取静态 `background.base` 单图并风格化，不做动画层；
+- 音频只保留 BGM 前 `--max-seconds`（默认 60s，可设 0 为整曲）。

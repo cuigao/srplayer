@@ -1,0 +1,35 @@
+# DOSBox-X Win3.1 runtime template for SR Win31 fun port.
+# Replace @WIN31_DIR@ with the local installed Win3.1 directory (contains WINDOWS\WIN.COM)
+# and @DEPLOY_DIR@ with the directory containing SR.EXE/PACK.INI/CHART.TXT.
+# The helper script flavors\win31\scripts\run_dosboxx.ps1 generates a concrete copy.
+
+[sdl]
+fullscreen=false
+autolock=true
+
+[dosbox]
+machine=svga_s3
+memsize=16
+vmemsize=2
+
+[render]
+aspect=true
+frameskip=0
+
+[cpu]
+core=auto
+cycles=max
+
+[sblaster]
+sbtype=sb16
+sbbase=220
+irq=5
+dma=1
+hdma=5
+
+[autoexec]
+mount c "@WIN31_DIR@"
+mount d "@DEPLOY_DIR@"
+c:
+cd \WINDOWS
+win

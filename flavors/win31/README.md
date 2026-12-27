@@ -1,0 +1,80 @@
+# Symphonic Rain · Windows 3.1 趣味移植
+
+把核心节奏玩法带到 **Windows 3.1 / Win16**。这是非精确复刻：
+
+- 原生 **Win16 NE** 可执行文件，Open Watcom 16 位 C；
+- 固定 **640×480 16 色**输出，内部 **320×240 16 色**画布 2× 最近邻放大；
+- 标准 Windows 3.1 16 色色板 + 有序抖动/硬边像素风；
+- 简化 timing：消息循环 + `timeGetTime`，判定阈值仍为
+  Perfect 13ms / Great 53ms / Good 107ms；
+- BGM 为 PCM 8-bit mono 11025 Hz WAV，`waveOut` 流式播放；声卡不可用时自动静音；
+- 输入使用 Win16 `WM_KEYDOWN`，不追求原版 30Hz heartbeat/10ms 音频量子。
+
+## 目录
+
+```text
+flavors/win31/
+  README.md
+  docs/                     # 完整开发/运行/构建/部署/美术/维护文档
+  importer/win31_import.py  # sr-song/1 -> Win3.1 资源包
+  src/                      # Win16 C Player
+  build/build.ps1           # Open Watcom 构建
+  scripts/
+    stage.ps1               # 导入 + 构建 + 汇入 out/win31/deploy
+    run_dosboxx.ps1         # 生成 DOSBox-X 配置并启动
+  runtime/                  # 虚拟机配置模板
+  tools/
+    art_style.py            # 16 色抖动/4bpp/预览
+    art_preview.py          # 美术风格化预览 CLI
+  tests/
+    test_win31.py           # 导入器/美术工具单元测试
+    check_exe.py            # 检查 NE 可执行文件
+```
+
+## 快速开始（宿主机）
+
+前提：Windows + Python 3 + Pillow（背景处理）、7-Zip、Open Watcom v2 win-x64。
+Open Watcom 可安装到 `C:\WATCOM`，也可解压到 `local/tools/watcom`。
+
+```powershell
+# 1) 导入 demo 歌曲 + 构建 + 汇总到 out/win31/deploy
+powershell -NoProfile -ExecutionPolicy Bypass -File flavors\win31\scripts\stage.ps1
+
+# 2) 单元测试
+python -m unittest discover -s flavors\win31\tests -v
+python flavors\win31\tests\check_exe.py
+
+# 3) 美术风格预览（无版权素材）
+python flavors\win31\tools\art_preview.py --demo
+```
+
+## 运行
+
+先在本地准备 Win3.1 运行目录（镜像来源见 `docs/03-runtime-environment.md`），然后：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File flavors\win31\scripts\run_dosboxx.ps1 `
+  -Win31Dir local\win31\c
+```
+
+进入 Win3.1 后在 DOS 窗口：
+
+```bat
+D:
+CD \SRWIN31
+SR.EXE
+```
+
+按键：`SPACE` 开始；谱面音符对应键（demo 为 `A S D F J K L ;`）；
+`R` 重试；`ESC` 返回标题/退出。
+
+## 当前状态
+
+- [x] Open Watcom Win16 编译链接产生 NE `SR.EXE`（约 32KB）
+- [x] `sr-song/1` 导入器（demo / 本地 SR01 均验证）
+- [x] 16 色 320×240 风格化预览与 4bpp 原始帧
+- [x] DOSBox-X/86Box 运行配置与部署脚本
+- [ ] 在本地安装好的 Win3.1 虚拟机内完成截图/长跑验收（按
+      `docs/03-runtime-environment.md` 一次性安装后执行 `docs/07-testing.md`）
+
+详细文档从 [`docs/01-architecture.md`](docs/01-architecture.md) 开始阅读。
