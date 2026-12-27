@@ -322,6 +322,38 @@ void loadAnimeInto(const std::filesystem::path& path, SongPackage& package) {
         }
     }
 
+    if (const auto* random = root.find("random_background");
+        random != nullptr && random->isObject()) {
+        RandomBackground rb;
+        if (const auto* images = random->find("images");
+            images != nullptr && images->isArray()) {
+            for (const auto& image : images->array) {
+                if (image.isString() && !image.string.empty()) {
+                    rb.images.push_back(image.string);
+                }
+            }
+        }
+        if (const auto* value = random->find("interval_seconds");
+            value != nullptr && value->isNumber()) {
+            rb.intervalSeconds = std::max(0.0, value->number);
+        }
+        if (const auto* value = random->find("fade_seconds");
+            value != nullptr && value->isNumber()) {
+            rb.fadeSeconds = std::max(0.0, value->number);
+        }
+        if (const auto* value = random->find("alpha");
+            value != nullptr && value->isNumber()) {
+            rb.alpha = std::clamp(value->number, 0.0, 1.0);
+        }
+        if (const auto* value = random->find("blur");
+            value != nullptr && value->isBool()) {
+            rb.blur = value->boolean;
+        }
+        if (!rb.images.empty()) {
+            package.randomBackground = std::move(rb);
+        }
+    }
+
     const auto* character = root.find("character");
     if (character == nullptr || !character->isObject()) {
         return;
@@ -540,6 +572,13 @@ SongPackage loadSongPackage(const std::filesystem::path& root, const std::string
                 }
             }
         }
+        for (auto& imageName : package.randomBackground.images) {
+            const std::string localized =
+                localizeImageName(root, "bg/" + imageName, language);
+            if (localized != "bg/" + imageName) {
+                imageName = localized.substr(3);
+            }
+        }
     }
 
     package.uiPack = optionalString(package.manifest, "ui_pack", "default");
@@ -625,6 +664,11 @@ ValidationReport validateSongPackage(const SongPackage& package) {
     if (!package.animeFile.empty() &&
         !std::filesystem::exists(resolveInside(package.root, package.animeFile))) {
         add(false, "missing anime file: " + package.animeFile);
+    }
+    for (const auto& image : package.randomBackground.images) {
+        if (!std::filesystem::exists(package.root / "bg" / image)) {
+            add(true, "missing random background image: bg/" + image);
+        }
     }
 
     return report;

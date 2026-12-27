@@ -8,6 +8,7 @@
 
 #include <SDL.h>
 
+#include <cstdint>
 #include <filesystem>
 
 namespace sr::render {
@@ -20,6 +21,8 @@ struct ReaderView {
     TextureCache* textures = nullptr;
 
     std::filesystem::path backgroundPath;
+    // Visual-only random background picker seed (deterministic modes use 0).
+    std::uint32_t randomBackgroundSeed = 0;
     double timeSeconds = 0.0;
     // Visual-only clock for BGA/character/lyrics. In smooth30 mode it is
     // quantized to 1/30s; note positions still use timeSeconds.

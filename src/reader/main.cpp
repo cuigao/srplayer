@@ -41,6 +41,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <random>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -1420,6 +1421,10 @@ int sr::app::runReaderApp(int argc, char** argv,
         view.visualTimeSeconds = options.time;
         view.difficulty = options.difficulty;
         view.anime = options.anime;
+        view.randomBackgroundSeed =
+            (fixtureMode || screenshotMode || calibrateMode || captureMode)
+                ? 0u
+                : std::random_device{}();
         view.mouthUnitMs = options.mouthUnitMs;
         view.mouthStartOffsetMs = options.mouthStartOffsetMs;
         view.bganimFrameMs = options.bganimFrameMs;
@@ -1504,6 +1509,9 @@ int sr::app::runReaderApp(int argc, char** argv,
                     warmBackground(song.root / "bg" / image);
                 }
             }
+            for (const auto& image : song.randomBackground.images) {
+                warmBackground(song.root / "bg" / image);
+            }
             for (const auto& mouth : song.mouths) {
                 if (mouth.file.empty()) {
                     continue;
@@ -1522,6 +1530,7 @@ int sr::app::runReaderApp(int argc, char** argv,
                     std::chrono::steady_clock::now() - preloadStart)
                     .count();
             std::cout << "preload: bga=" << bgCount
+                      << " random_bg=" << song.randomBackground.images.size()
                       << " character=" << characterCount << " in "
                       << static_cast<int>(std::lround(preloadMs)) << " ms"
                       << std::endl;

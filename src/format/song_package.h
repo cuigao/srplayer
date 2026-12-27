@@ -64,6 +64,15 @@ struct CharacterCue {
     int transition = 0;
 };
 
+struct RandomBackground {
+    // Image names relative to bg/ (same convention as groups[].images).
+    std::vector<std::string> images;
+    double intervalSeconds = 20.0; // 0 = pick one image for the whole song
+    double fadeSeconds = 0.7;
+    double alpha = 0.8;
+    bool blur = true;
+};
+
 struct SongPackage {
     std::filesystem::path root;
     json::Value manifest;
@@ -92,6 +101,7 @@ struct SongPackage {
     std::vector<CharacterCue> characterCues;
     int characterX = 0;
     int characterY = 0;
+    RandomBackground randomBackground;
 
     std::string uiPack;
 

@@ -193,6 +193,7 @@
 | D-2026-12-27-04 | 2026-12-27 | 归档 Symphonic Rain 目录 hook 调试 raw | 完成（5577 个原版 hook 调试 raw 4365.5MB→archive/symphonic-rain-hook-dumps.7z 217MB，附 manifest；删除游戏目录 raw；song_import_verify/ui_pack_verify 通过） | archive、docs/devlog、INDEX |
 | D-2026-12-27-05 | 2026-12-27 | 原版游戏目录移出仓库 | 完成（archive/Symphonic Rain 移至 D:\BaiduNetdiskDownload\gm\Symphonic Rain；out_paths.game_dir()/PowerShell Find-SrplayerGameDir 按 环境变量/上级 Symphonic Rain/旧 archive 回退；srplayer.env 与 example、config/import 提示、5 个 Python 工具、README 更新；验证通过） | tools/analysis、srplayer_*.ps1、README、docs/devlog、INDEX |
 | D-2026-12-27-06 | 2026-12-27 | Python 工具从 srplayer.env 读 GAME_DIR | 完成（out_paths.game_dir() 增加 srplayer.env GAME_DIR 候选，顺序 环境变量→srplayer.env→上级 Symphonic Rain→旧 archive；README 更新；song_import_verify/ui_pack_verify 通过） | tools/analysis、README、docs/devlog、INDEX |
+| D-2026-12-28-01 | 2026-12-28 | 导入 LinOuyang editor 曲目与随机背景 | 完成（srimport --editor-song 支持目录/zip；miniz zip 读取；Song/Key/Bg/最小 Song.ID 转换；BGPIC random→anime.json random_background；运行时随机背景视觉层+启动预加载 random_bg 不碰时序；schemas/specs/验证脚本更新；editor_import_verify/16 C++ 测试/pixel/player_selftest 通过） | src/import、src/cli、src/format、src/render、src/reader、src/third_party、schemas、docs/specs、tools/analysis、docs/devlog、INDEX |
 
 ## 追加规则
 

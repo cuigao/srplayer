@@ -34,12 +34,21 @@ add_library(sr_format
 )
 target_link_libraries(sr_format PUBLIC sr_core)
 
+set(MINIZ_ROOT "${CMAKE_SOURCE_DIR}/src/third_party/miniz")
+add_library(sr_miniz STATIC
+    "${MINIZ_ROOT}/miniz.c"
+    "${MINIZ_ROOT}/miniz_tdef.c"
+    "${MINIZ_ROOT}/miniz_tinfl.c"
+    "${MINIZ_ROOT}/miniz_zip.c"
+)
+target_include_directories(sr_miniz PUBLIC "${MINIZ_ROOT}")
+
 add_library(sr_import
     src/import/song_import.cpp
     src/import/ui_import.cpp
     src/import/layout_import.cpp
 )
-target_link_libraries(sr_import PUBLIC sr_core)
+target_link_libraries(sr_import PUBLIC sr_core sr_miniz)
 
 add_library(sr_ui
     src/ui/ui_pack.cpp

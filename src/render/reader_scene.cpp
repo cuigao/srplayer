@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <exception>
 #include <string>
@@ -183,8 +184,84 @@ bool backgroundCueReached(const ReaderView& view, const format::AnimeCue& cue) {
     return cue.time <= view.visualTimeSeconds + 1e-9;
 }
 
+std::uint64_t mixRandomSeed(std::uint64_t x) {
+    x += 0x9e3779b97f4a7c15ULL;
+    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
+    return x ^ (x >> 31);
+}
+
+std::size_t randomBackgroundIndex(const format::RandomBackground& rb,
+                                  std::uint32_t seed, std::uint64_t slot) {
+    const std::size_t count = rb.images.size();
+    if (count <= 1) {
+        return 0;
+    }
+    const std::uint64_t base =
+        mixRandomSeed(static_cast<std::uint64_t>(seed) ^ 0x1234ULL) % count;
+    const std::uint64_t step =
+        1 + mixRandomSeed(static_cast<std::uint64_t>(seed) ^ 0xabcdefULL) % (count - 1);
+    return static_cast<std::size_t>(
+        (base + (slot % count) * step) % count);
+}
+
+bool drawRandomBackground(Canvas& canvas, const ReaderView& view) {
+    if (view.song == nullptr || view.song->randomBackground.images.empty()) {
+        return false;
+    }
+    const auto& rb = view.song->randomBackground;
+    const double visualTime = std::max(0.0, view.visualTimeSeconds);
+    std::uint64_t slot = 0;
+    double fade = 1.0;
+    if (view.anime && rb.intervalSeconds > 0.0) {
+        const double position = visualTime / rb.intervalSeconds;
+        slot = static_cast<std::uint64_t>(std::floor(position));
+        if (slot > 0 && rb.fadeSeconds > 0.0) {
+            const double fraction = position - static_cast<double>(slot);
+            fade = std::clamp(fraction * rb.intervalSeconds / rb.fadeSeconds,
+                              0.0, 1.0);
+        }
+    }
+    const auto drawOne = [&](std::size_t index, double alpha) {
+        if (index >= rb.images.size() || view.textures == nullptr) {
+            return;
+        }
+        const std::filesystem::path path =
+            view.song->root / "bg" / rb.images[index];
+        const Texture* texture = view.textures->get(path);
+        if (texture == nullptr || texture->width() <= 0 || texture->height() <= 0) {
+            return;
+        }
+        const double canvasW = static_cast<double>(ui::kCanvasWidth);
+        const double canvasH = static_cast<double>(ui::kCanvasHeight);
+        const double scale = std::min(canvasW / texture->width(),
+                                      canvasH / texture->height());
+        const int w = std::max(1, static_cast<int>(std::lround(texture->width() * scale)));
+        const int h = std::max(1, static_cast<int>(std::lround(texture->height() * scale)));
+        const SDL_Rect dst{(ui::kCanvasWidth - w) / 2, (ui::kCanvasHeight - h) / 2, w, h};
+        const Uint8 level = static_cast<Uint8>(
+            std::clamp(alpha, 0.0, 1.0) * 255.0);
+        drawTexture(canvas, texture, dst, nullptr,
+                    SDL_Color{255, 255, 255, level});
+    };
+    const std::uint32_t seed = view.randomBackgroundSeed;
+    const double baseAlpha = std::clamp(rb.alpha, 0.0, 1.0);
+    const std::size_t current = randomBackgroundIndex(rb, seed, slot);
+    if (slot > 0 && fade < 1.0) {
+        const std::size_t previous = randomBackgroundIndex(rb, seed, slot - 1);
+        drawOne(previous, baseAlpha);
+        drawOne(current, baseAlpha * fade);
+    } else {
+        drawOne(current, baseAlpha);
+    }
+    return true;
+}
+
 void drawBackground(Canvas& canvas, const ReaderView& view) {
     if (view.song == nullptr) {
+        return;
+    }
+    if (view.backgroundPath.empty() && drawRandomBackground(canvas, view)) {
         return;
     }
 

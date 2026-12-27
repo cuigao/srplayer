@@ -14,11 +14,13 @@ void usage() {
         << "usage:\n"
         << "  srimport --game <GAME_DIR> --song <ID> --out <OUT_DIR> [--language en]\n"
         << "  srimport --song <SONG_DIR> --out <OUT_DIR> [--language en]\n"
+        << "  srimport --editor-song <DIR|ZIP> --out <OUT_DIR> [--id SRnn] [--language zh]\n"
         << "  srimport --ui --game <GAME_DIR> --out <UI_DIR>\n"
         << "  srimport --list-songs --game <GAME_DIR>\n\n"
         << "example:\n"
         << "  srimport --game <GAME_DIR> --song SR01 --out data/songs/SR01\n"
         << "  srimport --song <EXTRA_SONG_DIR> --out data/songs/EXTRA\n"
+        << "  srimport --editor-song asserts/SR19.zip --out data/songs/SR19\n"
         << "  srimport --ui --game <GAME_DIR> --out assets/ui/original\n";
 }
 
@@ -30,6 +32,7 @@ int main(int argc, char** argv) {
         bool hasGame = false;
         bool hasSong = false;
         bool hasOut = false;
+        bool hasEditor = false;
         bool uiMode = false;
         bool listSongs = false;
 
@@ -41,6 +44,11 @@ int main(int argc, char** argv) {
             } else if (arg == "--song" && i + 1 < argc) {
                 options.songId = argv[++i];
                 hasSong = true;
+            } else if (arg == "--editor-song" && i + 1 < argc) {
+                options.editorSongPath = argv[++i];
+                hasEditor = true;
+            } else if (arg == "--id" && i + 1 < argc) {
+                options.editorId = argv[++i];
             } else if (arg == "--out" && i + 1 < argc) {
                 options.outDir = argv[++i];
                 hasOut = true;
@@ -81,11 +89,15 @@ int main(int argc, char** argv) {
 
         const bool directSongPath =
             hasSong && std::filesystem::exists(std::filesystem::path(options.songId) / "Song.pak");
-        if (!hasOut || (!uiMode && !hasSong) ||
+        if (!hasOut ||
+            (!uiMode && !hasEditor && !hasSong) ||
             (uiMode && !hasGame) ||
-            (!uiMode && !hasGame && !directSongPath)) {
+            (!uiMode && !hasEditor && !hasGame && !directSongPath)) {
             usage();
             return 1;
+        }
+        if (hasEditor && uiMode) {
+            throw std::runtime_error("--editor-song cannot be combined with --ui");
         }
 
         if (uiMode) {
@@ -102,14 +114,16 @@ int main(int argc, char** argv) {
             return 0;
         }
 
-        const auto result = sr::import::importSong(options);
+        const auto result = hasEditor ? sr::import::importEditorSong(options)
+                                      : sr::import::importSong(options);
         std::cout << "song_dir=" << result.songDir.string() << '\n'
                   << "notes=" << result.notes << '\n'
                   << "lyrics=" << result.lyrics << '\n'
                   << "samples=" << result.samples << '\n'
                   << "images=" << result.images << '\n'
                   << "source=" << result.sourceFiles << '\n'
-                  << "skipped=" << result.skipped << '\n';
+                  << "skipped=" << result.skipped << '\n'
+                  << "random_bg=" << result.randomBackgroundImages << '\n';
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "error: " << e.what() << '\n';

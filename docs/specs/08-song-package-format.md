@@ -236,7 +236,16 @@ tick,time,text
 srimport --list-songs --game <GAME_DIR>
 srimport --game <GAME_DIR> --song SR01 --out <OUT_DIR>/SR01
 srimport --song <EXTRA_SONG_DIR> --out <OUT_DIR>/EXTRA
+srimport --editor-song <DIR|ZIP> --out <OUT_DIR> [--id SRnn] [--language zh]
 ```
+
+`--editor-song` 导入 LinOuyang song editor 导出的曲目目录或 `SRnn.zip`
+（`song.txt` + `song.ogg` + `Key/*.ogg` + `Song.ID` + `Song/` + 可选 `Bg/`）。
+其 `Anime_*.txt` 中的 `BGPIC, 0, random[, 秒]` 会写成 `bg/anime.json` 的
+`random_background`（图片池取 `Bg/`，没有则回退 `Song/` 图片；缺省间隔 20s，
+`0` 表示整首一张；`fade_seconds=0.7`、`alpha=0.8`、`blur=true` 为编辑器 player 默认值）。
+随机背景只走视觉层：运行时在进入 Play 前预热池内全部纹理，游戏内按
+`visualTimeSeconds` 确定性选择/交叉淡出，不参与判定与音频时钟。
 
 行为：
 
