@@ -27,13 +27,16 @@ static Dib16 g_dib;
 
 static void put_px(char FAR *buf, int x, int y, int color) {
     int row;
+    unsigned long off;
     char FAR *p;
     unsigned char b;
     if (x < 0 || x >= SCREEN_W || y < 0 || y >= SCREEN_H) {
         return;
     }
     row = SCREEN_H - 1 - y;
-    p = buf + row * (SCREEN_W / 2) + (x >> 1);
+    off = (unsigned long)row * (unsigned long)(SCREEN_W / 2) +
+          (unsigned long)(x >> 1);
+    p = buf + off;
     b = (unsigned char)*p;
     if (x & 1) {
         b = (unsigned char)((b & 0xF0) | (color & 0x0F));
@@ -173,12 +176,21 @@ int render_init(void) {
             size_t got = fread(g_bg, 1, SCREEN_RAW_BYTES, f);
             fclose(f);
             if (got != (size_t)SCREEN_RAW_BYTES) {
+                sr_log("render: BG short read; fallback");
                 generate_fallback_bg();
+            } else {
+                char b[96];
+                sprintf(b, "render: BG loaded first=%02X %02X last=%02X %02X",
+                        (unsigned char)g_bg[0], (unsigned char)g_bg[1],
+                        (unsigned char)g_bg[38398], (unsigned char)g_bg[38399]);
+                sr_log(b);
             }
         } else {
+            sr_log("render: BG open failed; fallback");
             generate_fallback_bg();
         }
     } else {
+        sr_log("render: BG empty; fallback");
         generate_fallback_bg();
     }
     return 1;
@@ -200,7 +212,7 @@ void render_shutdown(void) {
 }
 
 static void use_bg(void) {
-    int i;
+    unsigned long i;
     for (i = 0; i < SCREEN_RAW_BYTES; ++i) {
         g_canvas[i] = g_bg[i];
     }
@@ -253,7 +265,7 @@ static void render_play(DWORD now) {
             fill_rect(231, 6, gw, 7, 10);
         }
     }
-    draw_text_scale(214, 4, "GA", 7, -1, 1);
+    draw_text_scale(196, 4, "GAUGE", 7, -1, 1);
 
     /* Playfield lanes and dotted separators. */
     fill_rect(fieldX - 1, fieldTop - 1, fieldW + 2, fieldBottom - fieldTop + 2, 8);
@@ -378,8 +390,16 @@ void render_frame(void) {
 void render_present(HDC hdc, int clientW, int clientH) {
     int scale;
     int destW, destH, ox, oy;
+    static int logged = 0;
     if (g_canvas == NULL) {
         return;
+    }
+    if (!logged) {
+        char b[96];
+        logged = 1;
+        sprintf(b, "render: client=%dx%d first=%02X", clientW, clientH,
+                (unsigned char)g_canvas[0]);
+        sr_log(b);
     }
     scale = clientW / SCREEN_W;
     if (clientH / SCREEN_H < scale) {

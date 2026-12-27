@@ -63,14 +63,19 @@ SR.EXE
 
 ## SR.LOG 与排错
 
-`SR.EXE` 在当前目录追加 `SR.LOG`，包含：
+`SR.EXE` 为 640×480 无边框全屏窗口，在当前目录追加 `SR.LOG`，包含：
 
 ```text
 game: pack loaded
+render: BG loaded first=66 64 last=44 44
 win31: startup
+win31: cmdshow=1
+render: client=640x480 first=66
+audio: waveOutOpen failed; running silent   # 无声卡驱动时
 game: play started
-audio: waveOut streaming started
-game: result
+game: hit note=0 diff=-22 grade=2
+...
+game: result score=8500 P=5 G=5 gd=0 M=0 gauge=45 elapsed=12073
 ```
 
 常见问题：

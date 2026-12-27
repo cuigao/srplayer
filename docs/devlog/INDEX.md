@@ -197,6 +197,7 @@
 | D-2026-12-28-02 | 2026-12-28 | 原版主循环唤醒源与 FPSMode 门控复核 | 完成（静态反汇编：+314 是 CreateMutexA 主循环 mutex/WaitForSingleObject+ReleaseMutex，不是事件；+8C 是 auto-reset 心跳事件，30Hz 0x41E43A + 两处状态切换 pulse；FULL/NOSYNC 无事件等待仅 [0x6C2190]==2 时 Sleep(1)；30/15 等 +8C 100ms，gate 30→frames>0、15→frames>1；specs/04/18/19、addresses、main-loop 图更新） | docs/specs、docs/diagrams、docs/reference、docs/devlog、INDEX |
 | D-2026-12-28-03 | 2026-12-28 | 原版 FPSMode 强制 patch 实测（FULL/30/15） | 完成（SRHOOK_FPSMODE 强制写 form+9C；30FPS 29.84 step/s rawDelta≈1，15FPS 15.01 step/s rawDelta≈2；judge 窗口中位 FULL/30=40ms、15=70ms；61-note 偏移矩阵 FULL/30 均 P14/G27/gd20/M0，15 P28/G20/gd13/M0，15 更宽松但输入量化约 66.7ms；make_fixture_fps tick 精度修正；fpsmode_probe.py、specs/04/19、tools/win32 README） | tools/win32、tools/analysis、docs/specs、docs/devlog、INDEX |
 | D-2026-12-28-04 | 2026-12-28 | flavors/win31 趣味移植骨架与首版 Win16 Player | 完成首版（flavors/ 约定；win31 Open Watcom Win16 NE 32KB 编译通过；sr-song/1 导入器 demo/SR01 验证；640x480 16c 输出/320x240 4bpp 画布+固定 16 色+抖动预览；waveOut 流式音频/静音回退；文档 01-10+art-log；单元测试 3/3、check_exe MZ/NE；VM Win3.1 冒烟待本地安装后执行） | flavors、docs/devlog、INDEX |
+| D-2026-12-28-05 | 2026-12-28 | Win3.1 虚拟机首次实机冒烟与关键修复 | 完成（DOSBox-X + 英文 Win3.1 3.10.103 Standard VGA 640x480 16c；免换盘合并软盘安装；修复 16 位 int 溢出背景花屏、640x461 client 限制/清屏残留、HUD GAUGE；demo 标题/演奏/命中 P5 G5 score8500/结果/重试/退出、SR01 45s 标题+23 lane Play 通过；静音回退验证；声卡实际出声与 86Box 待验收） | flavors/win31、docs/devlog、INDEX |
 
 ## 追加规则
 

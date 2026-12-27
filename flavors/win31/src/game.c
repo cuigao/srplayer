@@ -177,9 +177,14 @@ void game_update(DWORD now) {
         g_game.elapsedMs = now - g_game.startMs;
         update_misses(now);
         if (g_game.elapsedMs >= g_game.durationMs) {
+            char b[128];
             audio_stop();
             g_game.state = STATE_RESULT;
-            sr_log("game: result");
+            sprintf(b, "game: result score=%d P=%d G=%d gd=%d M=%d gauge=%d elapsed=%lu",
+                    (int)g_game.score, (int)g_game.perfect, (int)g_game.great,
+                    (int)g_game.good, (int)g_game.miss, (int)g_game.gauge,
+                    (unsigned long)g_game.elapsedMs);
+            sr_log(b);
         }
     }
 }
@@ -222,6 +227,8 @@ void game_key_down(WORD vk, DWORD now) {
         }
         if (best >= 0) {
             Note *n = &g_game.notes[best];
+            long signedDiff = (long)n->timeMs - (long)g_game.elapsedMs;
+            char logBuf[96];
             n->state = 1;
             if (g_game.pendingCount > 0) {
                 g_game.pendingCount--;
@@ -250,6 +257,14 @@ void game_key_down(WORD vk, DWORD now) {
                 g_game.gauge = 100;
             }
             g_game.lastGradeMs = now;
+            sprintf(logBuf, "game: hit note=%d diff=%ld grade=%d",
+                    best, signedDiff, (int)g_game.lastGrade);
+            sr_log(logBuf);
+        } else {
+            char logBuf[80];
+            sprintf(logBuf, "game: key vk=%u no note elapsed=%lu",
+                    (unsigned int)vk, (unsigned long)g_game.elapsedMs);
+            sr_log(logBuf);
         }
     }
 }

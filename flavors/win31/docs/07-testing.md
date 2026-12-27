@@ -13,7 +13,7 @@ python flavors\win31\tests\check_exe.py
 
 已验证项（2026-12-28，Open Watcom 2.0 beta win-x64）：
 
-- `SR.EXE`：MZ + NE 头，32,258 字节，由 `wcl -bt=windows -l=windows -ml`
+- `SR.EXE`：MZ + NE 头，32,912 字节，由 `wcl -bt=windows -l=windows -ml`
   加 `mmsystem.lib` 链接成功；
 - demo 导入：10 notes / 8 lanes / 12,000ms；`AUDIO.WAV` 为
   8-bit mono 11025Hz 132,300 帧（12.0s）；`BG.DAT` 38,400 字节；
@@ -22,6 +22,43 @@ python flavors\win31\tests\check_exe.py
 - `art_preview.py --demo` 及 `--input SR01/bg/01.png` 输出 1×/2× PNG 与
   38,400 字节 `.DAT`；
 - 单元测试 3/3 通过。
+
+## Win3.1 虚拟机实机冒烟（DOSBox-X，2026-12-28）
+
+环境：DOSBox-X 2026.12.01 便携版 + 英文版 Windows 3.1 3.10.103
+（Standard VGA `vga.drv` 640×480 16 色，未安装声卡驱动），
+`local\win31\c` 安装目录，`out\win31\deploy` 挂载为 `D:`。
+
+已通过项：
+
+1. **启动/标题**：`SR.EXE` 正常加载 `PACK.INI`/`CHART.TXT`/`BG.DAT`，
+   640×480 全屏无边框窗口；`SR.LOG`：
+   `render: BG loaded first=66 64 last=44 44`、`render: client=640x480`；
+   标题画面/16 色背景/文字正常（修复了 16 位 int 溢出导致的背景花屏和
+   带边框窗口客户区只有 640×461 的问题）。
+2. **demo 演奏**：按 `SPACE` 开始，BGM 尝试打开失败后自动静音：
+   `audio: waveOutOpen failed; running silent`；谱面/HUD/音符/判定线正常。
+3. **命中判定**：按 1s 间隔注入 `A S D F J K L ; A S`（`;` 为 VK_OEM_1
+   0xBA），`SR.LOG` 记录 10 个 hit（5 Perfect + 5 Great），
+   `game: result score=8500 P=5 G=5 gd=0 M=0 gauge=45 elapsed=12073`；
+   早先无输入等待 12s 的 10 Miss 路径也验证为 `FAILED`。
+4. **结果/重试/退出**：Result 面板统计正确；`R` 重试重置分数/气槽/
+   连击并重新开始；`ESC` 从 Result 退出回 Program Manager。
+5. **SR01 导入包**：`--max-seconds 45` 包（52 notes/23 lanes）在
+   Win3.1 中启动，标题显示 `BEYOND THE SKY` 与风格化背景，
+   Play 显示 23 条 lane 与 cyan 组音符，`SR.LOG` 正常记录。
+6. 证据截图/日志保存在本地 `out/win31/smoke/`（gitignored）：
+   `title.png`、`play_demo.png`、`result_demo.png`、`SR_demo.LOG`、
+   `title_sr01.png`、`play_sr01.png`、`SR_sr01.LOG`。
+
+## 仍待验收
+
+- **Win3.1 `waveOut` 实际出声**：当前 VM 未安装 Win3.1 声卡驱动，
+  只验证了失败静音回退；安装 Sound Blaster 驱动后检查
+  `SR.LOG: audio: waveOut streaming started` 与听感；
+- **86Box 第二执行器**：按 `runtime/86box.md` 手动配置后重复本清单；
+- 完整 45s SR01 曲目跑完与结果页（当前验证了标题/10s Play 画面）；
+- 自动冒烟模式（可选后续）。
 
 ## 导入器附加检查
 
@@ -35,28 +72,7 @@ Get-Content out\win31\pack\CHART.TXT
 期望 demo 谱面前两行 `1000,65,0`、`2000,83,1`，最后两行
 `9000,65,0`、`10000,83,1`。
 
-## Win3.1 虚拟机冒烟清单
+## 记录约定
 
-先按 `docs/03-runtime-environment.md` 安装 Win3.1 并生成部署目录，然后：
-
-1. 运行 `SR.EXE`，应出现标题画面（程序化背景 + `DEMO PRACTICE`）；
-2. 按 `SPACE` 开始，BGM 若声卡配置正确应开始播放；检查 `SR.LOG`：
-   `game: pack loaded` / `win31: startup` / `game: play started` /
-   可选 `audio: waveOut streaming started`；
-3. 在 1–10 秒按 `A S D F J K L ; A S`（demo 10 个音符），应命中并显示
-   PERFECT/GREAT/GOOD，分数/连击/气槽更新；
-4. 不按键等到 12 秒，应自动 Miss 并进入 RESULT，显示 `FAILED` 和统计；
-5. 按 `R` 重试，音频应重新从 0 播放；按 `ESC` 回到标题/退出；
-6. 窗口应保持 640×480 内容（2× 最近邻），颜色限制在 16 色内；
-7. 用 SR01 包（`stage.ps1 -Song ...SR01`）重复：确认多 lane 排布、
-   45s 截断与 BGM 播放，结果页正常；
-8. 在 86Box 中用同样部署目录再跑一次（可选第二验收）。
-
-把运行日志、截图放到 `out/win31/smoke/`（本地忽略），不要提交。
-
-## 当前未完成
-
-- 本机尚未在已安装好的 Win3.1 虚拟机内完成上述 GUI 冒烟（Win3.1
-  安装介质已从本地 7z 解压，DOSBox-X 便携版已备；安装后按本节执行）；
-- 86Box 配置未做自动化，按 `runtime/86box.md` 手动配置；
-- 无音频设备/声卡驱动失败时的静音回退已在代码中实现，待 VM 中确认日志。
+把运行日志、截图放到 `out/win31/smoke/`（本地忽略），不要提交；
+更新本节的已通过项和日期即可。
