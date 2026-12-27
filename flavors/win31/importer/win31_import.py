@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import shutil
 import struct
 import subprocess
@@ -33,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[3]
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 import art_style  # noqa: E402
+import win31_ui_import  # noqa: E402
 
 TICKS_PER_SECOND = 88200
 WORDS_PER_MS = 88.2
@@ -166,7 +168,7 @@ def convert_audio(src: Path, dst: Path, max_seconds: float) -> float:
 
 def build_pack(song_dir: Path, out_dir: Path, max_seconds: float,
                no_audio: bool, bg_mode: str, dither: float,
-               contrast: float) -> dict:
+               contrast: float, ui_dir: Path | None = None) -> dict:
     song_json = song_dir / "song.json"
     if not song_json.is_file():
         raise FileNotFoundError(f"missing {song_json}")
@@ -186,27 +188,20 @@ def build_pack(song_dir: Path, out_dir: Path, max_seconds: float,
     subtitle = sub_obj.get("en") or sub_obj.get("zh") or sub_obj.get("ja") or ""
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "BG.DAT").unlink(missing_ok=True)
     with (out_dir / "CHART.TXT").open("w", encoding="ascii", newline="\n") as handle:
         for time_ms, vk, lane in notes:
             handle.write(f"{time_ms},{vk},{lane}\n")
 
-    # Background: song bg if present, otherwise procedural demo scene.
-    bg_out = out_dir / "BG.DAT"
-    bg_files = []
-    bg = meta.get("background") or {}
-    base = (bg.get("base") or "").strip()
-    if base:
-        cand = song_dir / base
-        if cand.is_file():
-            bg_files.append(cand)
+    # Stylized SR UI sprites + bottom overlay + CG timeline.
     if bg_mode == "none":
-        pass
-    elif bg_mode == "procedural" or not bg_files:
-        rows = art_style.demo_indexes()
-        art_style.write_raw4(bg_out, rows)
+        ui_info = win31_ui_import.build_ui(out_dir, ui_dir)
+        cg_info = win31_ui_import.build_cgs(out_dir, song_dir, meta, 0.0,
+                                            dither, contrast)
     else:
-        rows = art_style.stylize_image(bg_files[0], dither=dither, contrast=contrast)
-        art_style.write_raw4(bg_out, rows)
+        ui_info = win31_ui_import.build_ui(out_dir, ui_dir)
+        cg_info = win31_ui_import.build_cgs(out_dir, song_dir, meta,
+                                            max_seconds, dither, contrast)
 
     # Audio: always 8-bit mono 11025 Hz PCM, capped to max_seconds.
     audio_out = out_dir / "AUDIO.WAV"
@@ -231,7 +226,8 @@ def build_pack(song_dir: Path, out_dir: Path, max_seconds: float,
         f"NOTES={len(notes)}",
         f"LANES={max(1, lanes)}",
         f"DURATIONMS={duration_ms}",
-        f"BG={'BG.DAT' if bg_out.is_file() else ''}",
+        "CG=CG.SCR",
+        "UI=BOTTOM.DAT",
         f"AUDIO={'AUDIO.WAV' if audio_out.is_file() else ''}",
         "FORMAT=WIN31PACK1",
     ]
@@ -243,7 +239,8 @@ def build_pack(song_dir: Path, out_dir: Path, max_seconds: float,
         "lanes": max(1, lanes),
         "duration_ms": duration_ms,
         "audio_seconds": round(audio_duration, 3),
-        "background": "song" if bg_files and bg_mode != "procedural" else "procedural",
+        **ui_info,
+        **cg_info,
     }
 
 
@@ -256,11 +253,22 @@ def main() -> int:
     parser.add_argument("--no-audio", action="store_true")
     parser.add_argument("--bg-mode", choices=("auto", "procedural", "none"),
                         default="auto")
-    parser.add_argument("--dither", type=float, default=0.55)
+    parser.add_argument("--dither", type=float, default=0.0)
     parser.add_argument("--contrast", type=float, default=1.05)
+    parser.add_argument("--ui-dir", default="",
+                        help="original UI pack dir (e.g. assets/ui/original); "
+                             "falls back to procedural 16-color UI")
     args = parser.parse_args()
+    ui_dir = Path(args.ui_dir) if args.ui_dir else None
+    if ui_dir is not None and not ui_dir.is_dir():
+        ui_dir = None
+    if ui_dir is None:
+        env_ui = os.environ.get("SR_WIN31_UI_DIR", "").strip()
+        if env_ui and Path(env_ui).is_dir():
+            ui_dir = Path(env_ui)
     result = build_pack(Path(args.song), Path(args.out), args.max_seconds,
-                        args.no_audio, args.bg_mode, args.dither, args.contrast)
+                        args.no_audio, args.bg_mode, args.dither, args.contrast,
+                        ui_dir)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 

@@ -82,6 +82,7 @@ static int load_chart(void) {
         g_game.notes[g_game.noteCount].vk = (WORD)vk;
         g_game.notes[g_game.noteCount].lane = (WORD)lane;
         g_game.notes[g_game.noteCount].state = 0;
+        g_game.notes[g_game.noteCount].stateMs = 0;
         g_game.noteCount++;
     }
     fclose(f);
@@ -119,6 +120,7 @@ static void reset_play(DWORD now) {
     int i;
     for (i = 0; i < g_game.noteCount; ++i) {
         g_game.notes[i].state = 0;
+        g_game.notes[i].stateMs = 0;
     }
     g_game.state = STATE_PLAY;
     g_game.startMs = now;
@@ -153,6 +155,7 @@ static int update_misses(DWORD now) {
         Note *n = &g_game.notes[i];
         if (n->state == 0 && g_game.elapsedMs > n->timeMs + GOOD_MS) {
             n->state = 2;
+            n->stateMs = now;
             if (g_game.pendingCount > 0) {
                 g_game.pendingCount--;
             }
@@ -230,6 +233,7 @@ void game_key_down(WORD vk, DWORD now) {
             long signedDiff = (long)n->timeMs - (long)g_game.elapsedMs;
             char logBuf[96];
             n->state = 1;
+            n->stateMs = now;
             if (g_game.pendingCount > 0) {
                 g_game.pendingCount--;
             }
@@ -253,8 +257,8 @@ void game_key_down(WORD vk, DWORD now) {
                 g_game.gauge = (WORD)(g_game.gauge + 1);
                 g_game.lastGrade = 1;
             }
-            if (g_game.gauge > 100) {
-                g_game.gauge = 100;
+            if (g_game.gauge > 60) {
+                g_game.gauge = 60;
             }
             g_game.lastGradeMs = now;
             sprintf(logBuf, "game: hit note=%d diff=%ld grade=%d",

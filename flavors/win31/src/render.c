@@ -2,7 +2,49 @@
 #include <mmsystem.h>
 #include "font5x7.h"
 
-/* Standard Windows 3.1 16-color palette (must match tools/art_style.py). */
+/* SR-like 4:3 layout derived from the original 1280x720 layout:
+ *   top CG        320x150 (original bg 1280x454)
+ *   bottom left    67x90  score panel (original 267x270)
+ *   bottom right  253x90  horizontal staff/sheet (original 1013x270)
+ *   hit line x = 67 + 124 * 253/1013 ~= 98
+ */
+#define SCREEN_BYTES 38400UL
+#define BOTTOM_W 320
+#define BOTTOM_H 90
+#define BOTTOM_BYTES 14400
+#define PANEL_W 67
+#define SHEET_X 67
+#define SHEET_W 253
+#define BOTTOM_Y 150
+#define HIT_X 98
+
+#define CG_W 320
+#define CG_H 150
+#define CG_BYTES 24000
+#define MAX_CG_EVENTS 64
+
+#define NOTE_W 10
+#define NOTE_H 24
+#define NOTE_COLOR_BYTES 120
+#define NOTE_MASK_BYTES 48
+#define NOTE_REC_BYTES 168
+#define NOTE_COUNT 10
+
+#define CLEF_W 22
+#define CLEF_H 58
+#define CLEF_COLOR_BYTES 638
+#define CLEF_MASK_BYTES 174
+#define CLEF_REC_BYTES 812
+
+#define LAMP_W 10
+#define LAMP_H 12
+#define LAMP_COLOR_BYTES 60
+#define LAMP_MASK_BYTES 24
+#define LAMP_REC_BYTES 84
+
+#define NOTE_Y_BY_COL { 43, 38, 33, 27, 32, 27, 21, 16, 27, 32 }
+#define NOTE_SPRITE_BY_COL { 0, 1, 2, 3, 8, 7, 6, 5, 3, 8 }
+
 static const unsigned char PAL16[16][3] = {
     {0, 0, 0}, {128, 0, 0}, {0, 128, 0}, {128, 128, 0},
     {0, 0, 128}, {128, 0, 128}, {0, 128, 128}, {192, 192, 192},
@@ -19,11 +61,36 @@ typedef struct Dib16Tag {
     RGBQUAD bmiColors[16];
 } Dib16;
 
+typedef struct CgEventTag {
+    DWORD timeMs;
+    char file[16];
+    WORD transition;
+} CgEvent;
+
 static HGLOBAL g_canvasHandle = NULL;
-static HGLOBAL g_bgHandle = NULL;
 static char FAR *g_canvas = NULL;
-static char FAR *g_bg = NULL;
 static Dib16 g_dib;
+
+static unsigned char g_bottom[BOTTOM_BYTES];
+static unsigned char g_noteData[NOTE_REC_BYTES * NOTE_COUNT];
+static unsigned char g_clefData[CLEF_REC_BYTES];
+static unsigned char g_lampData[LAMP_REC_BYTES];
+static int g_haveBottom = 0;
+static int g_haveNotes = 0;
+static int g_haveClef = 0;
+static int g_haveLamp = 0;
+
+static CgEvent g_cgEvents[MAX_CG_EVENTS];
+static int g_cgEventCount = 0;
+static HGLOBAL g_cgHandle[2];
+static char FAR *g_cgBuf[2];
+static int g_cgCurSlot = 0;
+static int g_cgCurEvent = 0;
+static int g_cgTransActive = 0;
+static int g_cgTransSlot = 1;
+static DWORD g_cgTransStart = 0;
+static DWORD g_cgTransDuration = 0;
+static int g_cgReady = 0;
 
 static void put_px(char FAR *buf, int x, int y, int color) {
     int row;
@@ -59,6 +126,7 @@ static void fill_rect(int x, int y, int w, int h, int color) {
     }
 }
 
+
 static void dither_rect(int x, int y, int w, int h, int c1, int c2) {
     int i, j;
     for (j = 0; j < h; ++j) {
@@ -83,12 +151,12 @@ static void draw_text_scale(int x, int y, const char *text, int color,
             ch = '?';
         }
         glyph = FONT5X7[ch - 32];
-        for (row = 0; row < 7; ++row) {
-            for (col = 0; col < 5; ++col) {
-                if (glyph[row] & (1 << (4 - col))) {
-                    for (sy = 0; sy < scale; ++sy) {
-                        for (sx = 0; sx < scale; ++sx) {
-                            if (shadow >= 0) {
+        if (shadow >= 0) {
+            for (row = 0; row < 7; ++row) {
+                for (col = 0; col < 5; ++col) {
+                    if (glyph[row] & (1 << (4 - col))) {
+                        for (sy = 0; sy < scale; ++sy) {
+                            for (sx = 0; sx < scale; ++sx) {
                                 px(x + i * 6 * scale + col * scale + sx + 1,
                                    y + row * scale + sy + 1, shadow);
                             }
@@ -119,39 +187,222 @@ static void draw_text_center(int y, const char *text, int color, int shadow,
     draw_text_scale(x, y, text, color, shadow, scale);
 }
 
-static void generate_fallback_bg(void) {
-    int x, y;
-    for (y = 0; y < SCREEN_H; ++y) {
-        for (x = 0; x < SCREEN_W; ++x) {
-            int order = BAYER4[y & 3][x & 3];
-            int idx;
-            if (y < 138) {
-                idx = (y * 2 + order > 120) ? 6 : 4;
-                if (((x + y * 3) % 47) == 0) {
-                    idx = 14;
-                }
-            } else if (y < 154) {
-                idx = (order > 8) ? 7 : 6;
-            } else {
-                idx = ((y - 154) * 2 + order > 170) ? 3 : 2;
+static char vk_char(WORD vk) {
+    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) {
+        return (char)vk;
+    }
+    switch (vk) {
+    case 0xBA: return ';';
+    case 0xBC: return ',';
+    case 0xBE: return '.';
+    case 0xBF: return '/';
+    default: return '?';
+    }
+}
+
+static void draw_sprite(const unsigned char *data, int colorBytes,
+                        int maskRowBytes, int w, int h, int x, int y,
+                        int clipX0, int clipY0, int clipX1, int clipY1) {
+    const unsigned char *mask = data + colorBytes;
+    int rowBytes = w / 2;
+    int xx, yy;
+    for (yy = 0; yy < h; ++yy) {
+        int sy = y + yy;
+        if (sy < clipY0 || sy >= clipY1) {
+            continue;
+        }
+        for (xx = 0; xx < w; ++xx) {
+            int sx = x + xx;
+            unsigned char byte;
+            int color;
+            if (sx < clipX0 || sx >= clipX1) {
+                continue;
             }
-            put_px(g_bg, x, y, idx);
+            if ((mask[yy * maskRowBytes + (xx >> 3)] &
+                 (1 << (7 - (xx & 7)))) == 0) {
+                continue;
+            }
+            byte = data[yy * rowBytes + (xx >> 1)];
+            if (xx & 1) {
+                color = byte & 0x0F;
+            } else {
+                color = (byte >> 4) & 0x0F;
+            }
+            px(sx, sy, color);
         }
     }
+}
+
+static void fallback_bottom_c(void) {
+    int x, y;
+    memset(g_bottom, 0, sizeof(g_bottom));
+    for (y = 0; y < BOTTOM_H; ++y) {
+        for (x = 0; x < BOTTOM_W; ++x) {
+            int order = BAYER4[y & 3][x & 3];
+            int idx;
+            if (x < PANEL_W) {
+                if (x < 3 || x >= PANEL_W - 3 || y < 3 || y >= BOTTOM_H - 3) {
+                    idx = ((x + y) % 3 == 0) ? 11 : (((x + y) % 3 == 1) ? 3 : 1);
+                } else if (y < 16) {
+                    idx = (order > 7) ? 11 : 3;
+                } else if (y < 42) {
+                    idx = 1;
+                } else if (y < 50) {
+                    idx = (order > 6) ? 1 : 5;
+                } else {
+                    idx = (order > 7) ? 8 : 0;
+                }
+            } else {
+                int sx = x - PANEL_W;
+                if (y < 3) {
+                    idx = (order > 5) ? 11 : 3;
+                } else if (y == 21 || y == 22 || y == 32 || y == 33 ||
+                           y == 42 || y == 43 || y == 53 || y == 54 ||
+                           y == 64 || y == 65) {
+                    idx = (order > 4) ? 3 : 0;
+                } else if ((sx == 24 || sx == 25) && y >= 17 && y <= 70) {
+                    idx = (order > 6) ? 8 : 3;
+                } else {
+                    idx = (order > 3) ? 7 : 15;
+                }
+            }
+            {
+                int row = BOTTOM_H - 1 - y;
+                unsigned char *p = g_bottom + row * (BOTTOM_W / 2) + (x >> 1);
+                if (x & 1) {
+                    *p = (unsigned char)((*p & 0xF0) | (idx & 0x0F));
+                } else {
+                    *p = (unsigned char)((*p & 0x0F) | ((idx & 0x0F) << 4));
+                }
+            }
+        }
+    }
+}
+
+static void fill_fallback_cg(char FAR *buf) {
+    int x, y;
+    int horizon = 100;
+    for (y = 0; y < CG_H; ++y) {
+        for (x = 0; x < CG_W; ++x) {
+            int order = BAYER4[y & 3][x & 3];
+            int idx;
+            if (y < horizon) {
+                int t = y;
+                idx = (t * 2 + order > 150) ? 6 : 4;
+                if (y > 50 && order > 10) {
+                    idx = 6;
+                }
+                if (((x + y * 3) % 47) == 0 && ((y + x) % 7) < 3) {
+                    idx = (order > 7) ? 14 : 7;
+                }
+                {
+                    int dx = x - 238;
+                    int dy = y - 48;
+                    if (dx * dx + dy * dy < 484) {
+                        idx = (order > 5) ? 11 : 3;
+                    }
+                }
+            } else if (y < horizon + 12) {
+                idx = (order > 7) ? 7 : 6;
+            } else {
+                int v = y - horizon;
+                if (x < 92) {
+                    idx = (order > 5) ? 6 : 4;
+                } else if (v * 2 + order > 110) {
+                    idx = (order > 8) ? 3 : 2;
+                } else {
+                    idx = (order > 7) ? 8 : 0;
+                }
+            }
+            {
+                int row = CG_H - 1 - y;
+                unsigned char *p = (unsigned char *)(buf + row * (CG_W / 2) +
+                                                      (x >> 1));
+                if (x & 1) {
+                    *p = (unsigned char)((*p & 0xF0) | (idx & 0x0F));
+                } else {
+                    *p = (unsigned char)((*p & 0x0F) | ((idx & 0x0F) << 4));
+                }
+            }
+        }
+    }
+}
+
+static void trim_line(char *s) {
+    int n = (int)strlen(s);
+    while (n > 0 && (s[n - 1] == '\n' || s[n - 1] == '\r' ||
+                     s[n - 1] == ' ' || s[n - 1] == '\t')) {
+        s[--n] = '\0';
+    }
+}
+
+static void parse_cg_script(void) {
+    FILE *f;
+    char line[96];
+    g_cgEventCount = 0;
+    f = fopen("CG.SCR", "r");
+    if (f == NULL) {
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL &&
+           g_cgEventCount < MAX_CG_EVENTS) {
+        char *c1;
+        char *c2;
+        char *name;
+        trim_line(line);
+        if (line[0] == '\0' || line[0] == '#') {
+            continue;
+        }
+        c1 = strchr(line, ',');
+        if (c1 == NULL) {
+            continue;
+        }
+        *c1 = '\0';
+        c2 = strchr(c1 + 1, ',');
+        if (c2 == NULL) {
+            continue;
+        }
+        *c2 = '\0';
+        name = c1 + 1;
+        while (*name == ' ' || *name == '\t') {
+            ++name;
+        }
+        if (*name == '\0') {
+            continue;
+        }
+        g_cgEvents[g_cgEventCount].timeMs = (DWORD)atol(line);
+        strncpy(g_cgEvents[g_cgEventCount].file, name, 15);
+        g_cgEvents[g_cgEventCount].file[15] = '\0';
+        g_cgEvents[g_cgEventCount].transition = (WORD)atoi(c2 + 1);
+        ++g_cgEventCount;
+    }
+    fclose(f);
+}
+
+static int load_cg_file(int slot, const char *name) {
+    FILE *f;
+    size_t got;
+    if (name == NULL || name[0] == '\0') {
+        return 0;
+    }
+    f = fopen(name, "rb");
+    if (f == NULL) {
+        return 0;
+    }
+    got = fread(g_cgBuf[slot], 1, CG_BYTES, f);
+    fclose(f);
+    return got == (size_t)CG_BYTES;
 }
 
 int render_init(void) {
     int i;
     g_canvasHandle = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT,
-                                 (DWORD)SCREEN_RAW_BYTES);
-    g_bgHandle = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT,
-                             (DWORD)SCREEN_RAW_BYTES);
-    if (g_canvasHandle == NULL || g_bgHandle == NULL) {
+                                 SCREEN_BYTES);
+    if (g_canvasHandle == NULL) {
         return 0;
     }
     g_canvas = (char FAR *)GlobalLock(g_canvasHandle);
-    g_bg = (char FAR *)GlobalLock(g_bgHandle);
-    if (g_canvas == NULL || g_bg == NULL) {
+    if (g_canvas == NULL) {
         return 0;
     }
     memset(&g_dib, 0, sizeof(g_dib));
@@ -161,7 +412,7 @@ int render_init(void) {
     g_dib.bmiHeader.biPlanes = 1;
     g_dib.bmiHeader.biBitCount = 4;
     g_dib.bmiHeader.biCompression = BI_RGB;
-    g_dib.bmiHeader.biSizeImage = SCREEN_RAW_BYTES;
+    g_dib.bmiHeader.biSizeImage = SCREEN_BYTES;
     g_dib.bmiHeader.biClrUsed = 16;
     g_dib.bmiHeader.biClrImportant = 16;
     for (i = 0; i < 16; ++i) {
@@ -170,226 +421,422 @@ int render_init(void) {
         g_dib.bmiColors[i].rgbBlue = PAL16[i][2];
         g_dib.bmiColors[i].rgbReserved = 0;
     }
-    if (g_game.bgFile[0] != '\0') {
-        FILE *f = fopen(g_game.bgFile, "rb");
+
+    g_haveBottom = 0;
+    {
+        FILE *f = fopen("BOTTOM.DAT", "rb");
         if (f != NULL) {
-            size_t got = fread(g_bg, 1, SCREEN_RAW_BYTES, f);
+            size_t got = fread(g_bottom, 1, BOTTOM_BYTES, f);
             fclose(f);
-            if (got != (size_t)SCREEN_RAW_BYTES) {
-                sr_log("render: BG short read; fallback");
-                generate_fallback_bg();
-            } else {
-                char b[96];
-                sprintf(b, "render: BG loaded first=%02X %02X last=%02X %02X",
-                        (unsigned char)g_bg[0], (unsigned char)g_bg[1],
-                        (unsigned char)g_bg[38398], (unsigned char)g_bg[38399]);
-                sr_log(b);
-            }
-        } else {
-            sr_log("render: BG open failed; fallback");
-            generate_fallback_bg();
+            g_haveBottom = (got == (size_t)BOTTOM_BYTES);
         }
-    } else {
-        sr_log("render: BG empty; fallback");
-        generate_fallback_bg();
+        if (!g_haveBottom) {
+            fallback_bottom_c();
+            sr_log("render: BOTTOM.DAT fallback");
+        }
     }
+    g_haveNotes = 0;
+    {
+        FILE *f = fopen("NOTE.DAT", "rb");
+        if (f != NULL) {
+            size_t got = fread(g_noteData, 1, sizeof(g_noteData), f);
+            fclose(f);
+            g_haveNotes = (got == sizeof(g_noteData));
+        }
+        if (!g_haveNotes) {
+            sr_log("render: NOTE.DAT missing; rectangular notes fallback");
+        }
+    }
+    g_haveClef = 0;
+    {
+        FILE *f = fopen("CLEF.DAT", "rb");
+        if (f != NULL) {
+            size_t got = fread(g_clefData, 1, sizeof(g_clefData), f);
+            fclose(f);
+            g_haveClef = (got == sizeof(g_clefData));
+        }
+    }
+    g_haveLamp = 0;
+    {
+        FILE *f = fopen("LAMP.DAT", "rb");
+        if (f != NULL) {
+            size_t got = fread(g_lampData, 1, sizeof(g_lampData), f);
+            fclose(f);
+            g_haveLamp = (got == sizeof(g_lampData));
+        }
+    }
+
+    parse_cg_script();
+    for (i = 0; i < 2; ++i) {
+        g_cgHandle[i] = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT,
+                                    (DWORD)CG_BYTES);
+        if (g_cgHandle[i] == NULL) {
+            return 0;
+        }
+        g_cgBuf[i] = (char FAR *)GlobalLock(g_cgHandle[i]);
+        if (g_cgBuf[i] == NULL) {
+            return 0;
+        }
+    }
+    g_cgReady = 1;
+    g_cgCurSlot = 0;
+    g_cgCurEvent = 0;
+    g_cgTransActive = 0;
+    if (g_cgEventCount == 0) {
+        strcpy(g_cgEvents[0].file, "");
+        g_cgEvents[0].timeMs = 0;
+        g_cgEvents[0].transition = 0;
+        g_cgEventCount = 1;
+    }
+    if (!load_cg_file(0, g_cgEvents[0].file)) {
+        fill_fallback_cg(g_cgBuf[0]);
+        sr_log("render: CG fallback");
+    }
+    sr_log("render: new SR layout initialized");
     return 1;
 }
 
 void render_shutdown(void) {
+    int i;
+    if (g_cgReady) {
+        for (i = 0; i < 2; ++i) {
+            if (g_cgHandle[i] != NULL) {
+                if (g_cgBuf[i] != NULL) {
+                    GlobalUnlock(g_cgHandle[i]);
+                }
+                GlobalFree(g_cgHandle[i]);
+                g_cgHandle[i] = NULL;
+            }
+            g_cgBuf[i] = NULL;
+        }
+        g_cgReady = 0;
+    }
     if (g_canvasHandle != NULL) {
-        GlobalUnlock(g_canvasHandle);
+        if (g_canvas != NULL) {
+            GlobalUnlock(g_canvasHandle);
+        }
         GlobalFree(g_canvasHandle);
         g_canvasHandle = NULL;
     }
-    if (g_bgHandle != NULL) {
-        GlobalUnlock(g_bgHandle);
-        GlobalFree(g_bgHandle);
-        g_bgHandle = NULL;
-    }
     g_canvas = NULL;
-    g_bg = NULL;
 }
 
-static void use_bg(void) {
-    unsigned long i;
-    for (i = 0; i < SCREEN_RAW_BYTES; ++i) {
-        g_canvas[i] = g_bg[i];
+static void copy_cg_direct(int slot) {
+    int i;
+    char FAR *dst = g_canvas + BOTTOM_BYTES;
+    char FAR *src = g_cgBuf[slot];
+    for (i = 0; i < CG_BYTES; ++i) {
+        dst[i] = src[i];
+    }
+}
+
+static void draw_cg_top(DWORD elapsedMs, DWORD now) {
+    int target;
+    int i;
+    if (!g_cgReady) {
+        return;
+    }
+    target = 0;
+    for (i = 0; i < g_cgEventCount; ++i) {
+        if (g_cgEvents[i].timeMs <= elapsedMs) {
+            target = i;
+        }
+    }
+    if (!g_cgTransActive && target != g_cgCurEvent) {
+        int newSlot = 1 - g_cgCurSlot;
+        if (load_cg_file(newSlot, g_cgEvents[target].file)) {
+            g_cgCurEvent = target;
+            if (g_cgEvents[target].transition == 0) {
+                g_cgCurSlot = newSlot;
+                copy_cg_direct(g_cgCurSlot);
+                return;
+            }
+            g_cgTransSlot = newSlot;
+            g_cgTransActive = 1;
+            g_cgTransStart = now;
+            g_cgTransDuration = 280;
+        } else {
+            g_cgCurEvent = target;
+        }
+    }
+    if (!g_cgTransActive) {
+        copy_cg_direct(g_cgCurSlot);
+        return;
+    }
+    {
+        DWORD t = now - g_cgTransStart;
+        char FAR *dst = g_canvas + BOTTOM_BYTES;
+        if (t >= g_cgTransDuration) {
+            g_cgCurSlot = g_cgTransSlot;
+            g_cgTransActive = 0;
+            copy_cg_direct(g_cgCurSlot);
+            return;
+        }
+        {
+            DWORD prog = (t * 16UL) / g_cgTransDuration;
+            int r;
+            if (prog > 16) {
+                prog = 16;
+            }
+            for (r = 0; r < CG_H; ++r) {
+                char FAR *po = g_cgBuf[g_cgCurSlot] + r * (CG_W / 2);
+                char FAR *pn = g_cgBuf[g_cgTransSlot] + r * (CG_W / 2);
+                char FAR *pd = dst + r * (CG_W / 2);
+                int x;
+                for (x = 0; x < CG_W / 2; ++x) {
+                    unsigned char o = (unsigned char)po[x];
+                    unsigned char n = (unsigned char)pn[x];
+                    int xp = x * 2;
+                    int hi = ((DWORD)BAYER4[r & 3][xp & 3] < prog) ?
+                             ((n >> 4) & 0x0F) : ((o >> 4) & 0x0F);
+                    int lo = ((DWORD)BAYER4[r & 3][(xp + 1) & 3] < prog) ?
+                             (n & 0x0F) : (o & 0x0F);
+                    pd[x] = (char)((hi << 4) | lo);
+                }
+            }
+        }
+    }
+}
+
+static void use_bottom(void) {
+    int i;
+    for (i = 0; i < BOTTOM_BYTES; ++i) {
+        g_canvas[i] = (char)g_bottom[i];
     }
 }
 
 static void render_title(DWORD now) {
     int blink = (int)((now / 400) & 1);
-    use_bg();
-    fill_rect(0, 0, SCREEN_W, 16, 0);
-    draw_text_center(4, "SYMPHONIC RAIN - WIN31 FUN PORT", 14, 0, 1);
-    dither_rect(12, 46, SCREEN_W - 24, 62, 0, 4);
+    use_bottom();
+    draw_cg_top(0, now);
+    dither_rect(12, 40, SCREEN_W - 24, 68, 0, 4);
+    dither_rect(0, 112, SCREEN_W, 36, 0, 4);
     if ((int)strlen(g_game.title) <= 24) {
-        draw_text_center(54, g_game.title, 11, 0, 2);
+        draw_text_center(49, g_game.title, 11, 0, 2);
     } else {
-        draw_text_center(58, g_game.title, 11, 0, 1);
+        draw_text_center(52, g_game.title, 11, 0, 1);
     }
-    draw_text_center(82, g_game.subtitle, 15, 0, 1);
-    fill_rect(40, 176, SCREEN_W - 80, 42, 0);
-    draw_text_center(184, "PRESS SPACE TO START", blink ? 11 : 15, 0, 1);
-    draw_text_center(200, "ESC: QUIT", 7, 0, 1);
+    draw_text_center(79, g_game.subtitle, 15, 0, 1);
+    draw_text_scale(4, 4, "SYMPHONIC RAIN - WIN31 FUN PORT", 14, 0, 1);
+    draw_text_center(117, "PRESS SPACE TO START", blink ? 11 : 15, 0, 1);
+    draw_text_center(132, "ESC: QUIT", 7, 0, 1);
+}
+
+static void draw_panel(DWORD now) {
+    char buf[16];
+    int i;
+    int score = (int)g_game.score;
+    int gauge = (int)g_game.gauge;
+    int big, small;
+    int pulse = (g_game.lastGradeMs != 0 &&
+                 now - g_game.lastGradeMs < 140);
+
+    draw_text_scale(5, BOTTOM_Y + 21, "SCORE", 15, 0, 1);
+    draw_text_scale(5, BOTTOM_Y + 44, "GAUGE", 15, 0, 1);
+    sprintf(buf, "%09d", score);
+    for (i = 0; i < 9; ++i) {
+        int col = (buf[i] == '0' && i < 8) ? 8 : 15;
+        char one[2];
+        if (pulse) {
+            col = 11;
+        }
+        one[0] = buf[i];
+        one[1] = '\0';
+        draw_text_scale(6 + i * 6, BOTTOM_Y + 33, one, col, -1, 1);
+    }
+
+    gauge = gauge > 59 ? 59 : gauge;
+    big = gauge / 10;
+    if (big > 5) {
+        big = 5;
+    }
+    small = gauge % 10;
+    {
+        static const int bigX[5] = { 10, 20, 29, 39, 48 };
+        static const int smallX[10] = { 10, 15, 19, 24, 29, 34, 38, 43, 48, 53 };
+        for (i = 0; i < 5; ++i) {
+            int lit = i < big;
+            int col = 7;
+            fill_rect(bigX[i], BOTTOM_Y + 55, 8, 11, 0);
+            if (lit) {
+                if (gauge >= 40) {
+                    col = (((int)(now / 120) + i) & 1) ? 11 : 10;
+                } else {
+                    col = 10;
+                }
+                if (pulse) {
+                    col = 15;
+                }
+            } else {
+                col = 8;
+            }
+            fill_rect(bigX[i] + 1, BOTTOM_Y + 56, 6, 9, col);
+        }
+        for (i = 0; i < 10; ++i) {
+            int lit = i < small;
+            int col = lit ? ((pulse) ? 15 : 10) : 8;
+            fill_rect(smallX[i], BOTTOM_Y + 72, 4, 5, 0);
+            fill_rect(smallX[i] + 1, BOTTOM_Y + 73, 2, 3, col);
+        }
+    }
+}
+
+static void draw_clef(DWORD now) {
+    int y = 139;
+    if (!g_haveClef) {
+        return;
+    }
+    if (g_game.lastGradeMs != 0 && now - g_game.lastGradeMs < 140) {
+        y -= 2;
+    }
+    draw_sprite(g_clefData, CLEF_COLOR_BYTES, 3, CLEF_W, CLEF_H,
+                67, y, 0, 0, SCREEN_W, SCREEN_H);
+}
+
+static void draw_notes(DWORD now) {
+    static const int noteY[10] = NOTE_Y_BY_COL;
+    static const int spriteByCol[10] = NOTE_SPRITE_BY_COL;
+    int i;
+    long elapsed = (long)g_game.elapsedMs;
+    for (i = 0; i < g_game.noteCount; ++i) {
+        Note *n = &g_game.notes[i];
+        int col;
+        int sprite;
+        int x;
+        int y;
+        long num;
+        long off;
+        int drawing = 0;
+        char letter;
+        if (n->lane >= 100) {
+            continue;
+        }
+        if (n->state == 0) {
+            drawing = 1;
+        } else if (n->stateMs != 0 && now - n->stateMs < 160) {
+            drawing = 2;
+        }
+        if (!drawing) {
+            continue;
+        }
+        num = ((long)n->timeMs - elapsed) * 3L;
+        if (num >= 0) {
+            off = num / 40L;
+        } else {
+            off = -(((-num) + 39L) / 40L);
+        }
+        x = HIT_X + (int)off;
+        if (x > SCREEN_W || x + NOTE_W < SHEET_X) {
+            continue;
+        }
+        col = (int)n->lane % 10;
+        sprite = spriteByCol[col];
+        y = BOTTOM_Y + noteY[col];
+        if (drawing == 2) {
+            y += 2;
+        }
+        if (g_haveNotes) {
+            const unsigned char *rec = g_noteData + sprite * NOTE_REC_BYTES;
+            draw_sprite(rec, NOTE_COLOR_BYTES, 2, NOTE_W, NOTE_H, x, y,
+                        SHEET_X, BOTTOM_Y, SCREEN_W, SCREEN_H);
+        } else {
+            int colr = (col < 5) ? 11 : 14;
+            fill_rect(x, y + 16, 8, 6, colr);
+            fill_rect(x + 6, y, 2, 18, colr);
+        }
+        if (drawing == 1) {
+            letter = vk_char(n->vk);
+            {
+                char t[2];
+                t[0] = letter;
+                t[1] = '\0';
+                draw_text_scale(x + 2, y + (sprite >= 5 ? 4 : 15), t,
+                                15, 0, 1);
+            }
+        }
+    }
+}
+
+static void draw_feedback(DWORD now) {
+    const char *label = "MISS";
+    int col = 9;
+    int w, x;
+    if (g_game.lastGradeMs == 0 || now - g_game.lastGradeMs >= 450) {
+        return;
+    }
+    if (g_game.lastGrade == 3) {
+        label = "PERFECT";
+        col = 11;
+    } else if (g_game.lastGrade == 2) {
+        label = "GREAT";
+        col = 10;
+    } else if (g_game.lastGrade == 1) {
+        label = "GOOD";
+        col = 7;
+    }
+    w = (int)strlen(label) * 6 - 1;
+    x = (SHEET_X + SCREEN_W) / 2 - w / 2;
+    draw_text_scale(x, 226, label, col, 0, 1);
+    if (g_haveLamp) {
+        draw_sprite(g_lampData, LAMP_COLOR_BYTES, 2, LAMP_W, LAMP_H,
+                    HIT_X, BOTTOM_Y, 0, 0, SCREEN_W, SCREEN_H);
+    }
 }
 
 static void render_play(DWORD now) {
-    int i;
-    int fieldX = 10;
-    int fieldW = 300;
-    int hitY = 198;
-    int fieldTop = 36;
-    int fieldBottom = 214;
-    int laneCount = (int)g_game.laneCount;
-
-    use_bg();
-    fill_rect(0, 0, SCREEN_W, 30, 0);
-    fill_rect(0, 30, SCREEN_W, 1, 7);
-    {
-        char buf[48];
-        sprintf(buf, "SCORE %05d", (int)g_game.score);
-        draw_text_scale(4, 4, buf, 15, -1, 1);
-        sprintf(buf, "P%d G%d D%d M%d", (int)g_game.perfect,
-                 (int)g_game.great, (int)g_game.good, (int)g_game.miss);
-        draw_text_scale(4, 16, buf, 7, -1, 1);
-        sprintf(buf, "COMBO %d", (int)g_game.combo);
-        draw_text_scale(154, 16, buf, 15, -1, 1);
-    }
-    fill_rect(230, 5, 84, 9, 7);
-    fill_rect(231, 6, 82, 7, 4);
-    {
-        int gw = (int)g_game.gauge * 82 / 100;
-        if (gw > 0) {
-            fill_rect(231, 6, gw, 7, 10);
-        }
-    }
-    draw_text_scale(196, 4, "GAUGE", 7, -1, 1);
-
-    /* Playfield lanes and dotted separators. */
-    fill_rect(fieldX - 1, fieldTop - 1, fieldW + 2, fieldBottom - fieldTop + 2, 8);
-    fill_rect(fieldX, fieldTop, fieldW, fieldBottom - fieldTop, 4);
-    dither_rect(fieldX, fieldTop, fieldW, fieldBottom - fieldTop, 4, 0);
-    for (i = 0; i <= laneCount; ++i) {
-        int x = fieldX + (i * fieldW) / laneCount;
-        int y;
-        for (y = fieldTop; y <= fieldBottom; y += 2) {
-            px(x, y, 8);
-        }
-    }
-    fill_rect(fieldX, hitY, fieldW, 2, 11);
-    fill_rect(fieldX, hitY + 2, fieldW, 1, 3);
-
-    for (i = 0; i < g_game.noteCount; ++i) {
-        Note *n = &g_game.notes[i];
-        long dt;
-        long dy;
-        int y;
-        int x0, x1, w, col;
-        if (n->state != 0) {
-            continue;
-        }
-        dt = (long)n->timeMs - (long)g_game.elapsedMs;
-        dy = dt * 110 / 1000;
-        y = hitY - (int)dy;
-        if (y < fieldTop || y > fieldBottom - 8) {
-            continue;
-        }
-        x0 = fieldX + ((int)n->lane * fieldW) / laneCount;
-        x1 = fieldX + (((int)n->lane + 1) * fieldW) / laneCount;
-        w = x1 - x0;
-        if (w < 4) {
-            x0 = fieldX + ((int)n->lane * fieldW) / laneCount;
-            w = 3;
-        } else {
-            x0 += 1;
-            w -= 2;
-        }
-        if (n->lane < 10) {
-            col = 10;
-        } else if (n->lane < 20) {
-            col = 14;
-        } else {
-            col = 13;
-        }
-        fill_rect(x0 - 1, y - 1, w + 2, 10, 0);
-        fill_rect(x0, y, w, 8, col);
-        fill_rect(x0, y, w, 2, 15);
-    }
-
-    if (now - g_game.lastGradeMs < 450 && g_game.lastGradeMs != 0) {
-        const char *label = "MISS";
-        int col = 9;
-        if (g_game.lastGrade == 3) {
-            label = "PERFECT";
-            col = 11;
-        } else if (g_game.lastGrade == 2) {
-            label = "GREAT";
-            col = 10;
-        } else if (g_game.lastGrade == 1) {
-            label = "GOOD";
-            col = 7;
-        }
-        draw_text_center(146, label, col, 0, 2);
-    }
-
-    fill_rect(0, 226, SCREEN_W, 14, 0);
-    {
-        int pw = (int)((g_game.elapsedMs * 300) / (g_game.durationMs ?
-                                                  g_game.durationMs : 1));
-        if (pw > 300) {
-            pw = 300;
-        }
-        if (pw > 0) {
-            fill_rect(10, 231, pw, 4, 14);
-        }
-        draw_text_scale(4, 228, "ESC: MENU", 7, -1, 1);
-    }
+    use_bottom();
+    draw_cg_top(g_game.elapsedMs, now);
+    draw_panel(now);
+    draw_clef(now);
+    draw_notes(now);
+    draw_feedback(now);
 }
 
-static void render_result(void) {
-    char buf[64];
+static void render_result(DWORD now) {
     int px0 = 40;
-    int py0 = 38;
-    use_bg();
-    dither_rect(0, 0, SCREEN_W, SCREEN_H, 0, 8);
-    fill_rect(px0, py0, 240, 164, 0);
-    fill_rect(px0 + 2, py0 + 2, 236, 160, 4);
-    fill_rect(px0 + 4, py0 + 4, 232, 156, 7);
-    fill_rect(px0 + 6, py0 + 6, 228, 152, 4);
-    draw_text_center(py0 + 12, "RESULT", 11, 0, 2);
-    draw_text_center(py0 + 32, g_game.title, 15, 0, 1);
-    draw_text_center(py0 + 46, g_game.failed ? "FAILED" : "CLEAR!", 
+    int py0 = 22;
+    char buf[64];
+    use_bottom();
+    draw_cg_top(g_game.elapsedMs, now);
+    dither_rect(0, 0, SCREEN_W, BOTTOM_Y, 0, 8);
+    fill_rect(px0, py0, 240, 116, 0);
+    fill_rect(px0 + 2, py0 + 2, 236, 112, 4);
+    fill_rect(px0 + 4, py0 + 4, 232, 108, 7);
+    fill_rect(px0 + 6, py0 + 6, 228, 104, 4);
+    draw_text_center(py0 + 10, "RESULT", 11, 0, 2);
+    draw_text_center(py0 + 28, g_game.title, 15, 0, 1);
+    draw_text_center(py0 + 40, g_game.failed ? "FAILED" : "CLEAR!",
                      g_game.failed ? 9 : 10, 0, 1);
     sprintf(buf, "PERFECT %d  GREAT %d", (int)g_game.perfect,
-             (int)g_game.great);
-    draw_text_center(py0 + 64, buf, 15, 0, 1);
-    sprintf(buf, "GOOD %d  MISS %d", (int)g_game.good,
-             (int)g_game.miss);
-    draw_text_center(py0 + 78, buf, 15, 0, 1);
+            (int)g_game.great);
+    draw_text_center(py0 + 54, buf, 15, 0, 1);
+    sprintf(buf, "GOOD %d  MISS %d", (int)g_game.good, (int)g_game.miss);
+    draw_text_center(py0 + 66, buf, 15, 0, 1);
     sprintf(buf, "SCORE %05d  MAX COMBO %d", (int)g_game.score,
-             (int)g_game.maxCombo);
-    draw_text_center(py0 + 96, buf, 11, 0, 1);
-    draw_text_center(py0 + 116, "R: RETRY   ESC: EXIT", 7, 0, 1);
+            (int)g_game.maxCombo);
+    draw_text_center(py0 + 80, buf, 11, 0, 1);
+    draw_text_center(py0 + 96, "R: RETRY   ESC: EXIT", 7, 0, 1);
 }
 
 void render_frame(void) {
+    DWORD now;
     if (g_canvas == NULL) {
         return;
     }
+    now = timeGetTime();
     if (g_game.state == STATE_TITLE) {
-        render_title(timeGetTime());
+        render_title(now);
     } else if (g_game.state == STATE_PLAY) {
-        render_play(timeGetTime());
+        render_play(now);
     } else {
-        render_result();
+        render_result(now);
     }
 }
 
 void render_present(HDC hdc, int clientW, int clientH) {
     int scale;
     int destW, destH, ox, oy;
+    RECT rc;
     static int logged = 0;
     if (g_canvas == NULL) {
         return;
@@ -412,6 +859,13 @@ void render_present(HDC hdc, int clientW, int clientH) {
     destH = SCREEN_H * scale;
     ox = (clientW - destW) / 2;
     oy = (clientH - destH) / 2;
+    if (ox != 0 || oy != 0 || destW != clientW || destH != clientH) {
+        rc.left = 0;
+        rc.top = 0;
+        rc.right = clientW;
+        rc.bottom = clientH;
+        FillRect(hdc, &rc, GetStockObject(BLACK_BRUSH));
+    }
     SetStretchBltMode(hdc, COLORONCOLOR);
     StretchDIBits(hdc, ox, oy, destW, destH, 0, 0, SCREEN_W, SCREEN_H,
                   (const void FAR *)g_canvas, (LPBITMAPINFO)&g_dib,

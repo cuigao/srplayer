@@ -67,7 +67,7 @@ SR.EXE
 
 ```text
 game: pack loaded
-render: BG loaded first=66 64 last=44 44
+render: new SR layout initialized
 win31: startup
 win31: cmdshow=1
 render: client=640x480 first=66
