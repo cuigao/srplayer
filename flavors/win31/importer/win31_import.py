@@ -1,0 +1,269 @@
+"""Convert an sr-song/1 package into a Win3.1 Player resource pack.
+
+Inputs are canonical `sr-song/1` packages (e.g. data/songs/demo or output of
+the mainline `srimport` command).  This importer is host-side only; it does not
+parse retail or editor formats directly.
+
+Usage:
+  python flavors/win31/importer/win31_import.py `
+      --song data/songs/demo --out out/win31/pack [--max-seconds 60]
+
+Output (8.3 uppercase names):
+  PACK.INI   key=value manifest
+  CHART.TXT  time_ms,vk,lane  (one note per line, sorted)
+  BG.DAT     320x240 4bpp bottom-up raw, fixed 16-color palette
+  AUDIO.WAV  optional PCM 8-bit mono 11025 Hz (or omitted if silent)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import wave
+from array import array
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+TOOLS = Path(__file__).resolve().parents[1] / "tools"
+sys.path.insert(0, str(TOOLS))
+import art_style  # noqa: E402
+
+TICKS_PER_SECOND = 88200
+WORDS_PER_MS = 88.2
+AUDIO_RATE = 11025
+
+
+def lane_for_key(key: str) -> int:
+    """Same playable keyboard mapping as the mainline hard chart."""
+    table = {
+        "a": 0, "s": 1, "d": 2, "f": 3, "g": 8, "h": 9, "j": 4, "k": 5,
+        "l": 6, ";": 7, "q": 10, "w": 11, "e": 12, "r": 13, "t": 18,
+        "y": 19, "u": 14, "i": 15, "o": 16, "p": 17, "z": 20, "x": 21,
+        "c": 22, "v": 23, "b": 28, "n": 29, "m": 24, ",": 25, ".": 26,
+        "/": 27,
+    }
+    return table.get(key.lower(), 0)
+
+
+def vk_for_key(key: str) -> int:
+    """Windows 3.1 virtual-key code sent by WM_KEYDOWN for a chart key."""
+    c = key.upper()
+    if "A" <= c <= "Z" or "0" <= c <= "9":
+        return ord(c)
+    return {";": 0xBA, ",": 0xBC, ".": 0xBE, "/": 0xBF}.get(key, ord("A"))
+
+
+def ascii_text(value: str, fallback: str, upper: bool = True) -> str:
+    text = value if value.strip() else fallback
+    if upper:
+        text = text.upper()
+    text = "".join(ch if 32 <= ord(ch) < 127 else "?" for ch in text)
+    text = text.replace("\n", " ").replace("\r", " ").strip()
+    return text[:40] or fallback
+
+
+def parse_chart(path: Path, max_seconds: float) -> tuple[list[tuple[int, int, int]], int]:
+    import csv
+
+    max_tick = int(max_seconds * TICKS_PER_SECOND) if max_seconds > 0 else None
+    notes: list[tuple[int, int, int]] = []
+    with path.open("r", encoding="utf-8-sig", newline="") as handle:
+        for row in csv.DictReader(handle):
+            key = (row.get("key") or "").strip().lower()
+            if not key:
+                continue
+            tick = int(row["tick"])
+            if max_tick is not None and tick > max_tick:
+                continue
+            time_ms = int(round(tick / WORDS_PER_MS))
+            notes.append((time_ms, vk_for_key(key), lane_for_key(key)))
+    notes.sort(key=lambda item: (item[0], item[2]))
+    lanes = max((n[2] for n in notes), default=7) + 1
+    return notes, lanes
+
+
+def write_wav_pcm_u8_mono(path: Path, samples: bytes, rate: int = AUDIO_RATE) -> None:
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(1)
+        out.setframerate(rate)
+        out.writeframes(samples)
+
+
+def resample_wav_to_u8(src: Path, dst: Path, rate: int = AUDIO_RATE,
+                       max_seconds: float = 0.0) -> float:
+    with wave.open(str(src), "rb") as w:
+        channels = w.getnchannels()
+        width = w.getsampwidth()
+        src_rate = w.getframerate()
+        frames = w.getnframes()
+        raw = w.readframes(frames)
+    if width == 1:
+        vals = array("B", raw)
+        vals = [int((v - 128) * 256) for v in vals]
+    elif width == 2:
+        vals = array("h")
+        vals.frombytes(raw)
+        if sys.byteorder != "little":
+            vals.byteswap()
+    elif width == 3:
+        vals = []
+        for i in range(0, len(raw), 3):
+            v = int.from_bytes(raw[i:i + 3], "little", signed=True)
+            vals.append(v >> 8)
+    elif width == 4:
+        vals = array("i")
+        vals.frombytes(raw)
+        if sys.byteorder != "little":
+            vals.byteswap()
+        vals = [v >> 16 for v in vals]
+    else:
+        raise ValueError(f"unsupported WAV sample width: {width}")
+
+    if channels > 1:
+        mono = []
+        for i in range(0, len(vals), channels):
+            chunk = vals[i:i + channels]
+            mono.append(sum(chunk) // len(chunk))
+        vals = mono
+
+    limit = int(max_seconds * src_rate) if max_seconds > 0 else len(vals)
+    limit = min(limit, len(vals))
+    out_count = int(limit * rate / src_rate)
+    out = bytearray(out_count)
+    # Nearest-neighbour downsampling is enough for a 1990s 8-bit mono BGM.
+    for i in range(out_count):
+        si = int(i * src_rate / rate)
+        if si >= limit:
+            si = limit - 1
+        sample = vals[si] if si >= 0 else 0
+        out[i] = max(0, min(255, (sample >> 8) + 128))
+    write_wav_pcm_u8_mono(dst, bytes(out), rate)
+    return out_count / float(rate)
+
+
+def convert_audio(src: Path, dst: Path, max_seconds: float) -> float:
+    if not src.is_file():
+        return 0.0
+    if src.suffix.lower() == ".wav":
+        return resample_wav_to_u8(src, dst, max_seconds=max_seconds)
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError(f"ffmpeg is required to convert {src}")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_wav = Path(tmp) / "src.wav"
+        cmd = [ffmpeg, "-y", "-loglevel", "error", "-i", str(src),
+               "-ac", "1", "-ar", str(AUDIO_RATE), "-acodec", "pcm_u8", str(tmp_wav)]
+        subprocess.run(cmd, check=True)
+        return resample_wav_to_u8(tmp_wav, dst, max_seconds=max_seconds)
+
+
+def build_pack(song_dir: Path, out_dir: Path, max_seconds: float,
+               no_audio: bool, bg_mode: str, dither: float,
+               contrast: float) -> dict:
+    song_json = song_dir / "song.json"
+    if not song_json.is_file():
+        raise FileNotFoundError(f"missing {song_json}")
+    meta = json.loads(song_json.read_text(encoding="utf-8-sig"))
+    if meta.get("format") != "sr-song/1":
+        raise ValueError("expected sr-song/1 package")
+
+    charts = meta.get("charts") or {}
+    chart_rel = charts.get("hard") or charts.get("normal") or charts.get("easy")
+    if not chart_rel:
+        raise ValueError("song has no chart")
+    notes, lanes = parse_chart(song_dir / chart_rel, max_seconds)
+
+    title_obj = meta.get("title") or {}
+    sub_obj = meta.get("subtitle") or {}
+    title = title_obj.get("en") or title_obj.get("zh") or title_obj.get("ja") or meta.get("id", "SONG")
+    subtitle = sub_obj.get("en") or sub_obj.get("zh") or sub_obj.get("ja") or ""
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with (out_dir / "CHART.TXT").open("w", encoding="ascii", newline="\n") as handle:
+        for time_ms, vk, lane in notes:
+            handle.write(f"{time_ms},{vk},{lane}\n")
+
+    # Background: song bg if present, otherwise procedural demo scene.
+    bg_out = out_dir / "BG.DAT"
+    bg_files = []
+    bg = meta.get("background") or {}
+    base = (bg.get("base") or "").strip()
+    if base:
+        cand = song_dir / base
+        if cand.is_file():
+            bg_files.append(cand)
+    if bg_mode == "none":
+        pass
+    elif bg_mode == "procedural" or not bg_files:
+        rows = art_style.demo_indexes()
+        art_style.write_raw4(bg_out, rows)
+    else:
+        rows = art_style.stylize_image(bg_files[0], dither=dither, contrast=contrast)
+        art_style.write_raw4(bg_out, rows)
+
+    # Audio: always 8-bit mono 11025 Hz PCM, capped to max_seconds.
+    audio_out = out_dir / "AUDIO.WAV"
+    audio_duration = 0.0
+    audio_file = (meta.get("audio") or {}).get("file") or ""
+    if not no_audio and audio_file and (song_dir / audio_file).is_file():
+        audio_duration = convert_audio(song_dir / audio_file, audio_out, max_seconds)
+    else:
+        audio_out.unlink(missing_ok=True)
+
+    last_note_ms = notes[-1][0] if notes else 0
+    duration_ms = int(round(max(audio_duration * 1000.0,
+                                last_note_ms + 2000.0 if notes else 0.0,
+                                10000.0)))
+    if max_seconds > 0:
+        duration_ms = min(duration_ms, int(max_seconds * 1000))
+
+    pack_lines = [
+        f"ID={ascii_text(str(meta.get('id', 'SONG')), 'SONG')}",
+        f"TITLE={ascii_text(str(title), 'SONG')}",
+        f"SUBTITLE={ascii_text(str(subtitle), '')}",
+        f"NOTES={len(notes)}",
+        f"LANES={max(1, lanes)}",
+        f"DURATIONMS={duration_ms}",
+        f"BG={'BG.DAT' if bg_out.is_file() else ''}",
+        f"AUDIO={'AUDIO.WAV' if audio_out.is_file() else ''}",
+        "FORMAT=WIN31PACK1",
+    ]
+    (out_dir / "PACK.INI").write_text("\n".join(pack_lines) + "\n", encoding="ascii")
+    return {
+        "song": str(song_dir),
+        "out": str(out_dir),
+        "notes": len(notes),
+        "lanes": max(1, lanes),
+        "duration_ms": duration_ms,
+        "audio_seconds": round(audio_duration, 3),
+        "background": "song" if bg_files and bg_mode != "procedural" else "procedural",
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--song", required=True)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--max-seconds", type=float, default=60.0,
+                        help="0 = full song; default caps BGM/chart to 60s")
+    parser.add_argument("--no-audio", action="store_true")
+    parser.add_argument("--bg-mode", choices=("auto", "procedural", "none"),
+                        default="auto")
+    parser.add_argument("--dither", type=float, default=0.55)
+    parser.add_argument("--contrast", type=float, default=1.05)
+    args = parser.parse_args()
+    result = build_pack(Path(args.song), Path(args.out), args.max_seconds,
+                        args.no_audio, args.bg_mode, args.dither, args.contrast)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
