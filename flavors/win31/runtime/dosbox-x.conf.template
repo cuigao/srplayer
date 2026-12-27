@@ -21,11 +21,11 @@ core=auto
 cycles=max
 
 [sblaster]
-sbtype=sb16
+# Win3.1 tested config: Creative SB20SND.DRV + Device=vsbpd.386
+sbtype=sb2
 sbbase=220
 irq=5
 dma=1
-hdma=5
 
 [autoexec]
 mount c "@WIN31_DIR@"

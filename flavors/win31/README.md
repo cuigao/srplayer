@@ -70,7 +70,7 @@ SR.EXE
 
 ## 当前状态
 
-- [x] Open Watcom Win16 编译链接产生 NE `SR.EXE`（约 33KB / 32,912 字节）
+- [x] Open Watcom Win16 编译链接产生 NE `SR.EXE`（约 33KB / 33,112 字节）
 - [x] `sr-song/1` 导入器（demo / 本地 SR01 均验证）
 - [x] 16 色 320×240 风格化预览与 4bpp 原始帧
 - [x] DOSBox-X/86Box 运行配置与部署脚本
@@ -78,7 +78,10 @@ SR.EXE
   demo 标题/演奏/命中(5 Perfect + 5 Great, score 8500)/结果/重试/退出，
   SR01 45s 标题与 23 lane 演奏画面、背景导入显示；详见 `docs/07-testing.md`
 - [x] 声卡不可用时的静音回退（`SR.LOG: audio: waveOutOpen failed; running silent`）
-- [ ] Win3.1 声卡驱动安装后的 `waveOut` 实际播放验收
+- [x] Win3.1 声卡驱动验收（Creative SB20SND.DRV + VSBPD.386，DOSBox-X `sbtype=sb2`）：
+  `audio: devs=1 open_rc=0 ...`、`audio: waveOut streaming started`
 - [ ] 86Box 第二执行器验收
+- [ ] 完整 45s SR01 曲目跑到结果页
+
 
 详细文档从 [`docs/01-architecture.md`](docs/01-architecture.md) 开始阅读。

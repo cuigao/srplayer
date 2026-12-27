@@ -95,9 +95,14 @@ foreach ($i in 1..6) {
 
 实测安装结果：
 - 显示驱动 `SYSTEM.INI: display.drv=vga.drv`（Standard VGA 640×480 16 色）；
-- 未安装声卡驱动（`mmsystem.dll` 存在但无 wave 设备驱动），Player
-  `waveOutOpen` 失败时自动静音并写 `SR.LOG`；后续如安装 Sound Blaster
-  驱动（SETUP.INF 含 SB 1.0/1.5 `sndblst*.drv`）可再做有声验收。
+- 无驱动时 `mmsystem.dll` 存在但无 wave 设备，Player `waveOutOpen`
+  失败时自动静音并写 `SR.LOG`（已实测静音回退）；
+- **声卡驱动实测方案**见 `runtime/sound-blaster-win31.md`：
+  Creative Windows 3.1 驱动包（`SB20SND.DRV`/`SBFM.DRV`/`VSBPD.386`）
+  + DOSBox-X `sbtype=sb2`，`[drivers] Wave=sb20snd.drv`、
+  `[sndblst.drv] port=220/int=5/dmachannel=1`，实测
+  `waveOutGetNumDevs=1`、`waveOutOpen rc=0`、流式播放启动；
+  驱动文件只缓存本地 `local/win31/snddrv/`，不提交仓库。
 
 > 如果只使用经典 DOSBox 0.74，Win3.1 386 增强模式兼容性较差，不在本项目
 > 支持路径内；请优先 DOSBox-X。
@@ -118,7 +123,9 @@ Standard VGA 640×480 16 色下无需自定义调色板。
 - Machine：486DX2/66 或 Pentium 级别；
 - RAM：16MB 或以上；
 - Video：S3 Trio64 或 Standard VGA，显存 ≥1MB，目标模式 640×480 16 色；
-- Sound：Sound Blaster 16（address 220h, IRQ 5, DMA 1/5）；
+- Sound：Sound Blaster 2.0 / 16（base 220h, IRQ 5, DMA 1；Win3.1 侧
+  可用 Creative `SB20SND.DRV` 或 SB16 专用驱动，见
+  `runtime/sound-blaster-win31.md`）；
 - Storage：IDE 200MB–500MB 硬盘镜像，安装 MS-DOS 6.22 + Windows 3.1；
 - 安装介质：Win3.1 3.5 英寸软盘镜像 `Disk01..06.img`。
 

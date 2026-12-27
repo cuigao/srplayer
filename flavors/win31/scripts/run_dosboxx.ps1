@@ -62,11 +62,10 @@ core=auto
 cycles=max
 
 [sblaster]
-sbtype=sb16
+sbtype=sb2
 sbbase=220
 irq=5
 dma=1
-hdma=5
 
 [autoexec]
 mount c "$winDir"

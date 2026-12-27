@@ -13,7 +13,7 @@ python flavors\win31\tests\check_exe.py
 
 已验证项（2026-12-28，Open Watcom 2.0 beta win-x64）：
 
-- `SR.EXE`：MZ + NE 头，32,912 字节，由 `wcl -bt=windows -l=windows -ml`
+- `SR.EXE`：MZ + NE 头，33,112 字节，由 `wcl -bt=windows -l=windows -ml`
   加 `mmsystem.lib` 链接成功；
 - demo 导入：10 notes / 8 lanes / 12,000ms；`AUDIO.WAV` 为
   8-bit mono 11025Hz 132,300 帧（12.0s）；`BG.DAT` 38,400 字节；
@@ -51,11 +51,25 @@ python flavors\win31\tests\check_exe.py
    `title.png`、`play_demo.png`、`result_demo.png`、`SR_demo.LOG`、
    `title_sr01.png`、`play_sr01.png`、`SR_sr01.LOG`。
 
+## Win3.1 声卡 / waveOut 验收（2026-12-28）
+
+- 测试中曾遇两类问题：
+  1. 只装内置 `SNDBLST2.DRV` 时 `waveOutGetNumDevs` 仍为 0；
+     最终使用 Creative Windows 3.1 驱动包（`SB20SND.DRV`/`SBFM.DRV`/
+     `VSBPD.386`，见 `runtime/sound-blaster-win31.md`）并在 DOSBox-X
+     使用 `sbtype=sb2`，`devs=1`。
+  2. 驱动加载后 `waveOutOpen` 返回 `32 (WAVERR_BADFORMAT)`：原因是
+     Win3.1 需要 `PCMWAVEFORMAT`（含 `wBitsPerSample`），原代码只传
+     `WAVEFORMAT`；改为 `PCMWAVEFORMAT` + `wBitsPerSample=8` 后
+     `open_rc=0`。
+- 实机结果：`audio: devs=1 open_rc=0 fmt=1 ch=1 rate=11025 bits=8`、
+  `audio: waveOut streaming started`，完整 12s demo 跑完 Result 无崩溃；
+  证据 `out/win31/smoke/SR_demo_audio.LOG`、`result_demo_audio.png`。
+- 未做录音/听感客观采集；驱动与 DOSBox-X 音频初始化成功且流式
+  缓冲入队成功（`streaming started`）。
+
 ## 仍待验收
 
-- **Win3.1 `waveOut` 实际出声**：当前 VM 未安装 Win3.1 声卡驱动，
-  只验证了失败静音回退；安装 Sound Blaster 驱动后检查
-  `SR.LOG: audio: waveOut streaming started` 与听感；
 - **86Box 第二执行器**：按 `runtime/86box.md` 手动配置后重复本清单；
 - 完整 45s SR01 曲目跑完与结果页（当前验证了标题/10s Play 画面）；
 - 自动冒烟模式（可选后续）。

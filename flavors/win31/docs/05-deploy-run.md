@@ -71,7 +71,8 @@ render: BG loaded first=66 64 last=44 44
 win31: startup
 win31: cmdshow=1
 render: client=640x480 first=66
-audio: waveOutOpen failed; running silent   # 无声卡驱动时
+audio: devs=1 open_rc=0 fmt=1 ch=1 rate=11025 bits=8
+audio: waveOut streaming started
 game: play started
 game: hit note=0 diff=-22 grade=2
 ...
