@@ -82,10 +82,26 @@ key-down 判定用当前音频 tick（可叠加 `--input-offset-ms`）；Auto/Mi
 
 ## 帧率对行为的影响
 
-- 音符位置、判定窗口：**不受影响**（音频时钟）。
-- 输入采样：每帧一次，60Hz 约 16.7ms，144Hz 约 6.9ms。
-- 反馈动画：谱号/HitLamp 已确认按 **30Hz update tick** 计数；
-  是否还有按渲染帧计数的动画，待 30/60/144Hz 实测。
+- 音符位置、判定窗口阈值：**不受影响**（音频时钟 words、1176/4704/9408 阈值，
+  `0x451870`/`0x452000` 不读 FPSMode）。
+- 主循环唤醒（2026-12-28 复核，详见 `specs/19` §1）：
+  - `[form+314h]` 是主循环 mutex（`CreateMutexA` 对象），`Wait ...[+314] INFINITE`
+    是加锁/解锁，不是事件等待；
+  - FULL/NOSYNC 不等待事件，仅当 `[0x6C2190]==2` 时 `Sleep(1)`，否则忙转；
+  - 30/15 在加锁后 `WaitForSingleObject([form+8Ch], 100ms)`，`[form+8Ch]` 由
+    30Hz 心跳 `0x41E43A` pulse；
+  - gate：FULL/NOSYNC 恒 step；30FPS 需 `frames>0`（约 30Hz step，delta≈1）；
+    15FPS 需 `frames>1`（约 15Hz step，delta≈2）。
+- 输入采样：FULL 下 step 高频执行，`0x451870` 更新门控为 `delta>0 || 音频
+  位置(10ms 量化)变化`，按键消费按 `delta>0` 约 30Hz tick；30FPS step 约
+  30Hz；15FPS 输入消费/扫描约 15Hz、`[lo,hi]` 窗口变宽（约 66.7ms 量级），
+  有效判定时序会变化。
+- 输入采样（按渲染帧角度）：60Hz 约 16.7ms，144Hz 约 6.9ms；但按键消费
+  仍受 `delta>0` 30Hz tick 门控。
+- 反馈动画：谱号/HitLamp 已确认按 **30Hz update tick** 计数；15FPS 下每
+  step 一次（约 15Hz 调用）也会改变反馈节奏。
+- 原版没有暴露 FPSMode 的正常配置入口（只有内部 `[form+9Ch]` 与字符串映射代码）；
+  30/15 只能作为调试器/内存 patch 实验，不是正常游戏设置。
 
 ## 复刻要求
 

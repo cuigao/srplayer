@@ -9,19 +9,43 @@
 
 ```text
 0x41E970 主循环
-  ├─ Wait [form+314h] INFINITE        ; FPSMode = FULL
-  │  或 Wait [form+8Ch] 100ms         ; FPSMode = 30/15
+  ├─ WaitForSingleObject(*[form+314h], INFINITE) ; 主循环 mutex（不是事件）
+  ├─ fps = [form+9Ch]
+  │   if fps < 2: WaitForSingleObject([form+8Ch], 100ms) ; 30/15：等心跳事件
+  │   else if [0x6c2190] == 2: Sleep(1)                  ; FULL/NOSYNC 可选 1ms
   ├─ frames = [form+318h] - [form+31Ch]
   ├─ time   = [form+320h] - [form+324h]
-  ├─ [form+31Ch] = [form+318h]
-  ├─ [form+324h] = [form+320h]
-  ├─ FPSMode 门控（FULL 恒 step；30FPS 需 frames>0；15FPS 需 frames>1）
+  ├─ FPSMode 门控：
+  │     FULL/NOSYNC(2/3)：恒 pass
+  │     30FPS(1)：需 frames > 0
+  │     15FPS(0)：需 frames > 1
+  │     不满足 → ReleaseMutex 后回到循环开头（不更新 +31C）
+  ├─ pass 时提交 [form+31Ch] = [form+318h]、[form+324h] = [form+320h]
   ├─ 0x41E450                        ; 鼠标 enter/leave
-  └─ 0x41E550(delta, device)          ; step
+  ├─ 0x41E550(delta, device)          ; step
+  └─ ReleaseMutex(*[form+314h])       ; 0x41EB6B
 ```
 
 `+318` 由 5/10ms 心跳 `0x41E3D0` 推进；`delta` 是“自上次主循环以来
 新增的逻辑帧数”，因此 step 是**固定步长追帧**，不是可变 dt。
+
+**唤醒源复核（2026-12-28 静态反汇编）**：
+
+- `[form+314h]` 是 `0x424310` 用 `CreateMutexA(NULL, FALSE, NULL)` 创建的
+  4 字节互斥量对象的指针；主循环 `0x41E9AC` 用
+  `WaitForSingleObject(*[form+314h], INFINITE)` 加锁，`0x41EB6B` 用
+  `ReleaseMutex` 解锁。它**不是事件**，无竞争时立即返回，不是 VSync/定时器唤醒源。
+- `[form+8Ch]` 由 `0x41C4EA CreateEventW(NULL, FALSE, FALSE, NULL)` 创建，
+  是 auto-reset 事件。全程序 `PulseEvent` 只有 3 处：
+  - `0x41E43A`（心跳 `0x41E3D0`：`+318++` 每个 30Hz tick 后 pulse）；
+  - `0x41CFF2`、`0x41D06A`（状态切换/退出路径，唤醒等待中的主循环）。
+- FPSMode 分支精确语义：`fps < 2`（30/15）额外 `WaitForSingleObject([+8Ch], 100)`
+  （等 30Hz 心跳事件或 100ms 超时）；`fps >= 2`（FULL=2、NOSYNC=3）**不等待事件**，
+  仅当全局 `[0x6C2190] == 2` 时 `Sleep(1)`；否则主循环可忙转（动态 FULL 下
+  `0x41E970` 约 582 次/秒与之一致）。
+- gate 代码对应 `0x41EA32..0x41EA6C`：`fps==1` 且 `frames==0` 时不 pass；
+  `fps==0` 且 `frames<=1` 时不 pass；`fps>=2` 恒 pass；只有 pass 才在
+  `0x41EB1D` 提交 `+31C = +318`。
 
 ## 2. step `0x41E550` 全貌 `[静态]`
 
@@ -503,8 +527,8 @@ else:              speed = [ctrl+4] * arg1 / 100
 | `[form+318h]` / `[form+31Ch]` | 逻辑帧计数 / 上次 |
 | `[form+320h]` / `[form+324h]` | 时间累加 / 上次 |
 | `[form+328h]` | 墙钟 ms（无音频回退） |
-| `[form+8Ch]` | 帧/定时事件 |
-| `[form+314h]` | 主循环等待事件 |
+| `[form+8Ch]` | 心跳事件 handle（CreateEventW auto-reset；30Hz 心跳 + 状态切换 PulseEvent） |
+| `[form+314h]` | 主循环 mutex 对象指针（0x424310 → CreateMutexA；0x41E9AC 加锁 / 0x41EB6B ReleaseMutex） |
 | `[form+2E0h]` | 事件泵等待事件 |
 | `[form+158h]` | 事件队列 |
 | `[form+308h]` | 场景根（`0x49B190`/`0x49B000`） |
@@ -517,6 +541,7 @@ else:              speed = [ctrl+4] * arg1 / 100
 | `[form+204h/208h/20Ch]` | 过渡/背景对象（`0x420B20` 释放） |
 | `[form+218h/21Ch]` | 过渡平滑值 |
 | `[form+220h]` | 过渡完成标志 |
+| `[0x6C2190]` | 全局显示/窗口模式变量（FULL/NOSYNC 的 `Sleep(1)` 条件；==2 时生效） |
 | `[form+188h]` | 双图交叉淡化控制器（`0x41A3E0`） |
 | `[form+1CCh]` | 单图淡出控制器（`0x41A8A0`） |
 | `[form+178h/17Ch/184h]` | 淡入淡出速度参数 |

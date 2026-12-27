@@ -419,6 +419,14 @@ Free Play 入口 `0x4032F0` 在装好 music 委托后调 `0x422860`，把
 - 周期：FULL/30/15。
 - 职责：限帧。
 - 证据：`D-2026-10-18-05`、`ADR-0002`。
+- 2026-12-28 复核（`specs/19` §1）：主循环 `[form+314h]` 是 mutex
+  （`0x424310 → CreateMutexA`，`WaitForSingleObject(..., INFINITE)` /
+  `ReleaseMutex`），不是等待事件。FULL/NOSYNC 不等待事件，仅当
+  `[0x6C2190]==2` 时 `Sleep(1)`；30/15 才在加锁后
+  `WaitForSingleObject([form+8Ch], 100ms)`，`[form+8Ch]` 是 auto-reset
+  心跳事件（`0x41E43A` 由 `0x41E3D0` 在 `+318++` 后 pulse，另有
+  `0x41CFF2`/`0x41D06A` 状态切换 pulse）。gate 在 `0x41EA32..0x41EA6C`：
+  FULL/NOSYNC 恒 pass，30FPS 需 `frames>0`，15FPS 需 `frames>1`。
 
 **TimerResolution** `[实测]`
 - 时基：ms。

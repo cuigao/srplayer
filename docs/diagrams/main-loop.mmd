@@ -1,11 +1,20 @@
 flowchart TD
     A0["外层屏幕状态机 0x466F50<br/>state 1..10；Free Play 0x4032F0 → mode 4"] --> A["主循环 0x41E970"]
-    A --> B{"Wait：FULL=[+314] INFINITE<br/>30/15=[+8C] 100ms"}
-    B --> C["delta = +318 - +31C<br/>+31C = +318"]
+    A --> L["WaitForSingleObject(*[+314], INFINITE)<br/>主循环 mutex（CreateMutexA）"]
+    L --> B{"FPSMode = [+9C]"}
+    B -- "<2（30/15）" --> W["WaitForSingleObject([+8C], 100ms)<br/>心跳事件（30Hz PulseEvent）"]
+    B -- ">=2（FULL/NOSYNC）" --> S{"[0x6C2190]==2 ?"}
+    S -- "yes" --> SL["Sleep(1)"]
+    S -- "no" --> C
+    W --> C["frames = +318 - +31C"]
+    SL --> C
     C --> D{"FPSMode 门控"}
-    D -- "FULL" --> E["0x41E450 鼠标 enter/leave"]
-    D -- "30：delta>0 / 15：delta>1" --> E
-    D -- "不满足" --> A
+    D -- "FULL/NOSYNC：恒 pass" --> E["提交 +31C=+318<br/>0x41E450 → step(0x41E550)"]
+    D -- "30：frames>0" --> E
+    D -- "15：frames>1" --> E
+    D -- "不满足" --> R["ReleaseMutex(*[+314])"]
+    E --> R
+    R --> A
     E --> S["step 0x41E550(delta, device)"]
 
     S --> P["0x41E0A0 事件泵"]

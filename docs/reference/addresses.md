@@ -23,8 +23,12 @@ Image base: 0x400000
 | `0x4089A0` | 流对象 vtable+0x18：`IDirectSoundBuffer::GetCurrentPosition` + 回绕 | 高 |
 | `0x408450` | 流启动：`SetCurrentPosition(0)` + `Play(0,0,1)` | 高 |
 | `0x6811E8` | 流对象 vtable；`+0x18` → `0x4089A0` | 高 |
-| `0x41E3D0` | 心跳回调：`+A4` 子计数（10ms 触发 3/6/10，5ms 触发 6/13/20；仅 10/20 回零；13=66.7ms 取整）、`+318++`、`PulseEvent` | 高 |
-| `0x41E970` | 主循环：`delta = +318 - +31C` | 高 |
+| `0x41E3D0` | 心跳回调：`+A4` 子计数（10ms 触发 3/6/10，5ms 触发 6/13/20；仅 10/20 回零；13=66.7ms 取整）、`+318++`、`PulseEvent([form+8Ch])`（0x41E43A） | 高 |
+| `0x41E970` | 主循环：先 `WaitForSingleObject(*[form+314h], INFINITE)` 加 mutex（0x41E9AC），按 FPSMode 等 `[+8Ch]`/Sleep，gate 后 `delta = +318 - +31C`、`step`、`ReleaseMutex`（0x41EB6B） | 高 |
+| `0x41EA32..0x41EA6C` | FPSMode 门控：FULL/NOSYNC 恒 pass；30FPS `frames>0`；15FPS `frames>1` | 高 |
+| `0x424310` | 创建主循环 mutex 对象（`CreateMutexA(NULL,FALSE,NULL)`）；`[form+314h]` 指向它 | 高 |
+| `0x41C4EA` | `CreateEventW(NULL,FALSE,FALSE,NULL)` 创建 `[form+8Ch]` auto-reset 心跳事件 | 高 |
+| `0x41CFF2` / `0x41D06A` | 状态切换/退出路径 `PulseEvent([form+8Ch])` | 高 |
 | `0x41E550` | 主循环 step（`delta, device`，`ret 8`） | 高 |
 | `0x423BC0` | music update 包装（`[form+2E8h]`，2 参） | 高 |
 | `0x4035EC` | 创建 `0x44E730` 委托（vtable `0x6700FC`） | 高 |
