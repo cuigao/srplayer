@@ -73,6 +73,32 @@ local\tools\dosbox-x\bin\x64\Release\dosbox-x.exe
 
    能进入 Program Manager 即可。
 
+**本项目实测通过的免换盘安装法（2026-12-28）**：
+
+DOSBox-X 中逐张换盘可以用 `Ctrl+F4`，但更省事的是把 6 张安装软盘内容
+合并到同一目录作为 A:（Setup 只按文件名取文件，会直接读全所有磁盘文件）：
+
+```powershell
+$diskdir = 'local\win31\images\english\Microsoft Windows 3.1 (3.10.103) (3.5)'
+New-Item -ItemType Directory -Force local\win31\install\a | Out-Null
+foreach ($i in 1..6) {
+  & 'C:\Program Files\7-Zip\7z.exe' x -y '-olocal\win31\install\a' `
+    (Join-Path $diskdir ("Disk0$i.img"))
+}
+```
+
+然后用 `mount c local\win31\c`、`mount a local\win31\install\a`、
+`c:`、`a:\setup` 启动安装。实测英文版 3.10.103 可完整安装（复制文件约
+2–3 分钟 @3000 cycles/ms），无需中途换盘；安装完成选择
+`Return to MS-DOS`，退出 DOSBox-X 后即可用 `run_dosboxx.ps1` 挂载
+`local\win31\c` 启动 Win3.1。
+
+实测安装结果：
+- 显示驱动 `SYSTEM.INI: display.drv=vga.drv`（Standard VGA 640×480 16 色）；
+- 未安装声卡驱动（`mmsystem.dll` 存在但无 wave 设备驱动），Player
+  `waveOutOpen` 失败时自动静音并写 `SR.LOG`；后续如安装 Sound Blaster
+  驱动（SETUP.INF 含 SB 1.0/1.5 `sndblst*.drv`）可再做有声验收。
+
 > 如果只使用经典 DOSBox 0.74，Win3.1 386 增强模式兼容性较差，不在本项目
 > 支持路径内；请优先 DOSBox-X。
 

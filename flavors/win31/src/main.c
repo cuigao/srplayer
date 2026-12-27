@@ -109,23 +109,31 @@ int PASCAL WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     rc.top = 0;
     rc.right = WINDOW_W;
     rc.bottom = WINDOW_H;
-    AdjustWindowRect(&rc, WS_OVERLAPPEDWINDOW, FALSE);
-    x = (GetSystemMetrics(SM_CXSCREEN) - (int)(rc.right - rc.left)) / 2;
-    y = (GetSystemMetrics(SM_CYSCREEN) - (int)(rc.bottom - rc.top)) / 2;
+    x = (GetSystemMetrics(SM_CXSCREEN) - WINDOW_W) / 2;
+    y = (GetSystemMetrics(SM_CYSCREEN) - WINDOW_H) / 2;
     if (x < 0) {
         x = 0;
     }
     if (y < 0) {
         y = 0;
     }
-    hwnd = CreateWindow("SRWIN31", "SR Win31 - Fun Port", WS_OVERLAPPEDWINDOW,
-                        x, y, (int)(rc.right - rc.left),
-                        (int)(rc.bottom - rc.top), NULL, NULL, hInstance, NULL);
+    hwnd = CreateWindow("SRWIN31", "SR Win31 - Fun Port",
+                        WS_POPUP | WS_VISIBLE,
+                        x, y, WINDOW_W, WINDOW_H,
+                        NULL, NULL, hInstance, NULL);
     if (hwnd == NULL) {
         return 1;
     }
     render_frame();
-    ShowWindow(hwnd, nCmdShow);
+    {
+        char b[96];
+        sprintf(b, "win31: cmdshow=%d", (int)nCmdShow);
+        sr_log(b);
+    }
+    ShowWindow(hwnd, SW_SHOWNORMAL);
+    BringWindowToTop(hwnd);
+    SetActiveWindow(hwnd);
+    SetFocus(hwnd);
     UpdateWindow(hwnd);
     SetTimer(hwnd, TIMER_ID, 10, NULL);
 

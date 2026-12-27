@@ -8,7 +8,7 @@
 
 #define SCREEN_W 320
 #define SCREEN_H 240
-#define SCREEN_RAW_BYTES (SCREEN_W * SCREEN_H / 2)
+#define SCREEN_RAW_BYTES 38400UL
 
 #define MAX_NOTES 512
 #define PERFECT_MS 13

@@ -90,11 +90,22 @@ STATE_TITLE --SPACE/ENTER--> STATE_PLAY --durationMs--> STATE_RESULT
 
 ### 窗口/循环
 
-- 固定 `WS_OVERLAPPEDWINDOW` 窗口，客户区目标 640×480，居中；
+- 固定 **640×480 全屏无边框弹窗**（`WS_POPUP | WS_VISIBLE`，位于 (0,0)）；
+  避免 Win3.1 把带标题栏的窗口限制到 640×461 客户区，确保 320×240 画布
+  严格 2× 放大到 640×480；
+- `WM_PAINT` 先 `FillRect` 黑色清屏再 `StretchDIBits`，避免 Win3.1
+  `WM_ERASEBKGND return 1` 时残留旧窗口像素；启动后 `ShowWindow(SW_SHOWNORMAL)`/
+  `BringWindowToTop`/`SetActiveWindow`/`SetFocus` 确保盖过 Program Manager；
 - `SetTimer(hwnd, 1, 10, NULL)` + `GetMessage` 消息循环；Win3.1 实际
-  `WM_TIMER` 约 55ms 粒度，因此动画约 18Hz 左右，符合“非精确移植”；
+  `WM_TIMER`/`timeGetTime` 约 55ms 粒度，按键判定会有几十毫秒量化误差，
+  符合“非精确移植”；
 - 按键在 `WM_KEYDOWN` 中即时判定（忽略 bit30 重复标志），不等待定时器；
-- `SR.LOG`：当前目录追加文本日志（startup/play/result/audio 状态），
+- **16 位 int 注意**：4bpp 缓冲 38,400 字节超过 16 位 `int` 上限 32,767；
+  所有缓冲区偏移/循环使用 `unsigned long`，`put_px` 用
+  `(unsigned long)row * 160 + (x >> 1)`，否则 Win3.1 实机会只复制/绘制
+  低地址部分导致背景花屏；
+- `SR.LOG`：当前目录追加文本日志（startup、BG 加载首尾字节、client 尺寸、
+  play start、每次 hit 的 note/diff/grade、result 统计、audio 状态），
   便于虚拟机内冒烟检查。
 
 ## 与原版的差异
