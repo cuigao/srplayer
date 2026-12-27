@@ -4,6 +4,9 @@
 
 - 原生 **Win16 NE** 可执行文件，Open Watcom 16 位 C；
 - 固定 **640×480 16 色**输出，内部 **320×240 16 色**画布 2× 最近邻放大；
+- **SR 风格画面**：上方 CG 按 `anime.json` 时间线播放；下方左侧原版风格
+  score/gauge/clef/hit-lamp 面板，右侧**横向五线谱曲谱**（音符右→左滚动，
+  10 音高行，原版 note/clef/lamp 纹理像素化）；
 - 标准 Windows 3.1 16 色色板 + 有序抖动/硬边像素风；
 - 简化 timing：消息循环 + `timeGetTime`，判定阈值仍为
   Perfect 13ms / Great 53ms / Good 107ms；
@@ -70,13 +73,13 @@ SR.EXE
 
 ## 当前状态
 
-- [x] Open Watcom Win16 编译链接产生 NE `SR.EXE`（约 33KB / 33,112 字节）
+- [x] Open Watcom Win16 编译链接产生 NE `SR.EXE`（约 36KB / 36,292 字节）
 - [x] `sr-song/1` 导入器（demo / 本地 SR01 均验证）
 - [x] 16 色 320×240 风格化预览与 4bpp 原始帧
 - [x] DOSBox-X/86Box 运行配置与部署脚本
 - [x] **Win3.1 实机冒烟（DOSBox-X + 英文版 3.10.103，Standard VGA 640×480 16 色）**：
-  demo 标题/演奏/命中(5 Perfect + 5 Great, score 8500)/结果/重试/退出，
-  SR01 45s 标题与 23 lane 演奏画面、背景导入显示；详见 `docs/07-testing.md`
+  demo 标题/演奏/命中/结果/重试/退出；SR01 45s 标题/Play/CG 时间线/23 lanes
+  原版 note/clef/lamp 与横向曲谱画面；详见 `docs/07-testing.md`
 - [x] 声卡不可用时的静音回退（`SR.LOG: audio: waveOutOpen failed; running silent`）
 - [x] Win3.1 声卡驱动验收（Creative SB20SND.DRV + VSBPD.386，DOSBox-X `sbtype=sb2`）：
   `audio: devs=1 open_rc=0 ...`、`audio: waveOut streaming started`

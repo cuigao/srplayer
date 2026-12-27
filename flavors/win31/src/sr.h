@@ -25,7 +25,8 @@ typedef struct NoteTag {
     DWORD timeMs;
     WORD vk;
     WORD lane;
-    BYTE state; /* 0 pending, 1 hit, 2 missed */
+    BYTE state;    /* 0 pending, 1 hit, 2 missed */
+    DWORD stateMs; /* timeGetTime() when state changed */
 } Note;
 
 typedef struct GameTag {

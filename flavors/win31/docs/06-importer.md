@@ -27,49 +27,46 @@ python flavors\win31\importer\win31_import.py `
 ASCII `key=value`：
 
 ```ini
-ID=DEMO
-TITLE=DEMO PRACTICE
-SUBTITLE=GENERATED TEST SONG
-NOTES=10
-LANES=8
-DURATIONMS=12000
-BG=BG.DAT
+ID=SR01
+TITLE=BEYOND THE SKY
+SUBTITLE=SYMPHONIC RAIN THEME SONG
+NOTES=52
+LANES=23
+DURATIONMS=45000
+CG=CG.SCR
+UI=BOTTOM.DAT
 AUDIO=AUDIO.WAV
 FORMAT=WIN31PACK1
 ```
-
-`DURATIONMS` 取 `max(音频时长, 最后音符 + 2000ms, 10000ms)`，并在
-`--max-seconds > 0` 时截断到该值。`AUDIO=` 为空表示静音运行。
 
 ### `CHART.TXT`
 
 每行 `time_ms,vk,lane`（ASCII，按时间/lane 排序）：
 
 - `time_ms = round(tick / 88.2)`；
-- `vk` 为 Win3.1 `WM_KEYDOWN` 虚拟键码：
-  - 字母 `A-Z` = ASCII 大写；
-  - 数字 `0-9` = ASCII；
-  - `;` = `0xBA`，`,` = `0xBC`，`.` = `0xBE`，`/` = `0xBF`；
-- `lane` 与主线 `src/core/chart.cpp:laneForChar` 保持一致
-  （a=0,s=1,...,;=7, q=10..p=17, z=20../=27 等）。
+- `vk` 为 Win3.1 `WM_KEYDOWN` 虚拟键码（字母 A-Z / 数字 / `;`=0xBA 等）；
+- `lane` 与主线 `laneForChar` 一致；hard 谱面渲染时 `lane % 10` 映射到
+  10 个音高行。
 
-`LANES = max(lane)+1`；demo 为 8，SR01 全谱为 30（45s 截断样本为 23）。
+### 画面资源
 
-### `BG.DAT`
+- `CG.SCR`：`time_ms,file,transition`（原版 `anime.json` 的 `bgpic` 事件）；
+- `CGnn.DAT`：320×150 4bpp 底朝上 raw（24,000 B），固定 16 色；
+  默认 `--dither 0.0`（VM 实测高抖动在 16 色下过于噪点）；
+- `BOTTOM.DAT`：320×90 4bpp 底朝上 raw（14,400 B），左侧面板 + 右侧乐谱；
+- `NOTE.DAT`：10 个 10×24 sprite（color 120 B + mask 48 B = 168 B/个）；
+- `CLEF.DAT`：22×58（color 638 + mask 174 = 812 B）；
+- `LAMP.DAT`：10×12（color 60 + mask 24 = 84 B）。
 
-- 固定 320×240、4bpp、底朝上（DIB 顺序）；
-- 160 字节/行 × 240 行 = 38,400 字节，无文件头；
-- 高半字节为左像素，低半字节为右像素；
-- 调色板固定为 Windows 3.1 标准 16 色（索引见
-  `tools/art_style.py` 的 `STANDARD_16`）。
+`--ui-dir` 指定本机原版 UI 资源目录（如 `assets/ui/original`，可用
+`SR_WIN31_UI_DIR` 环境变量）：note/clef/lamp 从原版 PNG/BMP 像素化导入；
+未提供时生成程序化 16 色 fallback。原版素材不提交仓库。
 
 ### `AUDIO.WAV`
 
 - RIFF WAVE，PCM 8-bit 无符号 mono，11025 Hz；
-- 源为 WAV 时用 Python `wave` 直接重采样；OGG/MP3 等调用 `ffmpeg`
-  转 PCM 后再重采样；
-- `--max-seconds` 同时截断音频和谱面（默认 60s），用于控制 1990 年代
-  机器上的转换/播放负担；`--max-seconds 0` 不截断。
+- 源为 WAV 时用 Python `wave` 直接重采样；OGG/MP3 等调用 `ffmpeg`；
+- `--max-seconds` 同时截断音频/谱面/CG 事件（默认 60s，0=整曲）。
 
 ## 与主线导入器的关系
 

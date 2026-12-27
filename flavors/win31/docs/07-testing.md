@@ -13,7 +13,7 @@ python flavors\win31\tests\check_exe.py
 
 已验证项（2026-12-28，Open Watcom 2.0 beta win-x64）：
 
-- `SR.EXE`：MZ + NE 头，33,112 字节，由 `wcl -bt=windows -l=windows -ml`
+- `SR.EXE`：MZ + NE 头，36,292 字节，由 `wcl -bt=windows -l=windows -ml`
   加 `mmsystem.lib` 链接成功；
 - demo 导入：10 notes / 8 lanes / 12,000ms；`AUDIO.WAV` 为
   8-bit mono 11025Hz 132,300 帧（12.0s）；`BG.DAT` 38,400 字节；
@@ -21,7 +21,11 @@ python flavors\win31\tests\check_exe.py
   背景来自 `bg/01.png` 风格化，音频 ffmpeg/重采样转换为 45s；
 - `art_preview.py --demo` 及 `--input SR01/bg/01.png` 输出 1×/2× PNG 与
   38,400 字节 `.DAT`；
-- 单元测试 3/3 通过。
+- 单元测试 3/3 通过；
+- 新版 SR 布局（原版布局 4:3 适配）：上方 CG 时间线、下方左侧面板、
+  右侧横向五线谱；原版 `assets/ui/original` 的 note/clef/lamp 纹理导入；
+  VM 实机确认标题/Play/CG 切换/横向音符滚动/score/gauge/clef/lamp 动态
+  正常。
 
 ## Win3.1 虚拟机实机冒烟（DOSBox-X，2026-12-28）
 

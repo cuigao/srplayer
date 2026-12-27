@@ -71,14 +71,26 @@ STATE_TITLE --SPACE/ENTER--> STATE_PLAY --durationMs--> STATE_RESULT
 
 ### 渲染
 
-- 内部画布固定 **320×240，4bpp**（160 字节/行，38,400 字节）；
-- 固定 **Windows 3.1 标准 16 色色板**，不创建自定义调色板；
-- `BG.DAT` 与画布按 DIB 底朝上布局（第一字节对应屏幕第 239 行，
-  高半字节为左像素）；
-- `WM_PAINT` 中 `StretchDIBits` 按整数倍（默认 2× -> 640×480）
-  居中放大，最近邻（`COLORONCOLOR`）；
-- 画布和背景用两个独立 `GlobalAlloc(GMEM_MOVEABLE)` 块（各 38,400 字节，
-  均小于 64KB 段），避免 16 位大对象/段溢出。
+- 内部画布固定 **320×240，4bpp**（160 字节/行，38,400 字节），
+  固定 Windows 3.1 标准 16 色色板，`StretchDIBits` 2× 最近邻到 640×480；
+- 画面采用原版 1280×720 布局的 4:3 风格化适配：
+  - 顶部 `320×150`：CG 画面（原版 1280×454 图片 + `anime.json` 时间线；
+    支持直接切换和约 280ms Bayer 抖动淡入）；
+  - 底部左侧 `67×90`：score/gauge/clef/hit-lamp 面板；
+  - 底部右侧 `253×90`：横向五线谱曲谱（原版 sheet/note 几何，右→左滚动，
+    10 个音高行，打击线 x=98，约 0.075 px/ms 滚动）；
+- 资源文件（8.3 命名，全部 4bpp 底朝上 raw）：
+  - `BOTTOM.DAT` 320×90（14,400 B）：面板+乐谱静态底图；
+  - `NOTE.DAT`：10 个 10×24 带 1bpp mask 的音符 sprite（每记录 168 B）；
+  - `CLEF.DAT` 22×58、`LAMP.DAT` 10×12（带 mask）；
+  - `CG.SCR` + `CGnn.DAT` 320×150（每帧 24,000 B），按 elapsedMs 播 CG 时间线；
+- 原版 `assets/ui/original` 的 note/clef/lamp 纹理与歌曲 `bg/anime.json`
+  可由 `--ui-dir` 导入；原版 ornate 面板直接缩小到 16 色会产生噪点，因此
+  按原版布局/配色重新绘制清晰的 16 色像素面板（art-log 2026-12-28-04）；
+- 击键动态：音符命中后下移 2px/短暂保留；clef 弹跳；hit_lamp 亮起；
+  score 数字刷新/高亮；gauge 大格（>=40 时闪烁）与小格更新；底部判定词；
+- **16 位 int 注意**：4bpp 缓冲 38,400 字节超过 16 位 `int` 上限 32,767；
+  所有缓冲区偏移/循环使用 `unsigned long`。
 
 ### 音频
 

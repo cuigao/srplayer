@@ -199,6 +199,7 @@
 | D-2026-12-28-04 | 2026-12-28 | flavors/win31 趣味移植骨架与首版 Win16 Player | 完成首版（flavors/ 约定；win31 Open Watcom Win16 NE 32KB 编译通过；sr-song/1 导入器 demo/SR01 验证；640x480 16c 输出/320x240 4bpp 画布+固定 16 色+抖动预览；waveOut 流式音频/静音回退；文档 01-10+art-log；单元测试 3/3、check_exe MZ/NE；VM Win3.1 冒烟待本地安装后执行） | flavors、docs/devlog、INDEX |
 | D-2026-12-28-05 | 2026-12-28 | Win3.1 虚拟机首次实机冒烟与关键修复 | 完成（DOSBox-X + 英文 Win3.1 3.10.103 Standard VGA 640x480 16c；免换盘合并软盘安装；修复 16 位 int 溢出背景花屏、640x461 client 限制/清屏残留、HUD GAUGE；demo 标题/演奏/命中 P5 G5 score8500/结果/重试/退出、SR01 45s 标题+23 lane Play 通过；静音回退验证；声卡实际出声与 86Box 待验收） | flavors/win31、docs/devlog、INDEX |
 | D-2026-12-28-06 | 2026-12-28 | Win3.1 waveOut 音频实机验收与 PCMWAVEFORMAT 修复 | 完成（Creative SB20SND.DRV/SBFM.DRV/VSBPD.386 + DOSBox-X sb2；内置 sndblst2 无 wave 设备；修复 WAVEFORMAT->PCMWAVEFORMAT wBitsPerSample=8 的 WAVERR_BADFORMAT(32)；实测 devs=1 open_rc=0 streaming started，12s demo 跑完 Result；驱动配置文档/模板/run 脚本更新；86Box 与 SR01 45s 全程待后续） | flavors/win31、docs/devlog、INDEX |
+| D-2026-12-28-07 | 2026-12-28 | Win3.1 SR 特色画面重构（CG/横向曲谱/左侧面板） | 完成首版（4:3 适配：CG 320×150/面板 67×90/横向曲谱 253×90；原版 note/clef/lamp 像素化导入+清晰重绘 BOTTOM；anime.json CG 时间线/过渡；横向滚动 10 音高行；击键注音/gauge/score/clef/lamp 动态；demo fallback 与 SR01 原版 UI 实机通过；3/3 测试） | flavors/win31、docs/devlog、docs/devlog/art-log、INDEX |
 
 ## 追加规则
 

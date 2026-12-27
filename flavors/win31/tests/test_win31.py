@@ -44,15 +44,21 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(result["lanes"], 8)
             ini = (out / "PACK.INI").read_text(encoding="ascii")
             for key in ("ID=DEMO", "TITLE=DEMO PRACTICE", "NOTES=10",
-                        "LANES=8", "BG=BG.DAT", "AUDIO=AUDIO.WAV"):
+                        "LANES=8", "CG=CG.SCR", "UI=BOTTOM.DAT",
+                        "AUDIO=AUDIO.WAV"):
                 self.assertIn(key, ini)
             chart = (out / "CHART.TXT").read_text(encoding="ascii").splitlines()
             self.assertEqual(len(chart), 10)
             self.assertEqual(chart[0], "1000,65,0")   # a -> VK_A, lane 0
             self.assertEqual(chart[4], "5000,74,4")   # j -> VK_J, lane 4
             self.assertEqual(chart[7], "8000,186,7")  # ; -> VK_OEM_1, lane 7
-            self.assertEqual((out / "BG.DAT").stat().st_size,
-                             art_style.WIDTH * art_style.HEIGHT // 2)
+            self.assertEqual((out / "BOTTOM.DAT").stat().st_size, 14400)
+            self.assertEqual((out / "NOTE.DAT").stat().st_size, 1680)
+            self.assertEqual((out / "CLEF.DAT").stat().st_size, 812)
+            self.assertEqual((out / "LAMP.DAT").stat().st_size, 84)
+            self.assertEqual((out / "CG00.DAT").stat().st_size, 24000)
+            self.assertEqual((out / "CG.SCR").read_text(encoding="ascii"),
+                             "0,CG00.DAT,0\n")
             with wave.open(str(out / "AUDIO.WAV"), "rb") as w:
                 self.assertEqual(w.getnchannels(), 1)
                 self.assertEqual(w.getsampwidth(), 1)
@@ -83,7 +89,8 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(result["notes"], 1)
             ini = (out / "PACK.INI").read_text(encoding="ascii")
             self.assertIn("AUDIO=\n", ini)
-            self.assertIn("BG=BG.DAT", ini)
+            self.assertIn("CG=CG.SCR", ini)
+            self.assertIn("UI=BOTTOM.DAT", ini)
             self.assertFalse((out / "AUDIO.WAV").exists())
             self.assertEqual((out / "CHART.TXT").read_text(encoding="ascii"),
                              "1000,65,0\n")
