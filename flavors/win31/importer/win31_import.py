@@ -168,7 +168,9 @@ def convert_audio(src: Path, dst: Path, max_seconds: float) -> float:
 
 def build_pack(song_dir: Path, out_dir: Path, max_seconds: float,
                no_audio: bool, bg_mode: str, dither: float,
-               contrast: float, ui_dir: Path | None = None) -> dict:
+               contrast: float, ui_dir: Path | None = None,
+               cg_options: dict | None = None,
+               cg_overrides: dict | None = None) -> dict:
     song_json = song_dir / "song.json"
     if not song_json.is_file():
         raise FileNotFoundError(f"missing {song_json}")
@@ -197,11 +199,13 @@ def build_pack(song_dir: Path, out_dir: Path, max_seconds: float,
     if bg_mode == "none":
         ui_info = win31_ui_import.build_ui(out_dir, ui_dir)
         cg_info = win31_ui_import.build_cgs(out_dir, song_dir, meta, 0.0,
-                                            dither, contrast)
+                                            dither, contrast, cg_options,
+                                            cg_overrides)
     else:
         ui_info = win31_ui_import.build_ui(out_dir, ui_dir)
         cg_info = win31_ui_import.build_cgs(out_dir, song_dir, meta,
-                                            max_seconds, dither, contrast)
+                                            max_seconds, dither, contrast,
+                                            cg_options, cg_overrides)
 
     # Audio: always 8-bit mono 11025 Hz PCM, capped to max_seconds.
     audio_out = out_dir / "AUDIO.WAV"
@@ -258,6 +262,18 @@ def main() -> int:
     parser.add_argument("--ui-dir", default="",
                         help="original UI pack dir (e.g. assets/ui/original); "
                              "falls back to procedural 16-color UI")
+    parser.add_argument("--cg-fit", choices=("cover", "contain"), default="cover")
+    parser.add_argument("--cg-focus-x", type=float, default=0.5)
+    parser.add_argument("--cg-focus-y", type=float, default=0.5)
+    parser.add_argument("--cg-smooth", type=float, default=1.0)
+    parser.add_argument("--cg-dither", choices=("selective", "ordered", "fs", "none"),
+                        default="selective")
+    parser.add_argument("--cg-dither-strength", type=float, default=0.22)
+    parser.add_argument("--cg-edge-threshold", type=int, default=42)
+    parser.add_argument("--cg-saturation", type=float, default=1.0)
+    parser.add_argument("--cg-gamma", type=float, default=1.0)
+    parser.add_argument("--cg-overrides", default="",
+                        help="JSON file with per-image CG style overrides")
     args = parser.parse_args()
     ui_dir = Path(args.ui_dir) if args.ui_dir else None
     if ui_dir is not None and not ui_dir.is_dir():
@@ -266,9 +282,20 @@ def main() -> int:
         env_ui = os.environ.get("SR_WIN31_UI_DIR", "").strip()
         if env_ui and Path(env_ui).is_dir():
             ui_dir = Path(env_ui)
+    cg_options = {
+        "fit": args.cg_fit, "focus_x": args.cg_focus_x,
+        "focus_y": args.cg_focus_y, "smooth": args.cg_smooth,
+        "dither": args.cg_dither, "dither_strength": args.cg_dither_strength,
+        "edge_threshold": args.cg_edge_threshold,
+        "saturation": args.cg_saturation, "gamma": args.cg_gamma,
+        "contrast": args.contrast,
+    }
+    cg_overrides = None
+    if args.cg_overrides and Path(args.cg_overrides).is_file():
+        cg_overrides = json.loads(Path(args.cg_overrides).read_text(encoding="utf-8-sig"))
     result = build_pack(Path(args.song), Path(args.out), args.max_seconds,
                         args.no_audio, args.bg_mode, args.dither, args.contrast,
-                        ui_dir)
+                        ui_dir, cg_options, cg_overrides)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
