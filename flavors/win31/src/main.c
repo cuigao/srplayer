@@ -41,13 +41,11 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam,
         if ((lParam & (1L << 30)) == 0) {
             WORD vk = (WORD)wParam;
             if (vk == VK_ESCAPE) {
-                if (g_game.state == STATE_PLAY) {
-                    audio_stop();
-                    g_game.state = STATE_TITLE;
+                if (!game_escape()) {
+                    DestroyWindow(hwnd);
+                } else {
                     render_frame();
                     InvalidateRect(hwnd, NULL, FALSE);
-                } else {
-                    DestroyWindow(hwnd);
                 }
             } else {
                 game_key_down(vk, timeGetTime());

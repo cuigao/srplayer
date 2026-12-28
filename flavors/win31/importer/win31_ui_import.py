@@ -423,3 +423,43 @@ def build_cgs(out_dir: Path, song_dir: Path, meta: dict,
         "cg_source": "anime" if events else "fallback",
     }
 
+CARD_W, CARD_H = 176, 72
+
+
+def _fallback_card() -> list[list[int]]:
+    rows = []
+    for y in range(CARD_H):
+        row = []
+        for x in range(CARD_W):
+            order = art_style.BAYER4[y & 3][x & 3]
+            idx = 4 if order > 5 else 0
+            if y < 3 or y >= CARD_H - 3 or x < 3 or x >= CARD_W - 3:
+                idx = 11 if (x + y) % 4 == 0 else (3 if (x + y) % 4 == 1 else 1)
+            elif 20 <= y <= 52 and 30 <= x <= CARD_W - 31:
+                idx = 4 if order > 6 else 0
+            row.append(idx)
+        rows.append(row)
+    return rows
+
+
+def build_card(out_dir: Path, song_dir: Path, meta: dict) -> dict:
+    bg = meta.get("background") or {}
+    candidates = []
+    for lang in ("en", "zh", "ja"):
+        for pattern in (f"bg/songtitle_{lang}.png", f"bg/songname_{lang}.png",
+                        f"bg/songbg_{lang}.png"):
+            candidates.append(song_dir / pattern)
+    base = (bg.get("base") or "").strip()
+    if base:
+        candidates.append(song_dir / base)
+    for path in candidates:
+        if path.is_file():
+            rows = win31_cg_style.stylize_cg(
+                path, CARD_W, CARD_H, fit="cover", smooth=0.5,
+                contrast=1.05, saturation=1.1, dither="selective",
+                dither_strength=0.15, edge_threshold=42)
+            art_style.write_raw4(out_dir / "CARD.DAT", rows)
+            return {"card_source": "original"}
+    art_style.write_raw4(out_dir / "CARD.DAT", _fallback_card())
+    return {"card_source": "fallback"}
+
