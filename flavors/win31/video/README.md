@@ -35,6 +35,23 @@ python flavors\win31\video\build_video.py `
 - 只使用主线 `out/win31/deploy` 里的本地曲库；SR01 为 31 张 CG、235 notes、
   3:19。
 
+## 封面
+
+```powershell
+python flavors\win31\video\make_cover.py --time 198 --out-dir out\win31\video
+```
+
+从捕获主段 `--time` 秒抽一帧（默认 198s，SR01 主视觉 CG + 两个音符），生成：
+
+```text
+out\win31\video\cover_frame.png
+out\win31\video\cover_16x9.png / .jpg   1920x1080
+out\win31\video\cover_4x3.png / .jpg    1600x1200
+```
+
+16:9 为左 1440x1080 实机画面 + 右 480x1080 深色标题栏；4:3 为实机画面
+1600x1200 铺满 + 顶部渐隐标题区。标题/参数只写客观信息。
+
 ## 成片布局
 
 - 左 1440x1080：640x480 实机捕获 2.25x 最近邻放大；
