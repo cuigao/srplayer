@@ -391,6 +391,8 @@ def build_cgs(out_dir: Path, song_dir: Path, meta: dict,
             "saturation": 1.0, "gamma": 1.0,
             "dither": "selective", "dither_strength": 0.22,
             "edge_protect": True, "edge_threshold": 42,
+            "mode": "raster", "posterize": 8, "outline": 1,
+            "outline_color": 0,
         }
         if cg_options:
             base_params.update(cg_options)
