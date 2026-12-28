@@ -11,7 +11,12 @@ if (-not $Archive) {
     if ($env:WIN31_ARCHIVE) {
         $Archive = $env:WIN31_ARCHIVE
     } else {
-        $Archive = 'D:\迅雷下载\ibm-os2-v2.x-windows-3.1-source-code\archive\retail\Microsoft Windows 3.1 (3.10.103) (3.5).7z'
+        $localDep = Join-Path $RepoRoot 'archive\win31_deps\windows31\Microsoft Windows 3.1 (3.10.103) (3.5).7z'
+        if (Test-Path -LiteralPath $localDep) {
+            $Archive = $localDep
+        } else {
+            $Archive = 'D:\迅雷下载\ibm-os2-v2.x-windows-3.1-source-code\archive\retail\Microsoft Windows 3.1 (3.10.103) (3.5).7z'
+        }
     }
 }
 if (-not (Test-Path -LiteralPath $Archive)) {
