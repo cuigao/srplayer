@@ -88,15 +88,15 @@ Windows 一键构建（仅开发目录；输出到 `build-cmake\Release`，路�
 .\srplayer_build.bat --fetch-deps    # local\deps 缺失时先运行 tools\fetch_deps.ps1
 ```
 
-发布打包（仅开发目录；输出目录 `RELEASE_DIR` 默认 `release/`，已 gitignore，
-每次发布前清空重建）：
+发布打包（仅开发目录；输出目录 `RELEASE_DIR` 默认 `release/mainline/`，已 gitignore，
+每次发布前只清空重建该子目录）：
 
 ```powershell
-.\srplayer_release.bat               # 构建默认 7 个工具并打包到 release\
+.\srplayer_release.bat               # 构建默认 7 个工具并打包到 release\mainline\
 .\srplayer_release.bat --no-build    # 用现有构建产物重新打包
 ```
 
-`release\` 内容：平坦放在根目录的 7 个正式工具 exe（`srplayer.exe`、`srimport.exe`、
+`release\mainline\` 内容：平坦放在该目录的 7 个正式工具 exe（`srplayer.exe`、`srimport.exe`、
 `srvalidate.exe`、`srreplay.exe`、`srchart.exe`、`srdfm.exe`、`srkgo.exe`）+
 `SDL2.dll`/`SDL2_image.dll` + `assets/ui/default/` 整个 default 主题 +
 `data/songs/demo/`（自带试玩曲）+ `srplayer_start/config/import_songs` 脚本、
@@ -130,8 +130,8 @@ Windows 一键构建（仅开发目录；输出到 `build-cmake\Release`，路�
   `GAME_DIR` 找不到 `Game.pak` 时交互询问一次并写回 `srplayer.env`；
 - 需要完整 `song.json` 的包默认跳过，不完整的目录会先清理再重导；`--language` 默认 `zh`；
 - 导入结束用 `srplayer.exe --list --songs <SONGS_DIR>` 验证可玩曲目；
-- 导入歌曲属于本地版权内容，不提交 git；`srplayer_release` 每次打包会清空 `release\`，
-  若希望歌曲库不随重打包消失，把 `SONGS_DIR` 指向 release 外部固定目录（如仓库
+- 导入歌曲属于本地版权内容，不提交 git；`srplayer_release` 每次打包会清空 `release\mainline\`，不会影响 `release\win31` 等其他
+  子目录；若希望歌曲库不随重打包消失，把 `SONGS_DIR` 指向 release 外部固定目录（如仓库
   `data\songs` 或其它绝对路径）；
 - `srplayer_start` 在歌曲目录为空时也会打印导入/配置提示，不再只有英文
   `no playable songs`。

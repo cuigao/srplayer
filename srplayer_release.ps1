@@ -19,7 +19,7 @@ srplayer_release - 构建并打包 srplayer 发布目录（仅开发目录执行
   --help, -h     显示本帮助
 
 从 srplayer.env / srplayer.env.example 读取：
-  RELEASE_DIR（默认 release）、BUILD_DIR、BUILD_CONFIG、DEPS_DIR、CMAKE_EXE 等。
+  RELEASE_DIR（默认 release\mainline）、BUILD_DIR、BUILD_CONFIG、DEPS_DIR、CMAKE_EXE 等。
   每次发布都会先清空 RELEASE_DIR 再复制（拒绝清空仓库根/盘符根/包含工程文件的目录）。
 
 发布内容（平坦放在发布根）：
@@ -91,7 +91,7 @@ try {
     $buildOut = Join-Path $buildDirPath $buildConfigName
 
     $releaseValue = ([string]$config['RELEASE_DIR']).Trim()
-    if ($releaseValue -eq '') { $releaseValue = 'release' }
+    if ($releaseValue -eq '') { $releaseValue = 'release\mainline' }
     $releaseFull = Resolve-SrplayerPath -Root $rootFull -Value $releaseValue
 
     $releaseClean = $releaseFull.TrimEnd('\', '/')
