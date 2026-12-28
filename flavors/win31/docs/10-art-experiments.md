@@ -22,3 +22,4 @@
 3. 若结论稳定，更新 `09-art-style.md`；
 4. 生成预览放 `out/win31/art-preview/`，不要提交受版权保护的原图。
 | 2026-12-28-09 | 2026-12-28 | Note/HitLamp 重绘与 GAUGE 等距 | 12x26 亮色黑轮廓 note + 白字黑描边；12x14 两帧 hitlamp 始终显示；gauge big 5x @12px / small 10x @6px 对齐 | 采用并实机通过 |
+| 2026-12-28-10 | 2026-12-28 | SR01 问题 CG 专项：unsharp / 自适应轮廓 / FS / 禁色 / contain | 新增可保留参数（unsharp、adaptive edge、raster_outline、chroma/lightness 权重、forbid_palette、FS 档位）；06 透明头像、17 头顶、25 四人全宽、28 暗红(maroon 1) 禁用+细灰轮廓、29 落日渐变、30 淡人物均有可用候选；选中预设写入 SR01.json，全部未选变体保留在 cg_matrix focus/focus28 | 采用逐图预设并保留全部变体 |

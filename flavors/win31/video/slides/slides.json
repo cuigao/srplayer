@@ -4,8 +4,21 @@
     "kicker": "WIN31 / DEMO",
     "title": "Symphonic Rain\nWindows 3.1 移植",
     "blocks": [
-      {"heading": "运行", "lines": ["Win16 NE · Open Watcom 16 位 C", "640×480 · 16 色 · Standard VGA"]},
-      {"heading": "本次演示", "lines": ["Win3.1 启动 → SR.EXE → Song Select", "选择 SR01 → 完整演奏 → RESULT", "右侧同步说明实现与取舍"]}
+      {
+        "heading": "运行",
+        "lines": [
+          "Win16 NE · Open Watcom 16 位 C",
+          "640×480 · 16 色 · Standard VGA"
+        ]
+      },
+      {
+        "heading": "本次演示",
+        "lines": [
+          "Win3.1 启动 → SR.EXE → Song Select",
+          "选择 SR01 → 完整演奏 → RESULT",
+          "右侧同步说明实现与取舍"
+        ]
+      }
     ],
     "footer": "SR01 · BEYOND THE SKY"
   },
@@ -13,10 +26,30 @@
     "id": "01_launch",
     "kicker": "01 / 启动",
     "title": "运行 SR.EXE",
-    "action": {"label": "当前操作", "lines": ["Program Manager → File → Run", "D:\\SRWIN31\\SR.EXE"]},
+    "action": {
+      "label": "当前操作",
+      "lines": [
+        "Program Manager → File → Run",
+        "D:\\SRWIN31\\SR.EXE"
+      ]
+    },
     "blocks": [
-      {"heading": "环境", "lines": ["DOSBox-X 2026.12.01 · sbtype=sb2", "Windows 3.1 3.10.103 · Standard VGA", "Creative SB20SND.DRV + VSBPD.386"]},
-      {"heading": "声卡", "lines": ["随盘 SNDBLST2.DRV 初始化后 devs=0", "改用 Creative SB 2.0：port=220 int=5 dma=1", "waveOutOpen 需要完整 PCMWAVEFORMAT"]}
+      {
+        "heading": "环境",
+        "lines": [
+          "DOSBox-X 2026.12.01 · sbtype=sb2",
+          "Windows 3.1 3.10.103 · Standard VGA",
+          "Creative SB20SND.DRV + VSBPD.386"
+        ]
+      },
+      {
+        "heading": "声卡",
+        "lines": [
+          "随盘 SNDBLST2.DRV 初始化后 devs=0",
+          "改用 Creative SB 2.0：port=220 int=5 dma=1",
+          "waveOutOpen 需要完整 PCMWAVEFORMAT"
+        ]
+      }
     ],
     "footer": "SR.EXE · Win16 NE"
   },
@@ -24,10 +57,31 @@
     "id": "02_select",
     "kicker": "02 / 曲目",
     "title": "Song Select",
-    "action": {"label": "当前操作", "lines": ["SPACE：Title → Song Select", "UP/DOWN：浏览曲目 · ENTER：开始"]},
+    "action": {
+      "label": "当前操作",
+      "lines": [
+        "SPACE：Title → Song Select",
+        "UP/DOWN：浏览曲目 · ENTER：开始"
+      ]
+    },
     "blocks": [
-      {"heading": "曲库", "lines": ["LIBRARY.INI + SONGS\\<ID>\\", "SR01 BEYOND THE SKY", "3:19 · 235 notes · 31 张 CG", "12 首曲目：SR01–SR10、SR12、DEMO", "缺少 LIBRARY.INI 时回退单曲模式"]},
-      {"heading": "Win16 限制", "lines": ["MAX_NOTES=512 · MAX_LIBRARY=16 · MAX_CG_EVENTS=64", "文件名 8.3 大写；偏移与循环用 unsigned long"]}
+      {
+        "heading": "曲库",
+        "lines": [
+          "LIBRARY.INI + SONGS\\<ID>\\",
+          "SR01 BEYOND THE SKY",
+          "3:19 · 235 notes · 31 张 CG",
+          "12 首曲目：SR01–SR10、SR12、DEMO",
+          "缺少 LIBRARY.INI 时回退单曲模式"
+        ]
+      },
+      {
+        "heading": "Win16 限制",
+        "lines": [
+          "MAX_NOTES=512 · MAX_LIBRARY=16 · MAX_CG_EVENTS=64",
+          "文件名 8.3 大写；偏移与循环用 unsigned long"
+        ]
+      }
     ],
     "footer": "LIBRARY.INI · 12 首"
   },
@@ -36,9 +90,32 @@
     "kicker": "03 / 画面",
     "title": "320×240 → 640×480",
     "blocks": [
-      {"heading": "布局", "lines": ["内部画布 320×240，4bpp", "WM_PAINT + StretchDIBits，2× 最近邻", "上方 CG 320×150；下方 UI 320×90", "左侧面板 67×90；右侧五线谱 253×90", "10 个音高行，音符从右向左滚动"]},
-      {"heading": "像素 sprite", "lines": ["NOTE 12×26：5 组颜色 × 2 种符头方向", "1px 黑边；5×7 按键字母 + 8 邻域黑描边", "HIT LAMP 12×14 两帧（idle / hit）", "GAUGE：大格 12px，小灯 6px 等距"]},
-      {"heading": "约束", "lines": ["原版 ornate 纹理直接缩小到 16 色后噪点明显", "按原版布局和配色重绘 UI 与 sprite"]}
+      {
+        "heading": "布局",
+        "lines": [
+          "内部画布 320×240，4bpp",
+          "WM_PAINT + StretchDIBits，2× 最近邻",
+          "上方 CG 320×150；下方 UI 320×90",
+          "左侧面板 67×90；右侧五线谱 253×90",
+          "10 个音高行，音符从右向左滚动"
+        ]
+      },
+      {
+        "heading": "像素 sprite",
+        "lines": [
+          "NOTE 12×26：5 组颜色 × 2 种符头方向",
+          "1px 黑边；5×7 按键字母 + 8 邻域黑描边",
+          "HIT LAMP 12×14 两帧（idle / hit）",
+          "GAUGE：大格 12px，小灯 6px 等距"
+        ]
+      },
+      {
+        "heading": "约束",
+        "lines": [
+          "原版 ornate 纹理直接缩小到 16 色后噪点明显",
+          "按原版布局和配色重绘 UI 与 sprite"
+        ]
+      }
     ],
     "footer": "SCREEN · 320×240 4bpp"
   },
@@ -47,21 +124,67 @@
     "kicker": "04 / CG",
     "title": "16 色 CG 管线",
     "blocks": [
-      {"heading": "输出", "lines": ["原版 CG → 320×150 4bpp", "24,000 字节/张"]},
-      {"heading": "raster_sel22", "lines": ["保边预模糊 → 面积缩放", "CIELAB 最近 16 色匹配", "边缘保护选择性 Bayer 抖动，强度 0.22"]},
-      {"heading": "约束与取舍", "lines": ["16 色下渐变、暗部、文字难兼顾", "不抖动出现色带；全抖动颗粒重", "只在平坦区域抖动，保留轮廓和文字", "每张图独立预设 importer/presets/<ID>.json", "vector 模式保留为备选；SR01 采用 raster_sel22"]},
-      {"heading": "版权", "lines": ["原版 CG 只在本地转换，不入库、不进发布包"]}
+      {
+        "heading": "输出",
+        "lines": [
+          "原版 CG → 320×150 4bpp",
+          "24,000 字节/张"
+        ]
+      },
+      {
+        "heading": "默认 raster_sel22",
+        "lines": [
+          "保边预模糊 → 面积缩放",
+          "CIELAB 最近 16 色匹配",
+          "边缘保护选择性 Bayer 抖动，强度 0.22"
+        ]
+      },
+      {
+        "heading": "单图预设",
+        "lines": [
+          "SR01 按图覆盖：FS 抖动 / contain / 自适应轮廓 / 禁用 maroon",
+          "16 色缺少肤色和褐色中间色，暗部易落入黑白或 maroon",
+          "用 FS 误差扩散、局部轮廓和按图禁用色修正"
+        ]
+      },
+      {
+        "heading": "版权",
+        "lines": [
+          "原版 CG 只在本地转换，不入库、不进发布包"
+        ]
+      }
     ],
-    "footer": "CG.SCR · CGnn.DAT"
+    "footer": "CG.SCR · per-image presets"
   },
   {
     "id": "05_render",
     "kicker": "05 / 实现",
     "title": "Win16 渲染与内存",
     "blocks": [
-      {"heading": "编译与输出", "lines": ["Open Watcom v2 · 16 位 C", "MZ/NE 可执行文件 SR.EXE", "640×480 16 色，全屏 WS_POPUP | WS_VISIBLE"]},
-      {"heading": "绘制", "lines": ["WM_TIMER 10ms 刷新", "WM_PAINT 中 StretchDIBits 放大 320×240 画布", "仅当存在多余黑边时清屏"]},
-      {"heading": "约束与处理", "lines": ["Win16 段式内存：大偏移/循环使用 unsigned long", "GDI 无硬件加速：固定缓冲区、预计算 sprite", "避免逐帧分配；启动时集中处理窗口焦点"]}
+      {
+        "heading": "编译与输出",
+        "lines": [
+          "Open Watcom v2 · 16 位 C",
+          "MZ/NE 可执行文件 SR.EXE",
+          "640×480 16 色，全屏 WS_POPUP | WS_VISIBLE"
+        ]
+      },
+      {
+        "heading": "绘制",
+        "lines": [
+          "WM_TIMER 10ms 刷新",
+          "WM_PAINT 中 StretchDIBits 放大 320×240 画布",
+          "仅当存在多余黑边时清屏"
+        ]
+      },
+      {
+        "heading": "约束与处理",
+        "lines": [
+          "Win16 段式内存：大偏移/循环使用 unsigned long",
+          "GDI 无硬件加速：固定缓冲区、预计算 sprite",
+          "避免逐帧分配；启动时集中处理窗口焦点"
+        ]
+      }
     ],
     "footer": "WM_TIMER · WM_PAINT"
   },
@@ -70,10 +193,36 @@
     "kicker": "06 / 音频",
     "title": "waveOut 流式播放",
     "blocks": [
-      {"heading": "格式", "lines": ["AUDIO.WAV：PCM 8-bit mono 11025 Hz"]},
-      {"heading": "播放", "lines": ["两个 8KB 缓冲循环写入 waveOut", "与谱面共用 timeGetTime 时间基准", "waveOutOpen 失败时自动静音，判定继续"]},
-      {"heading": "问题记录", "lines": ["症状：waveOutOpen 返回 32（WAVERR_BADFORMAT）", "原因：传入 14 字节 WAVEFORMAT，缺少 wBitsPerSample", "处理：改用 PCMWAVEFORMAT，wBitsPerSample=8"]},
-      {"heading": "实机日志", "lines": ["audio: devs=1 open_rc=0 fmt=1 ch=1 rate=11025 bits=8", "audio: waveOut streaming started"], "code": true}
+      {
+        "heading": "格式",
+        "lines": [
+          "AUDIO.WAV：PCM 8-bit mono 11025 Hz"
+        ]
+      },
+      {
+        "heading": "播放",
+        "lines": [
+          "两个 8KB 缓冲循环写入 waveOut",
+          "与谱面共用 timeGetTime 时间基准",
+          "waveOutOpen 失败时自动静音，判定继续"
+        ]
+      },
+      {
+        "heading": "问题记录",
+        "lines": [
+          "症状：waveOutOpen 返回 32（WAVERR_BADFORMAT）",
+          "原因：传入 14 字节 WAVEFORMAT，缺少 wBitsPerSample",
+          "处理：改用 PCMWAVEFORMAT，wBitsPerSample=8"
+        ]
+      },
+      {
+        "heading": "实机日志",
+        "lines": [
+          "audio: devs=1 open_rc=0 fmt=1 ch=1 rate=11025 bits=8",
+          "audio: waveOut streaming started"
+        ],
+        "code": true
+      }
     ],
     "footer": "AUDIO.WAV · 8-bit mono 11025 Hz"
   },
@@ -82,9 +231,29 @@
     "kicker": "07 / 判定",
     "title": "输入与时间基准",
     "blocks": [
-      {"heading": "输入", "lines": ["Win16 WM_KEYDOWN", "谱面 CHART.TXT：time_ms, VK, lane"]},
-      {"heading": "时间", "lines": ["消息循环 + timeGetTime", "判定窗口：Perfect 13ms / Great 53ms / Good 107ms", "音符位置按 elapsedMs 计算，sprite 尺寸固定"]},
-      {"heading": "取舍", "lines": ["不照搬原版 30Hz heartbeat / 10ms 音频量子", "用 Win16 事件消息循环驱动更新", "保留判定阈值和谱面时间，定位为非精确复刻"]}
+      {
+        "heading": "输入",
+        "lines": [
+          "Win16 WM_KEYDOWN",
+          "谱面 CHART.TXT：time_ms, VK, lane"
+        ]
+      },
+      {
+        "heading": "时间",
+        "lines": [
+          "消息循环 + timeGetTime",
+          "判定窗口：Perfect 13ms / Great 53ms / Good 107ms",
+          "音符位置按 elapsedMs 计算，sprite 尺寸固定"
+        ]
+      },
+      {
+        "heading": "取舍",
+        "lines": [
+          "不照搬原版 30Hz heartbeat / 10ms 音频量子",
+          "用 Win16 事件消息循环驱动更新",
+          "保留判定阈值和谱面时间，定位为非精确复刻"
+        ]
+      }
     ],
     "footer": "CHART.TXT · timing"
   },
@@ -93,9 +262,29 @@
     "kicker": "08 / 工具链",
     "title": "导入与发布",
     "blocks": [
-      {"heading": "导入", "lines": ["输入：主线导出的 sr-song/1", "build_library.py → LIBRARY.INI + SONGS/<ID>/", "stage_library.ps1：导入 + 编译 + 部署", "check_library.py：全曲库校验 25.8MB / 0 errors"]},
-      {"heading": "发布", "lines": ["release.ps1：预编译 SR.EXE + 导入器 + 运行脚本", "白名单复制 + 禁止资源扫描 + SHA256", "release/win31 与 release/mainline 分开，互不清空"]},
-      {"heading": "不包含", "lines": ["原版图片/音频/歌曲、Win3.1、DOSBox-X、Open Watcom"]}
+      {
+        "heading": "导入",
+        "lines": [
+          "输入：主线导出的 sr-song/1",
+          "build_library.py → LIBRARY.INI + SONGS/<ID>/",
+          "stage_library.ps1：导入 + 编译 + 部署",
+          "check_library.py：全曲库校验 25.8MB / 0 errors"
+        ]
+      },
+      {
+        "heading": "发布",
+        "lines": [
+          "release.ps1：预编译 SR.EXE + 导入器 + 运行脚本",
+          "白名单复制 + 禁止资源扫描 + SHA256",
+          "release/win31 与 release/mainline 分开，互不清空"
+        ]
+      },
+      {
+        "heading": "不包含",
+        "lines": [
+          "原版图片/音频/歌曲、Win3.1、DOSBox-X、Open Watcom"
+        ]
+      }
     ],
     "footer": "sr-song/1 → Win3.1 资源包"
   },
@@ -104,10 +293,36 @@
     "kicker": "09 / 结算",
     "title": "RESULT / CLEAR!",
     "blocks": [
-      {"heading": "本次演示", "lines": ["SR01 BEYOND THE SKY 完整演奏到结算画面", "Win3.1 640×480 16 色实机运行", "画面与声音由 DOSBox-X 内置捕获录制"]},
-      {"heading": "已实现", "lines": ["12 首曲库与 Song Select", "SR01：31 张 CG、235 notes", "Sound Blaster 流式 BGM", "无原版资源发布包与离线依赖归档"]},
-      {"heading": "边界", "lines": ["非精确复刻；不导入 BGA/立绘表情/歌词", "86Box 第二执行器尚未验收"]},
-      {"heading": "代码与文档", "lines": ["flavors/win31 · docs/01-architecture.md"]}
+      {
+        "heading": "本次演示",
+        "lines": [
+          "SR01 BEYOND THE SKY 完整演奏到结算画面",
+          "Win3.1 640×480 16 色实机运行",
+          "画面与声音由 DOSBox-X 内置捕获录制"
+        ]
+      },
+      {
+        "heading": "已实现",
+        "lines": [
+          "12 首曲库与 Song Select",
+          "SR01：31 张 CG、235 notes",
+          "Sound Blaster 流式 BGM",
+          "无原版资源发布包与离线依赖归档"
+        ]
+      },
+      {
+        "heading": "边界",
+        "lines": [
+          "非精确复刻；不导入 BGA/立绘表情/歌词",
+          "86Box 第二执行器尚未验收"
+        ]
+      },
+      {
+        "heading": "代码与文档",
+        "lines": [
+          "flavors/win31 · docs/01-architecture.md"
+        ]
+      }
     ],
     "footer": "SR01 · BEYOND THE SKY"
   }
