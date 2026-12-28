@@ -48,16 +48,22 @@ def _srgb_to_lab(r: int, g: int, b: int):
 _PALETTE_LAB = [_srgb_to_lab(*c) for c in art_style.STANDARD_16]
 
 
-def _nearest_lab(r: int, g: int, b: int) -> int:
+def _nearest_lab(r: int, g: int, b: int, lightness_weight: float = 1.15,
+                 chroma_weight: float = 1.0, forbid_palette=None) -> int:
     l, a, bb = _srgb_to_lab(r, g, b)
     best = 0
     best_d = 1e18
+    forbidden = forbid_palette
+    if forbidden is not None and not isinstance(forbidden, (set, tuple, list)):
+        forbidden = (forbidden,)
     for i, (pl, pa, pb) in enumerate(_PALETTE_LAB):
+        if forbidden is not None and i in forbidden:
+            continue
         dl = l - pl
         da = a - pa
         db = bb - pb
-        # Slight lightness bias keeps dark line art readable.
-        d = dl * dl * 1.15 + da * da + db * db
+        d = (dl * dl * lightness_weight +
+             (da * da + db * db) * chroma_weight)
         if d < best_d:
             best_d = d
             best = i
@@ -101,19 +107,51 @@ def _linear_downscale(img: Image.Image, width: int, height: int,
     return fitted
 
 
-def _edge_mask(gray: Image.Image, threshold: int = 42):
-    w, h = gray.size
-    px = gray.load()
-    mask = [[False] * w for _ in range(h)]
-    for y in range(1, h - 1):
-        for x in range(1, w - 1):
-            gx = (-px[x - 1, y - 1] - 2 * px[x - 1, y] - px[x - 1, y + 1]
-                  + px[x + 1, y - 1] + 2 * px[x + 1, y] + px[x + 1, y + 1])
-            gy = (-px[x - 1, y - 1] - 2 * px[x, y - 1] - px[x + 1, y - 1]
-                  + px[x - 1, y + 1] + 2 * px[x, y + 1] + px[x + 1, y + 1])
-            if abs(gx) + abs(gy) > threshold:
-                mask[y][x] = True
+def _sobel_mag(gray: Image.Image):
+    import numpy as np
+    g = np.asarray(gray, dtype=np.float32)
+    left = np.roll(g, 1, axis=1)
+    right = np.roll(g, -1, axis=1)
+    up = np.roll(g, 1, axis=0)
+    down = np.roll(g, -1, axis=0)
+    ul = np.roll(up, 1, axis=1)
+    ur = np.roll(up, -1, axis=1)
+    dl = np.roll(down, 1, axis=1)
+    dr = np.roll(down, -1, axis=1)
+    gx = -ul - 2.0 * left - dl + ur + 2.0 * right + dr
+    gy = -ul - 2.0 * up - ur + dl + 2.0 * down + dr
+    return np.abs(gx) + np.abs(gy)
+
+
+def _edge_mask(gray: Image.Image, threshold: int = 42, adaptive: bool = False,
+               percentile: float = 0.88, min_threshold: float = 8.0):
+    import numpy as np
+    mag = _sobel_mag(gray)
+    if adaptive:
+        vals = mag[1:-1, 1:-1].ravel()
+        if vals.size:
+            thr = max(float(min_threshold),
+                      float(np.percentile(vals, max(0.0, min(1.0, percentile)) * 100.0)))
+        else:
+            thr = float(threshold)
+    else:
+        thr = float(threshold)
+    mask = mag > thr
+    mask[0, :] = False
+    mask[-1, :] = False
+    mask[:, 0] = False
+    mask[:, -1] = False
     return mask
+
+
+def _dilate_mask(mask):
+    import numpy as np
+    out = mask.copy()
+    out[1:, :] |= mask[:-1, :]
+    out[:-1, :] |= mask[1:, :]
+    out[:, 1:] |= mask[:, :-1]
+    out[:, :-1] |= mask[:, 1:]
+    return out
 
 
 
@@ -135,7 +173,9 @@ def _mode_filter(idx, colors: int, size: int = 3):
 
 def _vectorize(img: Image.Image, width: int, height: int,
                posterize: int = 8, outline: int = 1,
-               outline_color: int = 0, edge_threshold: int = 42):
+               outline_color: int = 0, edge_threshold: int = 42,
+               edge_mode: str = "fixed", edge_percentile: float = 0.88,
+               min_edge: float = 8.0):
     """Flat-region cel/vector-like redraw with dark contour restoration."""
     import numpy as np
 
@@ -153,20 +193,12 @@ def _vectorize(img: Image.Image, width: int, height: int,
     idx = _mode_filter(idx, 16, 3)
 
     if outline and outline > 0:
-        gray = np.array(img.convert("L"), dtype=np.int16)
-        gx = np.zeros_like(gray)
-        gy = np.zeros_like(gray)
-        gx[:, 1:-1] = (gray[:, 2:] - gray[:, :-2])
-        gy[1:-1, :] = (gray[2:, :] - gray[:-2, :])
-        mag = np.abs(gx) + np.abs(gy)
-        edges = mag > edge_threshold
+        edges = _edge_mask(img.convert("L"), edge_threshold,
+                           adaptive=(edge_mode == "adaptive"),
+                           percentile=edge_percentile,
+                           min_threshold=min_edge)
         if outline >= 2:
-            dil = edges.copy()
-            dil[1:, :] |= edges[:-1, :]
-            dil[:-1, :] |= edges[1:, :]
-            dil[:, 1:] |= edges[:, :-1]
-            dil[:, :-1] |= edges[:, 1:]
-            edges = dil
+            edges = _dilate_mask(edges)
         idx = idx.copy()
         idx[edges] = max(0, min(15, int(outline_color)))
     return idx.tolist()
@@ -180,7 +212,14 @@ def stylize_cg(path: Path, width: int, height: int,
                edge_protect: bool = True, edge_threshold: int = 42,
                palette_mode: str = "standard", mode: str = "raster",
                posterize: int = 8, outline: int = 1,
-               outline_color: int = 0) -> list[list[int]]:
+               outline_color: int = 0,
+               unsharp: float = 0.0, unsharp_radius: float = 2.0,
+               unsharp_threshold: int = 2,
+               edge_mode: str = "fixed", edge_percentile: float = 0.88,
+               min_edge: float = 8.0,
+               lightness_weight: float = 1.15, chroma_weight: float = 1.0,
+               forbid_palette=None,
+               raster_outline: int = 0) -> list[list[int]]:
     from PIL import ImageEnhance
 
     img = Image.open(path).convert("RGB")
@@ -201,12 +240,34 @@ def stylize_cg(path: Path, width: int, height: int,
             lut.append(int(round(max(0.0, min(1.0, v)) * 255.0)))
         img = img.point(lut * 3)
     resized = _fit_image(img, width, height, fit, focus_x, focus_y)
+    if unsharp > 0:
+        resized = resized.filter(ImageFilter.UnsharpMask(
+            radius=max(0.1, unsharp_radius),
+            percent=int(round(unsharp * 100)),
+            threshold=max(0, int(unsharp_threshold))))
     if mode == "vector":
         return _vectorize(resized, width, height, posterize, outline,
-                          outline_color, edge_threshold)
+                          outline_color, edge_threshold,
+                          edge_mode=edge_mode,
+                          edge_percentile=edge_percentile,
+                          min_edge=min_edge)
     src = resized.load()
     gray = resized.convert("L")
-    edges = _edge_mask(gray, edge_threshold) if edge_protect else None
+    edges = (_edge_mask(gray, edge_threshold,
+                        adaptive=(edge_mode == "adaptive"),
+                        percentile=edge_percentile,
+                        min_threshold=min_edge)
+             if (edge_protect or raster_outline) else None)
+
+    def add_raster_outline(rows_out):
+        if not raster_outline or edges is None:
+            return rows_out
+        import numpy as np
+        idx = np.asarray(rows_out, dtype=np.uint8)
+        out_edges = _dilate_mask(edges) if raster_outline >= 2 else edges
+        idx = idx.copy()
+        idx[out_edges] = max(0, min(15, int(outline_color)))
+        return idx.tolist()
 
     rows: list[list[int]] = []
     if dither == "fs":
@@ -221,7 +282,7 @@ def stylize_cg(path: Path, width: int, height: int,
                 g = max(0, min(255, int(round(g))))
                 b = max(0, min(255, int(round(b))))
                 work[y][x] = [r, g, b]
-                idx = _nearest_lab(r, g, b)
+                idx = _nearest_lab(r, g, b, lightness_weight, chroma_weight, forbid_palette)
                 pr, pg, pb = art_style.STANDARD_16[idx]
                 er = (r - pr) * dither_strength
                 eg = (g - pg) * dither_strength
@@ -241,9 +302,10 @@ def stylize_cg(path: Path, width: int, height: int,
         for y in range(height):
             rows.append([_nearest_lab(int(round(max(0, min(255, work[y][x][0])))),
                                       int(round(max(0, min(255, work[y][x][1])))),
-                                      int(round(max(0, min(255, work[y][x][2])))))
+                                      int(round(max(0, min(255, work[y][x][2])))),
+                                      lightness_weight, chroma_weight, forbid_palette)
                          for x in range(width)])
-        return rows
+        return add_raster_outline(rows)
 
     amplitude = 255.0 * 0.34 * max(0.0, min(1.0, dither_strength))
     for y in range(height):
@@ -259,9 +321,10 @@ def stylize_cg(path: Path, width: int, height: int,
                 r = max(0, min(255, int(round(r + off))))
                 g = max(0, min(255, int(round(g + off))))
                 b = max(0, min(255, int(round(b + off))))
-            row.append(_nearest_lab(r, g, b))
+            row.append(_nearest_lab(r, g, b, lightness_weight, chroma_weight,
+                                    forbid_palette))
         rows.append(row)
-    return rows
+    return add_raster_outline(rows)
 
 
 def stylize_cg_reference(path: Path, width: int, height: int) -> list[list[int]]:

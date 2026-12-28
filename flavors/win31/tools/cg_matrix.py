@@ -110,6 +110,84 @@ def _base_variants(overrides: dict | None):
     return variants
 
 
+def _focus_variants(overrides: dict | None):
+    base = {
+        "fit": "cover", "focus_x": 0.5, "focus_y": 0.5, "smooth": 1.0,
+        "contrast": 1.05, "brightness": 1.0, "saturation": 1.0, "gamma": 1.0,
+        "dither": "selective", "dither_strength": 0.22,
+        "edge_protect": True, "edge_threshold": 42,
+        "mode": "raster", "posterize": 8, "outline": 1, "outline_color": 0,
+    }
+    variants = []
+    if overrides:
+        p = dict(base)
+        p.update(overrides)
+        variants.append(("tuned", p, False))
+    variants += [
+        ("orig_ref", None, True),
+        ("raster_sel22", dict(base), False),
+        ("raster_none", {**base, "dither": "none"}, False),
+        ("raster_fs45", {**base, "dither": "fs", "dither_strength": 0.45}, False),
+        ("raster_fs65", {**base, "dither": "fs", "dither_strength": 0.65}, False),
+        ("raster_fs80", {**base, "dither": "fs", "dither_strength": 0.80}, False),
+        ("raster_unsharp", {**base, "unsharp": 0.8, "smooth": 0.5,
+                            "contrast": 1.15, "saturation": 1.1}, False),
+        ("raster_unsharp_ol", {**base, "unsharp": 0.8, "smooth": 0.5,
+                               "contrast": 1.15, "saturation": 1.1,
+                               "edge_mode": "adaptive", "edge_percentile": 0.82,
+                               "min_edge": 5, "raster_outline": 1}, False),
+        ("raster_lowcontrast", {**base, "unsharp": 1.2, "smooth": 0.3,
+                                "contrast": 1.35, "gamma": 0.88,
+                                "saturation": 1.2, "edge_threshold": 18,
+                                "edge_mode": "adaptive", "edge_percentile": 0.80,
+                                "min_edge": 4, "raster_outline": 1}, False),
+        ("raster_adaptive_ol", {**base, "smooth": 0.5,
+                                "edge_mode": "adaptive", "edge_percentile": 0.85,
+                                "min_edge": 6, "raster_outline": 1}, False),
+        ("raster_sel22_ol", {**base, "edge_mode": "adaptive",
+                             "edge_percentile": 0.88, "min_edge": 12,
+                             "raster_outline": 1}, False),
+        ("raster_soft_ol", {**base, "smooth": 0.7, "contrast": 1.12,
+                            "saturation": 1.08, "edge_mode": "adaptive",
+                            "edge_percentile": 0.88, "min_edge": 10,
+                            "raster_outline": 1}, False),
+        ("raster_unsharp_soft_ol", {**base, "unsharp": 0.5, "smooth": 0.6,
+                                    "contrast": 1.15, "saturation": 1.05,
+                                    "edge_mode": "adaptive", "edge_percentile": 0.88,
+                                    "min_edge": 8, "raster_outline": 1}, False),
+        ("raster_fs65_ol", {**base, "dither": "fs", "dither_strength": 0.65,
+                            "edge_mode": "adaptive", "edge_percentile": 0.86,
+                            "min_edge": 8, "raster_outline": 1}, False),
+        ("raster_nored", {**base, "forbid_palette": [9],
+                          "saturation": 0.9, "contrast": 1.05}, False),
+        ("raster_nored_sel12", {**base, "forbid_palette": [9],
+                                "saturation": 0.9, "dither_strength": 0.12}, False),
+        ("raster_nored_fs45", {**base, "forbid_palette": [9],
+                               "saturation": 0.9, "dither": "fs",
+                               "dither_strength": 0.45}, False),
+        ("contain_sel22", {**base, "fit": "contain"}, False),
+        ("contain_fs55", {**base, "fit": "contain", "dither": "fs",
+                          "dither_strength": 0.55}, False),
+        ("vector_p8_o0", {**base, "mode": "vector", "posterize": 8,
+                          "outline": 0}, False),
+        ("vector_p8", {**base, "mode": "vector", "posterize": 8,
+                       "outline": 1}, False),
+        ("vector_p12", {**base, "mode": "vector", "posterize": 12,
+                        "outline": 1}, False),
+        ("vector_adapt_p8", {**base, "mode": "vector", "posterize": 8,
+                             "outline": 1, "edge_mode": "adaptive",
+                             "edge_percentile": 0.84, "min_edge": 5}, False),
+        ("vector_adapt_p12", {**base, "mode": "vector", "posterize": 12,
+                              "outline": 1, "edge_mode": "adaptive",
+                              "edge_percentile": 0.84, "min_edge": 5}, False),
+        ("vector_adapt_u", {**base, "mode": "vector", "posterize": 10,
+                            "outline": 1, "edge_mode": "adaptive",
+                            "edge_percentile": 0.82, "min_edge": 4,
+                            "unsharp": 0.7, "smooth": 0.5}, False),
+    ]
+    return variants
+
+
 def _render_cell(path: Path, label: str, params: dict | None, orig: bool):
     if orig:
         img = Image.open(path).convert("RGB")
@@ -131,6 +209,8 @@ def main() -> int:
     parser.add_argument("--out", default="out/win31/cg-matrix")
     parser.add_argument("--max-seconds", type=float, default=45.0)
     parser.add_argument("--all-bg", action="store_true")
+    parser.add_argument("--only", default="", help="comma-separated stems/names/rel paths")
+    parser.add_argument("--variants", choices=("full", "focus"), default="full")
     args = parser.parse_args()
     song = Path(args.song).resolve()
     if not song.is_dir():
@@ -149,6 +229,16 @@ def main() -> int:
     if not images:
         # Fallback: all pngs under bg
         images = sorted((song / "bg").glob("*.png"))
+    only = {x.strip().lower() for x in args.only.split(",") if x.strip()}
+    if only:
+        filtered = []
+        for path in images:
+            rel = path.relative_to(song).as_posix()
+            names = {path.stem.lower(), path.name.lower(), rel.lower(),
+                     ("bg/" + path.name).lower()}
+            if names & only:
+                filtered.append(path)
+        images = filtered
     if not images:
         print("no CG images found")
         return 1
@@ -159,7 +249,8 @@ def main() -> int:
     for path in images:
         rel = path.relative_to(song).as_posix()
         ov = preset.get(rel) or preset.get(path.name)
-        variants = _base_variants(ov if isinstance(ov, dict) else None)
+        variant_fn = _focus_variants if args.variants == "focus" else _base_variants
+        variants = variant_fn(ov if isinstance(ov, dict) else None)
         rows_n = (len(variants) + COLS - 1) // COLS
         sheet = Image.new("RGB", (PAD + COLS * (CELL_W + PAD),
                                   PAD + rows_n * (CELL_H + LABEL_H + PAD)),

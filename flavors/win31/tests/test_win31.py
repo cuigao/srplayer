@@ -50,6 +50,15 @@ class CgStyleTests(unittest.TestCase):
             rows2 = win31_cg_style.stylize_cg(
                 src, 320, 150, dither="selective", dither_strength=0.22)
             self.assertEqual(len(rows2), 150)
+            rows3 = win31_cg_style.stylize_cg(
+                src, 320, 150, dither="fs", dither_strength=0.55,
+                unsharp=0.5, edge_mode="adaptive", edge_percentile=0.85,
+                min_edge=6, raster_outline=1, forbid_palette=[9],
+                chroma_weight=1.2)
+            self.assertEqual(len(rows3), 150)
+            self.assertTrue(all(len(r) == 320 for r in rows3))
+            self.assertTrue(all(0 <= v < 16 for r in rows3 for v in r))
+            self.assertTrue(all(9 not in r for r in rows3))
 
 
 class ImporterTests(unittest.TestCase):
