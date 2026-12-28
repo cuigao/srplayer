@@ -1,0 +1,34 @@
+# DOSBox-X configuration template for SR Win3.1 release payload.
+# Replace @WIN31_DIR@ with your installed Win3.1 directory (contains WINDOWS\WIN.COM)
+# and @DEPLOY_DIR@ with the directory containing SR.EXE + LIBRARY.INI (or PACK.INI).
+# scripts\run.ps1 generates a concrete copy of this configuration.
+
+[sdl]
+fullscreen=false
+autolock=true
+
+[dosbox]
+machine=svga_s3
+memsize=16
+vmemsize=2
+
+[render]
+aspect=true
+frameskip=0
+
+[cpu]
+core=auto
+cycles=max
+
+[sblaster]
+sbtype=sb2
+sbbase=220
+irq=5
+dma=1
+
+[autoexec]
+mount c "@WIN31_DIR@"
+mount d "@DEPLOY_DIR@"
+c:
+cd \WINDOWS
+win

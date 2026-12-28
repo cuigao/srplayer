@@ -90,6 +90,28 @@ Get-Content out\win31\pack\CHART.TXT
 期望 demo 谱面前两行 `1000,65,0`、`2000,83,1`，最后两行
 `9000,65,0`、`10000,83,1`。
 
+## 全曲库验证（2026-12-28）
+
+- `python flavors\win31\tools\check_library.py out\win31\library`：
+  12 首（SR01–SR10、SR12、DEMO）全部通过，0 errors，总大小 25.8MB；
+  notes 10–444（`MAX_NOTES=512`），CG 事件 1–33（`MAX_CG_EVENTS=64`）；
+- Win3.1 DOSBox-X 实机：Title→Song Select（12 项、7 行滚动窗口），
+  Up/Down 切换时右侧 CARD 曲绘与曲名/副标题/NOTES/LENGTH/CG/TRACK 刷新；
+  Enter 进入 SR01 Play，ESC 返回 Select；截图在 `out/win31/smoke/`。
+
+## 发布包验证（2026-12-28）
+
+- `release.ps1` 生成 `release/win31/`：15 个文件、约 110 KB，`SR.EXE`
+  MZ/NE 校验通过；禁止资源扫描 0 violations（无 `SONGS/`、`*.DAT`、
+  `*.WAV`、`*.png`、`*.7z` 等）；
+- `SHA256SUMS.txt` 全部文件校验通过；
+- 把发布目录复制到临时路径（脱离仓库）后：
+  - `scripts\import_library.ps1` 用 demo `sr-song/1`（不提供 `-UiDir`）
+    导入成功，`tools\check_library.py` 输出 `songs=1 errors=0`；
+  - `scripts\import_song.ps1` 单曲导入成功（无 `LIBRARY.INI`，走单曲模式）；
+  - `scripts\run.ps1 -GenerateOnly` 生成 DOSBox-X 配置，`mount c/d` 指向
+    指定的 Win3.1 目录与 deploy 目录。
+
 ## 记录约定
 
 把运行日志、截图放到 `out/win31/smoke/`（本地忽略），不要提交；
