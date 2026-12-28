@@ -201,6 +201,7 @@
 | D-2026-12-28-06 | 2026-12-28 | Win3.1 waveOut 音频实机验收与 PCMWAVEFORMAT 修复 | 完成（Creative SB20SND.DRV/SBFM.DRV/VSBPD.386 + DOSBox-X sb2；内置 sndblst2 无 wave 设备；修复 WAVEFORMAT->PCMWAVEFORMAT wBitsPerSample=8 的 WAVERR_BADFORMAT(32)；实测 devs=1 open_rc=0 streaming started，12s demo 跑完 Result；驱动配置文档/模板/run 脚本更新；86Box 与 SR01 45s 全程待后续） | flavors/win31、docs/devlog、INDEX |
 | D-2026-12-28-07 | 2026-12-28 | Win3.1 SR 特色画面重构（CG/横向曲谱/左侧面板） | 完成首版（4:3 适配：CG 320×150/面板 67×90/横向曲谱 253×90；原版 note/clef/lamp 像素化导入+清晰重绘 BOTTOM；anime.json CG 时间线/过渡；横向滚动 10 音高行；击键注音/gauge/score/clef/lamp 动态；demo fallback 与 SR01 原版 UI 实机通过；3/3 测试） | flavors/win31、docs/devlog、docs/devlog/art-log、INDEX |
 | D-2026-12-28-08 | 2026-12-28 | Win3.1 16 色 CG 导入管线优化 | 完成（win31_cg_style.py：保边预模糊/面积缩放/cover-contain+focus/CIELAB 最近色/选择性 Bayer0.22 边缘保护/可选 none/ordered/FS；CLI 参数+per-image overrides；art-log 05、测试 3/3） | flavors/win31、docs/devlog、INDEX |
+| D-2026-12-28-09 | 2026-12-28 | Win3.1 每图 CG 参数预设、vector 重绘与本地筛选矩阵 | 完成（vector 模式平涂+众数清理+Sobel 轮廓；presets/SR01.json 按图调优；cg_matrix.py 生成 12 变体矩阵/HTML/参数；art-log 06、测试 4/4） | flavors/win31、docs/devlog、INDEX |
 
 ## 追加规则
 

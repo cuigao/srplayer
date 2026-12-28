@@ -62,6 +62,35 @@ FORMAT=WIN31PACK1
 `SR_WIN31_UI_DIR` 环境变量）：note/clef/lamp 从原版 PNG/BMP 像素化导入；
 未提供时生成程序化 16 色 fallback。原版素材不提交仓库。
 
+### CG 风格参数 / 每图预设
+
+默认 CG 管线（`win31_cg_style.py`）：保边预模糊 + cover/contain +
+CIELAB 最近色 + 边缘保护选择性 Bayer 0.22；可用 CLI 覆盖：
+
+```text
+--cg-fit cover|contain   --cg-focus-x 0.5 --cg-focus-y 0.5 --cg-smooth 1.0
+--cg-dither selective|ordered|fs|none   --cg-dither-strength 0.22
+--cg-edge-threshold 42   --cg-saturation 1.0 --cg-gamma 1.0
+--cg-mode raster|vector  --cg-posterize 8 --cg-outline 0|1|2 --cg-outline-color 0
+--cg-overrides path.json [--no-cg-preset]
+```
+
+- `importer/presets/<SONG_ID>.json` 会按歌曲 `id` 自动加载（如
+  `presets/SR01.json`），键为 `bg/01.png` 等相对路径，值为该图参数；
+- `--cg-overrides` 在其上覆盖/补充；
+- `vector` 模式：中值平滑 + median-cut `posterize` 色平涂 + 16 色映射 +
+  3×3 众数清理 + Sobel 边缘重绘深色轮廓；
+- 本地效果筛选矩阵：
+
+```powershell
+python flavors\win31\tools\cg_matrix.py --song ..\..\..\data\songs\SR01 `
+  --out out\win31\cg-matrix --max-seconds 45
+```
+
+生成 `matrix_<图>.png`、`index.html`、`variant_params.json`，包含
+tuned/orig_ref/old_lanczos/raster_sel22/12/none/contain/vector_p6/p8/p12/o2
+等对照，供本地浏览器查看（产物 gitignored）。
+
 ### `AUDIO.WAV`
 
 - RIFF WAVE，PCM 8-bit 无符号 mono，11025 Hz；

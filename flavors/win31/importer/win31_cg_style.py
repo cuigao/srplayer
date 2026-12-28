@@ -116,6 +116,61 @@ def _edge_mask(gray: Image.Image, threshold: int = 42):
     return mask
 
 
+
+def _mode_filter(idx, colors: int, size: int = 3):
+    import numpy as np
+
+    r = size // 2
+    h, w = idx.shape
+    counts = np.zeros((colors, h, w), dtype=np.uint16)
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            shifted = np.roll(np.roll(idx, dy, axis=0), dx, axis=1)
+            for c in range(colors):
+                counts[c] += (shifted == c).astype(np.uint16)
+    # Preserve tie bias toward the center pixel.
+    counts[idx, np.arange(h)[:, None], np.arange(w)[None, :]] += 1
+    return counts.argmax(axis=0).astype(np.uint8)
+
+
+def _vectorize(img: Image.Image, width: int, height: int,
+               posterize: int = 8, outline: int = 1,
+               outline_color: int = 0, edge_threshold: int = 42):
+    """Flat-region cel/vector-like redraw with dark contour restoration."""
+    import numpy as np
+
+    flat = img.filter(ImageFilter.MedianFilter(3))
+    levels = max(2, min(16, int(posterize)))
+    q = flat.quantize(colors=levels, method=Image.Quantize.MEDIANCUT,
+                      dither=Image.Dither.NONE)
+    pal = q.getpalette() or []
+    mapping = []
+    for i in range(levels):
+        r, g, b = pal[i * 3:i * 3 + 3] if len(pal) >= i * 3 + 3 else (0, 0, 0)
+        mapping.append(_nearest_lab(r, g, b))
+    q_arr = np.array(q, dtype=np.uint8)
+    idx = np.take(np.array(mapping, dtype=np.uint8), q_arr)
+    idx = _mode_filter(idx, 16, 3)
+
+    if outline and outline > 0:
+        gray = np.array(img.convert("L"), dtype=np.int16)
+        gx = np.zeros_like(gray)
+        gy = np.zeros_like(gray)
+        gx[:, 1:-1] = (gray[:, 2:] - gray[:, :-2])
+        gy[1:-1, :] = (gray[2:, :] - gray[:-2, :])
+        mag = np.abs(gx) + np.abs(gy)
+        edges = mag > edge_threshold
+        if outline >= 2:
+            dil = edges.copy()
+            dil[1:, :] |= edges[:-1, :]
+            dil[:-1, :] |= edges[1:, :]
+            dil[:, 1:] |= edges[:, :-1]
+            dil[:, :-1] |= edges[:, 1:]
+            edges = dil
+        idx = idx.copy()
+        idx[edges] = max(0, min(15, int(outline_color)))
+    return idx.tolist()
+
 def stylize_cg(path: Path, width: int, height: int,
                fit: str = "cover", focus_x: float = 0.5,
                focus_y: float = 0.5, smooth: float = 1.0,
@@ -123,7 +178,9 @@ def stylize_cg(path: Path, width: int, height: int,
                saturation: float = 1.0, gamma: float = 1.0,
                dither: str = "selective", dither_strength: float = 0.22,
                edge_protect: bool = True, edge_threshold: int = 42,
-               palette_mode: str = "standard") -> list[list[int]]:
+               palette_mode: str = "standard", mode: str = "raster",
+               posterize: int = 8, outline: int = 1,
+               outline_color: int = 0) -> list[list[int]]:
     from PIL import ImageEnhance
 
     img = Image.open(path).convert("RGB")
@@ -144,6 +201,9 @@ def stylize_cg(path: Path, width: int, height: int,
             lut.append(int(round(max(0.0, min(1.0, v)) * 255.0)))
         img = img.point(lut * 3)
     resized = _fit_image(img, width, height, fit, focus_x, focus_y)
+    if mode == "vector":
+        return _vectorize(resized, width, height, posterize, outline,
+                          outline_color, edge_threshold)
     src = resized.load()
     gray = resized.convert("L")
     edges = _edge_mask(gray, edge_threshold) if edge_protect else None

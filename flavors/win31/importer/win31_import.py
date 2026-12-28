@@ -272,8 +272,15 @@ def main() -> int:
     parser.add_argument("--cg-edge-threshold", type=int, default=42)
     parser.add_argument("--cg-saturation", type=float, default=1.0)
     parser.add_argument("--cg-gamma", type=float, default=1.0)
+    parser.add_argument("--cg-mode", choices=("raster", "vector"),
+                        default="raster")
+    parser.add_argument("--cg-posterize", type=int, default=8)
+    parser.add_argument("--cg-outline", type=int, default=1)
+    parser.add_argument("--cg-outline-color", type=int, default=0)
     parser.add_argument("--cg-overrides", default="",
                         help="JSON file with per-image CG style overrides")
+    parser.add_argument("--no-cg-preset", action="store_true",
+                        help="do not auto-load importer/presets/<ID>.json")
     args = parser.parse_args()
     ui_dir = Path(args.ui_dir) if args.ui_dir else None
     if ui_dir is not None and not ui_dir.is_dir():
@@ -288,11 +295,25 @@ def main() -> int:
         "dither": args.cg_dither, "dither_strength": args.cg_dither_strength,
         "edge_threshold": args.cg_edge_threshold,
         "saturation": args.cg_saturation, "gamma": args.cg_gamma,
-        "contrast": args.contrast,
+        "contrast": args.contrast, "mode": args.cg_mode,
+        "posterize": args.cg_posterize, "outline": args.cg_outline,
+        "outline_color": args.cg_outline_color,
     }
-    cg_overrides = None
+    cg_overrides = {}
+    # Per-image preset by song id, then explicit overrides win.
+    if not args.no_cg_preset:
+        try:
+            song_meta = json.loads((Path(args.song) / "song.json").read_text(encoding="utf-8-sig"))
+            sid = str(song_meta.get("id", "")).upper()
+            preset = Path(__file__).resolve().parent / "presets" / f"{sid}.json"
+            if sid and preset.is_file():
+                cg_overrides.update(json.loads(preset.read_text(encoding="utf-8-sig")))
+        except Exception:
+            pass
     if args.cg_overrides and Path(args.cg_overrides).is_file():
-        cg_overrides = json.loads(Path(args.cg_overrides).read_text(encoding="utf-8-sig"))
+        cg_overrides.update(json.loads(Path(args.cg_overrides).read_text(encoding="utf-8-sig")))
+    if not cg_overrides:
+        cg_overrides = None
     result = build_pack(Path(args.song), Path(args.out), args.max_seconds,
                         args.no_audio, args.bg_mode, args.dither, args.contrast,
                         ui_dir, cg_options, cg_overrides)

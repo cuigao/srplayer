@@ -1,0 +1,40 @@
+{
+  "bg/songbg_zh.png": {
+    "fit": "cover",
+    "dither": "selective",
+    "dither_strength": 0.22,
+    "contrast": 1.05
+  },
+  "bg/01.png": {
+    "fit": "cover",
+    "dither": "none",
+    "contrast": 1.12,
+    "saturation": 1.0
+  },
+  "bg/02.png": {
+    "fit": "cover",
+    "dither": "none",
+    "contrast": 1.10,
+    "saturation": 1.15
+  },
+  "bg/03.png": {
+    "fit": "cover",
+    "mode": "vector",
+    "posterize": 12,
+    "outline": 1,
+    "dither": "none"
+  },
+  "bg/04.png": {
+    "fit": "cover",
+    "dither": "none",
+    "contrast": 1.05,
+    "saturation": 1.20
+  },
+  "bg/05.png": {
+    "fit": "cover",
+    "mode": "vector",
+    "posterize": 8,
+    "outline": 1,
+    "dither": "none"
+  }
+}

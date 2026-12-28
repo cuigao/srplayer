@@ -33,6 +33,25 @@ class ArtStyleTests(unittest.TestCase):
         self.assertEqual(back, rows)
 
 
+class CgStyleTests(unittest.TestCase):
+    def test_vector_mode_outputs_valid_indexes(self):
+        from PIL import Image
+        sys.path.insert(0, str(WIN31 / "importer"))
+        import win31_cg_style
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "sample.png"
+            img = Image.new("RGB", (64, 32), (120, 80, 40))
+            img.save(src)
+            rows = win31_cg_style.stylize_cg(
+                src, 320, 150, mode="vector", posterize=8, outline=1)
+            self.assertEqual(len(rows), 150)
+            self.assertTrue(all(len(r) == 320 for r in rows))
+            self.assertTrue(all(0 <= v < 16 for r in rows for v in r))
+            rows2 = win31_cg_style.stylize_cg(
+                src, 320, 150, dither="selective", dither_strength=0.22)
+            self.assertEqual(len(rows2), 150)
+
+
 class ImporterTests(unittest.TestCase):
     def test_demo_pack(self):
         with tempfile.TemporaryDirectory() as tmp:
