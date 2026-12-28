@@ -14,6 +14,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageOps
 
 import art_style
+import win31_cg_style
 
 BOTTOM_W, BOTTOM_H = 320, 90
 PANEL_W = 67
@@ -332,7 +333,9 @@ def build_ui(out_dir: Path, ui_dir: Path | None) -> dict:
 
 
 def build_cgs(out_dir: Path, song_dir: Path, meta: dict,
-              max_seconds: float, dither: float, contrast: float) -> dict:
+              max_seconds: float, dither: float, contrast: float,
+              cg_options: dict | None = None,
+              cg_overrides: dict | None = None) -> dict:
     bg = meta.get("background") or {}
     anime_rel = (bg.get("anime") or "").strip()
     anime_path = song_dir / anime_rel if anime_rel else song_dir / "bg" / "anime.json"
@@ -382,9 +385,27 @@ def build_cgs(out_dir: Path, song_dir: Path, meta: dict,
             if idx == 0 and time_ms > 0:
                 script_lines.append((0, name, transition))
             script_lines.append((time_ms, name, transition))
+        base_params = {
+            "fit": "cover", "focus_x": 0.5, "focus_y": 0.5,
+            "smooth": 1.0, "contrast": contrast, "brightness": 1.0,
+            "saturation": 1.0, "gamma": 1.0,
+            "dither": "selective", "dither_strength": 0.22,
+            "edge_protect": True, "edge_threshold": 42,
+        }
+        if cg_options:
+            base_params.update(cg_options)
+        # Keep the selected image path -> relative path mapping for overrides.
+        path_to_rel = {}
+        for _t, rel, _tr, pth in events:
+            path_to_rel.setdefault(str(pth), rel)
         for cg_index, path in enumerate(image_order):
-            rows = art_style.stylize_image_to_size(
-                path, CG_W, CG_H, dither=dither, contrast=contrast)
+            params = dict(base_params)
+            rel = path_to_rel.get(str(path), path.name)
+            if cg_overrides:
+                ov = cg_overrides.get(rel) or cg_overrides.get(path.name)
+                if isinstance(ov, dict):
+                    params.update(ov)
+            rows = win31_cg_style.stylize_cg(path, CG_W, CG_H, **params)
             art_style.write_raw4(out_dir / f"CG{cg_index:02d}.DAT", rows)
     if not image_order:
         art_style.write_raw4(out_dir / "CG00.DAT", _fallback_cg())
