@@ -811,7 +811,7 @@ static void render_select(DWORD now) {
 static void draw_panel(DWORD now) {
     char buf[16];
     int i;
-    int score = (int)g_game.score;
+    unsigned long score = (unsigned long)g_game.score;
     int gauge = (int)g_game.gauge;
     int big, small;
     int pulse = (g_game.lastGradeMs != 0 &&
@@ -819,7 +819,7 @@ static void draw_panel(DWORD now) {
 
     draw_text_scale(5, BOTTOM_Y + 21, "SCORE", 15, 0, 1);
     draw_text_scale(5, BOTTOM_Y + 44, "GAUGE", 15, 0, 1);
-    sprintf(buf, "%09d", score);
+    sprintf(buf, "%09lu", score);
     for (i = 0; i < 9; ++i) {
         int col = (buf[i] == '0' && i < 8) ? 8 : 15;
         char one[2];
@@ -1008,7 +1008,7 @@ static void render_result(DWORD now) {
     draw_text_center(py0 + 54, buf, 15, 0, 1);
     sprintf(buf, "GOOD %d  MISS %d", (int)g_game.good, (int)g_game.miss);
     draw_text_center(py0 + 66, buf, 15, 0, 1);
-    sprintf(buf, "SCORE %05d  MAX COMBO %d", (int)g_game.score,
+    sprintf(buf, "SCORE %05lu  MAX COMBO %d", (unsigned long)g_game.score,
             (int)g_game.maxCombo);
     draw_text_center(py0 + 80, buf, 11, 0, 1);
     if (g_game.libraryCount > 0) {

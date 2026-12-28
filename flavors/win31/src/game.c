@@ -385,8 +385,8 @@ void game_update(DWORD now) {
             char b[128];
             audio_stop();
             g_game.state = STATE_RESULT;
-            sprintf(b, "game: result score=%d P=%d G=%d gd=%d M=%d gauge=%d elapsed=%lu",
-                    (int)g_game.score, (int)g_game.perfect, (int)g_game.great,
+            sprintf(b, "game: result score=%lu P=%d G=%d gd=%d M=%d gauge=%d elapsed=%lu",
+                    (unsigned long)g_game.score, (int)g_game.perfect, (int)g_game.great,
                     (int)g_game.good, (int)g_game.miss, (int)g_game.gauge,
                     (unsigned long)g_game.elapsedMs);
             sr_log(b);
@@ -460,17 +460,17 @@ void game_key_down(WORD vk, DWORD now) {
             }
             if (bestDiff <= PERFECT_MS) {
                 g_game.perfect++;
-                g_game.score = (WORD)(g_game.score + 1000);
+                g_game.score += 1000;
                 g_game.gauge = (WORD)(g_game.gauge + 3);
                 g_game.lastGrade = 3;
             } else if (bestDiff <= GREAT_MS) {
                 g_game.great++;
-                g_game.score = (WORD)(g_game.score + 700);
+                g_game.score += 700;
                 g_game.gauge = (WORD)(g_game.gauge + 2);
                 g_game.lastGrade = 2;
             } else {
                 g_game.good++;
-                g_game.score = (WORD)(g_game.score + 300);
+                g_game.score += 300;
                 g_game.gauge = (WORD)(g_game.gauge + 1);
                 g_game.lastGrade = 1;
             }

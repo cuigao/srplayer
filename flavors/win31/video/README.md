@@ -1,0 +1,39 @@
+# Win3.1 演示视频管线
+
+输出到 `out/win31/video/`（已 gitignore），源素材不入库。
+
+## 步骤
+
+```powershell
+# 1) 实机录制：Win3.1 启动 -> SR.EXE -> Song Select -> SR01 -> 全曲到 RESULT
+python flavors\win31\video\record_win31.py --out-dir out\win31\video
+
+# 2) 渲染右侧 480x1080 幻灯片（10 张，HTML -> PNG）
+python flavors\win31\video\render_slides.py --out-dir out\win31\video\slides
+
+# 3) 合成 1920x1080 60fps 成片
+python flavors\win31\video\build_video.py `
+  --record out\win31\video\record.json `
+  --slides-dir out\win31\video\slides `
+  --out out\win31\video\SR_win31_demo_1080p60.mp4
+```
+
+## 录制说明
+
+- 使用 DOSBox-X 内置视频捕获 `DX-CAPTURE /V win`：
+  AVI + ZMBV 视频 + PCM 48kHz 立体声音频，输出到 `out\win31\video\capture/`。
+- `record_win31.py` 在宿主机注入键盘事件：
+  - `Alt+F -> R` 运行 `D:\SRWIN31\SR.EXE`；
+  - `SPACE` 进入 Song Select，`DOWN/UP` 浏览后 `ENTER` 开始 SR01；
+  - 按 `CHART.TXT` 的 `time_ms` 注入 note 按键，并通过读取 `SR.LOG` 中
+    的 `game: hit ... diff=` 修正宿主机与 Win3.1 计时偏差；
+  - 等到 `game: result` 后停留 8 秒，再退出 SR.EXE 与 Win3.1，结束捕获。
+- 只使用主线 `out/win31/deploy` 里的本地曲库；SR01 为 31 张 CG、235 notes、
+  3:19。
+
+## 成片布局
+
+- 左 1440x1080：640x480 实机捕获 2.25x 最近邻放大；
+- 右 480x1080：`slides/slides.json` + `slides/rail.html` 渲染的技术说明卡片；
+- 曲目阶段卡片切换点见 `out/win31/video/timeline.json`；
+- 音轨直接取自 DOSBox-X 捕获的 PCM 音频，片尾 1.2s 淡出。

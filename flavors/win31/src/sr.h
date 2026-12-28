@@ -54,7 +54,7 @@ typedef struct GameTag {
     Note notes[MAX_NOTES];
     DWORD startMs;
     DWORD elapsedMs;
-    WORD score;
+    DWORD score;
     WORD combo;
     WORD maxCombo;
     WORD gauge;

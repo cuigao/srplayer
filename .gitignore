@@ -6,6 +6,8 @@ _local/
 
 # Build outputs
 build/
+!flavors/win31/build/
+!flavors/win31/build/build.ps1
 build-cmake/
 build-win32/
 build-input-probe/

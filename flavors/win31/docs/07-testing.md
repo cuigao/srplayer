@@ -112,6 +112,21 @@ Get-Content out\win31\pack\CHART.TXT
   - `scripts\run.ps1 -GenerateOnly` 生成 DOSBox-X 配置，`mount c/d` 指向
     指定的 Win3.1 目录与 deploy 目录。
 
+## 演示视频验证（2026-12-28）
+
+- `record_win31.py`：DOSBox-X 内置 `DX-CAPTURE /V win` 捕获
+  AVI + ZMBV + PCM 48kHz；`win_001.avi` 为 640x480 主段（约 53MB）。
+- 宿主机按 `CHART.TXT` 注入 note 按键，并按 `SR.LOG` 的 `hit diff`
+  反馈修正时间偏差：235/235 命中，Perfect 123 / Great 109 / Good 3 /
+  Miss 0 / Max Combo 235，平均绝对偏差 15.4ms，最大 84ms；
+  RESULT 显示 `CLEAR!`、`SCORE 200200`。
+- 修复 `score` 16 位无符号溢出（`WORD` -> `DWORD`），避免总分超过
+  65535 时显示负数；同步更新 `game.c`/`render.c`/`sr.h`，重建
+  `SR.EXE`（40,202 字节）。
+- `build_video.py` 输出 1920x1080 60fps H.264 + AAC 48kHz，时长
+  3:45.31；右侧 10 张幻灯片按事件与曲目时间切换；音频 mean -16.9dB /
+  max -1.1dB。
+
 ## 记录约定
 
 把运行日志、截图放到 `out/win31/smoke/`（本地忽略），不要提交；

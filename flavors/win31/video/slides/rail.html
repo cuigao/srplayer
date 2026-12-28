@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 480px; height: 1080px; overflow: hidden; }
+  body {
+    background: #0d131c;
+    color: #e7ecf3;
+    font-family: "Microsoft YaHei", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    font-size: 24px;
+    line-height: 1.38;
+  }
+  #rail {
+    width: 480px; height: 1080px;
+    padding: 28px 28px 24px 28px;
+    display: flex; flex-direction: column;
+    background:
+      linear-gradient(180deg, #101a28 0%, #0c121b 100%);
+    border-left: 2px solid #2c3b52;
+  }
+  .topbar {
+    display: flex; justify-content: space-between; align-items: baseline;
+    color: #e0b34f; font-size: 18px; font-weight: 700;
+    letter-spacing: 0.12em; margin-bottom: 18px;
+  }
+  .page { color: #74859c; font-size: 16px; letter-spacing: 0.04em; }
+  .title {
+    font-size: 43px; font-weight: 700; line-height: 1.2;
+    color: #f4f7fb; white-space: pre-line;
+    margin-bottom: 20px;
+  }
+  .action {
+    background: #18283b;
+    border-left: 4px solid #e0b34f;
+    padding: 12px 14px 12px 14px;
+    margin-bottom: 20px;
+  }
+  .action .label {
+    color: #e0b34f; font-size: 16px; font-weight: 700;
+    letter-spacing: 0.1em; margin-bottom: 6px;
+  }
+  .action .line {
+    color: #f6f8fb; font-size: 22px; font-weight: 600;
+    font-family: Consolas, "Microsoft YaHei", monospace;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .content { flex: 1; min-height: 0; }
+  .block { margin-bottom: 21px; }
+  .block:last-child { margin-bottom: 0; }
+  .heading {
+    color: #8fb4dc; font-size: 16px; font-weight: 700;
+    letter-spacing: 0.08em; margin-bottom: 5px;
+  }
+  .line {
+    color: #d8e0eb; font-size: 22px; line-height: 1.38;
+    overflow-wrap: anywhere;
+  }
+  .line.code {
+    font-family: Consolas, monospace; font-size: 18px;
+    color: #b9d7c8; line-height: 1.4;
+  }
+  .footer {
+    margin-top: auto; padding-top: 14px;
+    border-top: 1px solid #2c3b52;
+    display: flex; justify-content: space-between; align-items: baseline;
+    color: #8b9bb0; font-size: 16px;
+  }
+  .brand { color: #607089; font-size: 13px; letter-spacing: 0.04em; }
+</style>
+</head>
+<body>
+<div id="rail">
+  <div class="topbar"><span id="kicker"></span><span class="page" id="page"></span></div>
+  <div class="title" id="title"></div>
+  <div class="action" id="action" style="display:none">
+    <div class="label" id="action-label"></div>
+    <div id="action-lines"></div>
+  </div>
+  <div class="content" id="content"></div>
+  <div class="footer"><span id="footer"></span><span class="brand">SR · WIN31</span></div>
+</div>
+<script>
+  window.setSlide = function (slide, index, total) {
+    document.getElementById('kicker').textContent = slide.kicker || '';
+    document.getElementById('page').textContent = String(index + 1).padStart(2, '0') + ' / ' + String(total).padStart(2, '0');
+    document.getElementById('title').textContent = slide.title || '';
+    const action = document.getElementById('action');
+    if (slide.action) {
+      action.style.display = 'block';
+      document.getElementById('action-label').textContent = slide.action.label || '';
+      const al = document.getElementById('action-lines');
+      al.innerHTML = '';
+      for (const text of slide.action.lines || []) {
+        const d = document.createElement('div');
+        d.className = 'line';
+        d.textContent = text;
+        al.appendChild(d);
+      }
+    } else {
+      action.style.display = 'none';
+    }
+    const content = document.getElementById('content');
+    content.innerHTML = '';
+    for (const block of slide.blocks || []) {
+      const b = document.createElement('div');
+      b.className = 'block';
+      if (block.heading) {
+        const h = document.createElement('div');
+        h.className = 'heading';
+        h.textContent = block.heading;
+        b.appendChild(h);
+      }
+      for (const text of block.lines || []) {
+        const d = document.createElement('div');
+        d.className = 'line' + (block.code ? ' code' : '');
+        d.textContent = text;
+        b.appendChild(d);
+      }
+      content.appendChild(b);
+    }
+    document.getElementById('footer').textContent = slide.footer || '';
+    return true;
+  };
+  window.overflowInfo = function () {
+    const rail = document.getElementById('rail');
+    const content = document.getElementById('content');
+    return {
+      railScroll: rail.scrollHeight, railClient: rail.clientHeight,
+      contentScroll: content.scrollHeight, contentClient: content.clientHeight
+    };
+  };
+</script>
+</body>
+</html>

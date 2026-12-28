@@ -49,6 +49,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -File flavors\win31\scripts\restor
 `local/win31/snddrv`（已存在则跳过；支持 `-ToolsOnly/-RuntimeOnly/-SoundOnly`
 和 `-TargetRoot`）。
 
+## 演示视频
+
+```powershell
+# 实机录制（DOSBox-X 内置捕获：AVI + ZMBV + PCM 音频）
+python flavors\win31\video\record_win31.py --out-dir out\win31\video
+
+# 渲染右侧幻灯片并合成 1920x1080 60fps 成片
+python flavors\win31\video\render_slides.py --out-dir out\win31\video\slides
+python flavors\win31\video\build_video.py `
+  --record out\win31\video\record.json `
+  --slides-dir out\win31\video\slides `
+  --out out\win31\video\SR_win31_demo_1080p60.mp4
+```
+
+流程与布局见 [`video/README.md`](video/README.md)；产物在 `out/win31/video/`
+（gitignored，源素材不入库）。
+
 ## 发布包（不含原版资源）
 
 ```powershell
