@@ -55,8 +55,8 @@ def main() -> int:
             errors.append(f"{sid}: PACK NOTES {notes} != CHART lines {len(chart_lines)}")
         if notes > 512:
             errors.append(f"{sid}: notes {notes} > MAX_NOTES 512")
-        for name, size in (("BOTTOM.DAT", 14400), ("NOTE.DAT", 1680),
-                           ("CLEF.DAT", 812), ("LAMP.DAT", 84),
+        for name, size in (("BOTTOM.DAT", 14400), ("NOTE.DAT", 2080),
+                           ("CLEF.DAT", 812), ("LAMP.DAT", 224),
                            ("CARD.DAT", 6336)):
             p = d / name
             if p.is_file() and p.stat().st_size != size:

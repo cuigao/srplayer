@@ -23,11 +23,11 @@
 #define CG_BYTES 24000
 #define MAX_CG_EVENTS 64
 
-#define NOTE_W 10
-#define NOTE_H 24
-#define NOTE_COLOR_BYTES 120
-#define NOTE_MASK_BYTES 48
-#define NOTE_REC_BYTES 168
+#define NOTE_W 12
+#define NOTE_H 26
+#define NOTE_COLOR_BYTES 156
+#define NOTE_MASK_BYTES 52
+#define NOTE_REC_BYTES 208
 #define NOTE_COUNT 10
 
 #define CLEF_W 22
@@ -36,11 +36,12 @@
 #define CLEF_MASK_BYTES 174
 #define CLEF_REC_BYTES 812
 
-#define LAMP_W 10
-#define LAMP_H 12
-#define LAMP_COLOR_BYTES 60
-#define LAMP_MASK_BYTES 24
-#define LAMP_REC_BYTES 84
+#define LAMP_W 12
+#define LAMP_H 14
+#define LAMP_COLOR_BYTES 84
+#define LAMP_MASK_BYTES 28
+#define LAMP_FRAME_BYTES 112
+#define LAMP_REC_BYTES 224
 
 #define NOTE_Y_BY_COL { 43, 38, 33, 27, 32, 27, 21, 16, 27, 32 }
 #define NOTE_SPRITE_BY_COL { 0, 1, 2, 3, 8, 7, 6, 5, 3, 8 }
@@ -190,6 +191,19 @@ static void draw_text_center(int y, const char *text, int color, int shadow,
     int w = (int)strlen(text) * 6 * scale - scale;
     int x = (SCREEN_W - w) / 2;
     draw_text_scale(x, y, text, color, shadow, scale);
+}
+
+static void draw_text_outlined(int x, int y, const char *text, int color,
+                                int outline, int scale) {
+    int dx, dy;
+    for (dy = -1; dy <= 1; ++dy) {
+        for (dx = -1; dx <= 1; ++dx) {
+            if (dx != 0 || dy != 0) {
+                draw_text_scale(x + dx, y + dy, text, outline, -1, scale);
+            }
+        }
+    }
+    draw_text_scale(x, y, text, color, -1, scale);
 }
 
 static char vk_char(WORD vk) {
@@ -824,8 +838,8 @@ static void draw_panel(DWORD now) {
     }
     small = gauge % 10;
     {
-        static const int bigX[5] = { 10, 20, 29, 39, 48 };
-        static const int smallX[10] = { 10, 15, 19, 24, 29, 34, 38, 43, 48, 53 };
+        static const int bigX[5] = { 5, 17, 29, 41, 53 };
+        static const int smallX[10] = { 4, 10, 16, 22, 28, 34, 40, 46, 52, 58 };
         for (i = 0; i < 5; ++i) {
             int lit = i < big;
             int col = 7;
@@ -922,11 +936,24 @@ static void draw_notes(DWORD now) {
                 char t[2];
                 t[0] = letter;
                 t[1] = '\0';
-                draw_text_scale(x + 2, y + (sprite >= 5 ? 4 : 15), t,
-                                15, 0, 1);
+                draw_text_outlined(x + 3, y + (sprite >= 5 ? 2 : 15), t,
+                                   15, 0, 1);
             }
         }
     }
+}
+
+static void draw_lamp(DWORD now) {
+    int bright;
+    const unsigned char *rec;
+    if (!g_haveLamp) {
+        return;
+    }
+    bright = (g_game.lastGradeMs != 0 && now - g_game.lastGradeMs < 220);
+    rec = g_lampData + (bright ? LAMP_FRAME_BYTES : 0);
+    draw_sprite(rec, LAMP_COLOR_BYTES, 2, LAMP_W, LAMP_H,
+                HIT_X - 2, BOTTOM_Y - (bright ? 1 : 0),
+                0, 0, SCREEN_W, SCREEN_H);
 }
 
 static void draw_feedback(DWORD now) {
@@ -949,10 +976,6 @@ static void draw_feedback(DWORD now) {
     w = (int)strlen(label) * 6 - 1;
     x = (SHEET_X + SCREEN_W) / 2 - w / 2;
     draw_text_scale(x, 226, label, col, 0, 1);
-    if (g_haveLamp) {
-        draw_sprite(g_lampData, LAMP_COLOR_BYTES, 2, LAMP_W, LAMP_H,
-                    HIT_X, BOTTOM_Y, 0, 0, SCREEN_W, SCREEN_H);
-    }
 }
 
 static void render_play(DWORD now) {
@@ -961,6 +984,7 @@ static void render_play(DWORD now) {
     draw_panel(now);
     draw_clef(now);
     draw_notes(now);
+    draw_lamp(now);
     draw_feedback(now);
 }
 

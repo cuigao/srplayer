@@ -20,9 +20,9 @@ BOTTOM_W, BOTTOM_H = 320, 90
 PANEL_W = 67
 SHEET_W = BOTTOM_W - PANEL_W
 CG_W, CG_H = 320, 150
-NOTE_W, NOTE_H = 10, 24
+NOTE_W, NOTE_H = 12, 26
 CLEF_W, CLEF_H = 22, 58
-LAMP_W, LAMP_H = 10, 12
+LAMP_W, LAMP_H = 12, 14
 
 NOTE_SPRITE_BY_COLUMN = [0, 1, 2, 3, 8, 7, 6, 5, 3, 8]
 NOTE_Y_BY_COLUMN = [43, 38, 33, 27, 32, 27, 21, 16, 27, 32]
@@ -169,66 +169,72 @@ def _write_bottom(out_dir: Path, ui_dir: Path | None) -> str:
     return "stylized" if ui_dir is not None else "fallback"
 
 
-def _fallback_note(index: int) -> bytes:
-    # index 0..4 head at bottom, 5..9 head at top; 5 colors.
-    colors = [9, 11, 10, 12, 13]
-    col = colors[index % 5]
+def _redraw_note(index: int) -> bytes:
+    # 5 bright color families x 2 stem orientations, hand redrawn at 12x26.
+    colors = [
+        (9, 1, 15),   # red / maroon / white
+        (11, 3, 15),  # yellow / olive / white
+        (10, 2, 15),  # lime / green / white
+        (12, 4, 15),  # blue / navy / white
+        (13, 5, 15),  # fuchsia / purple / white
+    ]
+    body, shadow, hi = colors[index % 5]
     head_bottom = index < 5
-    rows = [[0] * NOTE_W for _ in range(NOTE_H)]
-    mask = [[False] * NOTE_W for _ in range(NOTE_H)]
-    # stem
-    sx = 7
-    y0, y1 = (2, NOTE_H - 3) if head_bottom else (2, NOTE_H - 3)
-    for y in range(y0, y1 + 1):
-        rows[y][sx] = col
-        mask[y][sx] = True
-    # head oval
-    hy = NOTE_H - 8 if head_bottom else 2
-    for y in range(hy, hy + 7):
-        for x in range(1, 8):
-            dx = (x - 4) / 3.5
-            dy = (y - (hy + 3)) / 3.2
+    w, h = NOTE_W, NOTE_H
+    img = [[-1] * w for _ in range(h)]  # -1 transparent
+    # oval head: center (5, 19) bottom or (5, 6) top
+    cy = 19 if head_bottom else 6
+    cx = 5
+    for y in range(h):
+        for x in range(w):
+            dx = (x - cx) / 5.2
+            dy = (y - cy) / 5.2
             if dx * dx + dy * dy <= 1.0:
-                rows[y][x] = col
-                mask[y][x] = True
-    # dark outline around head
-    for y in range(max(0, hy - 1), min(NOTE_H, hy + 8)):
-        for x in range(0, 9):
-            if mask[y][x]:
-                for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-                    if 0 <= nx < NOTE_W and 0 <= ny < NOTE_H and not mask[ny][nx] \
-                            and not (ny == y and nx == x):
-                        pass
-    return _sprite_record(rows, mask, NOTE_W, NOTE_H)
+                img[y][x] = body
+    # 2px colored stem with dark side
+    sx0 = 8 if head_bottom else 9
+    sy0, sy1 = (1, 20) if head_bottom else (5, 24)
+    for y in range(sy0, sy1 + 1):
+        img[y][sx0] = body
+        if sx0 + 1 < w:
+            img[y][sx0 + 1] = shadow
+    # head shading: highlight top-left, shadow bottom-right
+    for y in range(h):
+        for x in range(w):
+            if img[y][x] == body:
+                if abs(x - cx) <= 5 and abs(y - cy) <= 5:
+                    if x <= cx - 2 and y <= cy - 2:
+                        img[y][x] = hi
+                    elif x >= cx + 2 or y >= cy + 2:
+                        img[y][x] = shadow
+    # restore outline / bright rim on stem top
+    img[sy0][sx0] = hi
+    # 1px black outline around all opaque pixels (4-neighbour + corners)
+    out = [[-1] * w for _ in range(h)]
+    for y in range(h):
+        for x in range(w):
+            if img[y][x] >= 0:
+                out[y][x] = img[y][x]
+                continue
+            near = False
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < w and 0 <= ny < h and img[ny][nx] >= 0:
+                        near = True
+            if near:
+                out[y][x] = 0
+    rows = [[0 if v < 0 else v for v in row] for row in out]
+    mask = [[v >= 0 for v in row] for row in out]
+    return _sprite_record(rows, mask, w, h)
 
 
 def _write_notes(out_dir: Path, ui_dir: Path | None) -> str:
     data = bytearray()
-    if ui_dir is not None:
-        note_path = ui_dir / "textures" / "note.png"
-        if note_path.is_file():
-            im = Image.open(note_path).convert("RGBA")
-            for idx in range(10):
-                col = idx % 5
-                row = idx // 5
-                cell = im.crop((col * 41, row * 99, (col + 1) * 41,
-                                (row + 1) * 99))
-                alpha = cell.split()[3].resize(
-                    (NOTE_W, NOTE_H), Image.Resampling.LANCZOS)
-                rgb = cell.convert("RGB").resize(
-                    (NOTE_W, NOTE_H), Image.Resampling.LANCZOS)
-                rows = _quantize_pil(rgb, NOTE_W, NOTE_H, contrast=1.08,
-                                     saturation=1.1)
-                apx = alpha.load()
-                mask = [[apx[x, y] > 64 for x in range(NOTE_W)]
-                        for y in range(NOTE_H)]
-                data.extend(_sprite_record(rows, mask, NOTE_W, NOTE_H))
-            (out_dir / "NOTE.DAT").write_bytes(bytes(data))
-            return "original"
     for idx in range(10):
-        data.extend(_fallback_note(idx))
+        data.extend(_redraw_note(idx))
     (out_dir / "NOTE.DAT").write_bytes(bytes(data))
-    return "fallback"
+    return "redrawn"
 
 
 def _fallback_clef() -> bytes:
@@ -261,29 +267,51 @@ def _write_clef(out_dir: Path, ui_dir: Path | None) -> str:
     return "fallback"
 
 
-def _fallback_lamp() -> bytes:
-    rows = [[9] * LAMP_W for _ in range(LAMP_H)]
-    mask = [[False] * LAMP_W for _ in range(LAMP_H)]
-    for y in range(LAMP_H):
-        for x in range(LAMP_W):
-            dx = (x - 4.5) / 4.3
-            dy = (y - 6.0) / 5.2
-            if dx * dx + dy * dy <= 1.0:
-                mask[y][x] = True
-                rows[y][x] = 9 if y < 4 else (11 if y < 8 else 3)
-    return _sprite_record(rows, mask, LAMP_W, LAMP_H)
+def _redraw_lamp_frame(bright: bool) -> bytes:
+    w, h = LAMP_W, LAMP_H
+    img = [[-1] * w for _ in range(h)]
+    cx, cy = 5.5, 6.5
+    for y in range(h):
+        for x in range(w):
+            dx = (x - cx) / 5.3
+            dy = (y - cy) / 6.2
+            d = dx * dx + dy * dy
+            if d <= 1.0:
+                if d > 0.62:
+                    img[y][x] = 11 if bright else 3   # gold bezel
+                elif d > 0.38:
+                    img[y][x] = 1 if bright else 0   # bezel shadow
+                else:
+                    img[y][x] = 9 if bright else 1   # red body
+            if bright and d <= 0.36:
+                if x <= 5 and y <= 6:
+                    img[y][x] = 11
+                if x <= 4 and y <= 5:
+                    img[y][x] = 15
+    # black outline
+    out = [[-1] * w for _ in range(h)]
+    for y in range(h):
+        for x in range(w):
+            if img[y][x] >= 0:
+                out[y][x] = img[y][x]
+                continue
+            near = False
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < w and 0 <= ny < h and img[ny][nx] >= 0:
+                        near = True
+            if near:
+                out[y][x] = 0
+    rows = [[0 if v < 0 else v for v in row] for row in out]
+    mask = [[v >= 0 for v in row] for row in out]
+    return _sprite_record(rows, mask, w, h)
 
 
 def _write_lamp(out_dir: Path, ui_dir: Path | None) -> str:
-    if ui_dir is not None:
-        for name in ("hit_lamp.bmp", "hit_lamp.png"):
-            path = ui_dir / "textures" / name
-            if path.is_file():
-                (out_dir / "LAMP.DAT").write_bytes(
-                    _texture_rgba_to_sprite(path, LAMP_W, LAMP_H, 128))
-                return "original"
-    (out_dir / "LAMP.DAT").write_bytes(_fallback_lamp())
-    return "fallback"
+    data = _redraw_lamp_frame(False) + _redraw_lamp_frame(True)
+    (out_dir / "LAMP.DAT").write_bytes(data)
+    return "redrawn"
 
 
 def _fallback_cg() -> list[list[int]]:

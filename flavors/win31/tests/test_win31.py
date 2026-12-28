@@ -72,9 +72,9 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(chart[4], "5000,74,4")   # j -> VK_J, lane 4
             self.assertEqual(chart[7], "8000,186,7")  # ; -> VK_OEM_1, lane 7
             self.assertEqual((out / "BOTTOM.DAT").stat().st_size, 14400)
-            self.assertEqual((out / "NOTE.DAT").stat().st_size, 1680)
+            self.assertEqual((out / "NOTE.DAT").stat().st_size, 2080)
             self.assertEqual((out / "CLEF.DAT").stat().st_size, 812)
-            self.assertEqual((out / "LAMP.DAT").stat().st_size, 84)
+            self.assertEqual((out / "LAMP.DAT").stat().st_size, 224)
             self.assertEqual((out / "CG00.DAT").stat().st_size, 24000)
             self.assertEqual((out / "CG.SCR").read_text(encoding="ascii"),
                              "0,CG00.DAT,0\n")
