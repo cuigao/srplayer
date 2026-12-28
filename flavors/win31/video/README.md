@@ -25,8 +25,12 @@ python flavors\win31\video\build_video.py `
 - `record_win31.py` 在宿主机注入键盘事件：
   - `Alt+F -> R` 运行 `D:\SRWIN31\SR.EXE`；
   - `SPACE` 进入 Song Select，`DOWN/UP` 浏览后 `ENTER` 开始 SR01；
-  - 按 `CHART.TXT` 的 `time_ms` 注入 note 按键，并通过读取 `SR.LOG` 中
-    的 `game: hit ... diff=` 修正宿主机与 Win3.1 计时偏差；
+  - 录制开始前先把 Win3.1 软件光标移到窗口右下角，再把宿主鼠标停到
+    DOSBox-X 窗口外的桌面角落，避免画面中央出现鼠标指针；
+  - 按 `CHART.TXT` 的 `time_ms` 注入 note 按键；在首个音符前于 1.5s / 5.5s
+    发送两次不在谱面内的 VK 0x30 探测按键，读取 `SR.LOG` 的 `elapsed` 校准
+    Win3.1 `timeGetTime` 相对宿主时钟的偏差与速率，再结合 `game: hit ... diff=`
+    反馈修正；
   - 等到 `game: result` 后停留 8 秒，再退出 SR.EXE 与 Win3.1，结束捕获。
 - 只使用主线 `out/win31/deploy` 里的本地曲库；SR01 为 31 张 CG、235 notes、
   3:19。

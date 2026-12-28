@@ -53,6 +53,40 @@ def focus_window(hwnd):
     time.sleep(0.15)
 
 
+def park_cursor(hwnd):
+    """Move the Win3.1 pointer to a screen corner and park the host cursor outside."""
+    rect = wt.RECT()
+    USER32.GetWindowRect(hwnd, ctypes.byref(rect))
+    sw = USER32.GetSystemMetrics(0)
+    sh = USER32.GetSystemMetrics(1)
+    # Drive a real mouse event to the guest's lower-right blank desktop area:
+    # SetCursorPos alone does not reliably produce SDL mouse motion events.
+    gx = rect.right - 36
+    gy = rect.bottom - 46
+    nx = int(gx * 65535 / max(1, sw - 1))
+    ny = int(gy * 65535 / max(1, sh - 1))
+    USER32.mouse_event(0x8001, nx, ny, 0, 0)  # MOVE | ABSOLUTE
+    time.sleep(0.25)
+    # Harmless left click on blank Program Manager desktop: moves Win3.1's
+    # software pointer away from the center and lets DOSBox-X keep it there.
+    USER32.mouse_event(0x0002, 0, 0, 0, 0)
+    time.sleep(0.04)
+    USER32.mouse_event(0x0004, 0, 0, 0, 0)
+    time.sleep(0.25)
+    # Then park the host cursor outside the DOSBox-X window.
+    candidates = [
+        (0, sh - 1),
+        (sw - 1, sh - 1),
+        (0, 0),
+        (sw - 1, 0),
+    ]
+    for x, y in candidates:
+        if not (rect.left <= x < rect.right and rect.top <= y < rect.bottom):
+            USER32.SetCursorPos(x, y)
+            break
+    time.sleep(0.25)
+
+
 def key_down(vk, scan):
     USER32.keybd_event(vk, scan, 0, 0)
 
@@ -118,8 +152,8 @@ def main() -> int:
     ap.add_argument("--max-play-seconds", type=float, default=0.0,
                     help="testing only: stop after N seconds of play")
     ap.add_argument("--result-hold", type=float, default=8.0)
-    ap.add_argument("--timing-offset-ms", type=float, default=106.0,
-                    help="initial offset added to chart note arrival times; adjusted from SR.LOG hits")
+    ap.add_argument("--timing-offset-ms", type=float, default=0.0,
+                    help="extra host offset added to chart note arrival times; adjusted from SR.LOG hits")
     args = ap.parse_args()
 
     song = args.song.upper()
@@ -218,6 +252,7 @@ exit
     # Let the Program Manager desktop remain visible briefly.
     time.sleep(2.2)
     focus_window(hwnd)
+    park_cursor(hwnd)
 
     # File -> Run... -> D:\SRWIN31\SR.EXE
     events["run_dialog"] = time.time()
@@ -253,6 +288,47 @@ exit
     play_perf = time.perf_counter()
     tap(0x0D, 0x1C, hold=0.05, gap=0.05)
 
+    def read_log_lines():
+        try:
+            return log_path.read_text(encoding="ascii", errors="replace").splitlines()
+        except OSError:
+            return []
+
+    def probe_elapsed(probe_vk, count):
+        prefix = f"game: key vk={probe_vk} no note elapsed="
+        for _ in range(60):
+            vals = [int(line.split("=")[-1]) for line in read_log_lines()
+                    if line.startswith(prefix)]
+            if len(vals) >= count:
+                return vals[count - 1]
+            time.sleep(0.012)
+        raise RuntimeError("Win3.1 timing probe was not logged")
+
+    # Calibrate guest timeGetTime against host perf_counter before the first
+    # note: VK 0x30 ('0') is not in SR01's chart and is harmless in PLAY.
+    probe_vk = 0x30
+    probe_scan = USER32.MapVirtualKeyW(probe_vk, 0)
+    probe_h1, probe_h2 = 1.5, 5.5
+    wait_until(play_perf + probe_h1)
+    key_down(probe_vk, probe_scan)
+    time.sleep(0.004)
+    key_up(probe_vk, probe_scan)
+    probe_e1 = probe_elapsed(probe_vk, 1)
+    wait_until(play_perf + probe_h2)
+    key_down(probe_vk, probe_scan)
+    time.sleep(0.004)
+    key_up(probe_vk, probe_scan)
+    probe_e2 = probe_elapsed(probe_vk, 2)
+    guest_rate = (probe_e2 - probe_e1) / 1000.0 / (probe_h2 - probe_h1)
+    guest_rate = min(1.05, max(0.95, guest_rate))
+    events["timing_probe_h1"] = probe_h1
+    events["timing_probe_e1"] = probe_e1
+    events["timing_probe_h2"] = probe_h2
+    events["timing_probe_e2"] = probe_e2
+    events["guest_rate"] = guest_rate
+    events["calibrated"] = True
+    print(f"timing probe: e1={probe_e1}ms e2={probe_e2}ms rate={guest_rate:.5f}", flush=True)
+
     partial = args.max_play_seconds > 0
     limit_s = args.max_play_seconds if partial else (duration_ms / 1000.0 + 2.0)
 
@@ -262,31 +338,32 @@ exit
         if t_ms <= limit_s * 1000.0 + 200:
             groups[t_ms].append(vk)
 
-    offset_s = args.timing_offset_ms / 1000.0
+    feedback_corr_s = 0.0
+    manual_offset_s = args.timing_offset_ms / 1000.0
     seen_hits = 0
 
     def update_offset_from_log():
-        nonlocal offset_s, seen_hits
-        try:
-            text = log_path.read_text(encoding="ascii", errors="replace")
-        except OSError:
-            return
+        nonlocal feedback_corr_s, seen_hits
         hits = []
-        for line in text.splitlines():
+        for line in read_log_lines():
             if line.startswith("game: hit note="):
                 parts = dict(kv.split("=", 1) for kv in line[len("game: "):].split() if "=" in kv)
                 hits.append(int(parts["diff"]))
         for diff_ms in hits[seen_hits:]:
             # diff = note_time - elapsed. Positive means the key was early,
             # so delay the following keys by that amount.
-            offset_s += 0.25 * (diff_ms / 1000.0)
+            feedback_corr_s += 0.25 * (diff_ms / 1000.0) / guest_rate
         seen_hits = len(hits)
+
+    def host_target(t_ms):
+        return (play_perf + probe_h1 +
+                (t_ms - probe_e1) / (1000.0 * guest_rate) +
+                feedback_corr_s + manual_offset_s)
 
     for t_ms in sorted(groups):
         update_offset_from_log()
         vks = groups[t_ms]
-        target = play_perf + offset_s + t_ms / 1000.0
-        wait_until(target)
+        wait_until(host_target(t_ms))
         scans = [(vk, USER32.MapVirtualKeyW(vk, 0)) for vk in vks]
         for vk, scan in scans:
             key_down(vk, scan)
@@ -294,7 +371,7 @@ exit
         for vk, scan in scans:
             key_up(vk, scan)
     update_offset_from_log()
-    events["final_timing_offset"] = offset_s
+    events["final_feedback_corr"] = feedback_corr_s
 
     if partial:
         wait_until(play_perf + limit_s)
