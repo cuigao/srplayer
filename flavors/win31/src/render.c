@@ -91,6 +91,11 @@ static int g_cgTransSlot = 1;
 static DWORD g_cgTransStart = 0;
 static DWORD g_cgTransDuration = 0;
 static int g_cgReady = 0;
+#define CARD_W 176
+#define CARD_H 72
+#define CARD_BYTES 6336
+static unsigned char g_cardData[CARD_BYTES];
+static int g_cardForIndex = -1;
 
 static void put_px(char FAR *buf, int x, int y, int color) {
     int row;
@@ -339,8 +344,9 @@ static void trim_line(char *s) {
 static void parse_cg_script(void) {
     FILE *f;
     char line[96];
+    char path[64];
     g_cgEventCount = 0;
-    f = fopen("CG.SCR", "r");
+    f = fopen(sr_path(path, "CG.SCR"), "r");
     if (f == NULL) {
         return;
     }
@@ -382,16 +388,89 @@ static void parse_cg_script(void) {
 static int load_cg_file(int slot, const char *name) {
     FILE *f;
     size_t got;
+    char path[64];
     if (name == NULL || name[0] == '\0') {
         return 0;
     }
-    f = fopen(name, "rb");
+    f = fopen(sr_path(path, name), "rb");
     if (f == NULL) {
         return 0;
     }
     got = fread(g_cgBuf[slot], 1, CG_BYTES, f);
     fclose(f);
     return got == (size_t)CG_BYTES;
+}
+
+int render_reload_song(void) {
+    g_haveBottom = 0;
+    {
+        FILE *f;
+        char path[64];
+        f = fopen(sr_path(path, "BOTTOM.DAT"), "rb");
+        if (f != NULL) {
+            size_t got = fread(g_bottom, 1, BOTTOM_BYTES, f);
+            fclose(f);
+            g_haveBottom = (got == (size_t)BOTTOM_BYTES);
+        }
+        if (!g_haveBottom) {
+            fallback_bottom_c();
+            sr_log("render: BOTTOM.DAT fallback");
+        }
+    }
+    g_haveNotes = 0;
+    {
+        FILE *f;
+        char path[64];
+        f = fopen(sr_path(path, "NOTE.DAT"), "rb");
+        if (f != NULL) {
+            size_t got = fread(g_noteData, 1, sizeof(g_noteData), f);
+            fclose(f);
+            g_haveNotes = (got == sizeof(g_noteData));
+        }
+        if (!g_haveNotes) {
+            sr_log("render: NOTE.DAT missing; rectangular notes fallback");
+        }
+    }
+    g_haveClef = 0;
+    {
+        FILE *f;
+        char path[64];
+        f = fopen(sr_path(path, "CLEF.DAT"), "rb");
+        if (f != NULL) {
+            size_t got = fread(g_clefData, 1, sizeof(g_clefData), f);
+            fclose(f);
+            g_haveClef = (got == sizeof(g_clefData));
+        }
+    }
+    g_haveLamp = 0;
+    {
+        FILE *f;
+        char path[64];
+        f = fopen(sr_path(path, "LAMP.DAT"), "rb");
+        if (f != NULL) {
+            size_t got = fread(g_lampData, 1, sizeof(g_lampData), f);
+            fclose(f);
+            g_haveLamp = (got == sizeof(g_lampData));
+        }
+    }
+
+    parse_cg_script();
+    g_cgCurSlot = 0;
+    g_cgCurEvent = 0;
+    g_cgTransActive = 0;
+    if (g_cgEventCount == 0) {
+        strcpy(g_cgEvents[0].file, "");
+        g_cgEvents[0].timeMs = 0;
+        g_cgEvents[0].transition = 0;
+        g_cgEventCount = 1;
+    }
+    if (!load_cg_file(0, g_cgEvents[0].file)) {
+        fill_fallback_cg(g_cgBuf[0]);
+        sr_log("render: CG fallback");
+    }
+    g_cardForIndex = -1;
+    sr_log("render: new SR layout initialized");
+    return 1;
 }
 
 int render_init(void) {
@@ -421,52 +500,6 @@ int render_init(void) {
         g_dib.bmiColors[i].rgbBlue = PAL16[i][2];
         g_dib.bmiColors[i].rgbReserved = 0;
     }
-
-    g_haveBottom = 0;
-    {
-        FILE *f = fopen("BOTTOM.DAT", "rb");
-        if (f != NULL) {
-            size_t got = fread(g_bottom, 1, BOTTOM_BYTES, f);
-            fclose(f);
-            g_haveBottom = (got == (size_t)BOTTOM_BYTES);
-        }
-        if (!g_haveBottom) {
-            fallback_bottom_c();
-            sr_log("render: BOTTOM.DAT fallback");
-        }
-    }
-    g_haveNotes = 0;
-    {
-        FILE *f = fopen("NOTE.DAT", "rb");
-        if (f != NULL) {
-            size_t got = fread(g_noteData, 1, sizeof(g_noteData), f);
-            fclose(f);
-            g_haveNotes = (got == sizeof(g_noteData));
-        }
-        if (!g_haveNotes) {
-            sr_log("render: NOTE.DAT missing; rectangular notes fallback");
-        }
-    }
-    g_haveClef = 0;
-    {
-        FILE *f = fopen("CLEF.DAT", "rb");
-        if (f != NULL) {
-            size_t got = fread(g_clefData, 1, sizeof(g_clefData), f);
-            fclose(f);
-            g_haveClef = (got == sizeof(g_clefData));
-        }
-    }
-    g_haveLamp = 0;
-    {
-        FILE *f = fopen("LAMP.DAT", "rb");
-        if (f != NULL) {
-            size_t got = fread(g_lampData, 1, sizeof(g_lampData), f);
-            fclose(f);
-            g_haveLamp = (got == sizeof(g_lampData));
-        }
-    }
-
-    parse_cg_script();
     for (i = 0; i < 2; ++i) {
         g_cgHandle[i] = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT,
                                     (DWORD)CG_BYTES);
@@ -479,21 +512,8 @@ int render_init(void) {
         }
     }
     g_cgReady = 1;
-    g_cgCurSlot = 0;
-    g_cgCurEvent = 0;
-    g_cgTransActive = 0;
-    if (g_cgEventCount == 0) {
-        strcpy(g_cgEvents[0].file, "");
-        g_cgEvents[0].timeMs = 0;
-        g_cgEvents[0].transition = 0;
-        g_cgEventCount = 1;
-    }
-    if (!load_cg_file(0, g_cgEvents[0].file)) {
-        fill_fallback_cg(g_cgBuf[0]);
-        sr_log("render: CG fallback");
-    }
-    sr_log("render: new SR layout initialized");
-    return 1;
+    g_cardForIndex = -1;
+    return render_reload_song();
 }
 
 void render_shutdown(void) {
@@ -611,15 +631,167 @@ static void render_title(DWORD now) {
     draw_cg_top(0, now);
     dither_rect(12, 40, SCREEN_W - 24, 68, 0, 4);
     dither_rect(0, 112, SCREEN_W, 36, 0, 4);
-    if ((int)strlen(g_game.title) <= 24) {
+    if (g_game.libraryCount > 0) {
+        draw_text_center(49, "SYMPHONIC RAIN", 11, 0, 2);
+        draw_text_center(79, "WIN31 FUN PORT", 15, 0, 1);
+    } else if ((int)strlen(g_game.title) <= 24) {
         draw_text_center(49, g_game.title, 11, 0, 2);
+        draw_text_center(79, g_game.subtitle, 15, 0, 1);
     } else {
         draw_text_center(52, g_game.title, 11, 0, 1);
+        draw_text_center(79, g_game.subtitle, 15, 0, 1);
     }
-    draw_text_center(79, g_game.subtitle, 15, 0, 1);
     draw_text_scale(4, 4, "SYMPHONIC RAIN - WIN31 FUN PORT", 14, 0, 1);
-    draw_text_center(117, "PRESS SPACE TO START", blink ? 11 : 15, 0, 1);
+    if (g_game.libraryCount > 0) {
+        draw_text_center(117, "PRESS SPACE TO SONG SELECT", blink ? 11 : 15, 0, 1);
+    } else {
+        draw_text_center(117, "PRESS SPACE TO START", blink ? 11 : 15, 0, 1);
+    }
     draw_text_center(132, "ESC: QUIT", 7, 0, 1);
+}
+
+static void copy_short(char *dst, const char *src, int maxChars) {
+    int i = 0;
+    if (maxChars < 0) {
+        maxChars = 0;
+    }
+    while (src[i] && i < maxChars) {
+        dst[i] = src[i];
+        ++i;
+    }
+    dst[i] = '\0';
+}
+
+static void load_card(int index) {
+    const LibraryEntry *e;
+    char path[64];
+    FILE *f;
+    size_t got = 0;
+    if (index == g_cardForIndex) {
+        return;
+    }
+    g_cardForIndex = index;
+    memset(g_cardData, 0, sizeof(g_cardData));
+    e = game_library_entry(index);
+    if (e == NULL) {
+        return;
+    }
+    sprintf(path, "SONGS\\%s\\CARD.DAT", e->id);
+    f = fopen(path, "rb");
+    if (f != NULL) {
+        got = fread(g_cardData, 1, CARD_BYTES, f);
+        fclose(f);
+    }
+    if (got != (size_t)CARD_BYTES) {
+        int x, y;
+        for (y = 0; y < CARD_H; ++y) {
+            for (x = 0; x < CARD_W; ++x) {
+                int idx = ((x + y) & 1) ? 4 : 0;
+                int row = CARD_H - 1 - y;
+                unsigned char *p = g_cardData + row * (CARD_W / 2) + (x >> 1);
+                if (x & 1) {
+                    *p = (unsigned char)((*p & 0xF0) | idx);
+                } else {
+                    *p = (unsigned char)((*p & 0x0F) | (idx << 4));
+                }
+            }
+        }
+    }
+}
+
+static void draw_card(int x0, int y0) {
+    int x, y;
+    for (y = 0; y < CARD_H; ++y) {
+        int row = CARD_H - 1 - y;
+        const unsigned char *p = g_cardData + row * (CARD_W / 2);
+        for (x = 0; x < CARD_W; ++x) {
+            unsigned char b = p[x >> 1];
+            int idx = (x & 1) ? (b & 0x0F) : ((b >> 4) & 0x0F);
+            px(x0 + x, y0 + y, idx);
+        }
+    }
+}
+
+static void draw_frame_panel(int x, int y, int w, int h) {
+    fill_rect(x, y, w, h, 0);
+    fill_rect(x + 1, y + 1, w - 2, h - 2, 3);
+    fill_rect(x + 2, y + 2, w - 4, h - 4, 11);
+    fill_rect(x + 3, y + 3, w - 6, h - 6, 1);
+}
+
+static void render_select(DWORD now) {
+    int i;
+    int count = g_game.libraryCount;
+    int sel = g_game.selectIndex;
+    int scroll = g_game.selectScroll;
+    const LibraryEntry *e = game_library_entry(sel);
+    char buf[64];
+    (void)now;
+    dither_rect(0, 0, SCREEN_W, SCREEN_H, 0, 4);
+    fill_rect(0, 0, SCREEN_W, 18, 0);
+    fill_rect(0, 18, SCREEN_W, 2, 11);
+    draw_text_scale(5, 6, "SONG SELECT", 11, 0, 1);
+    sprintf(buf, "%02d/%02d", sel + 1, count);
+    draw_text_scale(SCREEN_W - 36, 6, buf, 15, 0, 1);
+
+    draw_frame_panel(6, 24, 122, 184);
+    fill_rect(9, 27, 116, 178, 1);
+    for (i = 0; i < 7; ++i) {
+        int idx = scroll + i;
+        int y = 32 + i * 24;
+        if (idx >= count) {
+            break;
+        }
+        if (idx == sel) {
+            fill_rect(11, y, 112, 20, 4);
+            fill_rect(11, y, 112, 1, 15);
+            fill_rect(11, y + 19, 112, 1, 15);
+        }
+        {
+            const LibraryEntry *le = game_library_entry(idx);
+            if (le != NULL) {
+                sprintf(buf, "%s %.15s", le->id, le->title);
+            } else {
+                buf[0] = '\0';
+            }
+        }
+        copy_short(buf, buf, 18);
+        draw_text_scale(14, y + 6, buf, idx == sel ? 11 : 8, 0, 1);
+    }
+    if (scroll > 0) {
+        draw_text_scale(116, 24, "^", 11, 0, 1);
+    }
+    if (scroll + 7 < count) {
+        draw_text_scale(116, 202, "v", 11, 0, 1);
+    }
+
+    fill_rect(132, 24, 182, 184, 0);
+    fill_rect(133, 25, 180, 182, 3);
+    fill_rect(134, 26, 178, 180, 11);
+    fill_rect(136, 28, 174, 176, 4);
+    load_card(sel);
+    fill_rect(135, 31, 176, 72, 0);
+    draw_card(136, 32);
+    fill_rect(136, 106, 174, 1, 11);
+    if (e != NULL) {
+        copy_short(buf, e->title, 27);
+        draw_text_scale(138, 112, buf, 15, 0, 1);
+        copy_short(buf, e->subtitle, 27);
+        draw_text_scale(138, 124, buf, 7, 0, 1);
+        sprintf(buf, "NOTES %d", (int)e->notes);
+        draw_text_scale(138, 140, buf, 15, 0, 1);
+        sprintf(buf, "LENGTH %02d:%02d",
+                (int)(e->durationMs / 60000UL),
+                (int)((e->durationMs / 1000UL) % 60UL));
+        draw_text_scale(138, 152, buf, 15, 0, 1);
+        sprintf(buf, "CG %d   TRACK %d", (int)e->cgImages, sel + 1);
+        draw_text_scale(138, 164, buf, 15, 0, 1);
+        draw_text_scale(138, 182, "ENTER: PLAY", 11, 0, 1);
+    }
+    fill_rect(0, 212, SCREEN_W, 28, 0);
+    fill_rect(0, 212, SCREEN_W, 1, 11);
+    draw_text_center(217, "UP/DOWN: SELECT  ENTER: PLAY", 15, 0, 1);
+    draw_text_center(229, "ESC: BACK", 7, 0, 1);
 }
 
 static void draw_panel(DWORD now) {
@@ -815,7 +987,11 @@ static void render_result(DWORD now) {
     sprintf(buf, "SCORE %05d  MAX COMBO %d", (int)g_game.score,
             (int)g_game.maxCombo);
     draw_text_center(py0 + 80, buf, 11, 0, 1);
-    draw_text_center(py0 + 96, "R: RETRY   ESC: EXIT", 7, 0, 1);
+    if (g_game.libraryCount > 0) {
+        draw_text_center(py0 + 96, "R: RETRY  ESC: SELECT", 7, 0, 1);
+    } else {
+        draw_text_center(py0 + 96, "R: RETRY   ESC: EXIT", 7, 0, 1);
+    }
 }
 
 void render_frame(void) {
@@ -826,6 +1002,8 @@ void render_frame(void) {
     now = timeGetTime();
     if (g_game.state == STATE_TITLE) {
         render_title(now);
+    } else if (g_game.state == STATE_SELECT) {
+        render_select(now);
     } else if (g_game.state == STATE_PLAY) {
         render_play(now);
     } else {

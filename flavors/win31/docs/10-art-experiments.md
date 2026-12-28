@@ -11,6 +11,7 @@
 | 2026-12-28-05 | 2026-12-28 | 16 色 CG 管线（CIELAB/选择性抖动/保边） | LANCZOS+RGB 最近色噪点大；保边预模糊+面积缩放+CIELAB+选择性 Bayer0.22 边缘保护更清晰；FS0.65 暗部红黑噪点不采用；cover/contain/focus/overrides 可调 | 采用为默认 CG 管线 |
 | 2026-12-28-06 | 2026-12-28 | 每图参数预设、vector 重绘与筛选矩阵 | 新增 vector 模式（平涂+众数清理+Sobel 轮廓）；`presets/SR01.json` 按图选择 raster/vector/no-dither；`cg_matrix.py` 输出本地矩阵/HTML | 采用为当前 SR01 预设 |
 | 2026-12-28-07 | 2026-12-28 | vector 去轮廓线与 raster_sel22 复判 | raster_sel22 保留朦胧感/渐变细节最佳；vector 去线(o0)仍偏平涂缺渐变、有线(o1)太厚；SR01 预设统一回 raster_sel22，矩阵保留 o0/o1 对照 | 采用 raster_sel22 为默认 |
+| 2026-12-28-08 | 2026-12-28 | 曲目选择界面重绘 | 320×240：左侧金框酒红列表（7行滚动/高亮）、右侧金框 CARD 曲绘 176×72+曲名/时长/CG/notes、底部提示；原版曲绘经 CG 管线像素化，面板重绘不直缩 | 采用并实机通过 |
 
 ## 索引维护
 

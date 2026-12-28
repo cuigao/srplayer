@@ -1,6 +1,28 @@
 #include "sr.h"
 
 Game g_game;
+static LibraryEntry g_library[MAX_LIBRARY];
+static char g_songDir[24];
+
+char *sr_path(char *dst, const char *name) {
+    if (g_songDir[0] != '\0') {
+        sprintf(dst, "%s\\%s", g_songDir, name);
+    } else {
+        strcpy(dst, name);
+    }
+    return dst;
+}
+
+const LibraryEntry *game_library_entry(int index) {
+    if (index < 0 || index >= g_game.libraryCount) {
+        return NULL;
+    }
+    return &g_library[index];
+}
+
+int game_library_count(void) {
+    return g_game.libraryCount;
+}
 
 static void trim_line(char *s) {
     int n;
@@ -23,10 +45,87 @@ static void copy_upper(char *dst, const char *src, int maxLen) {
     dst[i] = '\0';
 }
 
+static int key_index(const char *key, const char *prefix) {
+    int n = (int)strlen(prefix);
+    int i;
+    if (strncmp(key, prefix, (size_t)n) != 0) {
+        return -1;
+    }
+    if (key[n] == '\0') {
+        return -1;
+    }
+    for (i = n; key[i] != '\0'; ++i) {
+        if (key[i] < '0' || key[i] > '9') {
+            return -1;
+        }
+    }
+    return atoi(key + n);
+}
+
+static void load_library(void) {
+    FILE *f;
+    char line[160];
+    int i;
+    memset(g_library, 0, sizeof(g_library));
+    g_game.libraryCount = 0;
+    f = fopen("LIBRARY.INI", "r");
+    if (f == NULL) {
+        return;
+    }
+    while (fgets(line, sizeof(line), f) != NULL) {
+        char *eq;
+        char *key;
+        char *val;
+        int idx;
+        trim_line(line);
+        eq = strchr(line, '=');
+        if (eq == NULL) {
+            continue;
+        }
+        *eq = '\0';
+        key = line;
+        val = eq + 1;
+        if (strcmp(key, "COUNT") == 0) {
+            int count = atoi(val);
+            if (count > MAX_LIBRARY) {
+                count = MAX_LIBRARY;
+            }
+            if (count < 0) {
+                count = 0;
+            }
+            g_game.libraryCount = count;
+            continue;
+        }
+        if ((idx = key_index(key, "SONG")) >= 0 && idx < MAX_LIBRARY) {
+            copy_upper(g_library[idx].id, val, sizeof(g_library[idx].id));
+        } else if ((idx = key_index(key, "TITLE")) >= 0 && idx < MAX_LIBRARY) {
+            copy_upper(g_library[idx].title, val, sizeof(g_library[idx].title));
+        } else if ((idx = key_index(key, "SUBTITLE")) >= 0 && idx < MAX_LIBRARY) {
+            copy_upper(g_library[idx].subtitle, val, sizeof(g_library[idx].subtitle));
+        } else if ((idx = key_index(key, "NOTES")) >= 0 && idx < MAX_LIBRARY) {
+            g_library[idx].notes = (WORD)atoi(val);
+        } else if ((idx = key_index(key, "CG")) >= 0 && idx < MAX_LIBRARY) {
+            g_library[idx].cgImages = (WORD)atoi(val);
+        } else if ((idx = key_index(key, "DURATION")) >= 0 && idx < MAX_LIBRARY) {
+            g_library[idx].durationMs = (DWORD)atol(val);
+        } else if ((idx = key_index(key, "AUDIO")) >= 0 && idx < MAX_LIBRARY) {
+            g_library[idx].hasAudio = (BYTE)atoi(val);
+        }
+    }
+    fclose(f);
+    for (i = 0; i < g_game.libraryCount; ++i) {
+        if (g_library[i].id[0] == '\0') {
+            g_game.libraryCount = i;
+            break;
+        }
+    }
+}
+
 static void load_ini(void) {
     FILE *f;
     char line[160];
-    f = fopen("PACK.INI", "r");
+    char path[64];
+    f = fopen(sr_path(path, "PACK.INI"), "r");
     if (f == NULL) {
         return;
     }
@@ -60,11 +159,12 @@ static void load_ini(void) {
 static int load_chart(void) {
     FILE *f;
     char line[120];
+    char path[64];
     unsigned long timeMs;
     unsigned int vk;
     unsigned int lane;
     g_game.noteCount = 0;
-    f = fopen("CHART.TXT", "r");
+    f = fopen(sr_path(path, "CHART.TXT"), "r");
     if (f == NULL) {
         return 0;
     }
@@ -99,18 +199,42 @@ static int load_chart(void) {
     return g_game.noteCount > 0;
 }
 
+static int load_song_by_id(const char *id) {
+    sprintf(g_songDir, "SONGS\\%s", id);
+    g_game.title[0] = '\0';
+    g_game.subtitle[0] = '\0';
+    g_game.audioFile[0] = '\0';
+    g_game.laneCount = 8;
+    g_game.durationMs = 10000;
+    load_ini();
+    if (!load_chart()) {
+        sr_log("game: song pack load failed");
+        return 0;
+    }
+    return 1;
+}
+
 int game_init(void) {
     memset(&g_game, 0, sizeof(g_game));
+    g_songDir[0] = '\0';
     strcpy(g_game.id, "SONG");
     strcpy(g_game.title, "SYMPHONIC RAIN");
     strcpy(g_game.subtitle, "WIN31 FUN PORT");
     g_game.laneCount = 8;
     g_game.durationMs = 10000;
     g_game.state = STATE_TITLE;
-    load_ini();
-    if (!load_chart()) {
-        sr_log("game: CHART.TXT missing or empty");
-        return 0;
+    load_library();
+    if (g_game.libraryCount > 0) {
+        if (!load_song_by_id(g_library[0].id)) {
+            return 0;
+        }
+        g_game.selectIndex = 0;
+        g_game.selectScroll = 0;
+    } else {
+        if (!load_chart()) {
+            sr_log("game: CHART.TXT missing or empty");
+            return 0;
+        }
     }
     sr_log("game: pack loaded");
     return 1;
@@ -143,9 +267,87 @@ void game_start(DWORD now) {
     reset_play(now);
     audio_stop();
     if (g_game.audioFile[0] != '\0') {
-        audio_play(g_game.audioFile);
+        char path[64];
+        audio_play(sr_path(path, g_game.audioFile));
     }
     sr_log("game: play started");
+}
+
+static void clamp_select_scroll(void) {
+    const int rows = 7;
+    if (g_game.selectIndex < g_game.selectScroll) {
+        g_game.selectScroll = g_game.selectIndex;
+    }
+    if (g_game.selectIndex >= g_game.selectScroll + rows) {
+        g_game.selectScroll = g_game.selectIndex - rows + 1;
+    }
+    if (g_game.selectScroll < 0) {
+        g_game.selectScroll = 0;
+    }
+    if (g_game.libraryCount > 0 &&
+        g_game.selectScroll > g_game.libraryCount - rows) {
+        g_game.selectScroll = g_game.libraryCount - rows;
+        if (g_game.selectScroll < 0) {
+            g_game.selectScroll = 0;
+        }
+    }
+}
+
+void game_select_move(int delta) {
+    if (g_game.libraryCount <= 0) {
+        return;
+    }
+    g_game.selectIndex += delta;
+    while (g_game.selectIndex < 0) {
+        g_game.selectIndex += g_game.libraryCount;
+    }
+    while (g_game.selectIndex >= g_game.libraryCount) {
+        g_game.selectIndex -= g_game.libraryCount;
+    }
+    clamp_select_scroll();
+}
+
+void game_start_selected(DWORD now) {
+    const LibraryEntry *e;
+    if (g_game.libraryCount <= 0) {
+        game_start(now);
+        return;
+    }
+    e = game_library_entry(g_game.selectIndex);
+    if (e == NULL) {
+        return;
+    }
+    if (!load_song_by_id(e->id)) {
+        return;
+    }
+    render_reload_song();
+    game_start(now);
+}
+
+int game_escape(void) {
+    if (g_game.state == STATE_SELECT) {
+        g_game.state = STATE_TITLE;
+        return 1;
+    }
+    if (g_game.state == STATE_PLAY) {
+        audio_stop();
+        if (g_game.libraryCount > 0) {
+            g_game.state = STATE_SELECT;
+            clamp_select_scroll();
+        } else {
+            g_game.state = STATE_TITLE;
+        }
+        return 1;
+    }
+    if (g_game.state == STATE_RESULT) {
+        if (g_game.libraryCount > 0) {
+            g_game.state = STATE_SELECT;
+            clamp_select_scroll();
+            return 1;
+        }
+        return 0;
+    }
+    return 0;
 }
 
 static int update_misses(DWORD now) {
@@ -195,7 +397,22 @@ void game_update(DWORD now) {
 void game_key_down(WORD vk, DWORD now) {
     if (g_game.state == STATE_TITLE) {
         if (vk == VK_SPACE || vk == VK_RETURN) {
-            game_start(now);
+            if (g_game.libraryCount > 0) {
+                g_game.state = STATE_SELECT;
+                clamp_select_scroll();
+            } else {
+                game_start(now);
+            }
+        }
+        return;
+    }
+    if (g_game.state == STATE_SELECT) {
+        if (vk == VK_UP) {
+            game_select_move(-1);
+        } else if (vk == VK_DOWN) {
+            game_select_move(1);
+        } else if (vk == VK_SPACE || vk == VK_RETURN) {
+            game_start_selected(now);
         }
         return;
     }

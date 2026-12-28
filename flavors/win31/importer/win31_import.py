@@ -26,6 +26,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import wave
 from array import array
 from pathlib import Path
@@ -63,6 +64,9 @@ def vk_for_key(key: str) -> int:
 
 def ascii_text(value: str, fallback: str, upper: bool = True) -> str:
     text = value if value.strip() else fallback
+    # Fold accents (Lycéenne -> Lyceenne) before ASCII replacement.
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
     if upper:
         text = text.upper()
     text = "".join(ch if 32 <= ord(ch) < 127 else "?" for ch in text)
@@ -216,6 +220,8 @@ def build_pack(song_dir: Path, out_dir: Path, max_seconds: float,
     else:
         audio_out.unlink(missing_ok=True)
 
+    card_info = win31_ui_import.build_card(out_dir, song_dir, meta)
+
     last_note_ms = notes[-1][0] if notes else 0
     duration_ms = int(round(max(audio_duration * 1000.0,
                                 last_note_ms + 2000.0 if notes else 0.0,
@@ -232,6 +238,7 @@ def build_pack(song_dir: Path, out_dir: Path, max_seconds: float,
         f"DURATIONMS={duration_ms}",
         "CG=CG.SCR",
         "UI=BOTTOM.DAT",
+        "CARD=CARD.DAT",
         f"AUDIO={'AUDIO.WAV' if audio_out.is_file() else ''}",
         "FORMAT=WIN31PACK1",
     ]
@@ -245,6 +252,9 @@ def build_pack(song_dir: Path, out_dir: Path, max_seconds: float,
         "audio_seconds": round(audio_duration, 3),
         **ui_info,
         **cg_info,
+        **card_info,
+        "title": ascii_text(str(title), "SONG"),
+        "subtitle": ascii_text(str(subtitle), ""),
     }
 
 

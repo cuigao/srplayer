@@ -210,3 +210,4 @@
 3. 已完成的记录不重写；发现错误时新增一条，标注 `supersedes: D-...`。
 4. 每条记录完成后更新本表。
 | D-2026-12-28-10 | 2026-12-28 | vector 去轮廓线对照与 raster_sel22 复判 | 完成（矩阵新增 vector_o0/sel18/sel26；观察确认 raster_sel22 保留朦胧渐变最佳；SR01 预设改回全 raster_sel22；art-log 07） | flavors/win31、docs/devlog、INDEX |
+| D-2026-12-28-11 | 2026-12-28 | Win3.1 全曲库与曲目选择界面 | 完成（LIBRARY.INI+SONGS/<ID>；build_library 导入 12 首完整曲目/全 CG/CARD.DAT；Player STATE_SELECT 曲目列表/卡片/CARD/元数据/切歌路径；check_library 0 errors 25.8MB；VM 实机 Title→Select→SR01 Play→ESC Select 通过；文档/art-log 更新） | flavors/win31、docs/devlog、INDEX |
