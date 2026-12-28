@@ -66,6 +66,22 @@ D:\迅雷下载\ibm-os2-v2.x-windows-3.1-source-code\archive\retail\
 
 不要把 Win3.1 镜像、SR 原版素材提交进仓库。
 
+## 4.1 离线依赖归档（archive/win31_deps）
+
+所有安装包已归档到本地 gitignored 目录 `archive/win31_deps/`（不提交）：
+`tools/dosbox-x.zip`、`tools/open-watcom-2_0-c-win-x64.exe`、
+`windows31/Microsoft Windows 3.1 (3.10.103) (3.5).7z`（仅当前英文版）、
+`sound/sound_blaster_windows_3.1_drivers.zip`、`runtime/win31-c.7z`
+（已安装 Win3.1 快照）、`README.md`、`SHA256SUMS.txt`。
+
+断网恢复：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File flavors\win31\scripts\restore_deps.ps1
+```
+
+只解压缺失的组件，不访问网络；7-Zip 仍是本机解压工具。
+
 ## 5. 环境自检
 
 ```powershell

@@ -22,9 +22,11 @@ Disk01.img ... Disk06.img
 powershell -NoProfile -ExecutionPolicy Bypass -File flavors\win31\scripts\extract_images.ps1
 ```
 
-（该脚本读取 `WIN31_ARCHIVE` 或默认路径，输出到
-`local\win31\images\english\`；如目录不存在，按
-`docs/02-dev-environment.md` 的路径用 7-Zip 手动解压即可。）
+（该脚本读取 `WIN31_ARCHIVE`，默认优先使用本地归档
+`archive\win31_deps\windows31\Microsoft Windows 3.1 (3.10.103) (3.5).7z`，
+再回退外部原始路径；输出到 `local\win31\images\english\`。若想跳过安装，
+可用 `flavors\win31\scripts\restore_deps.ps1 -RuntimeOnly` 直接恢复已安装的
+`local\win31\c` 快照。）
 
 ### 简中版（兼容性检查）
 

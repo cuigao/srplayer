@@ -34,6 +34,21 @@ flavors/win31/
     check_exe.py            # 检查 NE 可执行文件
 ```
 
+## 离线依赖恢复
+
+Win3.1 依赖安装包（DOSBox-X、Open Watcom、英文版 Win3.1 3.5 安装盘、
+Creative SB 驱动包）与已安装运行目录快照归档在本地
+`archive/win31_deps/`（gitignored，含 `SHA256SUMS.txt` 与 `README.md`）。
+断网恢复：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File flavors\win31\scripts\restore_deps.ps1
+```
+
+恢复到 `local/tools/watcom`、`local/tools/dosbox-x`、`local/win31/c`、
+`local/win31/snddrv`（已存在则跳过；支持 `-ToolsOnly/-RuntimeOnly/-SoundOnly`
+和 `-TargetRoot`）。
+
 ## 快速开始（宿主机）
 
 前提：Windows + Python 3 + Pillow（背景处理）、7-Zip、Open Watcom v2 win-x64。
