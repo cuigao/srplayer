@@ -21,3 +21,4 @@
 2. 在本表增加一行；
 3. 若结论稳定，更新 `09-art-style.md`；
 4. 生成预览放 `out/win31/art-preview/`，不要提交受版权保护的原图。
+| 2026-12-28-09 | 2026-12-28 | Note/HitLamp 重绘与 GAUGE 等距 | 12x26 亮色黑轮廓 note + 白字黑描边；12x14 两帧 hitlamp 始终显示；gauge big 5x @12px / small 10x @6px 对齐 | 采用并实机通过 |
