@@ -34,5 +34,64 @@
     "dither": "selective",
     "dither_strength": 0.22,
     "contrast": 1.05
+  },
+  "bg/06.png": {
+    "fit": "cover",
+    "smooth": 1.0,
+    "contrast": 1.05,
+    "saturation": 1.0,
+    "gamma": 1.0,
+    "edge_protect": true,
+    "edge_threshold": 42,
+    "dither": "selective",
+    "dither_strength": 0.22,
+    "edge_mode": "adaptive",
+    "edge_percentile": 0.88,
+    "min_edge": 12,
+    "raster_outline": 1
+  },
+  "bg/17.png": {
+    "fit": "cover",
+    "smooth": 1.0,
+    "contrast": 1.05,
+    "saturation": 1.0,
+    "gamma": 1.0,
+    "edge_protect": true,
+    "edge_threshold": 42,
+    "dither": "fs",
+    "dither_strength": 0.65
+  },
+  "bg/25.png": {
+    "fit": "contain",
+    "smooth": 1.0,
+    "contrast": 1.05,
+    "saturation": 1.0,
+    "gamma": 1.0,
+    "edge_protect": true,
+    "edge_threshold": 42,
+    "dither": "selective",
+    "dither_strength": 0.22
+  },
+  "bg/29.png": {
+    "fit": "cover",
+    "smooth": 1.0,
+    "contrast": 1.05,
+    "saturation": 1.0,
+    "gamma": 1.0,
+    "edge_protect": true,
+    "edge_threshold": 42,
+    "dither": "fs",
+    "dither_strength": 0.65
+  },
+  "bg/30.png": {
+    "fit": "cover",
+    "smooth": 1.0,
+    "contrast": 1.05,
+    "saturation": 1.0,
+    "gamma": 1.0,
+    "edge_protect": true,
+    "edge_threshold": 42,
+    "dither": "fs",
+    "dither_strength": 0.65
   }
 }

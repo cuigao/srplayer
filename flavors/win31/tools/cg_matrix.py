@@ -188,6 +188,55 @@ def _focus_variants(overrides: dict | None):
     return variants
 
 
+def _focus28_variants(overrides: dict | None):
+    base = {
+        "fit": "cover", "focus_x": 0.5, "focus_y": 0.5, "smooth": 1.0,
+        "contrast": 1.05, "brightness": 1.0, "saturation": 1.0, "gamma": 1.0,
+        "dither": "selective", "dither_strength": 0.22,
+        "edge_protect": True, "edge_threshold": 42,
+        "mode": "raster", "posterize": 8, "outline": 1, "outline_color": 0,
+    }
+    fs = {**base, "dither": "fs", "dither_strength": 0.65}
+    return [
+        ("orig_ref", None, True),
+        ("raster_fs65", fs, False),
+        ("raster_fs65_ol", {**fs, "edge_mode": "adaptive",
+                            "edge_percentile": 0.86, "min_edge": 8,
+                            "raster_outline": 1, "outline_color": 0}, False),
+        ("raster_fs65_ol_thin", {**fs, "edge_mode": "adaptive",
+                                 "edge_percentile": 0.92, "min_edge": 14,
+                                 "raster_outline": 1, "outline_color": 0}, False),
+        ("raster_fs65_ol_gray", {**fs, "edge_mode": "adaptive",
+                                 "edge_percentile": 0.90, "min_edge": 10,
+                                 "raster_outline": 1, "outline_color": 8}, False),
+        ("raster_fs65_ol_thin_gray", {**fs, "edge_mode": "adaptive",
+                                      "edge_percentile": 0.93, "min_edge": 16,
+                                      "raster_outline": 1, "outline_color": 8}, False),
+        ("raster_fs65_no1", {**fs, "forbid_palette": [1]}, False),
+        ("raster_fs65_no19", {**fs, "forbid_palette": [1, 9]}, False),
+        ("raster_fs65_no19_ol", {**fs, "forbid_palette": [1, 9],
+                                 "edge_mode": "adaptive", "edge_percentile": 0.92,
+                                 "min_edge": 14, "raster_outline": 1,
+                                 "outline_color": 8}, False),
+        ("raster_fs55_no19", {**fs, "dither_strength": 0.55,
+                              "forbid_palette": [1, 9]}, False),
+        ("raster_fs80_no19", {**fs, "dither_strength": 0.80,
+                              "forbid_palette": [1, 9]}, False),
+        ("raster_sel12_no19", {**base, "dither_strength": 0.12,
+                               "forbid_palette": [1, 9]}, False),
+        ("raster_sel22_no19", {**base, "forbid_palette": [1, 9]}, False),
+        ("raster_fs65_bright", {**fs, "brightness": 1.08, "gamma": 1.08,
+                                "contrast": 1.0}, False),
+        ("raster_fs65_soft", {**fs, "contrast": 1.0, "gamma": 1.1,
+                              "saturation": 0.92}, False),
+        ("raster_fs65_chroma05", {**fs, "chroma_weight": 0.5}, False),
+        ("raster_fs65_no1_bright", {**fs, "forbid_palette": [1],
+                                     "brightness": 1.08, "gamma": 1.08}, False),
+        ("raster_fs65_no19_bright", {**fs, "forbid_palette": [1, 9],
+                                      "brightness": 1.08, "gamma": 1.08}, False),
+    ]
+
+
 def _render_cell(path: Path, label: str, params: dict | None, orig: bool):
     if orig:
         img = Image.open(path).convert("RGB")
@@ -210,7 +259,7 @@ def main() -> int:
     parser.add_argument("--max-seconds", type=float, default=45.0)
     parser.add_argument("--all-bg", action="store_true")
     parser.add_argument("--only", default="", help="comma-separated stems/names/rel paths")
-    parser.add_argument("--variants", choices=("full", "focus"), default="full")
+    parser.add_argument("--variants", choices=("full", "focus", "focus28"), default="full")
     args = parser.parse_args()
     song = Path(args.song).resolve()
     if not song.is_dir():
@@ -249,7 +298,12 @@ def main() -> int:
     for path in images:
         rel = path.relative_to(song).as_posix()
         ov = preset.get(rel) or preset.get(path.name)
-        variant_fn = _focus_variants if args.variants == "focus" else _base_variants
+        if args.variants == "focus":
+            variant_fn = _focus_variants
+        elif args.variants == "focus28":
+            variant_fn = _focus28_variants
+        else:
+            variant_fn = _base_variants
         variants = variant_fn(ov if isinstance(ov, dict) else None)
         rows_n = (len(variants) + COLS - 1) // COLS
         sheet = Image.new("RGB", (PAD + COLS * (CELL_W + PAD),
