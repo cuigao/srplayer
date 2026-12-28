@@ -49,6 +49,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File flavors\win31\scripts\restor
 `local/win31/snddrv`（已存在则跳过；支持 `-ToolsOnly/-RuntimeOnly/-SoundOnly`
 和 `-TargetRoot`）。
 
+## 发布包（不含原版资源）
+
+```powershell
+# 重新编译 SR.EXE，生成 release/win31 目录并校验禁止资源
+powershell -NoProfile -ExecutionPolicy Bypass -File flavors\win31\scripts\release.ps1
+
+# 复用已有构建并追加 zip 压缩包
+powershell -NoProfile -ExecutionPolicy Bypass -File flavors\win31\scripts\release.ps1 -SkipBuild -Zip
+```
+
+发布内容为预编译 `SR.EXE`、宿主机导入器/presets、曲库校验工具、
+`import_library.ps1` / `import_song.ps1` / `run.ps1`、DOSBox-X 模板、
+`README.md`、`LICENSE` 与 `SHA256SUMS.txt`；不包含 `SONGS/`、`*.DAT`、
+`*.WAV`、原版图片/音频、Win3.1/DOSBox-X/Open Watcom 安装包或声卡驱动。
+`release/` 已 gitignore，不进入提交。
+
 ## 快速开始（宿主机）
 
 前提：Windows + Python 3 + Pillow（背景处理）、7-Zip、Open Watcom v2 win-x64。
@@ -88,7 +104,13 @@ SR.EXE
 
 ## 当前状态
 
-- [x] Open Watcom Win16 编译链接产生 NE `SR.EXE`（约 36KB / 36,292 字节）
+- [x] 12 曲完整曲库（`LIBRARY.INI` + `SONGS/<ID>/`，完整音频/全部 CG/CARD 曲绘）+
+  Song Select 界面（7 行滚动列表、卡片元数据、Title→Select→Play→Result）
+- [x] Note 12×26 亮色黑轮廓手绘、按键字母黑描边、HitLamp 12×14 两帧、
+  GAUGE 大格/小灯等距
+- [x] 离线依赖归档 `archive/win31_deps/` + `restore_deps.ps1`
+- [x] 发布脚本 `release.ps1`（不含原版资源，预编译 `SR.EXE` + 导入/运行脚本）
+- [x] Open Watcom Win16 编译链接产生 NE `SR.EXE`（约 40KB）
 - [x] `sr-song/1` 导入器（demo / 本地 SR01 均验证）
 - [x] 16 色 320×240 风格化预览与 4bpp 原始帧
 - [x] DOSBox-X/86Box 运行配置与部署脚本

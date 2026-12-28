@@ -103,6 +103,19 @@ tuned/orig_ref/old_lanczos/raster_sel22/12/none/contain/vector_p6/p8/p12/o2
 不重复实现这些解析，只消费统一的 `sr-song/1`。因此主线新增歌曲格式支持后，
 Win3.1 移植只需重新跑 `srimport` + 本导入器即可跟随。
 
+## 全曲库构建
+
+```powershell
+python flavors\win31\importer\build_library.py `
+  --songs-dir ..\..\..\data\songs --out out\win31\library `
+  --ui-dir ..\..\..\assets\ui\original --max-seconds 0
+python flavors\win31\tools\check_library.py out\win31\library
+```
+
+输出 `LIBRARY.INI`（COUNT/SONGi/TITLEi/SUBTITLEi/NOTESi/DURATIONi/CGi/AUDIOi）
+与 `SONGS/<ID>/`（额外 `CARD.DAT` 176×72 4bpp 曲绘卡片）；`stage_library.ps1`
+自动完成导入+构建+部署。
+
 ## 限制
 
 - 只取静态 background.base，不导入 BGA 动画、立绘表情、歌词；
