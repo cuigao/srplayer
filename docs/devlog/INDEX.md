@@ -209,3 +209,4 @@
 2. 同一天多个任务按 `NN` 递增。
 3. 已完成的记录不重写；发现错误时新增一条，标注 `supersedes: D-...`。
 4. 每条记录完成后更新本表。
+| D-2026-12-28-10 | 2026-12-28 | vector 去轮廓线对照与 raster_sel22 复判 | 完成（矩阵新增 vector_o0/sel18/sel26；观察确认 raster_sel22 保留朦胧渐变最佳；SR01 预设改回全 raster_sel22；art-log 07） | flavors/win31、docs/devlog、INDEX |
