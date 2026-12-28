@@ -811,6 +811,7 @@ static void render_select(DWORD now) {
 static void draw_panel(DWORD now) {
     char buf[16];
     int i;
+    int first_sig = 8;
     unsigned long score = (unsigned long)g_game.score;
     int gauge = (int)g_game.gauge;
     int big, small;
@@ -820,8 +821,14 @@ static void draw_panel(DWORD now) {
     draw_text_scale(5, BOTTOM_Y + 21, "SCORE", 15, 0, 1);
     draw_text_scale(5, BOTTOM_Y + 44, "GAUGE", 15, 0, 1);
     sprintf(buf, "%09lu", score);
+    for (i = 0; i < 8; ++i) {
+        if (buf[i] != '0') {
+            first_sig = i;
+            break;
+        }
+    }
     for (i = 0; i < 9; ++i) {
-        int col = (buf[i] == '0' && i < 8) ? 8 : 15;
+        int col = (i >= first_sig) ? 15 : 8;
         char one[2];
         if (pulse) {
             col = 11;
